@@ -45,7 +45,7 @@
 | Database | PostgreSQL (pgvector), Redis |
 | Infra / 배포 | Docker Compose, Nginx, AWS EC2 |
 | 패키지 관리 | uv |
-| 코드 품질 | Ruff, Mypy, Pytest |
+| 코드 품질 | Ruff, Pytest |
 | 협업 도구 | GitHub, Discord, Notion |
 
 ---
@@ -151,12 +151,11 @@ uv run python -m ai_worker.main
 
 ## 🧪 테스트 및 코드 품질
 
-PR을 올리기 전에 아래 스크립트로 확인해주세요.
+PR을 올리기 전에 아래 스크립트로 확인해주세요. CI(`.github/workflows/checks.yml`)도 PR마다 Ruff 검사·포맷과 테스트를 확인합니다.
 
 ```bash
 ./scripts/ci/run_test.sh          # 테스트 (Pytest)
 ./scripts/ci/code_formatting.sh   # 코드 포맷팅 (Ruff)
-./scripts/ci/check_mypy.sh        # 정적 타입 검사 (Mypy)
 ```
 
 ---
