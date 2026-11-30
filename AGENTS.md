@@ -1,0 +1,115 @@
+# AGENTS.md — 다올(Da-Ol) 작업 규칙
+
+<!--
+이 파일은 AI 코딩 도구(Claude Code, Codex, Cursor 등)가 이 레포에서 작업을 시작할 때 먼저 읽는 규칙입니다. 사람도 같은 규칙을 따릅니다.
+자세한 내용은 링크로 가리키고, 이 파일에는 코드만 봐서는 알 수 없는 규칙만 둡니다(200줄 이하 유지).
+Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니다. 이 주석은 AI에게 전달되지 않습니다.
+-->
+
+## 1. 프로젝트 한 줄
+
+처방전 사진을 읽어 복약 시간표를 만들고, 처방에 맞는 복약·생활습관 가이드와 챗봇을 제공하는 AI 웹 서비스입니다.
+대표 타겟은 만성질환으로 여러 먹는 약을 오래 복용하는 중장년·고령 환자이고, 문제 정의는 **"여러 병원을 다녀서 약 정리가 어려운 분"**입니다(`requirements.md` 작성 기준).
+
+## 2. 작업 전에 읽을 문서
+
+| 알고 싶은 것 | 문서 |
+| --- | --- |
+| 폴더 구조·실행 방법·개발 가이드 (API·모델·테스트 추가 위치) | [`README.md`](README.md) |
+| 무엇을, 누구를 위해, 어디까지 만드나 | [`PRD.md`](PRD.md) |
+| 시스템 구조와 결정 이유 | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| 요구사항 (`REQ-...` ID, 1차/2차/3차) | [`docs/planning/requirements.md`](docs/planning/requirements.md) |
+| 화면 흐름·확인 포인트 | [`docs/planning/user-scenarios.md`](docs/planning/user-scenarios.md) |
+| 화면 번호(A~F)와 구성 | [`docs/planning/daol_wireframe.md`](docs/planning/daol_wireframe.md) |
+| API 모양·에러 코드·담당 | [`docs/planning/daol_API_명세서.md`](docs/planning/daol_API_명세서.md) |
+| DB 테이블 (1차 구현 기준) | [`docs/planning/daol_erd_phase1.dbml`](docs/planning/daol_erd_phase1.dbml) |
+| DB 테이블 (1·2·3차 전체) | [`docs/planning/daol_erd.dbml`](docs/planning/daol_erd.dbml) |
+| 결정이 내려진 맥락 | [`docs/meetings/`](docs/meetings/), [`docs/mentoring/`](docs/mentoring/) |
+| 팀 협업 규칙 (브랜치·커밋·PR·리뷰) | [`docs/team_rules.md`](docs/team_rules.md) |
+| 프론트 폴더 규칙 (FSD) | [`frontend/README.md`](frontend/README.md) |
+| 공용 테스트 처방 13건 | [`docs/test-prescriptions/README.md`](docs/test-prescriptions/README.md) |
+
+## 3. 작업 순서 (SDLC) — 가장 중요한 규칙
+
+코드를 짜기 전에 **분석 → 설계 → 개발 → 테스트** 순서를 지키고, 단계마다 문서를 남깁니다.
+
+1. **분석**: 이 작업이 어떤 요구사항(`REQ-...`)과 시나리오 단계에 해당하는지 먼저 찾습니다. PRD 범위(1차/2차/3차) 밖이면 만들지 말고 사람에게 물어봅니다.
+2. **설계**: API 명세서·ERD에서 정해진 모양을 확인합니다. 모양을 바꿔야 하면 코드보다 **문서를 먼저** 고치고, 그 섹션 담당자에게 확인받습니다(명세서 0장 규칙).
+3. **개발**: 아래 4·5장의 규칙을 지킵니다. 작은 단위로 커밋합니다.
+4. **테스트**: 기능 폴더(`app/tests/기능이름/`)에 pytest를 추가하고, PR 전에 6장의 확인 명령을 모두 통과시킵니다.
+
+### 문서를 같이 고쳐야 하는 경우
+
+| 바뀐 것 | 함께 고칠 문서 |
+| --- | --- |
+| API 주소·요청·응답·에러 코드 | `daol_API_명세서.md` (+ 9장 변경 이력) |
+| DB 테이블·칸 (1차) | `daol_erd_phase1.dbml` **과** `daol_erd.dbml` **둘 다** + 마이그레이션 |
+| DB 테이블·칸 (2·3차) | `daol_erd.dbml`만 + 마이그레이션 |
+| 구조·기술 선택 (서버 구성, 저장소, 인증, 배포 등) | `ARCHITECTURE.md`의 결정 기록 |
+| 요구사항 내용·예외·비고 | `requirements.md` (+ 비고 한 줄, 맨 아래 변경 이력) |
+| 기능 범위·타겟 | `PRD.md` |
+| 실행·설치 방법 | `README.md` |
+
+전체 ERD(`daol_erd.dbml`)에서 2·3차 테이블·칸·enum 값은 `[2차]`·`[3차]`로 표시하고, 2·3차 기능은 전체 ERD를 기준으로 마이그레이션을 추가합니다.
+
+### 요구사항을 AI가 고칠 때
+
+- **해도 되는 것**: 회의록·멘토링·PR에서 이미 결정된 내용을 반영하기, 다른 문서(API 명세서·ERD)와 어긋난 표현 맞추기, 오타·문장 정리. 고친 요구사항의 비고에 `- MM/DD 결정 반영: 내용 (출처)`를 남깁니다.
+- **팀 결정 없이 하지 않는 것**: 구현 단계(1차/2차/3차)·중요도·구분 변경, 요구사항 추가·삭제, ID 재사용. 필요해 보이면 고치지 말고 사람에게 제안합니다.
+- 엑셀 보관본(`docs/planning/archive/`)은 고치지 않습니다.
+
+문서를 고쳤다면 PR 본문에 "고친 문서"를 적습니다. 코드와 문서가 다르면 **문서가 기준**입니다. 다르다는 걸 발견하면 고치기 전에 사람에게 알립니다.
+
+## 4. 기능 이름과 파일 위치
+
+- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다.
+- 공용 코드(`app/core/` 등)의 테스트는 `app/tests/core/`, 같은 기능의 가짜 객체는 그 폴더의 `fakes.py`에 둡니다.
+- 새 API: `app/apis/v1/`에 라우터 → `app/apis/v1/__init__.py`에 등록. 새 모델: `app/models/` → `app/core/db/databases.py`의 `TORTOISE_APP_MODELS`에 추가.
+
+## 5. 코드 규칙
+
+### 백엔드
+- API 공통 규칙은 명세서 1장을 따릅니다: `/api/v1/` + 복수형 명사, snake_case, 성공 응답은 감싸지 않음, 시각은 KST.
+- 에러는 항상 `{ "code": "...", "message": "..." }` 형식입니다(명세서 1-1). `message`는 화면에 그대로 띄울 한국어 문장이고, 입력 오류는 `fields`에 칸별 사유를 담습니다.
+- **다른 회원의 데이터 요청은 403이 아니라 404**로 응답합니다.
+- Python 3.13. PR 전에 Ruff 검사·포맷과 pytest를 통과해야 합니다(CI가 같은 것을 확인합니다).
+- DB 칸·테이블 변경은 **새 마이그레이션 파일로만** 합니다(`uv run aerich migrate --name 설명`). `0_..._init.py` 등 이미 있는 마이그레이션 파일은 고치지 않고, 번호가 겹치면 나중에 머지되는 쪽이 다시 생성합니다.
+- 패키지는 `uv add --group app`(AI 워커는 `ai`, 개발 도구는 `dev`)으로 추가합니다. pip를 직접 쓰지 않습니다(`uv.lock`이 안 바뀌면 CI의 `uv sync --frozen`이 실패).
+- 테스트에서 CLOVA·Claude·OpenAI·카카오를 **실제로 부르지 않습니다.** 가짜 객체(`fakes.py`)나 저장해 둔 응답(fixture)을 씁니다.
+- LLM은 개발 중 `claude-haiku-5-5`를 씁니다(배포 모델은 고도화 주간에 결정). 키 이름은 `ANTHROPIC_API_KEY`·`OPENAI_API_KEY`입니다.
+
+### 프론트
+- 한 화면에서만 쓰는 코드는 `pages/화면이름/` 안에 두고, 나머지 폴더·가져오기 규칙은 `frontend/README.md`를 따릅니다.
+- API는 항상 `shared/api/client.ts`를 거쳐 상대 경로 `/api/v1/...`로 부릅니다. 액세스 토큰은 메모리에만 둡니다.
+- 화면 번호와 문구는 와이어프레임 기준입니다. 지원 브라우저는 크롬입니다.
+
+## 6. 확인 명령 (설치·서버 실행은 README.md)
+
+```bash
+./scripts/ci/run_test.sh              # 테스트
+./scripts/ci/code_formatting.sh       # Ruff 자동 수정 + 포맷 (CI: ruff check, ruff format --check)
+cd frontend && npm run dev            # 프론트 (VITE_USE_MOCK=true면 백엔드 없이 확인)
+```
+
+## 7. 절대 하지 않는 것
+
+### 서비스 안전 (의료 정보)
+- 가이드·챗봇·예시 값에 **처방에 없는 약**을 넣지 않습니다.
+- **복용 중단·용량 변경 권유**, 진단·처방처럼 읽히는 표현을 쓰지 않습니다.
+- 가이드에는 **출처와 면책 문구**를 반드시 넣습니다.
+- 챗봇은 **응급 안내를 AI 답변보다 먼저** 보여 주고, 처방 변경 질문에는 답하지 않습니다.
+- 회원이 확인하기 전에는 처방을 저장하거나 시간표를 계산하지 않습니다.
+- 약 정보는 `drugs` 테이블(식약처 공공데이터)과 RAG 근거에서만 가져옵니다. AI가 알고 있는 지식으로 효능·주의사항을 지어내지 않습니다(예시·시드 데이터도 마찬가지).
+- OCR 줄은 `mask_lines()`, 챗봇 질문은 `mask_text()`를 거친 뒤에 저장하거나 LLM에 보냅니다(NFR-004).
+
+### 레포·보안
+- `main`·`dev`에 직접 push하지 않습니다. 브랜치는 최신 `dev`에서 `feat/`·`fix/`·`docs/`, `refactor/` 등으로 땁니다. 이슈가 있으면 `이슈번호-이름`(예: `docs/73-sdlc-files`), 이슈 없이 바로 PR이면 `이름`만 씁니다. PR을 위해 이슈를 새로 만들지 않습니다.
+- API 키·비밀번호·`.env` 파일, 실제 처방전 이미지 같은 개인정보는 커밋하지 않습니다.
+- `.env` 파일(`envs/.local.env`, `envs/.prod.env`, `frontend/.env.local` 등)은 읽거나 출력·검색하지 않습니다. 필요한 키 이름은 `envs/example.*.env`, `frontend/.env.example`을 보고, 값이 필요하면 사람에게 요청합니다. (Claude Code는 `.claude/settings.json`에서도 막아 둠)
+- 다른 사람 담당 섹션(명세서의 `담당 START~END` 밖)이나 다른 사람 담당 코드는 고치지 않고, 의견으로 남깁니다.
+- 요청받지 않은 파일을 지우거나 크게 바꾸지 않습니다. 필요하면 먼저 묻습니다.
+
+## 8. 막혔을 때
+
+- 같은 에러가 세 번 나면 코드를 더 고치기 전에 설계(`ARCHITECTURE.md`)부터 다시 봅니다.
+- 문서에 답이 없는 결정은 혼자 정하지 말고 사람에게 묻습니다. 정해지면 회의록이나 `ARCHITECTURE.md`에 남깁니다.

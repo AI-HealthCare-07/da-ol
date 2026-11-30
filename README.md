@@ -45,7 +45,7 @@
 | Database | PostgreSQL (pgvector), Redis |
 | Infra / 배포 | Docker Compose, Nginx, AWS EC2 |
 | 패키지 관리 | uv |
-| 코드 품질 | Ruff, Mypy, Pytest |
+| 코드 품질 | Ruff, Pytest |
 | 협업 도구 | GitHub, Discord, Notion |
 
 ---
@@ -151,12 +151,11 @@ uv run python -m ai_worker.main
 
 ## 🧪 테스트 및 코드 품질
 
-PR을 올리기 전에 아래 스크립트로 확인해주세요.
+PR을 올리기 전에 아래 스크립트로 확인해주세요. CI(`.github/workflows/checks.yml`)도 PR마다 Ruff 검사·포맷과 테스트를 확인합니다.
 
 ```bash
 ./scripts/ci/run_test.sh          # 테스트 (Pytest)
 ./scripts/ci/code_formatting.sh   # 코드 포맷팅 (Ruff)
-./scripts/ci/check_mypy.sh        # 정적 타입 검사 (Mypy)
 ```
 
 ---
@@ -164,10 +163,10 @@ PR을 올리기 전에 아래 스크립트로 확인해주세요.
 ## 📝 개발 가이드
 
 - **API 추가**: `app/apis/v1/` 아래에 라우터 파일을 만들고 `app/apis/v1/__init__.py`에 등록합니다.
-- **DB 모델 추가**: `app/models/`에 Tortoise 모델을 정의하고 `app/core/db/databases.py`의 `MODELS` 리스트에 추가합니다.
+- **DB 모델 추가**: `app/models/`에 Tortoise 모델을 정의하고 `app/core/db/databases.py`의 `TORTOISE_APP_MODELS` 리스트에 추가합니다.
 - **AI 로직 추가**: `ai_worker/tasks/`에 처리 로직을 작성하고 `ai_worker/main.py`에서 호출하도록 구성합니다.
 - **테스트 추가**: `app/tests/기능이름/` 안에 둡니다. 같은 기능 테스트끼리 쓰는 가짜 객체는 그 폴더의 `fakes.py`에 둡니다(예: `app/tests/scan/fakes.py`).
-- **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drugs`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다. 기능에 속하지 않는 공용 코드(`app/core/`, `app/models/fields.py`같은 공용 칸) 테스트는 `app/tests/core/`에 둡니다.
+- **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다. 기능에 속하지 않는 공용 코드(`app/core/`, `app/models/fields.py`같은 공용 칸) 테스트는 `app/tests/core/`에 둡니다.
 - **개발용 인증 토큰 발급 (Swagger 테스트)**:
   ```text
   1. uv run python scripts/seed.py             # 시드 회원(김다올)·테스트 처방 적재
