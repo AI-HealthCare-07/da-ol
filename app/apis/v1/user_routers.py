@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, status
 
 from app.apis.v1.stubs import not_implemented
 from app.dependencies.security import get_request_user
+from app.dtos.users import ProfileRequest, UserMeResponse
 from app.models.users import User
+from app.services.user_service import UserService
 
 user_router = APIRouter(prefix="/users/me", tags=["users"])
 
@@ -17,10 +19,19 @@ async def get_me(_user: Annotated[User, Depends(get_request_user)]):
     return not_implemented()
 
 
-@user_router.post("/profile", status_code=status.HTTP_200_OK)
-async def complete_profile(_user: Annotated[User, Depends(get_request_user)]):
+def get_user_service() -> UserService:
+    return UserService()
+
+
+@user_router.post("/profile", response_model=UserMeResponse, status_code=status.HTTP_200_OK)
+async def complete_profile(
+    body: ProfileRequest,
+    user: Annotated[User, Depends(get_request_user)],
+    user_service: Annotated[UserService, Depends(get_user_service)],
+) -> UserMeResponse:
     """추가 정보 입력 + 필수 약관 동의 (USER-002, A-1). 구현: 민정"""
-    return not_implemented()
+    updated = await user_service.complete_profile(user.id, body)
+    return UserMeResponse.from_user(updated)
 
 
 @user_router.get("/health-profile", status_code=status.HTTP_200_OK)
