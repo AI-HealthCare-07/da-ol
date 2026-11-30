@@ -103,7 +103,7 @@ cd frontend && npm run dev            # 프론트 (VITE_USE_MOCK=true면 백엔�
 - OCR 줄은 `mask_lines()`, 챗봇 질문은 `mask_text()`를 거친 뒤에 저장하거나 LLM에 보냅니다(NFR-004).
 
 ### 레포·보안
-- `main`·`dev`에 직접 push하지 않습니다. 브랜치는 최신 `dev`에서 `feat/`·`fix/`·`docs/`로 땁니다. 이슈가 있으면 `이슈번호-이름`(예: `docs/73-sdlc-files`), 이슈 없이 바로 PR이면 `이름`만 씁니다. PR을 위해 이슈를 새로 만들지 않습니다.
+- `main`·`dev`에 직접 push하지 않습니다. 브랜치는 최신 `dev`에서 `feat/`·`fix/`·`docs/`, `refactor/` 등으로 땁니다. 이슈가 있으면 `이슈번호-이름`(예: `docs/73-sdlc-files`), 이슈 없이 바로 PR이면 `이름`만 씁니다. PR을 위해 이슈를 새로 만들지 않습니다.
 - API 키·비밀번호·`.env` 파일, 실제 처방전 이미지 같은 개인정보는 커밋하지 않습니다.
 - `.env` 파일(`envs/.local.env`, `envs/.prod.env`, `frontend/.env.local` 등)은 읽거나 출력·검색하지 않습니다. 필요한 키 이름은 `envs/example.*.env`, `frontend/.env.example`을 보고, 값이 필요하면 사람에게 요청합니다. (Claude Code는 `.claude/settings.json`에서도 막아 둠)
 - 다른 사람 담당 섹션(명세서의 `담당 START~END` 밖)이나 다른 사람 담당 코드는 고치지 않고, 의견으로 남깁니다.
