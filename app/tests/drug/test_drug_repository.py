@@ -1,7 +1,7 @@
 """약 검색(DrugRepository) DB 테스트: 정확 일치·비슷한 이름·결과 없음, 먹는 약 거르기, OCR 매칭(match).
 
-conftest의 테스트 DB를 씁니다(docker compose의 db가 켜져 있어야 함). 테스트 DB는 마이그레이션 없이 모델로
-표를 만들어서 pg_trgm 확장이 없으므로, 테스트마다 먼저 켭니다(GIN 인덱스는 없어도 결과는 같음).
+conftest의 테스트 DB를 씁니다(docker compose의 db가 켜져 있어야 함). pg_trgm 확장은 conftest의
+generate_schemas_with_extensions가 켭니다. 테스트 DB에는 GIN 인덱스가 없지만 결과는 같아요.
 """
 
 from datetime import date
@@ -38,7 +38,6 @@ def test_escape_like():
 class DrugRepositoryTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        await Drug._meta.db.execute_script("CREATE EXTENSION IF NOT EXISTS pg_trgm;")
         self.repo = DrugRepository()
         # 공공데이터 표기('밀리그램', 괄호 속 성분명)로 넣고 처방전 표기('5mg')로 찾습니다
         self.d5 = await add_drug("1", "가상정5밀리그램(가상성분)")

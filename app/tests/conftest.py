@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import pytest
 import pytest_asyncio
 from _pytest.fixtures import FixtureRequest
-from tortoise import generate_config
+from tortoise import Tortoise, connections, generate_config
 from tortoise.contrib.test import finalizer, initializer
 
 from app.core import config
@@ -34,11 +34,29 @@ def get_test_db_config() -> dict[str, Any]:
     return tortoise_config
 
 
+_generate_schemas = Tortoise.generate_schemas
+
+# 테스트 DB에 켤 확장. 실제 DB는 init 마이그레이션이 켜지만, 테스트 DB는 마이그레이션 없이 모델로 바로 표를 만듭니다.
+TEST_DB_EXTENSIONS = (
+    "pg_trgm",  # 약 이름 유사도 검색(drug_repository의 similarity()·% 연산자)
+)
+
+
+async def generate_schemas_with_extensions(*args: Any, **kwargs: Any) -> None:
+    """테스트 DB에 표를 만들기 전에 확장(TEST_DB_EXTENSIONS)을 켭니다."""
+    sql = "".join(f"CREATE EXTENSION IF NOT EXISTS {name};" for name in TEST_DB_EXTENSIONS)
+    await connections.get(TEST_DB_LABEL).execute_script(sql)
+    await _generate_schemas(*args, **kwargs)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def initialize(request: FixtureRequest) -> Generator[None]:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    with patch("tortoise.contrib.test.getDBConfig", Mock(return_value=get_test_db_config())):
+    with (
+        patch("tortoise.contrib.test.getDBConfig", Mock(return_value=get_test_db_config())),
+        patch.object(Tortoise, "generate_schemas", generate_schemas_with_extensions),
+    ):
         initializer(modules=TORTOISE_APP_MODELS)
     yield
     finalizer()

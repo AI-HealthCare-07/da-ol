@@ -6,7 +6,6 @@ from tortoise.contrib.test import TestCase
 from app.core.exceptions import ErrorCode
 from app.dependencies.security import get_request_user
 from app.main import app
-from app.models.drugs import Drug
 from app.models.users import User
 from app.tests.drug.test_drug_repository import add_drug
 
@@ -31,7 +30,6 @@ async def get(params: dict):
 class DrugSearchApiTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        await Drug._meta.db.execute_script("CREATE EXTENSION IF NOT EXISTS pg_trgm;")
         app.dependency_overrides[get_request_user] = lambda: User(id=1)
         self.d5 = await add_drug("1", "가상정5밀리그램(가상성분)")
         self.d10 = await add_drug("2", "가상정10밀리그램(가상성분)")
