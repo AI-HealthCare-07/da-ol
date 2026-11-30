@@ -1,0 +1,269 @@
+"""create_prescription() DB 테스트 (명세 4장). conftest의 테스트 DB를 씁니다(docker compose의 db가 켜져 있어야 함)."""
+
+from datetime import date, datetime, time, timedelta
+from typing import Any
+
+from tortoise.contrib.test import TestCase
+from tortoise.transactions import in_transaction
+
+from app.core import config
+from app.core.exceptions import AppError, ErrorCode
+from app.models.documents import MedicalDocument
+from app.models.drugs import Drug
+from app.models.enums import (
+    DocumentStatus,
+    DocumentType,
+    DoseConditionType,
+    DrugDataSource,
+    ScheduleStatus,
+    TimeBasis,
+)
+from app.models.intake import IntakeLog
+from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.models.users import User
+from app.services.prescription_service import PrescriptionValidationError, create_prescription
+
+KST = config.TIMEZONE
+NOW = datetime(2026, 11, 20, 18, 0, tzinfo=KST)  # 명세 예시: 11/20 18:00 등록
+
+
+def drug_line(**kw: Any) -> dict[str, Any]:
+    line: dict[str, Any] = {
+        "drug_id": None,
+        "drug_name": "다올정 10mg",
+        "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
+        "times_per_day": 3,
+        "total_days": 3,
+        "dosage": {
+            "parsed_by": "user",
+            "as_needed": False,
+            "doses": [
+                {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},
+                {"dose_no": 2, "meal": "lunch", "timing": "after_meal", "offset_min": 30},
+                {"dose_no": 3, "meal": "dinner", "timing": "after_meal", "offset_min": 30},
+            ],
+            "cycle": {"type": "daily", "start_date": "2026-11-20"},
+        },
+    }
+    line.update(kw)
+    return line
+
+
+def ocr_line(**kw: Any) -> dict[str, Any]:
+    line = drug_line(**kw)
+    line["dosage"]["parsed_by"] = "rule"
+    return line
+
+
+class CreatePrescriptionTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="kakao-rx", nickname="처방테스터")
+        self.drug = await self.make_drug("200000001", "다올정 10밀리그램", is_oral=True)
+
+    async def make_drug(self, item_seq: str, name: str, *, is_oral: bool | None) -> Drug:
+        return await Drug.create(
+            item_seq=item_seq, item_name=name, item_name_norm=name.replace(" ", ""), is_oral=is_oral,
+            data_fetched_at=date(2026, 11, 1), data_source=DrugDataSource.EASY_DRUG,
+        )  # fmt: skip
+
+    async def create(
+        self,
+        drugs: list[dict[str, Any]],
+        *,
+        source: str = "manual",
+        now: datetime = NOW,
+        document_id: int | None = None,
+        **body: Any,
+    ):
+        async with in_transaction() as conn:
+            return await create_prescription(
+                conn, self.user.id, {"drugs": drugs, **body},
+                source=source, now=now, medical_document_id=document_id,  # type: ignore[arg-type]
+            )  # fmt: skip
+
+    # ---- 명세 예시 -------------------------------------------------------------------
+    async def test_spec_example_three_times_three_days(self):
+        result = await self.create([drug_line(drug_id=self.drug.id)])
+
+        # 18:00 등록 → 11/20 19:00 1개 + 11/21 3개 + 11/22 3개 = 7개
+        assert result.intake_count == 7
+        assert result.first_intake_at == datetime(2026, 11, 20, 19, 0, tzinfo=KST)
+        assert result.conditions_to_confirm == []
+        assert result.guide_ids == {}  # 가이드 연결 전
+        item = result.items[0]
+        assert [s.dose_time for s in item.schedules] == ["08:30", "13:00", "19:00"]
+        assert item.schedule_status == "ok" and item.end_date == date(2026, 11, 22)
+        assert item.drug_name == "다올정 10밀리그램"  # 직접 입력은 검색 결과 이름으로 저장
+
+        rx = await Prescription.get(id=result.prescription_id)
+        assert rx.user_id == self.user.id and rx.source == "manual" and rx.status == "active"
+        saved = await PrescriptionItem.get(id=item.prescription_item_id)
+        assert saved.drug_id == self.drug.id and saved.drug_name_raw == "다올정 10밀리그램"
+        assert saved.dose_text == "1정" and saved.dose_amount == 1 and saved.dose_unit == "정"
+        assert saved.times_per_day == 3 and saved.total_days == 3 and saved.start_date == date(2026, 11, 20)
+
+        conditions = await DoseCondition.filter(prescription_item_id=saved.id).order_by("slot_no")
+        assert [(c.condition_type, c.meal, c.offset_minutes) for c in conditions] == [
+            (DoseConditionType.AFTER_MEAL, "breakfast", 30),
+            (DoseConditionType.AFTER_MEAL, "lunch", 30),
+            (DoseConditionType.AFTER_MEAL, "dinner", 30),
+        ]
+        assert all(c.user_confirmed and c.time_basis == TimeBasis.PRESCRIPTION for c in conditions)
+        schedules = await DoseSchedule.filter(dose_condition__prescription_item_id=saved.id).order_by("calculated_time")
+        assert [(s.day_type, s.calculated_time, s.status) for s in schedules] == [
+            ("weekday", time(8, 30), ScheduleStatus.OK),
+            ("weekday", time(13, 0), ScheduleStatus.OK),
+            ("weekday", time(19, 0), ScheduleStatus.OK),
+        ]
+
+        logs = await IntakeLog.filter(prescription_item_id=saved.id).order_by("log_date", "scheduled_time")
+        assert [(log.log_date.day, log.scheduled_time) for log in logs] == [
+            (20, time(19, 0)),
+            (21, time(8, 30)), (21, time(13, 0)), (21, time(19, 0)),
+            (22, time(8, 30)), (22, time(13, 0)), (22, time(19, 0)),
+        ]  # fmt: skip
+        assert all(log.status == "pending" and log.dose_text == "1정" and log.user_id == self.user.id for log in logs)
+
+    async def test_past_start_date_skips_past_slots(self):
+        # 시작일이 이틀 전이어도 지난 회차는 만들지 않고 종료일은 그대로(6장 합의)
+        line = drug_line(total_days=3)
+        line["dosage"]["cycle"]["start_date"] = "2026-11-18"
+        result = await self.create([line])
+        assert result.items[0].end_date == date(2026, 11, 20)
+        assert result.intake_count == 1  # 11/20 19:00 하나
+
+    async def test_registered_at_slot_time_includes_that_slot(self):
+        result = await self.create([drug_line(total_days=1)], now=datetime(2026, 11, 20, 19, 0, tzinfo=KST))
+        assert result.intake_count == 1
+
+    async def test_bedtime_and_as_needed(self):
+        bedtime = drug_line(times_per_day=1, drug_name="새싹캡슐")
+        bedtime["dosage"]["doses"] = [{"dose_no": 1, "meal": None, "timing": "bedtime", "offset_min": None}]
+        syrup = drug_line(
+            times_per_day=3,
+            drug_name="햇살시럽",
+            dose_per_time={"text": "", "min": 5, "max": 5, "unit": "mL", "parsed": True},
+        )
+        syrup["dosage"].update(as_needed=True, doses=[])
+
+        result = await self.create([bedtime, syrup])
+
+        b, s = result.items
+        assert [x.dose_time for x in b.schedules] == ["23:00"] and b.schedule_status == "ok"
+        assert s.is_as_needed and s.schedule_status is None and s.schedules == []
+        assert s.dose_text == "5mL"  # 비운 text는 min + unit으로 채움
+        cond = await DoseCondition.get(prescription_item_id=s.prescription_item_id)
+        assert cond.slot_no == 1 and cond.condition_type == DoseConditionType.AS_NEEDED
+        assert not await DoseSchedule.filter(dose_condition_id=cond.id).exists()
+        assert not await IntakeLog.filter(prescription_item_id=s.prescription_item_id).exists()
+        assert result.intake_count == 3  # 취침 전 11/20·21·22
+
+    async def test_manual_memo_and_hospital(self):
+        result = await self.create([drug_line()], hospital_name=" 다올내과 ", memo="아침에 먹기")
+        rx = await Prescription.get(id=result.prescription_id)
+        assert rx.hospital_name == "다올내과" and rx.memo == "아침에 먹기" and rx.document_id is None
+
+    # ---- OCR 확정 경로 ------------------------------------------------------------------
+    async def make_document(self) -> MedicalDocument:
+        return await MedicalDocument.create(
+            user_id=self.user.id, doc_type=DocumentType.PRESCRIPTION, status=DocumentStatus.OCR_DONE,
+            image_delete_due_at=NOW + timedelta(hours=3), parsed_result="{}", masked_lines="[]",
+        )  # fmt: skip
+
+    async def test_ocr_confirm_marks_document_and_fills_meals(self):
+        doc = await self.make_document()
+        line = ocr_line(raw_text="다올정 1정 3회 3일", instruction_text="식후30분")
+        for d in line["dosage"]["doses"]:
+            d["meal"] = None  # 1일 3회 식후는 아침·점심·저녁으로 채움(확인 필요 아님)
+
+        result = await self.create([line], source="ocr", document_id=doc.id, hospital_name="다올내과")
+
+        assert result.conditions_to_confirm == [] and result.intake_count == 7
+        rx = await Prescription.get(id=result.prescription_id)
+        assert rx.source == "ocr" and rx.document_id == doc.id and rx.memo is None
+        item = await PrescriptionItem.get(id=result.items[0].prescription_item_id)
+        assert item.source_text == "다올정 1정 3회 3일" and item.drug_name_raw == "다올정 10mg"
+        conditions = await DoseCondition.filter(prescription_item_id=item.id).order_by("slot_no")
+        assert [c.meal for c in conditions] == ["breakfast", "lunch", "dinner"]
+        assert all(c.source_phrase == "식후30분" and c.parsed_by == "rule" for c in conditions)
+
+        doc = await MedicalDocument.get(id=doc.id)
+        assert doc.status == DocumentStatus.CONFIRMED and doc.confirmed_at == NOW
+        assert doc.parsed_result is None and doc.masked_lines is None
+
+    async def test_ocr_unknown_conditions_need_check_and_no_logs(self):
+        line = ocr_line(times_per_day=2)
+        line["dosage"]["doses"] = [
+            {"dose_no": 1, "meal": None, "timing": "after_meal", "offset_min": 30},  # 1일 2회 끼니 모름
+            {"dose_no": 2, "meal": None, "timing": None, "offset_min": None},  # 조건 모름
+        ]
+        result = await self.create([line], source="ocr")
+
+        item = result.items[0]
+        assert item.schedule_status == "needs_check" and [s.dose_time for s in item.schedules] == [None, None]
+        assert [(c.dose_no, c.reason) for c in result.conditions_to_confirm] == [
+            (1, "meal_unknown"),
+            (2, "timing_unknown"),
+        ]
+        assert result.intake_count == 0 and result.first_intake_at is None
+        conditions = await DoseCondition.filter(prescription_item_id=item.prescription_item_id).order_by("slot_no")
+        assert [(c.time_basis, c.user_confirmed) for c in conditions] == [
+            (TimeBasis.NEEDS_CHECK, True),
+            (TimeBasis.NEEDS_CHECK, False),
+        ]
+        schedules = await DoseSchedule.filter(dose_condition__prescription_item_id=item.prescription_item_id)
+        assert {s.status for s in schedules} == {ScheduleStatus.NEEDS_CHECK}
+        assert all(s.calculated_time is None for s in schedules)
+
+    async def test_ocr_ended_prescription_is_saved_without_logs(self):
+        line = ocr_line(total_days=1)
+        line["dosage"]["cycle"]["start_date"] = "2026-11-01"
+        result = await self.create([line], source="ocr")
+        assert result.intake_count == 0
+
+    # ---- 에러 ----------------------------------------------------------------------------
+    async def assert_nothing_saved(self):
+        assert not await Prescription.filter(user_id=self.user.id).exists()
+
+    async def test_validation_error_collects_all_drugs(self):
+        with self.assertRaises(PrescriptionValidationError) as e:
+            await self.create([drug_line(total_days=0), drug_line(drug_name="")])
+        assert e.exception.fields == {
+            "drugs[0].total_days": "복용 일수는 1~365일로 입력해 주세요",
+            "drugs[1].drug_name": "약 이름을 입력해 주세요",
+        }
+        await self.assert_nothing_saved()
+
+    async def test_empty_drugs(self):
+        with self.assertRaises(PrescriptionValidationError) as e:
+            await self.create([])
+        assert e.exception.fields == {"drugs": "약을 1개 이상 입력해 주세요"}
+
+    async def test_bad_dict_shape_becomes_validation_error(self):
+        with self.assertRaises(PrescriptionValidationError) as e:
+            await self.create([drug_line(total_days="abc")])
+        assert "drugs[0].total_days" in e.exception.fields
+
+    async def test_drug_not_found(self):
+        with self.assertRaises(AppError) as e:
+            await self.create([drug_line(drug_id=999_999)])
+        assert e.exception.code == ErrorCode.DRUG_NOT_FOUND and e.exception.status_code == 422
+        await self.assert_nothing_saved()
+
+    async def test_not_oral_drug_rejected(self):
+        patch = await self.make_drug("200000002", "다올패치", is_oral=False)
+        unknown = await self.make_drug("200000003", "다올액", is_oral=None)  # 모르면 막지 않음
+        with self.assertRaises(PrescriptionValidationError) as e:
+            await self.create(
+                [drug_line(drug_id=self.drug.id), drug_line(drug_id=patch.id), drug_line(drug_id=unknown.id)]
+            )
+        assert e.exception.fields == {"drugs[1].drug_id": "먹는 약만 등록할 수 있어요"}
+
+    async def test_manual_already_ended(self):
+        line = drug_line(total_days=3)
+        line["dosage"]["cycle"]["start_date"] = "2026-11-17"  # 종료일 11/19 < 오늘 11/20
+        with self.assertRaises(AppError) as e:
+            await self.create([line])
+        assert e.exception.code == ErrorCode.PRESCRIPTION_ALREADY_ENDED
+        await self.assert_nothing_saved()
