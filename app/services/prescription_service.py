@@ -15,7 +15,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.exceptions import AppError, ErrorCode, field_key, field_message
-from app.dtos.prescriptions import (
+from app.dtos.prescription import (
     ConditionToConfirm,
     CreatedItem,
     CreatedSchedule,

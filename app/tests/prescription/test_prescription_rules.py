@@ -3,7 +3,7 @@
 from datetime import date, time
 from decimal import Decimal
 
-from app.dtos.prescriptions import DoseIn, DrugIn
+from app.dtos.prescription import DoseIn, DrugIn
 from app.services.prescription_service import (
     calculate_schedule,
     end_date_of,
