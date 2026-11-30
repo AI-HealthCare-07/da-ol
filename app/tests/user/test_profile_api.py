@@ -106,7 +106,7 @@ class TestCompleteProfile(TestCase):
     async def test_future_birth_date(self):
         tomorrow = kst_today() + timedelta(days=1)
         await self.assert_validation_error(
-            profile_body(birth_date=tomorrow.isoformat()), {"birth_date": "오늘 이전 날짜를 입력해 주세요"}
+            profile_body(birth_date=tomorrow.isoformat()), {"birth_date": "미래 날짜는 입력할 수 없어요"}
         )
 
     async def test_birth_date_before_1900(self):

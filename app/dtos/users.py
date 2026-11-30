@@ -41,7 +41,7 @@ class ProfileRequest(BaseModel):
         if v < MIN_BIRTH_DATE:
             raise UserMessageError("1900년 1월 1일 이후 날짜를 입력해 주세요")
         if v > today:
-            raise UserMessageError("오늘 이전 날짜를 입력해 주세요")
+            raise UserMessageError("미래 날짜는 입력할 수 없어요")
         if v > today - relativedelta(years=MIN_AGE):  # 14번째 생일 당일부터 가입 가능
             raise UserMessageError("만 14세 이상만 가입할 수 있어요")
         return v
