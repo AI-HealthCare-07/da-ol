@@ -8,7 +8,7 @@ from app.dependencies.security import get_request_user
 from app.main import app
 from app.models.drugs import Drug
 from app.models.users import User
-from app.tests.drugs.test_drug_repository import add_drug
+from app.tests.drug.test_drug_repository import add_drug
 
 URL = "/api/v1/drugs"
 ITEM_KEYS = {
