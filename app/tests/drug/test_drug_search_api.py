@@ -80,6 +80,17 @@ class DrugSearchApiTest(TestCase):
             assert body["code"] == ErrorCode.VALIDATION_ERROR
             assert body["fields"] == {field: message}, params
 
+    async def test_q_and_limit_errors_come_together(self):
+        # 다른 API처럼 틀린 칸을 한 번에 모두 내려줌(q 검사가 라우터 안에서 따로 돌면 limit만 나옴)
+        cases = [
+            ({"q": "", "limit": 50}, {"q": "1자 이상 입력해 주세요", "limit": "20 이하로 입력해 주세요"}),
+            ({"q": "가" * 51, "limit": 0}, {"q": "50자 이하로 입력해 주세요", "limit": "1 이상으로 입력해 주세요"}),
+        ]
+        for params, fields in cases:
+            response = await get(params)
+            assert response.status_code == 422, params
+            assert response.json()["fields"] == fields, params
+
     async def test_spaces_do_not_count_toward_50(self):
         # 공백을 뺀 50자는 통과
         response = await get({"q": " ".join("가" * 50)})
