@@ -540,7 +540,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
         "prescription_item_id": 1304,
         "drug_name": "물방울정",
         "dose_text": "1정",
-        "condition_summary": "1일 2회 식후 30분",
+        "condition_summary": "1일 2회 식후 30분 · 끼니 확인 필요",
         "schedule_status": "needs_check",
         "reason": "meal_unknown",
         "conditions": [
@@ -582,7 +582,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `meal_unknown`의 `conditions`에는 `needs_check`인 회차만 `dose_no` 순으로 담습니다. 회차의 `reason`은 `create_prescription()`의 `ConditionToConfirm.reason`과 같은 값입니다: `dose_conditions.condition_type`이 `NULL`이면 `timing_unknown`, 식전·식후인데 `meal`이 `NULL`이면 `meal_unknown`. `timing`·`offset_min`은 지금 저장된 값입니다.
   - 홈은 `meal_unknown` 회차마다 `PATCH /dose-conditions/{condition_id}`(6장)를 따로 부릅니다. 끼니만 고르고 `timing`·`offset_min`은 받은 값을 그대로 보냅니다.
   - 한 약의 회차를 모두 고르면 `recalculate_schedule()`이 시간표와 복용 기록을 만들어 그 약이 `slots`로 옮겨갑니다. 홈은 PATCH 응답 뒤 `GET /home?date=`(5장)를 다시 불러 화면을 갱신합니다.
-  - 문구는 서버가 `dose_conditions`로 만든 표시용 값이고, 프론트는 그대로 보여줍니다. `slots` 안의 `condition_label`은 회차 하나의 문구(`아침 식후 30분`)로 `format_condition_label()`이, `as_needed_items`·`schedule_check_items`의 `condition_summary`는 약 한 줄의 문구(`필요시 (하루 최대 3회)`, `1일 2회 식후 30분`)로 `format_condition_summary()`가 만듭니다. 두 함수는 `app/services/prescription_query.py`에 두고 4·5장이 같이 씁니다(문구 규칙은 5-0, 11/23 민정님 리뷰).
+  - 문구는 서버가 `dose_conditions`로 만든 표시용 값이고, 프론트는 그대로 보여줍니다. `slots` 안의 `condition_label`은 회차 하나의 문구(`아침 식후 30분`)로 `format_condition_label()`이, `as_needed_items`·`schedule_check_items`의 `condition_summary`는 약 한 줄의 문구(`필요시 (하루 최대 3회)`, `1일 2회 아침·저녁 식후 30분`)로 `format_condition_summary()`가 만듭니다. 두 함수는 `app/services/prescription_query.py`에 두고 4·5장이 같이 씁니다(문구 규칙은 5-0, 11/23 민정님 리뷰).
 
 ### [PATCH] /api/v1/intakes/{intake_id}
 - 설명: 복용 기록을 체크하거나 취소합니다. 그날 복용을 모두 마치면 꽃이 핍니다. (2번 예시를 이어서 확정)
@@ -1036,8 +1036,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `dose_per_time` | `prescription_items.dose_text`를 `parse_dose_text()`(6-4)로 읽은 `{text, min, max, unit, parsed}` |
 | `end_date` | `start_date + total_days − 1`(ERD에 칸 없음, 4장과 같음) |
 | `remaining_days` | 오늘이 복용 기간 안이면 `end_date − 오늘 + 1`, 시작 전이면 `total_days`, 끝났으면 `0` |
-| `condition_label` | `format_condition_label()`. 회차 하나의 문구: `아침 식후 30분`, `저녁 식전 30분`, `취침 전`, 확인 필요면 `복용 조건 확인 필요`(`timing_unknown`) 또는 `식후 30분 · 끼니 확인 필요`(`meal_unknown`) |
-| `condition_summary` | `format_condition_summary()`. 약 한 줄의 문구: `1일 3회 식후 30분`, `1일 2회 · 아침 식후 30분, 취침 전`, `필요시 (하루 최대 3회)`, `복용 조건 확인 필요`. 회차 조건이 모두 같으면 묶어서, 다르면 회차 문구를 이어서 씁니다 |
+| `condition_label` | `format_condition_label()`. 회차 하나의 문구: `아침 식후 30분`, `저녁 식전 30분`, `취침 전`, 확인 필요면 `복용 조건 확인 필요`(`timing_unknown`) 또는 `식후 30분 · 끼니 확인 필요`(`meal_unknown`). 식전·식후 0분이면 분을 빼고 `아침 식후`로 씁니다 |
+| `condition_summary` | `format_condition_summary()`. 약 한 줄의 문구: `1일 3회 식후 30분`, `1일 2회 · 아침 식후 30분, 취침 전`, `필요시 (하루 최대 3회)`, `복용 조건 확인 필요`. 회차 조건이 모두 같으면 묶어서, 다르면 회차 문구를 이어서 씁니다. 식전·식후를 묶을 때 세 끼니를 다 먹는 게 아니면 끼니를 붙입니다: `1일 2회 아침·저녁 식후 30분`, `1일 1회 아침 식후 30분`(세 끼니 모두면 `1일 3회 식후 30분`) |
 | `schedule_status` | 약 단위 `ok / needs_check / null(필요시)`(4-9 12) |
 | `reason` | 회차: `condition_type`이 `NULL`이면 `timing_unknown`, 식전·식후인데 `meal`이 `NULL`이면 `meal_unknown`, 그 외 `null`. 약: 회차 하나라도 `timing_unknown`이면 `timing_unknown`, 아니면 `meal_unknown`, `ok`이면 `null`(4장 `GET /intakes`와 같음) |
 | 복용 중 | 시작일과 상관없이 종료일이 오늘 이후인 약. 처방은 복용 중인 약이 하나라도 있으면 복용 중입니다(7-4 '복용 중인 약' 공용 함수와 같은 기준). 1차는 `prescriptions.status`를 바꾸는 작업이 없어서 목록은 날짜로 계산합니다 |
@@ -1116,7 +1116,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "prescription_item_id": 1304,
         "drug_name": "물방울정",
         "dose_text": "1정",
-        "condition_summary": "1일 2회 식후 30분",
+        "condition_summary": "1일 2회 식후 30분 · 끼니 확인 필요",
         "schedule_status": "needs_check",
         "reason": "meal_unknown",
         "conditions": [
@@ -1349,16 +1349,15 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 관련 요구사항: REQ-OCR-004, REQ-MED-008, REQ-GUIDE-001, REQ-VERI-001
 - 부르는 곳: 7-7 `run_guide_generation()`(유정), 7-1 조회(`how_to_take` 채우기), 6장 `verify_guide()`의 `prescription` 입력(채민)
 - 관련 테이블: `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `drugs`
-- 위치(제안): `app/services/prescription_query.py`
-- 시그니처:
+- 위치: `app/services/prescription_query.py` (반환 타입은 `app/dtos/prescription.py`의 `ConfirmedPrescription`)
+- 시그니처 (Tortoise라 DB 세션을 넘기지 않습니다):
 
   ```python
   async def get_confirmed_prescription(
-      db: AsyncSession,
       prescription_id: int,
       *,
       user_id: int | None = None,   # 넘기면 소유 확인. 백그라운드 작업은 None
-  ) -> dict: ...
+  ) -> ConfirmedPrescription: ...
   ```
 - 반환: `GET /prescriptions/{prescription_id}` 응답에서 화면 전용 칸(`memo`, `guide`, `created_at`, `uses_default_routine`, `is_active`)을 뺀 값입니다. AI 파트 기획 문서 4-3 확정본·4-9 형식이며 칸 이름은 6·7장과 같습니다.
 
@@ -1373,6 +1372,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
               "prescription_item_id": 1301,
               "drug_id": 1024,               # 없으면 None
               "drug_name": "다올정 10mg",     # 5-0 표시 규칙
+              "drug_name_raw": "다올정10mg",   # 처방전에 적힌 이름 그대로(항상 채움). 검증의 허용 이름
               "ingredient_name": "다올성분",
               "has_public_data": True,
               "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
@@ -1391,14 +1391,16 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       ],
   }
   ```
-- 에러: 처방이 없거나 `user_id`가 다르면 `PrescriptionNotFound`를 던집니다. API에서는 `NOT_FOUND`(404)로 바꾸고, 7-7에서는 그 가이드를 `failed`로 처리합니다.
+- 에러: 처방이 없거나 `user_id`가 다르면 `PrescriptionNotFoundError`를 던집니다. API에서는 `NOT_FOUND`(404)로 바꾸고, 7-7에서는 그 가이드를 `failed`로 처리합니다.
 - 비고:
   - 7-1은 가이드를 조회할 때마다 이 함수로 `how_to_take`를 채웁니다.
-  - 처방 상세 API와 같은 조회 함수 하나(`load_prescription(db, prescription_id)`)를 쓰고, 반환 모양만 다르게 만듭니다. 한 번의 조회로 약·회차·시간표·`drugs`를 함께 읽습니다(N+1 방지).
+  - 처방 상세 API와 같은 조회 함수 하나(`load_prescription(prescription_id)`)를 쓰고, 반환 모양만 다르게 만듭니다. 한 번의 조회로 약·회차·시간표·`drugs`를 함께 읽습니다(N+1 방지).
   - `dose_per_time`의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `dose_text`를 `parse_dose_text()`(6-4, 채민)로 읽어 만듭니다(7-7 비고·6장 답변). 같은 글자면 항상 같은 결과입니다.
   - `dose_time`은 `dose_schedules`를 읽기만 합니다(계산은 4장 `calculate_schedule()`).
   - 값은 JSON으로 바로 넣을 수 있도록 날짜를 문자열로, `Decimal`을 숫자로 바꿔 돌려줍니다(가이드 프롬프트·검증 입력용).
   - DB를 바꾸지 않고 커밋하지 않습니다.
+  - `condition_summary` 문구에서 5-0에 없던 경우: 같은 조건인데 끼니가 하나라도 비어 있으면 `1일 2회 식후 30분 · 끼니 확인 필요`, `interval_hours` 조건인데 시간이 없으면 `복용 조건 확인 필요`, "1일 N회"의 N은 저장된 회차 수입니다.
+  - 시간표(`dose_schedules`) 행이 없는 회차는 `schedule_status: needs_check`, `dose_time: null`로 돌려줍니다.
 
 <!-- 설아 END -->
 
@@ -2457,5 +2459,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-26 | 채민 | `PATCH /scans`: `dose_per_time`·`dosage`에 `null`이 오면 422, 용량을 비우면 `{"text": ""}`로 보냄(읽을 수 없는 용량과 같게), 안 바꾼 칸은 빼고 보냄(설아님과 정함) |
 | 2026-11-26 | 민정 | 1-1 `VALIDATION_ERROR` 응답 예시·필드 경로(대괄호)·대표 문구 추가, 4-1 `/auth/refresh` 비고에 재발급 때 만료일 14일 갱신 추가(#46 리뷰, #50) |
 | 2026-11-27 | 민정 | 1-1 `METHOD_NOT_ALLOWED`(405) 추가, 없는 주소 404·서버 오류 500도 1-1 형식으로 내려준다는 내용과 깨진 JSON의 칸 이름 `body`, 깨진 업로드 본문 400도 같은 모양 추가(#52 리뷰) |
-| 2026-11-30 | 민정 | 1-1 `VALIDATION_ERROR`: `UserMessageError` 문구만 ... (#109 리뷰) |
-| 2026-11-30 | 채민 | 6장 `GET /drugs`(#80 리뷰): 설명을 상품명 검색으로 ... |
+| 2026-11-30 | 민정 | 1-1 `VALIDATION_ERROR`: `UserMessageError` 문구만 `fields`에 그대로 내보내는 규칙 추가, 4장 `POST /users/me/profile` 칸별 사유·409 문구 추가(#109 리뷰) |
+| 2026-11-30 | 채민 | 6장 `GET /drugs`(#80 리뷰): 설명을 상품명 검색으로 고침(성분명 검색은 2차), 비고에 먹는 약 거르기(직접 입력은 `is_oral = false`만 빼고 `null`은 남김, OCR 매칭은 거르지 않음) 추가, `q`·`limit` 에러가 함께 오는 것 명시 |
+| 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 구현에 맞춤(#74): Tortoise라 `db` 인자 제거, 반환 타입 `ConfirmedPrescription`(`app/dtos/prescription.py`), 에러 이름 `PrescriptionNotFoundError`, `load_prescription(prescription_id)`, `condition_summary` 추가 경우·시간표 없는 회차 처리 비고 |
+| 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 반환에 `drug_name_raw` 추가(채민님 리뷰: `verify_guide()` VERI-004 ⓑ 허용 이름) |
+| 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`). 4장 `GET /intakes` 예시·비고와 5장 홈 예시의 문구도 함수 결과에 맞춤(민정님 섹션은 확인 요청) |
