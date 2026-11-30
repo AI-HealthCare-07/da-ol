@@ -171,7 +171,7 @@ flowchart LR
 | --- | --- | --- |
 | 프론트 | `npm run dev` + 개발 서버 프록시(`/api` → `localhost:8000`) | nginx가 빌드 파일 서빙 |
 | 파일 저장 | 로컬 폴더 | S3 |
-| 설정 | `envs/.local.env` | `envs/.prod.env` (LLM·OCR·카카오 키는 배포할 때 EC2에서) |
+| 설정 | `.env` (프로젝트 맨 위) | `envs/.prod.env` (LLM·OCR·카카오 키는 배포할 때 EC2에서) |
 | AWS 계정 | 쓰지 않음 — 12/18까지 로컬에서 끝냄 | 배포할 만한 상태가 되면 팀장이 만듦 |
 
 ## 6. 아직 할 일·정할 것
