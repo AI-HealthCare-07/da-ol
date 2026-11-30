@@ -540,7 +540,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
         "prescription_item_id": 1304,
         "drug_name": "물방울정",
         "dose_text": "1정",
-        "condition_summary": "1일 2회 식후 30분",
+        "condition_summary": "1일 2회 식후 30분 · 끼니 확인 필요",
         "schedule_status": "needs_check",
         "reason": "meal_unknown",
         "conditions": [
@@ -582,7 +582,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `meal_unknown`의 `conditions`에는 `needs_check`인 회차만 `dose_no` 순으로 담습니다. 회차의 `reason`은 `create_prescription()`의 `ConditionToConfirm.reason`과 같은 값입니다: `dose_conditions.condition_type`이 `NULL`이면 `timing_unknown`, 식전·식후인데 `meal`이 `NULL`이면 `meal_unknown`. `timing`·`offset_min`은 지금 저장된 값입니다.
   - 홈은 `meal_unknown` 회차마다 `PATCH /dose-conditions/{condition_id}`(6장)를 따로 부릅니다. 끼니만 고르고 `timing`·`offset_min`은 받은 값을 그대로 보냅니다.
   - 한 약의 회차를 모두 고르면 `recalculate_schedule()`이 시간표와 복용 기록을 만들어 그 약이 `slots`로 옮겨갑니다. 홈은 PATCH 응답 뒤 `GET /home?date=`(5장)를 다시 불러 화면을 갱신합니다.
-  - 문구는 서버가 `dose_conditions`로 만든 표시용 값이고, 프론트는 그대로 보여줍니다. `slots` 안의 `condition_label`은 회차 하나의 문구(`아침 식후 30분`)로 `format_condition_label()`이, `as_needed_items`·`schedule_check_items`의 `condition_summary`는 약 한 줄의 문구(`필요시 (하루 최대 3회)`, `1일 2회 식후 30분`)로 `format_condition_summary()`가 만듭니다. 두 함수는 `app/services/prescription_query.py`에 두고 4·5장이 같이 씁니다(문구 규칙은 5-0, 11/23 민정님 리뷰).
+  - 문구는 서버가 `dose_conditions`로 만든 표시용 값이고, 프론트는 그대로 보여줍니다. `slots` 안의 `condition_label`은 회차 하나의 문구(`아침 식후 30분`)로 `format_condition_label()`이, `as_needed_items`·`schedule_check_items`의 `condition_summary`는 약 한 줄의 문구(`필요시 (하루 최대 3회)`, `1일 2회 아침·저녁 식후 30분`)로 `format_condition_summary()`가 만듭니다. 두 함수는 `app/services/prescription_query.py`에 두고 4·5장이 같이 씁니다(문구 규칙은 5-0, 11/23 민정님 리뷰).
 
 ### [PATCH] /api/v1/intakes/{intake_id}
 - 설명: 복용 기록을 체크하거나 취소합니다. 그날 복용을 모두 마치면 꽃이 핍니다. (2번 예시를 이어서 확정)
@@ -1116,7 +1116,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "prescription_item_id": 1304,
         "drug_name": "물방울정",
         "dose_text": "1정",
-        "condition_summary": "1일 2회 식후 30분",
+        "condition_summary": "1일 2회 식후 30분 · 끼니 확인 필요",
         "schedule_status": "needs_check",
         "reason": "meal_unknown",
         "conditions": [
@@ -2459,7 +2459,6 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-26 | 민정 | 1-1 `VALIDATION_ERROR` 응답 예시·필드 경로(대괄호)·대표 문구 추가, 4-1 `/auth/refresh` 비고에 재발급 때 만료일 14일 갱신 추가(#46 리뷰, #50) |
 | 2026-11-27 | 민정 | 1-1 `METHOD_NOT_ALLOWED`(405) 추가, 없는 주소 404·서버 오류 500도 1-1 형식으로 내려준다는 내용과 깨진 JSON의 칸 이름 `body`, 깨진 업로드 본문 400도 같은 모양 추가(#52 리뷰) |
 | 2026-11-30 | 민정 | 1-1 `VALIDATION_ERROR`: `UserMessageError` 문구만 `fields`에 그대로 내보내는 규칙 추가, 4장 `POST /users/me/profile` 칸별 사유·409 문구 추가(#109 리뷰) |
-
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 구현에 맞춤(#74): Tortoise라 `db` 인자 제거, 반환 타입 `ConfirmedPrescription`(`app/dtos/prescription.py`), 에러 이름 `PrescriptionNotFoundError`, `load_prescription(prescription_id)`, `condition_summary` 추가 경우·시간표 없는 회차 처리 비고 |
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 반환에 `drug_name_raw` 추가(채민님 리뷰: `verify_guide()` VERI-004 ⓑ 허용 이름) |
-| 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`) |
+| 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`). 4장 `GET /intakes` 예시·비고와 5장 홈 예시의 문구도 함수 결과에 맞춤(민정님 섹션은 확인 요청) |
