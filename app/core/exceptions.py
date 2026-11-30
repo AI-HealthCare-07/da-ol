@@ -107,6 +107,11 @@ def field_key(loc: tuple[int | str, ...]) -> str:
 
 
 def field_message(error: dict[str, Any]) -> str:
+    if error.get("type") == "value_error":
+        # DTO 검사에서 raise ValueError("문구")로 정한 문구를 그대로 내려줍니다(예: "만 14세 이상만 가입할 수 있어요").
+        # 회원 화면에 그대로 보이므로 ValueError 문구는 회원이 읽을 문장으로 씁니다.
+        cause = (error.get("ctx") or {}).get("error")
+        return str(cause) if cause is not None and str(cause) else DEFAULT_FIELD_MESSAGE
     template = FIELD_MESSAGES.get(error.get("type", ""))
     if template is None:
         return DEFAULT_FIELD_MESSAGE
