@@ -14,7 +14,22 @@
       "Bash(* .local.env*)",
       "Bash(*/.prod.env*)",
       "Bash(* .prod.env*)",
-      "Bash(*.env.local*)"
+      "Bash(*.env.local*)",
+      "Bash(*.env.*.local*)",
+      "PowerShell(* .env)",
+      "PowerShell(* .env *)",
+      "PowerShell(*/.env)",
+      "PowerShell(*/.env *)",
+      "PowerShell(*/.local.env*)",
+      "PowerShell(* .local.env*)",
+      "PowerShell(*/.prod.env*)",
+      "PowerShell(* .prod.env*)",
+      "PowerShell(*.env.local*)",
+      "PowerShell(*.env.*.local*)",
+      "PowerShell(*\\.env)",
+      "PowerShell(*\\.env *)",
+      "PowerShell(*\\.local.env*)",
+      "PowerShell(*\\.prod.env*)"
     ]
   }
 }
