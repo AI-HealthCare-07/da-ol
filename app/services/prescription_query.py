@@ -4,9 +4,13 @@
 - format_condition_label/summary(): 복용 조건 표시 문구. 4장 홈·복용 기록(민정)과 같이 씀 (규칙은 명세 5-0)
 """
 
+from datetime import timedelta
 from typing import NamedTuple
 
-from app.models.enums import DoseConditionType, MealType
+from app.dtos.prescription import ConfirmedDose, ConfirmedDrug, ConfirmedPrescription
+from app.models.enums import DayType, DoseConditionType, MealType, ScheduleStatus
+from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.services.text_rules import parse_dose_text
 
 NEEDS_CHECK_LABEL = "복용 조건 확인 필요"
 MEAL_UNKNOWN_SUFFIX = " · 끼니 확인 필요"
@@ -100,3 +104,111 @@ def format_condition_summary(times_per_day: int | None, conditions: list[Conditi
 
     labels = ", ".join(format_condition_label(*c) for c in conditions)
     return f"1일 {n}회 · {labels}"
+
+
+# ---------------------------------------------------------------------------
+# get_confirmed_prescription() — 확정 처방 조회 (명세 5장 [내부])
+# ---------------------------------------------------------------------------
+class PrescriptionNotFoundError(Exception):
+    """처방이 없거나 다른 회원의 처방. API는 NOT_FOUND(404)로, 가이드 생성(7-7)은 failed로 바꿉니다."""
+
+    def __init__(self, prescription_id: int) -> None:
+        super().__init__(f"prescription {prescription_id} not found")
+        self.prescription_id = prescription_id
+
+
+async def load_prescription(prescription_id: int) -> Prescription | None:
+    """처방 + 약 + 공공데이터 약 + 회차 조건 + 시간표를 함께 읽습니다(N+1 방지).
+
+    처방 상세 API(GET /prescriptions/{id})도 이 함수로 읽고 반환 모양만 다르게 만듭니다.
+    """
+    return await Prescription.get_or_none(id=prescription_id).prefetch_related(
+        "items__drug", "items__conditions__schedules"
+    )
+
+
+def _dose_reason(condition: DoseCondition) -> str | None:
+    if condition.condition_type is None:
+        return "timing_unknown"
+    if condition.condition_type in MEAL_CONDITIONS and condition.meal is None:
+        return "meal_unknown"
+    return None
+
+
+def _weekday_schedule(condition: DoseCondition) -> DoseSchedule | None:
+    """1차는 day_type = weekday 한 행만 만듭니다(ERD)."""
+    return next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
+
+
+def _build_dose(condition: DoseCondition) -> ConfirmedDose:
+    schedule = _weekday_schedule(condition)
+    reason = _dose_reason(condition)
+    if schedule is not None:
+        status = schedule.status
+    else:  # 시간표 행이 없으면 시각을 알 수 없으니 확인 필요로 봄
+        status = ScheduleStatus.NEEDS_CHECK
+    dose_time = schedule.calculated_time if schedule is not None and status == ScheduleStatus.OK else None
+    return {
+        "condition_id": condition.id,
+        "dose_no": condition.slot_no,
+        "timing": condition.condition_type.value if condition.condition_type else None,
+        "meal": condition.meal.value if condition.meal else None,
+        "offset_min": condition.offset_minutes,
+        "dose_time": dose_time.strftime("%H:%M") if dose_time else None,
+        "schedule_status": status.value,
+        "reason": reason,
+    }
+
+
+def _build_drug(item: PrescriptionItem) -> ConfirmedDrug:
+    conditions = sorted(item.conditions, key=lambda c: c.slot_no)
+    is_as_needed = any(c.condition_type == DoseConditionType.AS_NEEDED for c in conditions)
+    doses = [] if is_as_needed else [_build_dose(c) for c in conditions]
+
+    if is_as_needed:
+        schedule_status = None
+    elif not doses or any(d["schedule_status"] == ScheduleStatus.NEEDS_CHECK for d in doses):
+        schedule_status = ScheduleStatus.NEEDS_CHECK.value
+    else:
+        schedule_status = ScheduleStatus.OK.value
+
+    drug = item.drug
+    end_date = item.start_date + timedelta(days=item.total_days - 1)
+    parts = [ConditionParts(c.condition_type, c.meal, c.offset_minutes, c.interval_hours) for c in conditions]
+    return {
+        "prescription_item_id": item.id,
+        "drug_id": drug.id if drug else None,
+        "drug_name": drug.item_name if drug else item.drug_name_raw,
+        "ingredient_name": drug.ingredient_name if drug else None,
+        "has_public_data": drug is not None,
+        "dose_per_time": parse_dose_text(item.dose_text),
+        "times_per_day": item.times_per_day,
+        "total_days": item.total_days,
+        "start_date": item.start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "is_as_needed": is_as_needed,
+        "schedule_status": schedule_status,
+        "condition_summary": format_condition_summary(item.times_per_day, parts),
+        "doses": doses,
+    }
+
+
+async def get_confirmed_prescription(prescription_id: int, *, user_id: int | None = None) -> ConfirmedPrescription:
+    """확정된 처방 하나를 회차별 복용 조건·복용 시각까지 담아 돌려줍니다(명세 5장).
+
+    - user_id를 넘기면 소유를 확인합니다. 백그라운드 작업(가이드 생성)은 None.
+    - 처방이 없거나 다른 회원의 처방이면 PrescriptionNotFoundError.
+    - DB를 바꾸지 않습니다. 값은 JSON으로 바로 넣을 수 있게 날짜·시각은 문자열입니다.
+    """
+    prescription = await load_prescription(prescription_id)
+    if prescription is None or (user_id is not None and prescription.user_id != user_id):  # type: ignore[attr-defined]
+        raise PrescriptionNotFoundError(prescription_id)
+
+    items = sorted(prescription.items, key=lambda i: i.id)
+    return {
+        "prescription_id": prescription.id,
+        "user_id": prescription.user_id,  # type: ignore[attr-defined]
+        "hospital_name": prescription.hospital_name,
+        "prescribed_date": prescription.prescribed_date.isoformat() if prescription.prescribed_date else None,
+        "drugs": [_build_drug(i) for i in items],
+    }

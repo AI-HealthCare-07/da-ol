@@ -1348,16 +1348,15 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 관련 요구사항: REQ-OCR-004, REQ-MED-008, REQ-GUIDE-001, REQ-VERI-001
 - 부르는 곳: 7-7 `run_guide_generation()`(유정), 7-1 조회(`how_to_take` 채우기), 6장 `verify_guide()`의 `prescription` 입력(채민)
 - 관련 테이블: `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `drugs`
-- 위치(제안): `app/services/prescription_query.py`
-- 시그니처:
+- 위치: `app/services/prescription_query.py` (반환 타입은 `app/dtos/prescription.py`의 `ConfirmedPrescription`)
+- 시그니처 (Tortoise라 DB 세션을 넘기지 않습니다):
 
   ```python
   async def get_confirmed_prescription(
-      db: AsyncSession,
       prescription_id: int,
       *,
       user_id: int | None = None,   # 넘기면 소유 확인. 백그라운드 작업은 None
-  ) -> dict: ...
+  ) -> ConfirmedPrescription: ...
   ```
 - 반환: `GET /prescriptions/{prescription_id}` 응답에서 화면 전용 칸(`memo`, `guide`, `created_at`, `uses_default_routine`, `is_active`)을 뺀 값입니다. AI 파트 기획 문서 4-3 확정본·4-9 형식이며 칸 이름은 6·7장과 같습니다.
 
@@ -1390,14 +1389,16 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       ],
   }
   ```
-- 에러: 처방이 없거나 `user_id`가 다르면 `PrescriptionNotFound`를 던집니다. API에서는 `NOT_FOUND`(404)로 바꾸고, 7-7에서는 그 가이드를 `failed`로 처리합니다.
+- 에러: 처방이 없거나 `user_id`가 다르면 `PrescriptionNotFoundError`를 던집니다. API에서는 `NOT_FOUND`(404)로 바꾸고, 7-7에서는 그 가이드를 `failed`로 처리합니다.
 - 비고:
   - 7-1은 가이드를 조회할 때마다 이 함수로 `how_to_take`를 채웁니다.
-  - 처방 상세 API와 같은 조회 함수 하나(`load_prescription(db, prescription_id)`)를 쓰고, 반환 모양만 다르게 만듭니다. 한 번의 조회로 약·회차·시간표·`drugs`를 함께 읽습니다(N+1 방지).
+  - 처방 상세 API와 같은 조회 함수 하나(`load_prescription(prescription_id)`)를 쓰고, 반환 모양만 다르게 만듭니다. 한 번의 조회로 약·회차·시간표·`drugs`를 함께 읽습니다(N+1 방지).
   - `dose_per_time`의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `dose_text`를 `parse_dose_text()`(6-4, 채민)로 읽어 만듭니다(7-7 비고·6장 답변). 같은 글자면 항상 같은 결과입니다.
   - `dose_time`은 `dose_schedules`를 읽기만 합니다(계산은 4장 `calculate_schedule()`).
   - 값은 JSON으로 바로 넣을 수 있도록 날짜를 문자열로, `Decimal`을 숫자로 바꿔 돌려줍니다(가이드 프롬프트·검증 입력용).
   - DB를 바꾸지 않고 커밋하지 않습니다.
+  - `condition_summary` 문구에서 5-0에 없던 경우: 같은 조건인데 끼니가 하나라도 비어 있으면 `1일 2회 식후 30분 · 끼니 확인 필요`, `interval_hours` 조건인데 시간이 없으면 `복용 조건 확인 필요`, "1일 N회"의 N은 저장된 회차 수입니다.
+  - 시간표(`dose_schedules`) 행이 없는 회차는 `schedule_status: needs_check`, `dose_time: null`로 돌려줍니다.
 
 <!-- 설아 END -->
 
@@ -2455,3 +2456,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-26 | 채민 | `PATCH /scans`: `dose_per_time`·`dosage`에 `null`이 오면 422, 용량을 비우면 `{"text": ""}`로 보냄(읽을 수 없는 용량과 같게), 안 바꾼 칸은 빼고 보냄(설아님과 정함) |
 | 2026-11-26 | 민정 | 1-1 `VALIDATION_ERROR` 응답 예시·필드 경로(대괄호)·대표 문구 추가, 4-1 `/auth/refresh` 비고에 재발급 때 만료일 14일 갱신 추가(#46 리뷰, #50) |
 | 2026-11-27 | 민정 | 1-1 `METHOD_NOT_ALLOWED`(405) 추가, 없는 주소 404·서버 오류 500도 1-1 형식으로 내려준다는 내용과 깨진 JSON의 칸 이름 `body`, 깨진 업로드 본문 400도 같은 모양 추가(#52 리뷰) |
+| 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 구현에 맞춤(#74): Tortoise라 `db` 인자 제거, 반환 타입 `ConfirmedPrescription`(`app/dtos/prescription.py`), 에러 이름 `PrescriptionNotFoundError`, `load_prescription(prescription_id)`, `condition_summary` 추가 경우·시간표 없는 회차 처리 비고 |
