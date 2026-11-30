@@ -47,7 +47,7 @@ flowchart LR
 ### 처방전 등록 (시나리오 1, 4~7단계)
 
 1. `POST /scans`: 파일 검사(크기·형식·암호·손상·페이지 수) → PDF는 페이지 이미지로 펼침(무거운 작업이라 별도 스레드, #94) → `FileStore`에 원본 저장 → BackgroundTasks로 OCR 시작
-2. OCR 파이프라인: 페이지 이미지를 CLOVA OCR로 보내 글자를 받음 → `mask_text()`로 개인정보 가림 → 규칙 사전(`RuleInstructionParser`)으로 복용 조건 변환 → 공공데이터 `drugs`와 약 매칭. 프론트는 `GET /scans/{id}`를 2초마다 확인
+2. OCR 파이프라인(`run_scan_job`): 페이지 이미지를 CLOVA OCR로 보내 줄 단위 글자를 받음 → 받자마자 `mask_lines()`로 개인정보 가림 → Structurer(Claude, 프롬프트 `parse_document_v1`, #102)로 약·용량·복용법 구조화 → 규칙 사전(`RuleInstructionParser`)으로 복용 조건 변환 → 공공데이터 `drugs`와 약 매칭. 프론트는 `GET /scans/{id}`를 2초마다 확인
 3. 회원이 확인·수정 후 `POST /scans/{id}/confirm` → `create_prescription()`이 처방 저장 → **규칙 기반** 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작 → 원본 삭제
 4. 확정하지 않은 원본은 3시간 뒤 정리 작업이 삭제
 
@@ -131,10 +131,12 @@ flowchart LR
 | --- | --- | --- |
 | 업로드 직후 | S3(배포) / 로컬 폴더(개발)에 **원본** 저장 | 원본 그대로. 확정 즉시, 미확정이어도 3시간 뒤 삭제. 화면에는 인증된 API로만 내려줌(D4) |
 | 글자 인식 | 페이지 이미지를 **CLOVA OCR(네이버 클라우드)로 전송** | 원본 그대로 — 글자를 읽어야 해서 가릴 수 없음 |
-| 인식 이후 | DB 저장, Claude(구조화·가이드·챗봇)로 전송 | `mask_text()`로 이름·주민등록번호·환자번호·면허번호·연락처를 가린 뒤에만 |
+| 인식 이후 (OCR 줄) | DB(`medical_documents.masked_lines`·`parsed_result`) 저장, Claude(구조화)로 전송 | `mask_lines()`로 이름·주민등록번호·환자번호·면허번호·연락처·이메일을 가린 뒤에만. 규칙은 `mask_text()`와 같고, 두 줄로 나뉜 값(`연락처: 010-` / `0000-0000`)까지 가림 |
+| 확정·만료 후 | `medical_documents` | `parsed_result`·`masked_lines`를 비움 (만료는 #96 구현, 확정은 #103) |
 | 챗봇 질문 | DB 저장, Claude로 전송 | `mask_text()`를 거친 뒤에만 |
 
-- 건강 프로필 등 '암호화' 표시 칸은 AES-256으로 저장할 **예정**입니다(NFR-004, ERD 공통 규칙). 아직 구현 전이고, 암호화 키를 어디에 둘지 6장에서 정합니다.
+- **알려진 한계**: 이름은 '성명:'처럼 이름표가 있거나 '○○○ 님 귀하'처럼 호칭이 붙을 때만 가립니다. 이름표 없이 적힌 이름은 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
+- 건강 프로필과 `medical_documents.parsed_result`·`masked_lines` 등 '암호화' 표시 칸은 AES-256으로 저장할 **예정**입니다(NFR-004, ERD 공통 규칙, #104). 지금은 JSON 글자로 저장되고, 암호화 키를 어디에 둘지 6장에서 정합니다.
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
 
 ### D9. DB 마이그레이션
@@ -146,7 +148,7 @@ flowchart LR
 
 | 서비스 | 이유 |
 | --- | --- |
-| CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11), 다른 OCR과의 비교는 멘토님 권고 사항 |
+| CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11), 다른 OCR과의 비교는 멘토님 권고 사항. **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
 | Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
 | OpenAI Embeddings | Anthropic은 임베딩 모델을 제공하지 않아 운영진이 제공한 OpenAI 키로 `text-embedding-3-small` 사용 |
 | 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
