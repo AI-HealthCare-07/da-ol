@@ -82,6 +82,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 - 요청 본문이 JSON으로 읽을 수 없게 깨졌으면 칸 이름은 `body`입니다(`{"body": "요청 형식이 맞지 않아요"}`). 파일 업로드(multipart) 본문이 깨져서 서버가 읽지 못하면 HTTP 상태만 400이고 응답 모양은 같습니다.
 - 필드 경로: 요청 본문 기준 칸 이름을 점으로 잇고, 목록 순번은 대괄호로 씁니다(예: `drugs[1].dosage.doses[0].timing`). 순번은 보낸 목록의 순서(0부터)입니다.
 - 사유 문장: 서버가 한국어로 보내고 프론트는 그대로 띄웁니다. 한 칸에 사유가 여러 개면 첫 번째만 보냅니다.
+- DTO 검사에서 `raise UserMessageError("문구")`(`app/core/exceptions.py`)로 정한 문구는 `fields`에 그대로 나갑니다(예: "만 14세 이상만 가입할 수 있어요"). 회원 화면에 그대로 보이므로 회원이 읽을 문장으로 씁니다. 그 밖의 `ValueError`는 내부 문구가 보이지 않게 "형식이 맞지 않아요"로 나갑니다.
 - 에러 코드는 서버 코드에서 `ErrorCode` Enum으로 씁니다(글자로 직접 쓰지 않음).
 
 영역별 에러 코드는 각 섹션에서 추가합니다(예: `DOCUMENT_EXPIRED`).
@@ -400,11 +401,11 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | 필드 | 규칙 |
   | --- | --- |
   | `name` | 필수, 앞뒤 공백 제거 후 1~20자 |
-  | `birth_date` | 필수, `YYYY-MM-DD`, 1900-01-01 ~ 오늘. 만 14세 미만이면 `VALIDATION_ERROR`(`fields.birth_date`: "만 14세 이상만 가입할 수 있어요") |
+  | `birth_date` | 필수, `YYYY-MM-DD`. 사유: 1900-01-01 이전이면 "1900년 1월 1일 이후 날짜를 입력해 주세요", 오늘보다 뒤면 "미래 날짜는 입력할 수 없어요", 만 14세 미만이면 "만 14세 이상만 가입할 수 있어요"(14번째 생일 당일부터 가입 가능) |
   | `gender` | 필수, `male / female` |
-  | `consents` | `consent_type` 3종(`terms` 이용약관 / `privacy` 개인정보 수집·이용 / `sensitive_health` 민감정보(건강정보) 수집·이용)이 모두 `agreed: true`여야 합니다 |
+  | `consents` | `consent_type` 3종(`terms` 이용약관 / `privacy` 개인정보 수집·이용 / `sensitive_health` 민감정보(건강정보) 수집·이용)이 모두 `agreed: true`여야 합니다. 사유: 3종 중 빠졌거나 `false`가 있으면 "필수 약관에 모두 동의해 주세요", 같은 종류가 두 번 있으면 "같은 약관이 두 번 들어 있어요" |
 - Response Body (200): `GET /users/me`와 같은 형식이며 `is_profile_completed`가 `true`입니다.
-- 에러: `VALIDATION_ERROR`(422) 입력값 오류·필수 동의 누락 → `fields` 항목 아래에 사유 표시 / `PROFILE_ALREADY_COMPLETED`(409) → 홈으로 이동
+- 에러: `VALIDATION_ERROR`(422) 입력값 오류·필수 동의 누락 → `fields` 항목 아래에 사유 표시 / `PROFILE_ALREADY_COMPLETED`(409) "이미 추가 정보를 입력했어요" → 홈으로 이동
 - 비고:
   - `users`의 이름·생년월일·성별 저장, `user_consents` 3행 저장, `users.is_profile_completed = true`를 한 트랜잭션으로 처리합니다. `user_consents`는 (회원, 동의 종류)가 unique라 동의 종류마다 한 행입니다.
   - 이름·생년월일·성별은 이후 수정할 수 없으므로(REQ-USER-009) 두 번째 호출은 409로 막습니다.
@@ -2457,6 +2458,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-26 | 채민 | `PATCH /scans`: `dose_per_time`·`dosage`에 `null`이 오면 422, 용량을 비우면 `{"text": ""}`로 보냄(읽을 수 없는 용량과 같게), 안 바꾼 칸은 빼고 보냄(설아님과 정함) |
 | 2026-11-26 | 민정 | 1-1 `VALIDATION_ERROR` 응답 예시·필드 경로(대괄호)·대표 문구 추가, 4-1 `/auth/refresh` 비고에 재발급 때 만료일 14일 갱신 추가(#46 리뷰, #50) |
 | 2026-11-27 | 민정 | 1-1 `METHOD_NOT_ALLOWED`(405) 추가, 없는 주소 404·서버 오류 500도 1-1 형식으로 내려준다는 내용과 깨진 JSON의 칸 이름 `body`, 깨진 업로드 본문 400도 같은 모양 추가(#52 리뷰) |
+| 2026-11-30 | 민정 | 1-1 `VALIDATION_ERROR`: `UserMessageError` 문구만 `fields`에 그대로 내보내는 규칙 추가, 4장 `POST /users/me/profile` 칸별 사유·409 문구 추가(#109 리뷰) |
+
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 구현에 맞춤(#74): Tortoise라 `db` 인자 제거, 반환 타입 `ConfirmedPrescription`(`app/dtos/prescription.py`), 에러 이름 `PrescriptionNotFoundError`, `load_prescription(prescription_id)`, `condition_summary` 추가 경우·시간표 없는 회차 처리 비고 |
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 반환에 `drug_name_raw` 추가(채민님 리뷰: `verify_guide()` VERI-004 ⓑ 허용 이름) |
 | 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`) |
