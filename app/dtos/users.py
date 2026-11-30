@@ -7,6 +7,7 @@ from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel, StringConstraints, field_validator
 
 from app.core import config
+from app.core.exceptions import UserMessageError
 from app.models.enums import Gender
 from app.models.users import User
 
@@ -38,11 +39,11 @@ class ProfileRequest(BaseModel):
     def check_birth_date(cls, v: date) -> date:
         today = kst_today()
         if v < MIN_BIRTH_DATE:
-            raise ValueError("1900년 1월 1일 이후 날짜를 입력해 주세요")
+            raise UserMessageError("1900년 1월 1일 이후 날짜를 입력해 주세요")
         if v > today:
-            raise ValueError("오늘 이전 날짜를 입력해 주세요")
+            raise UserMessageError("오늘 이전 날짜를 입력해 주세요")
         if v > today - relativedelta(years=MIN_AGE):  # 14번째 생일 당일부터 가입 가능
-            raise ValueError("만 14세 이상만 가입할 수 있어요")
+            raise UserMessageError("만 14세 이상만 가입할 수 있어요")
         return v
 
     @field_validator("consents")
@@ -50,9 +51,9 @@ class ProfileRequest(BaseModel):
     def check_consents(cls, v: list[ConsentItem]) -> list[ConsentItem]:
         types = [c.consent_type for c in v]
         if len(types) != len(set(types)):
-            raise ValueError("같은 약관이 두 번 들어 있어요")
+            raise UserMessageError("같은 약관이 두 번 들어 있어요")
         if {c.consent_type for c in v if c.agreed} != REQUIRED_CONSENT_TYPES:
-            raise ValueError("필수 약관에 모두 동의해 주세요")
+            raise UserMessageError("필수 약관에 모두 동의해 주세요")
         return v
 
 
