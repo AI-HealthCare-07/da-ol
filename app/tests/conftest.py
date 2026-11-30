@@ -40,14 +40,16 @@ def get_test_db_config() -> dict[str, Any]:
 
 _generate_schemas = Tortoise.generate_schemas
 
+TEST_DB_EXTENSIONS = (
+    "vector",  # rag_chunks.embedding이 vector 타입이라 확장이 없으면 표를 만들 수 없음
+    "pg_trgm",  # 약 이름 유사도 검색(drug_repository의 similarity()·% 연산자)
+)
 
-async def generate_schemas_with_vector(*args: Any, **kwargs: Any) -> None:
-    """테스트 DB에 표를 만들기 전에 pgvector 확장을 켭니다.
 
-    rag_chunks.embedding이 vector 타입이라 확장이 없으면 표를 만들 수 없어요.
-    실제 DB는 init 마이그레이션이 확장을 켜지만, 테스트 DB는 마이그레이션 없이 모델로 바로 표를 만듭니다.
-    """
-    await connections.get(TEST_DB_LABEL).execute_script("CREATE EXTENSION IF NOT EXISTS vector;")
+async def generate_schemas_with_extensions(*args: Any, **kwargs: Any) -> None:
+    """테스트 DB에 표를 만들기 전에 확장(TEST_DB_EXTENSIONS)을 켭니다."""
+    sql = "".join(f"CREATE EXTENSION IF NOT EXISTS {name};" for name in TEST_DB_EXTENSIONS)
+    await connections.get(TEST_DB_LABEL).execute_script(sql)
     await _generate_schemas(*args, **kwargs)
 
 
@@ -57,7 +59,7 @@ def initialize(request: FixtureRequest) -> Generator[None]:
     asyncio.set_event_loop(loop)
     with (
         patch("tortoise.contrib.test.getDBConfig", Mock(return_value=get_test_db_config())),
-        patch.object(Tortoise, "generate_schemas", generate_schemas_with_vector),
+        patch.object(Tortoise, "generate_schemas", generate_schemas_with_extensions),
     ):
         initializer(modules=TORTOISE_APP_MODELS)
     yield
