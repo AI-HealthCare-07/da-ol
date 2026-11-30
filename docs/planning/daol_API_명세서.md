@@ -82,6 +82,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 - 요청 본문이 JSON으로 읽을 수 없게 깨졌으면 칸 이름은 `body`입니다(`{"body": "요청 형식이 맞지 않아요"}`). 파일 업로드(multipart) 본문이 깨져서 서버가 읽지 못하면 HTTP 상태만 400이고 응답 모양은 같습니다.
 - 필드 경로: 요청 본문 기준 칸 이름을 점으로 잇고, 목록 순번은 대괄호로 씁니다(예: `drugs[1].dosage.doses[0].timing`). 순번은 보낸 목록의 순서(0부터)입니다.
 - 사유 문장: 서버가 한국어로 보내고 프론트는 그대로 띄웁니다. 한 칸에 사유가 여러 개면 첫 번째만 보냅니다.
+- DTO 검사에서 `raise ValueError("문구")`로 정한 문구는 `fields`에 그대로 나갑니다(예: "만 14세 이상만 가입할 수 있어요"). 회원 화면에 그대로 보이므로 회원이 읽을 문장으로 씁니다.
 - 에러 코드는 서버 코드에서 `ErrorCode` Enum으로 씁니다(글자로 직접 쓰지 않음).
 
 영역별 에러 코드는 각 섹션에서 추가합니다(예: `DOCUMENT_EXPIRED`).
@@ -400,11 +401,11 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | 필드 | 규칙 |
   | --- | --- |
   | `name` | 필수, 앞뒤 공백 제거 후 1~20자 |
-  | `birth_date` | 필수, `YYYY-MM-DD`, 1900-01-01 ~ 오늘. 만 14세 미만이면 `VALIDATION_ERROR`(`fields.birth_date`: "만 14세 이상만 가입할 수 있어요") |
+  | `birth_date` | 필수, `YYYY-MM-DD`. 사유: 1900-01-01 이전이면 "1900년 1월 1일 이후 날짜를 입력해 주세요", 오늘보다 뒤면 "오늘 이전 날짜를 입력해 주세요", 만 14세 미만이면 "만 14세 이상만 가입할 수 있어요"(14번째 생일 당일부터 가입 가능) |
   | `gender` | 필수, `male / female` |
-  | `consents` | `consent_type` 3종(`terms` 이용약관 / `privacy` 개인정보 수집·이용 / `sensitive_health` 민감정보(건강정보) 수집·이용)이 모두 `agreed: true`여야 합니다 |
+  | `consents` | `consent_type` 3종(`terms` 이용약관 / `privacy` 개인정보 수집·이용 / `sensitive_health` 민감정보(건강정보) 수집·이용)이 모두 `agreed: true`여야 합니다. 사유: 3종 중 빠졌거나 `false`가 있으면 "필수 약관에 모두 동의해 주세요", 같은 종류가 두 번 있으면 "같은 약관이 두 번 들어 있어요" |
 - Response Body (200): `GET /users/me`와 같은 형식이며 `is_profile_completed`가 `true`입니다.
-- 에러: `VALIDATION_ERROR`(422) 입력값 오류·필수 동의 누락 → `fields` 항목 아래에 사유 표시 / `PROFILE_ALREADY_COMPLETED`(409) → 홈으로 이동
+- 에러: `VALIDATION_ERROR`(422) 입력값 오류·필수 동의 누락 → `fields` 항목 아래에 사유 표시 / `PROFILE_ALREADY_COMPLETED`(409) "이미 추가 정보를 입력했어요" → 홈으로 이동
 - 비고:
   - `users`의 이름·생년월일·성별 저장, `user_consents` 3행 저장, `users.is_profile_completed = true`를 한 트랜잭션으로 처리합니다. `user_consents`는 (회원, 동의 종류)가 unique라 동의 종류마다 한 행입니다.
   - 이름·생년월일·성별은 이후 수정할 수 없으므로(REQ-USER-009) 두 번째 호출은 409로 막습니다.
