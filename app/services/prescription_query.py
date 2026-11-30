@@ -179,6 +179,7 @@ def _build_drug(item: PrescriptionItem) -> ConfirmedDrug:
         "prescription_item_id": item.id,
         "drug_id": drug.id if drug else None,
         "drug_name": drug.item_name if drug else item.drug_name_raw,
+        "drug_name_raw": item.drug_name_raw,
         "ingredient_name": drug.ingredient_name if drug else None,
         "has_public_data": drug is not None,
         "dose_per_time": parse_dose_text(item.dose_text),

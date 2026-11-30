@@ -24,6 +24,7 @@ class ConfirmedDrug(TypedDict):
     prescription_item_id: int
     drug_id: int | None
     drug_name: str  # drugs.item_name, 매칭 안 된 약은 처방전 이름(drug_name_raw)
+    drug_name_raw: str  # 처방전에 적힌 이름 그대로 (prescription_items.drug_name_raw, 항상 채움)
     ingredient_name: str | None
     has_public_data: bool
     dose_per_time: DosePerTime

@@ -1371,6 +1371,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
               "prescription_item_id": 1301,
               "drug_id": 1024,               # 없으면 None
               "drug_name": "다올정 10mg",     # 5-0 표시 규칙
+              "drug_name_raw": "다올정10mg",   # 처방전에 적힌 이름 그대로(항상 채움). 검증의 허용 이름
               "ingredient_name": "다올성분",
               "has_public_data": True,
               "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
@@ -2457,3 +2458,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-26 | 민정 | 1-1 `VALIDATION_ERROR` 응답 예시·필드 경로(대괄호)·대표 문구 추가, 4-1 `/auth/refresh` 비고에 재발급 때 만료일 14일 갱신 추가(#46 리뷰, #50) |
 | 2026-11-27 | 민정 | 1-1 `METHOD_NOT_ALLOWED`(405) 추가, 없는 주소 404·서버 오류 500도 1-1 형식으로 내려준다는 내용과 깨진 JSON의 칸 이름 `body`, 깨진 업로드 본문 400도 같은 모양 추가(#52 리뷰) |
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 구현에 맞춤(#74): Tortoise라 `db` 인자 제거, 반환 타입 `ConfirmedPrescription`(`app/dtos/prescription.py`), 에러 이름 `PrescriptionNotFoundError`, `load_prescription(prescription_id)`, `condition_summary` 추가 경우·시간표 없는 회차 처리 비고 |
+| 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 반환에 `drug_name_raw` 추가(채민님 리뷰: `verify_guide()` VERI-004 ⓑ 허용 이름) |
