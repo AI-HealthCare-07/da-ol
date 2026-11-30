@@ -15,6 +15,10 @@ from app.services.prescription_query import format_condition_summary
             "1일 3회 식후 30분",
         ),
         (1, [C(T.BEDTIME, None, None)], "1일 1회 취침 전"),
+        (1, [C(T.AFTER_MEAL, M.BREAKFAST, 30)], "1일 1회 아침 식후 30분"),
+        (2, [C(T.AFTER_MEAL, M.BREAKFAST, 30), C(T.AFTER_MEAL, M.DINNER, 30)], "1일 2회 아침·저녁 식후 30분"),
+        (2, [C(T.BEFORE_MEAL, M.BREAKFAST, 0), C(T.BEFORE_MEAL, M.DINNER, 0)], "1일 2회 아침·저녁 식전"),
+        (2, [C(T.BEDTIME, None, None), C(T.BEDTIME, None, None)], "1일 2회 취침 전"),
         (2, [C(T.AFTER_MEAL, M.BREAKFAST, 30), C(T.BEDTIME, None, None)], "1일 2회 · 아침 식후 30분, 취침 전"),
         (
             2,

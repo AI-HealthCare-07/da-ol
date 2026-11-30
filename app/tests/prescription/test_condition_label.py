@@ -11,6 +11,8 @@ from app.services.prescription_query import format_condition_label
         (T.AFTER_MEAL, M.BREAKFAST, 30, None, "아침 식후 30분"),
         (T.BEFORE_MEAL, M.DINNER, 30, None, "저녁 식전 30분"),
         (T.AFTER_MEAL, M.LUNCH, None, None, "점심 식후"),
+        (T.AFTER_MEAL, M.BREAKFAST, 0, None, "아침 식후"),
+        (T.BEFORE_MEAL, None, 0, None, "식전 · 끼니 확인 필요"),
         (T.BEDTIME, None, None, None, "취침 전"),
         (None, None, None, None, "복용 조건 확인 필요"),
         (T.AFTER_MEAL, None, 30, None, "식후 30분 · 끼니 확인 필요"),

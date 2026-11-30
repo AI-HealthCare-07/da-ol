@@ -111,7 +111,7 @@ class GetConfirmedPrescriptionTest(TestCase):
                     "end_date": "2026-12-19",
                     "is_as_needed": False,
                     "schedule_status": "ok",
-                    "condition_summary": "1일 1회 식후 30분",
+                    "condition_summary": "1일 1회 아침 식후 30분",
                     "doses": [
                         {
                             "condition_id": result["drugs"][0]["doses"][0]["condition_id"],
@@ -139,7 +139,7 @@ class GetConfirmedPrescriptionTest(TestCase):
                     "end_date": "2026-12-19",
                     "is_as_needed": False,
                     "schedule_status": "ok",
-                    "condition_summary": "1일 1회 식후 30분",
+                    "condition_summary": "1일 1회 저녁 식후 30분",
                     "doses": [
                         {
                             "condition_id": result["drugs"][1]["doses"][0]["condition_id"],
@@ -180,7 +180,7 @@ class GetConfirmedPrescriptionTest(TestCase):
 
         celebrex, tylenol = (await get_confirmed_prescription(rx.id))["drugs"]
 
-        assert celebrex["condition_summary"] == "1일 2회 식후 30분"
+        assert celebrex["condition_summary"] == "1일 2회 아침·저녁 식후 30분"
         assert celebrex["dose_per_time"]["unit"] == "캡슐"
         assert tylenol["is_as_needed"] is True
         assert tylenol["doses"] == []

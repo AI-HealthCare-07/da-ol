@@ -56,7 +56,7 @@ def _timing_text(
 
     # 여기부터는 식전·식후만 남음
     parts = [TIMING_KO[condition_type]]
-    if offset_minutes is not None:
+    if offset_minutes:  # None·0이면 분을 붙이지 않음('아침 식후 0분' → '아침 식후')
         parts.append(f"{offset_minutes}분")
     return " ".join(parts)
 
@@ -82,6 +82,7 @@ def format_condition_summary(times_per_day: int | None, conditions: list[Conditi
     """약 한 줄 문구. 예: '1일 3회 식후 30분', '1일 2회 · 아침 식후 30분, 취침 전', '필요시 (하루 최대 3회)'
 
     - 회차 조건이 모두 같으면(끼니는 빼고 비교) 묶고, 다르면 회차 문구를 쉼표로 잇습니다.
+    - 식전·식후를 묶을 때 세 끼니(아침·점심·저녁)를 다 먹는 게 아니면 끼니를 붙입니다. 예: '1일 2회 아침·저녁 식후 30분'
     - conditions는 회차(slot_no) 순서대로 넘겨 주세요.
     """
     if not conditions or any(
@@ -97,10 +98,15 @@ def format_condition_summary(times_per_day: int | None, conditions: list[Conditi
     keys = {(c.condition_type, c.offset_minutes, c.interval_hours) for c in conditions}
     if len(keys) == 1:
         first = conditions[0]
-        text = f"1일 {n}회 {_timing_text(first.condition_type, first.offset_minutes, first.interval_hours)}"
-        if first.condition_type in MEAL_CONDITIONS and any(c.meal is None for c in conditions):
-            text += MEAL_UNKNOWN_SUFFIX
-        return text
+        timing = _timing_text(first.condition_type, first.offset_minutes, first.interval_hours)
+        if first.condition_type not in MEAL_CONDITIONS:
+            return f"1일 {n}회 {timing}"
+        if any(c.meal is None for c in conditions):
+            return f"1일 {n}회 {timing}{MEAL_UNKNOWN_SUFFIX}"
+        meals = [c.meal for c in conditions if c.meal is not None]
+        if set(meals) == set(MealType):  # 세 끼니 모두면 끼니를 빼도 알 수 있음
+            return f"1일 {n}회 {timing}"
+        return f"1일 {n}회 {'·'.join(MEAL_KO[m] for m in meals)} {timing}"
 
     labels = ", ".join(format_condition_label(*c) for c in conditions)
     return f"1일 {n}회 · {labels}"
