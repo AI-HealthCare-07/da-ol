@@ -81,6 +81,11 @@ def test_easy_drug_text_without_sections():
     assert all(line.section is None for line in lines)
 
 
+def test_mental_disorder_is_not_kidney():
+    lines = select_lifestyle_lines("1) 정신장애 환자에는 신중히 투여한다.\n2) 중증의 신장애 환자", ["신장"])
+    assert texts(lines) == ["2) 중증의 신장애 환자"]
+
+
 def test_empty_precautions():
     assert select_lifestyle_lines(None, ["공통"]) == []
     assert select_lifestyle_lines("", ["공통"]) == []
