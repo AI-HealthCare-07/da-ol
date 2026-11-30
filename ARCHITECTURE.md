@@ -142,7 +142,7 @@ flowchart LR
 | 챗봇 질문 | DB 저장, Claude로 전송 | `mask_text()`를 거친 뒤에만 |
 
 - **알려진 한계**: 이름은 '성명:'처럼 이름표가 있거나 '○○○ 님 귀하'처럼 호칭이 붙을 때만 가립니다. 이름표 없이 적힌 이름은 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
-- 건강 프로필과 `medical_documents.parsed_result`·`masked_lines` 등 '암호화' 표시 칸은 AES-256으로 저장할 **예정**입니다(NFR-004, ERD 공통 규칙, #104). 지금은 JSON 글자로 저장되고, 암호화 키를 어디에 둘지 6장에서 정합니다.
+- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
 
 ### D9. DB 마이그레이션
@@ -181,7 +181,7 @@ flowchart LR
 | 메모리 측정 → AI 워커 분리·uvicorn 프로세스 수·t3.medium 유지 여부 | 12/9 | 전원 (3D 홈 메모리는 김설아) |
 | DB 백업 방식 (예: `pg_dump` 주기 실행, EBS 스냅샷) | 12/2 멘토링 질문 후 | — |
 | 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
-| 건강 프로필 AES-256 암호화 구현, 암호화 키 보관 위치 | 1차 | — |
+| 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
 | S3 접근 방식 (EC2 IAM 역할 / 접근 키) | AWS 계정을 만든 뒤 | — |
 | 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
 | prod compose에서 `redis`·`ai-worker` 빼기, 정리 작업 서비스 추가, DB·FastAPI 포트 닫기, `example.prod.env` 정리 | 배포 틀 수정 시 | 이재경 |
@@ -213,3 +213,4 @@ flowchart LR
 | --- | --- |
 | 2026-11-30 | 처음 작성 (11/27 회의 안건 1~3·6, 명세 3-1·4-1, 2주차 멘토링, 레포 코드 기준) |
 | 2026-11-30 | 검수 반영: 개인정보 흐름(CLOVA·S3 원본) 명시, 암호화 '예정'으로 정정, 토큰 한계·로그인 CSRF, 사양·크레딧(운영진 가이드), D10 외부 서비스 선택 이유, D11 AWS 계정 시점·수동 배포, 6·7장 보강 |
+| 2026-11-30 | 암호화 공용 함수(`app/core/crypto.py`, AES-256-GCM)와 키 `DATA_ENCRYPTION_KEY` 반영, `parsed_result`·`masked_lines` 암호화 적용(#104) |
