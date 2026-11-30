@@ -1508,11 +1508,23 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | └ `offset_min` | 식전·식후 몇 분. 원문에 없으면 `null` |
 | `cycle` | `{type, start_date}`. `type`은 1차에 `daily`만 시간표를 계산합니다(`every_other_day`·`weekly`는 인식되면 `needs_confirm: true`) → 민정님 확인. `start_date`는 처방일을 읽었으면 처방일, 아니면 오늘 |
 
-**빠진 약**(이슈 #45, 진행 중): LLM이 정리하면서 약 줄을 통째로 빠뜨리면 `drugs`에 그 줄이 없어서 칸 신뢰도(`needs_check`)로는 알 수 없습니다. 그래서 OCR 줄과 LLM 결과를 맞대 봅니다(`app/services/missing_drugs.py`).
+**빠진 약**(`possibly_missing`, 이슈 #45): LLM이 정리하면서 약 줄을 통째로 빠뜨리면 `drugs`에 그 줄이 없어서 칸 신뢰도(`needs_check`)로는 알 수 없습니다. 그래서 OCR 줄과 LLM 결과를 맞대 봅니다(`app/services/missing_drugs.py`).
 
 - 어떤 약(`line_ref`)과도 연결되지 않은 줄 중 "한글 2자 이상 + 제형(정·캡슐·시럽·액·연고 등)으로 끝나는 단어"와 "용량·횟수·일수(`1정`, `3회`, `30일` 등)"가 같이 있는 줄을 고르고, 그 약 이름이 약 DB(`GET /drugs`와 같은 검색)에 있을 때만 "빠진 약일 수 있음"으로 봅니다.
 - 잡는 것: OCR은 읽었는데 LLM이 빠뜨린 약. **못 잡는 것: OCR이 아예 못 읽은 줄**(대조할 줄이 없음).
-- 확정은 막지 않습니다. 응답 칸(`possibly_missing`)과 화면 문구("빠진 약이 있을 수 있어요" + [+ 약 추가하기])는 프론트와 정한 뒤 이 표에 추가합니다.
+- 정확 일치면 그 약, 후보만 있으면 첫 후보를 붙입니다. 이미 `drugs[]`에 매칭된 약(같은 `drug_id`)을 가리키는 줄은 알리지 않고, 같은 약이 여러 줄이면 한 번만 알립니다.
+- 이 검사가 실패해도 인식 결과는 그대로 `ocr_done`이고 `possibly_missing`만 빈 배열입니다(보조 기능).
+
+| 칸 | 값 |
+| --- | --- |
+| `page_no` | 그 줄이 나온 페이지 |
+| `raw_text` | 가린 원문 줄 |
+| `drug_name` | 줄에서 찾은 약 이름(처방전 표기). [이 약 추가하기]에 미리 채움 |
+| `drug_id` · `item_name` | 매칭된 약. [이 약 추가하기]에 `drug_id`를 미리 채우고, 화면에는 `item_name`을 보여 줌 |
+
+- 화면(PR #43 리뷰): 약 목록 맨 위에 노란색으로 "빠진 약이 있을 수 있어요" + `raw_text`. 버튼은 [이 약 추가하기](새 줄에 `drug_name`·`drug_id`를 채워 `PATCH`) / [괜찮아요](화면에서만 닫기, 서버에 저장하지 않음).
+- 회원이 같은 `drug_id`의 약을 목록에 넣으면(새 줄 추가 또는 있던 줄의 약 바꾸기) `PATCH` 응답부터 그 알림이 빠집니다.
+- 확정은 막지 않습니다. 알림이 없으면 `[]`입니다.
 
 ### 6-3. 처방 등록 에러 코드
 
@@ -1657,6 +1669,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
           "cycle": { "type": "daily", "start_date": "2026-11-20" }
         }
       }
+    ],
+    "possibly_missing": [
+      { "page_no": 1, "raw_text": "다올정10mg 1정 1회 30일", "drug_name": "다올정10mg", "drug_id": 1024, "item_name": "다올정10밀리그램" }
     ]
   }
   ```
@@ -1688,6 +1703,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 인식 결과를 돌려주기 전에 4장 `fill_default_meals(doses, times_per_day)`(민정)로 끼니를 미리 채웁니다. 1일 3회 + 식전·식후 3개 → `dose_no` 순으로 아침·점심·저녁, 1일 4회 + 식전·식후 3개 + 취침 전 → 같은 방식, 그 밖에는 그대로 둡니다(1일 1·2회는 `meal_unknown` 유지). `create_prescription()`과 같은 함수라 확인 화면과 저장 결과가 어긋나지 않습니다.
   - `drugs[]`는 원문 줄 순서(`line_no`)대로 내려주고, 같은 약이 여러 줄이어도 합치지 않습니다. `page_no`는 그 줄이 나온 페이지로, 확인 화면에서 원본 페이지를 나란히 보여 줄 때 씁니다.
   - `PATCH`로 고친 값이 있으면 고친 값이 반영된 결과를 내려주고 `edited: true`가 됩니다.
+  - `possibly_missing`(빠진 약일 수 있는 줄)은 6-2 '빠진 약'을 따릅니다. 없으면 `[]`입니다.
   - 원본 이미지는 이 응답에 넣지 않고 `GET /scans/{scan_id}/pages/{page_no}/image`로 받습니다.
 
 ### [PATCH] /api/v1/scans/{scan_id}
@@ -2464,3 +2480,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 구현에 맞춤(#74): Tortoise라 `db` 인자 제거, 반환 타입 `ConfirmedPrescription`(`app/dtos/prescription.py`), 에러 이름 `PrescriptionNotFoundError`, `load_prescription(prescription_id)`, `condition_summary` 추가 경우·시간표 없는 회차 처리 비고 |
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 반환에 `drug_name_raw` 추가(채민님 리뷰: `verify_guide()` VERI-004 ⓑ 허용 이름) |
 | 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`). 4장 `GET /intakes` 예시·비고와 5장 홈 예시의 문구도 함수 결과에 맞춤(민정님 섹션은 확인 요청) |
+| 2026-11-30 | 채민 | 6-2 빠진 약 알림 확정(#45): `ocr_done` 응답에 `possibly_missing[]`(`page_no`, `raw_text`, `drug_name`, `drug_id`, `item_name`) 추가, 이미 목록에 있는 약은 알리지 않음, 같은 `drug_id`를 추가하면 알림 삭제, 검사 실패 시 빈 배열 |

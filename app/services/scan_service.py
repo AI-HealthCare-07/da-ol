@@ -60,6 +60,7 @@ from app.dtos.scan import (
     ScanStep,
     ScanUploadedResponse,
 )
+from app.services.missing_drugs import find_possibly_missing_drugs
 from app.services.text_rules import MaskSpan, apply_mask_spans, find_mask_spans, is_suspicious_dose, parse_dose_text
 
 # ---------------------------------------------------------------------------
@@ -413,6 +414,9 @@ async def assemble_parsed_result(
         for i, (d, (m, oral)) in enumerate(zip(drugs_sorted, matches, strict=True))
     ]
 
+    listed = {m.drug_id for m, _ in matches if m.drug_id is not None}
+    possibly_missing = await _find_missing_quietly(lines, {d.line_ref for d in doc.drugs}, catalog, listed)
+
     def doc_field(value, kind):
         for ln in lines:
             f = build_field(value, ln, kind=kind)
@@ -427,7 +431,26 @@ async def assemble_parsed_result(
         "hospital_name": doc_field(doc.hospital_name, "text").model_dump(mode="json"),
         "prescribed_date": doc_field(doc.prescribed_date, "date").model_dump(mode="json"),
         "drugs": drugs,
+        "possibly_missing": possibly_missing,
     }
+
+
+async def _find_missing_quietly(
+    lines: list[OcrLine], linked_refs: set[str], catalog: DrugCatalog, listed: set[int]
+) -> list[dict]:
+    """빠진 약 알림(6-2, #45). 보조 기능이라 실패해도 인식 결과는 그대로 저장하고 알림만 뺍니다."""
+    try:
+        found = await find_possibly_missing_drugs(lines, linked_refs, catalog, listed_drug_ids=listed)
+    except Exception as e:
+        logger.warning("missing drug check failed: error=%s", type(e).__name__)  # 줄 글자는 남기지 않음
+        return []
+    return [m.to_json() for m in found]
+
+
+def drop_resolved_missing(result: dict) -> None:
+    """회원이 같은 drug_id의 약을 목록에 넣으면(새 줄·약 바꾸기) 그 빠진 약 알림을 지웁니다(#45)."""
+    listed = {d["match"]["drug_id"] for d in result["drugs"] if d["match"]["drug_id"] is not None}
+    result["possibly_missing"] = [m for m in result.get("possibly_missing", []) if m["drug_id"] not in listed]
 
 
 # ---------------------------------------------------------------------------
@@ -766,6 +789,7 @@ def apply_edits(
     if errors:
         raise ScanValidationError(errors)
     result["drugs"] = [d for d in result["drugs"] if d["line_no"] not in to_delete]
+    drop_resolved_missing(result)
     result["edited"] = True
     return result
 

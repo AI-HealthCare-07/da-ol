@@ -209,6 +209,16 @@ class ScanUploadedResponse(BaseModel):
     image_delete_due_at: datetime
 
 
+class PossiblyMissingDrug(BaseModel):
+    """빠진 약일 수 있는 줄 (6-2, 이슈 #45). 약 목록 맨 위 노란 알림 + [이 약 추가하기]/[괜찮아요]. 확정은 막지 않음."""
+
+    page_no: int
+    raw_text: str  # 가린 원문 줄
+    drug_name: str  # 줄에서 찾은 약 이름(처방전 표기). [이 약 추가하기]에 미리 채움
+    drug_id: int  # 매칭된 약. [이 약 추가하기]에 미리 채움
+    item_name: str  # drugs.item_name (화면 표시용)
+
+
 class ScanOcrDoneResponse(BaseModel):
     scan_id: int
     status: Literal[DocumentStatus.OCR_DONE]
@@ -222,6 +232,7 @@ class ScanOcrDoneResponse(BaseModel):
     hospital_name: FieldValue[str | None]
     prescribed_date: FieldValue[date | None]
     drugs: list[ScanDrug]
+    possibly_missing: list[PossiblyMissingDrug] = Field(default_factory=list)  # 없으면 [] (이전에 저장된 결과 포함)
 
 
 class ScanOcrFailedResponse(BaseModel):
