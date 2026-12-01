@@ -10,6 +10,7 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel
 
+from app.dtos.scan import ConditionToConfirm  # 6장 확정 응답과 같은 칸이라 정의는 한 곳(scan.py)에만 둠
 from app.services.text_rules import DosePerTime
 
 
@@ -121,14 +122,6 @@ class CreatedItem(BaseModel):
     is_as_needed: bool
     schedule_status: Literal["ok", "needs_check"] | None  # 필요시 약은 None
     schedules: list[CreatedSchedule]
-
-
-class ConditionToConfirm(BaseModel):
-    condition_id: int
-    prescription_item_id: int
-    drug_name: str
-    dose_no: int
-    reason: Literal["meal_unknown", "timing_unknown"]
 
 
 class PrescriptionCreated(BaseModel):
