@@ -171,7 +171,7 @@ class FakeRepo:
         self.doc = replace(self.doc, status=DocumentStatus.OCR_FAILED, step=None, fail_reason=reason)
         return True
 
-    async def save_parsed_result(self, scan_id, parsed):
+    async def save_parsed_result(self, scan_id, parsed, *, conn=None):
         self.doc = replace(self.doc, parsed_result=parsed)
 
     async def expire(self, scan_id, *, conn=None):

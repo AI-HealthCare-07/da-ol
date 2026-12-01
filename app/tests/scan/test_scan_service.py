@@ -34,6 +34,7 @@ from app.tests.scan.fakes import (
     fill_meals_passthrough,
     make_deps,
     new_doc,
+    parsed_after_job,
     run,
 )
 
@@ -177,7 +178,12 @@ def test_repick_reuses_masked_lines_without_ocr():
     run(sp.run_scan_job(deps, 42))
     ocr_calls = deps.ocr.calls
     scheduled = []
-    run(sp.repick_doc_type(deps, 42, DocType.PILL_ENVELOPE, schedule=lambda fn, *a, **k: scheduled.append((fn, a, k))))
+    resp = run(
+        sp.repick_doc_type(
+            deps, 42, 7, DocType.PILL_ENVELOPE, schedule=lambda fn, *a, **k: scheduled.append((fn, a, k))
+        )
+    )
+    assert resp.step == ScanStep.STRUCTURING and resp.doc_type == DocType.PILL_ENVELOPE
     assert deps.repo.doc.status == DocumentStatus.UPLOADED and deps.repo.doc.step == ScanStep.STRUCTURING
     fn, a, k = scheduled[0]
     run(fn(*a, **k))
@@ -185,6 +191,48 @@ def test_repick_reuses_masked_lines_without_ocr():
     assert deps.repo.doc.status == DocumentStatus.OCR_DONE
     assert deps.repo.doc.doc_type == DocType.PILL_ENVELOPE
     assert "홍길동" not in json.dumps(deps.repo.lines, ensure_ascii=False)  # 저장된 줄도 가린 값
+
+
+def _repick(deps, user_id=7):
+    scheduled = []
+    coro = sp.repick_doc_type(
+        deps, 42, user_id, DocType.PILL_ENVELOPE, schedule=lambda fn, *a, **k: scheduled.append((fn, a, k))
+    )
+    return coro, scheduled
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (DocumentStatus.UPLOADED, ErrorCode.DOCUMENT_NOT_READY),
+        (DocumentStatus.CONFIRMED, ErrorCode.DOCUMENT_ALREADY_CONFIRMED),
+        (DocumentStatus.EXPIRED, ErrorCode.DOCUMENT_EXPIRED),
+    ],
+)
+def test_repick_state_errors(status, code):
+    deps = make_deps(doc=new_doc(status=status))
+    coro, scheduled = _repick(deps)
+    with pytest.raises(sp.ScanStateError) as e:
+        run(coro)
+    assert e.value.code == code and scheduled == []
+    assert deps.repo.doc.status == status  # 바뀌지 않음
+
+
+def test_repick_other_user_not_found():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result={}))
+    coro, scheduled = _repick(deps, user_id=999)
+    with pytest.raises(sp.ScanStateError) as e:
+        run(coro)
+    assert e.value.code == ErrorCode.NOT_FOUND and scheduled == []
+    assert deps.repo.doc.status == DocumentStatus.OCR_DONE
+
+
+def test_repick_unretryable_failure_is_validation_error():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_FAILED, fail_reason=FailReason.NO_TEXT))
+    coro, scheduled = _repick(deps)
+    with pytest.raises(sp.ScanValidationError):
+        run(coro)
+    assert scheduled == []
 
 
 # ---------------------------------------------------------------------------
@@ -531,3 +579,50 @@ def test_require_ocr_done(status, code):
     with pytest.raises(sp.ScanStateError) as e:
         sp.require_ocr_done(new_doc(status=status))
     assert e.value.code == code
+
+
+# ---------------------------------------------------------------------------
+# PATCH 고친 값 저장 (회원·상태 확인)
+# ---------------------------------------------------------------------------
+def test_save_edits_saves_and_returns_edited():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=parsed_after_job()))
+    resp = run(
+        sp.save_edits(
+            deps, 42, 7, ScanEditRequest(prescribed_date="2026-11-19"), fill_default_meals=fill_meals_passthrough
+        )
+    )
+    assert resp.edited is True and deps.repo.doc.parsed_result["edited"] is True
+    assert deps.repo.doc.parsed_result["prescribed_date"]["value"] == "2026-11-19"
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (DocumentStatus.EXPIRED, ErrorCode.DOCUMENT_EXPIRED),
+        (DocumentStatus.CONFIRMED, ErrorCode.DOCUMENT_ALREADY_CONFIRMED),
+        (DocumentStatus.UPLOADED, ErrorCode.DOCUMENT_NOT_READY),
+    ],
+)
+def test_save_edits_rejects_closed_doc_without_saving(status, code):
+    before = parsed_after_job()
+    deps = make_deps(doc=new_doc(status=status, parsed_result=before))
+    with pytest.raises(sp.ScanStateError) as e:
+        run(sp.save_edits(deps, 42, 7, ScanEditRequest(hospital_name="x"), fill_default_meals=fill_meals_passthrough))
+    assert e.value.code == code and deps.repo.doc.parsed_result == before
+
+
+def test_save_edits_other_user_not_found():
+    before = parsed_after_job()
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=before))
+    with pytest.raises(sp.ScanStateError) as e:
+        run(sp.save_edits(deps, 42, 999, ScanEditRequest(hospital_name="x"), fill_default_meals=fill_meals_passthrough))
+    assert e.value.code == ErrorCode.NOT_FOUND and deps.repo.doc.parsed_result == before
+
+
+def test_save_edits_invalid_field_saves_nothing():
+    before = parsed_after_job()
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=before))
+    req = ScanEditRequest.model_validate({"hospital_name": "x", "drugs": [{"line_no": 999}]})
+    with pytest.raises(sp.ScanValidationError):
+        run(sp.save_edits(deps, 42, 7, req, fill_default_meals=fill_meals_passthrough))
+    assert deps.repo.doc.parsed_result == before
