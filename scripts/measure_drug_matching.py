@@ -30,6 +30,8 @@ from app.services.text_rules import normalize_drug_name
 SPEC_PATH = Path(__file__).resolve().parent.parent / "docs" / "test-prescriptions" / "README.md"
 # Case 08 함정 2: 공공데이터에 없는 가상 약품 (none으로 걸러져야 정상)
 EXPECTED_NONE_DRUGS = frozenset({"다올비타플러스정"})
+# 전체 공공데이터 기준 짧은 이름 오탐(FP) 추가 검증용 가상 약품
+EXTRA_NONE_DRUGS: tuple[str, ...] = ("다올정", "햇살캡슐", "가온시럽")
 THRESHOLDS_TO_COMPARE = (0.20, 0.25, 0.30, 0.35, 0.40)
 
 # OCR 오인식 변형 케이스: (입력 오인식 약품명, 기대 정답 약품명, 매칭 유형, 변형 상세)
@@ -39,7 +41,7 @@ OCR_NOISY_VARIANTS: tuple[tuple[str, str, str, str], ...] = (
     ("노바스크 정 5mg", "노바스크정 5mg", "정규화로 해결", "단위·띄어쓰기(공백 삽입)"),
     # 2) 앞부분 일치 (기준값 무관)
     ("크레스토정", "크레스토정 10mg", "앞부분 일치", "용량 누락"),
-    # 3) 유사도 필요 — 짧은 이름 1글자 오인식 (0.25 ~ 0.43 분포)
+    # 3) 유사도 필요 — 짧은 이름 1글자 오인식 (0.25 ~ 0.57 분포)
     ("무코스다정", "무코스타정", "유사도 필요", "짧은 이름 1글자(타→다)"),
     ("펠루비전", "펠루비정", "유사도 필요", "짧은 이름 1글자(정→전)"),
     ("베아제점", "베아제정", "유사도 필요", "짧은 이름 1글자(정→점)"),
@@ -106,7 +108,9 @@ async def check_answer_rank(match: DrugMatch, expected_drug_name: str) -> tuple[
     return False, False
 
 
-async def _eval_normal_cases(repo: DrugRepository, cases: list[TestCaseDrugs], stats: dict[str, int | float]) -> float:
+async def _eval_normal_cases(
+    repo: DrugRepository, cases: list[TestCaseDrugs], stats: dict[str, int | float]
+) -> float:
     elapsed = 0.0
     for case in cases:
         for drug_name in case.drugs:
@@ -124,6 +128,17 @@ async def _eval_normal_cases(repo: DrugRepository, cases: list[TestCaseDrugs], s
                 stats["answer_hit"] += 1
             if top1:
                 stats["top1_hit"] += 1
+    return elapsed
+
+
+async def _eval_extra_none_drugs(repo: DrugRepository, stats: dict[str, int | float]) -> float:
+    elapsed = 0.0
+    for drug_name in EXTRA_NONE_DRUGS:
+        t0 = time.perf_counter()
+        match, _ = await repo.match(drug_name)
+        elapsed += time.perf_counter() - t0
+        if match.status != MatchStatus.NONE:
+            stats["false_positive"] += 1
     return elapsed
 
 
@@ -165,6 +180,7 @@ async def evaluate_threshold(
     }
     with patch.object(dr, "SIMILARITY_THRESHOLD", threshold):
         elapsed = await _eval_normal_cases(repo, cases, stats)
+        elapsed += await _eval_extra_none_drugs(repo, stats)
         elapsed += await _eval_noisy_variants(repo, stats)
 
     stats["match_ms"] = elapsed * 1000
@@ -178,9 +194,7 @@ async def main() -> None:
         cases = parse_test_cases(SPEC_PATH.read_text(encoding="utf-8"))
         repo = DrugRepository()
 
-        print(
-            f"=== 약품 매칭률 측정 결과 (drugs 적재 건수: {drug_count:,}건, 현재 기준값: {dr.SIMILARITY_THRESHOLD}) ===\n"
-        )
+        print(f"=== 약품 매칭률 측정 결과 (drugs 적재 건수: {drug_count:,}건, 현재 기준값: {dr.SIMILARITY_THRESHOLD}) ===\n")
 
         for case in cases:
             print(f"[{case.case_title}]")
@@ -203,6 +217,15 @@ async def main() -> None:
                 print(f"  - {drug_name} -> {detail}")
             print()
 
+        print(f"[짧은 이름 가상 약품 오탐 검증 (기준값: {dr.SIMILARITY_THRESHOLD})]")
+        for fake_name in EXTRA_NONE_DRUGS:
+            match, _ = await repo.match(fake_name)
+            cand_str = ", ".join(f"{c.item_name}({c.similarity})" for c in match.candidates)
+            extra = f" [{cand_str}]" if cand_str else ""
+            tag = "정상 미매칭" if match.status == MatchStatus.NONE else "오탐(후보 잡힘)"
+            print(f"  - {fake_name} -> {match.status.value.upper()}{extra} ({tag})")
+        print()
+
         print(f"[OCR 오인식 변형 케이스 (기준값: {dr.SIMILARITY_THRESHOLD})]")
         for noisy_input, expected_name, category, detail in OCR_NOISY_VARIANTS:
             match, _ = await repo.match(noisy_input)
@@ -216,10 +239,9 @@ async def main() -> None:
             )
         print()
 
+        total_fake = 1 + len(EXTRA_NONE_DRUGS)
         print("=== 유사도 기준값(SIMILARITY_THRESHOLD)별 비교 ===")
-        print(
-            "| 기준값 | 정상 정답 포함(1순위) | 오인식 전체(1순위) | 유사도 필요 구간(1순위) | 가상 약 오탐(FP) | repo.match() 시간 |"
-        )
+        print("| 기준값 | 정상 정답 포함(1순위) | 오인식 전체(1순위) | 유사도 필요 구간(1순위) | 가상 약 오탐(FP) | repo.match() 시간 |")
         print("| :---: | :---: | :---: | :---: | :---: | :---: |")
         for threshold in THRESHOLDS_TO_COMPARE:
             s = await evaluate_threshold(repo, cases, threshold)
@@ -237,7 +259,7 @@ async def main() -> None:
                 f"| {hit}/{valid} ({top1}/{valid}) "
                 f"| {n_hit}/{n_tot} ({n_top1}/{n_tot}) "
                 f"| {sim_hit}/{sim_tot} ({sim_top1}/{sim_tot}) "
-                f"| {int(s['false_positive'])} "
+                f"| {int(s['false_positive'])}/{total_fake} "
                 f"| {s['match_ms']:.1f}ms |"
             )
     finally:
