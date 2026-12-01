@@ -109,6 +109,15 @@ class TestCreateManualPrescription(TestCase):
         assert item.source_text is None
         assert all(c.source_phrase is None for c in item.conditions)
 
+    async def test_drug_id_can_be_omitted(self):
+        line = drug_line(self.today)
+        del line["drug_id"]  # 명세 4장: drug_id는 선택
+
+        response = await self.post({"drugs": [line]})
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["items"][0]["drug_id"] is None
+
     # ---- 에러 ----
     async def test_rule_error_becomes_validation_error_with_fields(self):
         response = await self.post({"drugs": [drug_line(self.today), drug_line(self.today, total_days=0)]})

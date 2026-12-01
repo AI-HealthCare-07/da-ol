@@ -145,7 +145,7 @@ class PrescriptionCreated(BaseModel):
 
 
 class ManualDrugIn(BaseModel):
-    drug_id: int | None
+    drug_id: int | None = None  # 검색에 없는 약은 빼거나 null
     drug_name: str
     dose_per_time: DosePerTimeIn
     times_per_day: int | None
