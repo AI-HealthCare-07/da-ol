@@ -4,8 +4,13 @@
 값은 JSON으로 바로 넣을 수 있게 날짜·시각은 문자열, enum은 글자 값입니다.
 """
 
-from typing import TypedDict
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal, TypedDict
 
+from pydantic import BaseModel
+
+from app.dtos.scan import ConditionToConfirm  # 6장 확정 응답과 같은 칸이라 정의는 한 곳(scan.py)에만 둠
 from app.services.text_rules import DosePerTime
 
 
@@ -44,3 +49,134 @@ class ConfirmedPrescription(TypedDict):
     hospital_name: str | None
     prescribed_date: str | None
     drugs: list[ConfirmedDrug]  # prescription_items.id 순 (처방전 줄 순서)
+
+
+# ── 처방 저장 입력·결과 (명세 4장 [내부] create_prescription(), POST /prescriptions, #61) ──
+# 입력은 6장 확정 API(POST /scans/{scan_id}/confirm) Body와 같은 모양입니다. OCR 확정과 직접 입력이 같은 모양을 씁니다.
+# timing·meal·cycle.type·parsed_by는 글자로 받고, 허용 값과 사유 문장은 validate_drug_input()이 한곳에서 검사합니다
+# (OCR 인식 단계에만 나오는 값(between_meals 등)도 들어올 수 있어서, 타입으로 막으면 회원이 읽을 문장을 줄 수 없음).
+
+
+class DoseIn(BaseModel):
+    dose_no: int  # 1부터
+    meal: str | None = None  # breakfast / lunch / dinner
+    timing: str | None = None  # after_meal / before_meal / bedtime. None = 복용 조건 확인 필요(OCR만)
+    offset_min: int | None = None
+
+
+class CycleIn(BaseModel):
+    type: str  # 1차는 daily만
+    start_date: date
+
+
+class DosageIn(BaseModel):
+    parsed_by: str  # rule / user
+    as_needed: bool = False
+    doses: list[DoseIn]  # 필요시 약은 빈 배열
+    cycle: CycleIn
+
+
+class DosePerTimeIn(BaseModel):
+    text: str = ""  # 직접 입력은 비우면 min + unit으로 채움
+    min: Decimal | None = None
+    max: Decimal | None = None
+    unit: str | None = None
+    parsed: bool
+
+
+class DrugIn(BaseModel):
+    line_no: int | None = None  # OCR만. 저장하지 않음
+    drug_id: int | None
+    drug_name: str
+    raw_text: str | None = None  # OCR 원문 줄(마스킹된 값) → prescription_items.source_text
+    dose_per_time: DosePerTimeIn
+    times_per_day: int | None  # 1~4. 필요시 약만 None 가능
+    total_days: int
+    instruction_text: str | None = None  # OCR 원문 복용법 → dose_conditions.source_phrase
+    dosage: DosageIn
+
+
+class PrescriptionIn(BaseModel):
+    hospital_name: str | None = None
+    prescribed_date: date | None = None
+    memo: str | None = None  # 직접 입력만
+    drugs: list[DrugIn]
+
+
+class CreatedSchedule(BaseModel):
+    condition_id: int
+    dose_no: int
+    dose_time: str | None  # "08:30". 확인 필요면 None
+    timing: str | None
+    meal: str | None
+    offset_min: int | None
+
+
+class CreatedItem(BaseModel):
+    prescription_item_id: int
+    drug_id: int | None
+    drug_name: str
+    dose_text: str
+    start_date: date
+    end_date: date  # start_date + total_days - 1 (ERD에 칸 없음)
+    is_as_needed: bool
+    schedule_status: Literal["ok", "needs_check"] | None  # 필요시 약은 None
+    schedules: list[CreatedSchedule]
+
+
+class PrescriptionCreated(BaseModel):
+    prescription_id: int
+    items: list[CreatedItem]
+    conditions_to_confirm: list[ConditionToConfirm]  # 6장 확정 응답에 그대로 사용
+    intake_count: int  # 만든 intake_logs 수
+    first_intake_at: datetime | None
+    guide_ids: dict[str, int]  # {"medication": guide_id, "lifestyle": guide_id} (7-7)
+
+
+# ── POST /prescriptions 요청·응답 (명세 4장, 직접 입력) ──
+# 요청은 PrescriptionIn에서 OCR에서만 생기는 칸(line_no, raw_text, instruction_text)을 뺀 모양입니다. 보내도 무시됩니다.
+
+
+class ManualDrugIn(BaseModel):
+    drug_id: int | None = None  # 검색에 없는 약은 빼거나 null
+    drug_name: str
+    dose_per_time: DosePerTimeIn
+    times_per_day: int | None
+    total_days: int
+    dosage: DosageIn
+
+
+class ManualPrescriptionRequest(BaseModel):
+    hospital_name: str | None = None  # 1차 화면은 보내지 않음(2차)
+    prescribed_date: date | None = None
+    memo: str | None = None  # 1차 화면은 보내지 않음(2차)
+    drugs: list[ManualDrugIn]
+
+
+class ManualSchedule(BaseModel):
+    condition_id: int
+    dose_no: int
+    dose_time: str | None  # "08:30"
+    condition_label: str  # "아침 식후 30분" (format_condition_label, 5-0)
+
+
+class ManualItem(BaseModel):
+    prescription_item_id: int
+    drug_id: int | None
+    drug_name: str
+    dose_text: str
+    start_date: date
+    end_date: date
+    is_as_needed: bool
+    schedule_status: Literal["ok", "needs_check"] | None
+    schedules: list[ManualSchedule]
+
+
+class ManualPrescriptionResponse(BaseModel):
+    prescription_id: int
+    source: Literal["manual"] = "manual"
+    status: Literal["active"] = "active"
+    items: list[ManualItem]
+    conditions_to_confirm: list[ConditionToConfirm]  # 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열
+    uses_default_routine: bool = True  # 1차는 항상 기본 일과(REQ-USER-013은 2차)
+    first_intake_at: datetime | None

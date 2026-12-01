@@ -625,7 +625,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 관련 화면: B-1(직접 입력)
 - 관련 테이블: `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `intake_logs`, `guides`, `drugs`(조회)
 - Path / Query: 없음
-- Request Body: 6장 확정 API(`POST /scans/{scan_id}/confirm`)의 Request Body와 같은 모양입니다. `line_no`, `instruction_text`만 없습니다. B-1 직접 입력과 B-2 확인 화면이 같은 약 줄 폼을 쓸 수 있습니다.
+- Request Body: 6장 확정 API(`POST /scans/{scan_id}/confirm`)의 Request Body와 같은 모양입니다. OCR에서만 생기는 `line_no`, `raw_text`, `instruction_text`만 없습니다(보내도 무시). B-1 직접 입력과 B-2 확인 화면이 같은 약 줄 폼을 쓸 수 있습니다.
 
   ```json
   {
@@ -772,42 +772,42 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 관련 요구사항: REQ-OCR-004, REQ-MED-001, REQ-MED-008, REQ-MED-009
 - 부르는 곳: `POST /prescriptions`(민정), `POST /scans/{scan_id}/confirm`(채민)
 - 관련 테이블: `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `intake_logs`, `medical_documents`(OCR일 때 확정 처리), `guides`(`start_guide_generation()`이 생성)
-- 위치(제안): `app/services/prescription_service.py`
-- 시그니처:
+- 위치: `app/services/prescription_service.py` (입력·반환 타입은 `app/dtos/prescription.py`)
+- 시그니처 (Tortoise라 부른 쪽의 트랜잭션 연결 `conn`을 받습니다):
 
   ```python
   async def create_prescription(
-      db: AsyncSession,
+      conn: BaseDBAsyncClient,                   # async with in_transaction() as conn
       user_id: int,
-      data: PrescriptionIn,
+      data: PrescriptionIn | dict,               # 6장 확정 API는 body.model_dump(mode="json")
       *,
       source: Literal["ocr", "manual"],          # prescriptions.source
-      background_tasks: BackgroundTasks,         # 가이드 생성 작업 등록용(7-7)
+      background_tasks: BackgroundTasks,         # 가이드 생성 작업 등록용(7-7). 요청 핸들러에서 받아 넘김
       medical_document_id: int | None = None,    # OCR 확정일 때만 → prescriptions.document_id
       now: datetime | None = None,               # 테스트용. None이면 현재 KST
   ) -> PrescriptionCreated: ...
   ```
-- 입력 형식: 6장 확정 API Request Body와 같은 모양입니다(채민님 제안 수용). 직접 입력도 같은 모양을 씁니다.
+- 입력 형식: 6장 확정 API Request Body와 같은 모양입니다(채민님 제안 수용). 직접 입력도 같은 모양을 씁니다. `timing`·`meal`·`cycle.type`·`parsed_by`는 글자로 받고 허용 값은 `validate_drug_input()`이 검사합니다. OCR 인식 단계에만 나오는 값(`between_meals` 등)이 들어와도 회원이 읽을 사유 문장으로 돌려주기 위해서입니다.
 
   ```python
   class DoseIn(BaseModel):
       dose_no: int                               # 1부터
-      meal: Literal["breakfast", "lunch", "dinner"] | None = None
-      timing: Literal["after_meal", "before_meal", "bedtime"] | None = None  # None = 복용 조건 확인 필요
+      meal: str | None = None                    # breakfast / lunch / dinner
+      timing: str | None = None                  # after_meal / before_meal / bedtime. None = 복용 조건 확인 필요
       offset_min: int | None = None
 
   class CycleIn(BaseModel):
-      type: Literal["daily"]                     # 1차는 daily만
+      type: str                                  # 1차는 daily만
       start_date: date
 
   class DosageIn(BaseModel):
-      parsed_by: Literal["rule", "user"]          # ERD v2. LLM 해석은 2차(4-8 E9)
+      parsed_by: str                             # rule / user (ERD v2). LLM 해석은 2차(4-8 E9)
       as_needed: bool = False
       doses: list[DoseIn]                        # 필요시 약은 빈 배열
       cycle: CycleIn
 
   class DosePerTimeIn(BaseModel):
-      text: str
+      text: str = ""                             # 직접 입력은 비우면 min + unit으로 채움
       min: Decimal | None = None
       max: Decimal | None = None
       unit: str | None = None
@@ -857,11 +857,22 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   ```python
   class PrescriptionCreated(BaseModel):
       prescription_id: int
-      items: list[CreatedItem]                   # prescription_item_id, is_as_needed, schedule_status, schedules
+      items: list[CreatedItem]
       conditions_to_confirm: list[ConditionToConfirm]  # 6장 확정 응답에 그대로 사용
       intake_count: int                          # 만든 intake_logs 수
       first_intake_at: datetime | None
       guide_ids: dict[str, int]                  # {"medication": 9001, "lifestyle": 9002}
+
+  class CreatedItem(BaseModel):                  # POST /prescriptions 응답 items에 그대로 사용
+      prescription_item_id: int
+      drug_id: int | None
+      drug_name: str
+      dose_text: str
+      start_date: date
+      end_date: date                             # start_date + total_days − 1
+      is_as_needed: bool
+      schedule_status: Literal["ok", "needs_check"] | None  # 필요시 약은 None
+      schedules: list[CreatedSchedule]           # condition_id, dose_no, dose_time("08:30" / None), timing, meal, offset_min
 
   class ConditionToConfirm(BaseModel):
       condition_id: int                          # dose_conditions.id
@@ -871,14 +882,14 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       reason: Literal["meal_unknown", "timing_unknown"]
   ```
 - 처리 순서(한 트랜잭션):
-  1. 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다.
+  1. 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
   2. `prescriptions` 저장(`status = active`)
   3. `prescription_items` 저장
   4. `dose_conditions` 회차별 저장
   5. 시간표 계산 → `dose_schedules` 저장. 1차는 `day_type = weekday` 한 행만 만들고 매일 같은 시각을 씁니다(ERD). 필요시 회차는 행을 만들지 않습니다.
-  6. `intake_logs` 생성: 시작일부터 종료일까지 매일 × `status = ok`인 회차, **등록 시각 이후 회차만**(6장 합의: 시작일이 과거여도 지난 회차는 만들지 않고 종료일은 그대로). `user_id`, `prescription_item_id`, `dose_condition_id`, `log_date`, `scheduled_time`(= `calculated_time`), `dose_text`(스냅샷), `status = pending`
-  7. OCR이면 `medical_documents.status = confirmed`, `confirmed_at = now`, `parsed_result = NULL`로 바꿉니다. 6장 처리 순서 ③(문서 상태 `confirmed`)은 여기서 처리됩니다. `medical_documents`에는 `prescription_id` 칸이 없으므로, `GET /scans/{scan_id}`의 `prescription_id`는 `prescriptions.document_id`로 찾습니다.
-  8. `start_guide_generation(db, prescription_id, background_tasks)`(7-7)를 부릅니다. 같은 트랜잭션에서 `guides` 2행을 `generating`으로 만들고 생성 작업을 `background_tasks`에 등록합니다.
+  6. `intake_logs` 생성: 시작일부터 종료일까지 매일 × `status = ok`인 회차, **등록 시각 이후 회차만**(등록 시각과 같은 시각의 회차는 포함. 6장 합의: 시작일이 과거여도 지난 회차는 만들지 않고 종료일은 그대로). `user_id`, `prescription_item_id`, `dose_condition_id`, `log_date`, `scheduled_time`(= `calculated_time`), `dose_text`(스냅샷), `status = pending`
+  7. OCR이면 `medical_documents.status = confirmed`, `confirmed_at = now`, `parsed_result`·`masked_lines`·`step = NULL`로 바꿉니다(확정 뒤에는 확인 화면용 값이 필요 없음). 이 함수 혼자서도 안전하도록 **`user_id`가 같고 `status = ocr_done`인 문서만** 바꾸는 조건부 UPDATE이고, 바뀐 행이 없으면(다른 회원의 문서·이미 확정·만료) `DOCUMENT_NOT_READY`(409)를 던져 처방 저장까지 모두 취소합니다. `confirm_scan()`이 먼저 문서를 잠그고 확인하므로 보통은 여기서 걸리지 않습니다(12/01 설아님 #131 리뷰). 6장 처리 순서 ③(문서 상태 `confirmed`)은 여기서 처리됩니다. `medical_documents`에는 `prescription_id` 칸이 없으므로, `GET /scans/{scan_id}`의 `prescription_id`는 `prescriptions.document_id`로 찾습니다.
+  8. `start_guide_generation(conn, prescription_id, background_tasks)`(7-7)를 부릅니다. 같은 트랜잭션에서 `guides` 2행을 `generating`으로 만들고 생성 작업을 `background_tasks`에 등록합니다. 반환값 `{"medication": guide_id, "lifestyle": guide_id}`를 `guide_ids`에 담습니다.
   9. flush 후 반환합니다. **커밋은 부른 API가 합니다.** 등록된 가이드 작업은 응답을 보낸 뒤(커밋 뒤) 실행됩니다.
 - 시간표 계산 규칙(1차, 규칙 기반이라 같은 입력이면 항상 같은 결과):
 
@@ -893,12 +904,13 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | `None`(조건 확인 필요) | `NULL` | `needs_check` | `conditions_to_confirm`에 `timing_unknown` |
 
   - `meal`이 비어 있을 때: 1일 3회이고 식사 조건이 3개면 `dose_no` 순서대로 아침·점심·저녁, 1일 4회이고 식사 조건 3개 + 취침 전이면 같은 방식으로 채웁니다. 이 경우는 `conditions_to_confirm`에 넣지 않습니다(6장 확정 비고와 같음).
+  - 식전·식후인데 `offset_min`이 없으면(원문에 분이 없음) 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00). 처방에 없는 분을 정하지 않기 위해서이고, 문구도 `아침 식전`처럼 분 없이 나옵니다(5-0).
   - 1일 1·2회인데 식전·식후의 `meal`이 비어 있으면 임의로 정하지 않고 `calculated_time = NULL`, `status = needs_check`, `conditions_to_confirm`에 `meal_unknown`으로 넣습니다(REQ-MED-009, 11/20 결정).
   - 한 약에서 회차 하나라도 `needs_check`이면 그 약은 복용 기록을 만들지 않습니다(일부 회차만 체크되는 것을 막기 위함). 모두 고르면 `recalculate_schedule()`이 만듭니다.
   - 2차: 30분 묶음, 회원 일과(`day_type`별 계산), 간격 조건, 매일이 아닌 주기, 일과로 처방 조건을 지킬 수 없을 때 처리
 - 예시: 2026-11-20 18:00에 '1일 3회 식후 30분, 3일'을 등록하면 `calculated_time`은 08:30 / 13:00 / 19:00이고, 복용 기록은 11/20 19:00 1개 + 11/21 3개 + 11/22 3개 = 7개입니다.
 - 비고:
-  - 시간표 계산은 DB를 쓰지 않는 순수 함수 `calculate_schedule(item, routine)`로 분리합니다. 단위 테스트(REQ-NFR-015)와 `recalculate_schedule()`, 2차 일과 재계산(REQ-MED-011)에서 그대로 씁니다.
+  - 시간표 계산은 DB를 쓰지 않는 순수 함수 `calculate_schedule(doses, routine)`로 분리합니다. 단위 테스트(REQ-NFR-015)와 `recalculate_schedule()`, 2차 일과 재계산(REQ-MED-011)에서 그대로 씁니다.
   - 가이드 행까지 같은 트랜잭션이라, 중간에 실패하면 가이드 행을 포함해 모두 되돌려집니다. OCR이면 문서가 `ocr_done`으로 남아 회원이 다시 [저장하기]를 누를 수 있습니다(6장 확정 비고와 같음).
   - 원본 파일 삭제(6장 ④)는 커밋 뒤에 채민님 코드에서 합니다. 파일 삭제는 DB 트랜잭션으로 되돌릴 수 없기 때문입니다.
   - 개인정보 마스킹(REQ-NFR-004)은 OCR 쪽에서 끝낸 값을 넘겨받습니다. `raw_text`도 `parsed_result`와 같은 마스킹이 적용된 값이어야 합니다.
@@ -2548,8 +2560,12 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-30 | 설아 | 5장 `get_confirmed_prescription()` 반환에 `drug_name_raw` 추가(채민님 리뷰: `verify_guide()` VERI-004 ⓑ 허용 이름) |
 | 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`). 4장 `GET /intakes` 예시·비고와 5장 홈 예시의 문구도 함수 결과에 맞춤(민정님 섹션은 확인 요청) |
 | 2026-11-30 | 채민 | 6-2 빠진 약 알림 확정(#45): `ocr_done` 응답에 `possibly_missing[]`(`page_no`, `raw_text`, `drug_name`, `drug_id`, `item_name`) 추가, 이미 목록에 있는 약은 알리지 않음, 같은 `drug_id`를 추가하면 알림 삭제, 검사 실패 시 빈 배열 |
+| 2026-11-30 | 민정 | 4장 `create_prescription()` 구현에 맞춤(#61): Tortoise라 `conn` 인자, 입력은 `PrescriptionIn` 또는 dict·`timing` 등은 글자로 받아 `validate_drug_input()`이 검사, 반환 `CreatedItem` 칸, `DRUG_NOT_FOUND`·`is_oral` NULL 허용·OCR 종료 처방 저장, 등록 시각과 같은 회차 포함, 확정 때 `masked_lines`·`step`도 NULL, 분 없는 식전·식후는 끼니 시각, `start_guide_generation()` 반환을 `guide_ids`로 |
+| 2026-12-01 | 민정 | 4장 `create_prescription()`: `background_tasks`를 필수로(기본값 `None` 삭제). `start_guide_generation()`(7-7)이 꼭 받아야 하고, 6장 확정 API도 이미 넘김(#61) |
+| 2026-12-01 | 민정 | 4장 `POST /prescriptions` Request Body: 직접 입력에 없는 칸에 `raw_text` 추가(11/22 6장에 생긴 OCR 원문 칸), 보내도 무시한다고 명시(#61) |
 | 2026-12-01 | 유정 | 7-1·7-7 생활습관 가이드를 11/27 회의 결정(약 주의사항에서 건강 프로필에 맞는 줄 고르기)으로 수정: 카드 모양(`items[]`: `text`·`my_situation`은 LLM·검사, `source_text`는 원문·검사 안 함, `is_contraindication`), 금기 카드는 빼지 않고 고정 문장, 생활습관 프롬프트 규칙(채민님 #113리뷰 1·2·3). 7-6 SSE 비고를 nginx 기준으로 수정 |
 | 2026-12-01 | 유정 | 채민님 #127리뷰 반영: 7-1 `공통` 금기 카드 고정 문장, 검사로 카드가 모두 빠졌을 때 문구, 7-7 생활습관 프롬프트 숫자 단위 |
 | 2026-12-01 | 유정 | 설아님 #127리뷰 반영: 7-6 `sources` 근거 설명을 약 근거(`drug_id`)와 질환 자료 근거(2차, `rag_document_id`)로 정리, 가짜 응답 API의 생활습관 예시를 7-1 카드 모양으로 |
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 7-1 비고에 공용 함수 이름 추가(30초 판단 `is_guide_timed_out()`, 먹는 법 문장 `build_easy_text()`) |
+| 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |
