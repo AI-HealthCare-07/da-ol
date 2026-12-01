@@ -939,7 +939,10 @@ def _error_codes() -> type[ErrorCode]:
 
 
 class ScanStateError(Exception):
-    """API가 에러 코드로 바꿈: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED"""
+    """문서 상태·소유 때문에 처리할 수 없음. 라우터가 `state_error()`로 {code, message}(1-1)로 바꿔 돌려줍니다.
+
+    code: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED
+    """
 
     def __init__(self, code: ErrorCode):
         super().__init__(code.value)

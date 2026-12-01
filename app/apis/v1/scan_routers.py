@@ -24,24 +24,26 @@ def upload_error(e: UploadError) -> AppError:
     return AppError(e.status_code, e.code, e.message)
 
 
-# 명세 6장 상태 코드·문구
+# 문서 상태·소유 에러 → (HTTP 상태, 화면 문구). 명세 1-1·6-3 그대로. 다른 회원의 문서도 404
 SCAN_STATE_ERRORS: dict[ErrorCode, tuple[int, str]] = {
-    ErrorCode.NOT_FOUND: (404, "처방전을 찾을 수 없어요"),
-    ErrorCode.DOCUMENT_NOT_READY: (409, "아직 처방전을 읽고 있어요"),
-    ErrorCode.DOCUMENT_ALREADY_CONFIRMED: (409, "이미 등록된 처방이에요"),
-    ErrorCode.DOCUMENT_EXPIRED: (410, "파일이 삭제됐어요. 다시 올려 주세요"),
+    ErrorCode.NOT_FOUND: (status.HTTP_404_NOT_FOUND, "처방전을 찾을 수 없어요"),
+    ErrorCode.DOCUMENT_NOT_READY: (status.HTTP_409_CONFLICT, "아직 처방전을 읽고 있어요"),
+    ErrorCode.DOCUMENT_ALREADY_CONFIRMED: (status.HTTP_409_CONFLICT, "이미 등록된 처방이에요"),
+    ErrorCode.DOCUMENT_EXPIRED: (status.HTTP_410_GONE, "파일이 삭제됐어요. 다시 올려 주세요"),
 }
 
 
 def state_error(e: ScanStateError) -> AppError:
-    """서비스의 상태 오류 → 1-1 에러 형식. 다른 회원의 처방전도 NOT_FOUND(404)로 옴"""
+    """문서 상태·소유 에러 → 1-1 에러 형식({code, message}). 조회·수정·확정·취소 라우터가 함께 씀."""
     status_code, message = SCAN_STATE_ERRORS[e.code]
     return AppError(status_code, e.code, message)
 
 
 def validation_error(fields: dict[str, str]) -> AppError:
     """칸별 사유를 담은 422 (명세 1-1)"""
-    return AppError(422, ErrorCode.VALIDATION_ERROR, VALIDATION_MESSAGE, extra={"fields": fields})
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.VALIDATION_ERROR, VALIDATION_MESSAGE, extra={"fields": fields}
+    )
 
 
 @scan_router.post("/scans", status_code=status.HTTP_202_ACCEPTED)
