@@ -127,6 +127,21 @@ cp envs/example.prod.env envs/.prod.env     # 배포용
 
 > ⚠️ `.env` 파일에는 비밀번호·API 키가 들어가므로 절대 커밋하지 마세요.
 
+Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 값은 필요할 때만 바꿉니다(기본값은 `app/core/config.py`).
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `LLM_MODEL` | `claude-haiku-5-5` | 호출 모델(개발용) |
+| `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
+| `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
+| `LLM_MAX_CONCURRENCY` | `4` | 앱 전체 동시 호출 수 |
+
+DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
+
+```bash
+uv run python scripts/llm/register_prompts.py
+```
+
 ### 5. 서버 실행
 
 **Docker Compose로 전체 실행** (API, Worker, DB, Redis, Nginx)
