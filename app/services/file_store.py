@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
+
+_WINDOWS_DRIVE_RE = re.compile(r"^[a-zA-Z]:")
 
 
 class FileStore(Protocol):
@@ -33,6 +36,17 @@ class FileStore(Protocol):
     async def delete_prefix(self, prefix: str) -> None:
         """prefix 아래 파일을 모두 삭제합니다. 대상이 없으면 조용히 통과합니다(멱등)."""
         ...
+
+
+def _validate_relative_key(path: str) -> str:
+    """상대 저장소 키를 검증하고 정규화합니다. 절대 경로와 상위 경로(../) 이동을 차단합니다."""
+    if not path or path.startswith(("/", "\\")) or _WINDOWS_DRIVE_RE.match(path):
+        raise ValueError(f"허용되지 않은 파일 경로입니다: {path}")
+
+    parts = [p for p in re.split(r"[/\\]+", path) if p and p != "."]
+    if not parts or any(p == ".." for p in parts):
+        raise ValueError(f"허용되지 않은 파일 경로입니다: {path}")
+    return "/".join(parts)
 
 
 class LocalFileStore:
@@ -92,20 +106,114 @@ class LocalFileStore:
 
 
 class S3FileStore:
-    """AWS S3 기반 FileStore 구현 (배포용 — 구현 예정)."""
+    """AWS S3 기반 FileStore 구현 (배포용)."""
 
-    def __init__(self, bucket: str, *, prefix: str = "") -> None:
+    def __init__(
+        self,
+        bucket: str,
+        *,
+        prefix: str = "",
+        region_name: str = "ap-northeast-2",
+        client: Any | None = None,
+    ) -> None:
+        if not bucket:
+            raise ValueError("AWS_S3_BUCKET 설정이 비어 있습니다.")
         self._bucket = bucket
         self._prefix = prefix.strip("/")
+        self._region_name = region_name
+        self._client = client
+
+    def _get_client(self) -> Any:
+        if self._client is None:
+            import boto3  # type: ignore[import-untyped]
+
+            self._client = boto3.client("s3", region_name=self._region_name)
+        return self._client
+
+    def _build_key(self, path: str) -> str:
+        clean = _validate_relative_key(path)
+        return f"{self._prefix}/{clean}" if self._prefix else clean
 
     async def save(self, path: str, data: bytes, *, content_type: str | None = None) -> str:
-        raise NotImplementedError("S3FileStore.save는 S3 설정 확정 후 구현 예정입니다.")
+        key = self._build_key(path)
+        client = self._get_client()
+
+        def _put() -> None:
+            kwargs: dict[str, Any] = {"Bucket": self._bucket, "Key": key, "Body": data}
+            if content_type:
+                kwargs["ContentType"] = content_type
+            client.put_object(**kwargs)
+
+        await asyncio.to_thread(_put)
+        return path
 
     async def read(self, path: str) -> bytes:
-        raise NotImplementedError("S3FileStore.read는 S3 설정 확정 후 구현 예정입니다.")
+        key = self._build_key(path)
+        client = self._get_client()
+
+        def _get() -> bytes:
+            try:
+                resp = client.get_object(Bucket=self._bucket, Key=key)
+                return resp["Body"].read()
+            except Exception as e:
+                err_code = getattr(e, "response", {}).get("Error", {}).get("Code")
+                if err_code in ("NoSuchKey", "404"):
+                    raise FileNotFoundError(path) from None
+                raise
+
+        return await asyncio.to_thread(_get)
 
     async def delete(self, path: str) -> None:
-        raise NotImplementedError("S3FileStore.delete는 S3 설정 확정 후 구현 예정입니다.")
+        key = self._build_key(path)
+        client = self._get_client()
+
+        def _del() -> None:
+            client.delete_object(Bucket=self._bucket, Key=key)
+
+        await asyncio.to_thread(_del)
 
     async def delete_prefix(self, prefix: str) -> None:
-        raise NotImplementedError("S3FileStore.delete_prefix는 S3 설정 확정 후 구현 예정입니다.")
+        key = self._build_key(prefix)
+        # scans/1 삭제 시 scans/10 이 함께 지워지지 않도록 디렉터리 경계(/)를 보장
+        key_prefix = key if key.endswith("/") else f"{key}/"
+        client = self._get_client()
+
+        def _del_prefix() -> None:
+            token: str | None = None
+            while True:
+                list_kwargs: dict[str, Any] = {"Bucket": self._bucket, "Prefix": key_prefix}
+                if token:
+                    list_kwargs["ContinuationToken"] = token
+                resp = client.list_objects_v2(**list_kwargs)
+
+                objects = [{"Key": obj["Key"]} for obj in resp.get("Contents", [])]
+                if objects:
+                    client.delete_objects(
+                        Bucket=self._bucket,
+                        Delete={"Objects": objects, "Quiet": True},
+                    )
+
+                if not resp.get("IsTruncated"):
+                    break
+                token = resp.get("NextContinuationToken")
+
+        await asyncio.to_thread(_del_prefix)
+
+
+def get_file_store(config: Any | None = None) -> FileStore:
+    """환경 변수(FILE_STORE_BACKEND)에 따라 LocalFileStore 또는 S3FileStore를 반환합니다."""
+    if config is None:
+        from app.core.config import Config
+
+        config = Config()
+
+    backend = str(config.FILE_STORE_BACKEND).strip().lower()
+    if backend == "local":
+        return LocalFileStore(config.LOCAL_UPLOAD_DIR)
+    if backend == "s3":
+        return S3FileStore(
+            bucket=config.AWS_S3_BUCKET,
+            prefix=config.AWS_S3_PREFIX,
+            region_name=config.AWS_REGION,
+        )
+    raise ValueError(f"지원하지 않는 FILE_STORE_BACKEND입니다: {config.FILE_STORE_BACKEND}")

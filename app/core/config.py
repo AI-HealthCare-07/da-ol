@@ -46,3 +46,10 @@ class Config(BaseSettings):
     KAKAO_CLIENT_SECRET: str = ""
     KAKAO_REDIRECT_URI: str = "http://localhost:5173/auth/kakao/callback"
     KAKAO_TIMEOUT_SECONDS: float = 5.0
+
+    # 처방전·약봉투 파일 저장소 (local / s3)
+    FILE_STORE_BACKEND: str = "local"
+    LOCAL_UPLOAD_DIR: str = "uploads"
+    AWS_S3_BUCKET: str = ""
+    AWS_S3_PREFIX: str = ""
+    AWS_REGION: str = "ap-northeast-2"
