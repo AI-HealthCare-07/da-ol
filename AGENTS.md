@@ -84,8 +84,10 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 - 화면 번호와 문구는 와이어프레임 기준입니다. 지원 브라우저는 크롬입니다.
 
 ## 6. 확인 명령 (설치·서버 실행은 README.md)
+
 - 처음이면 README 3장대로 의존성부터 설치해요. 백엔드 테스트에는 `uv sync --group app`이면 충분해요(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
 - `run_test.sh`는 DB 컨테이너가 켜져 있어야 테스트를 돌려요. 먼저 `docker compose up -d db`를 실행해 주세요(꺼져 있으면 테스트를 건너뛰고 끝나요).
+
 ```bash
 ./scripts/ci/run_test.sh              # 테스트
 ./scripts/ci/code_formatting.sh       # Ruff 자동 수정 + 포맷 (CI: ruff check, ruff format --check)
