@@ -108,9 +108,7 @@ async def check_answer_rank(match: DrugMatch, expected_drug_name: str) -> tuple[
     return False, False
 
 
-async def _eval_normal_cases(
-    repo: DrugRepository, cases: list[TestCaseDrugs], stats: dict[str, int | float]
-) -> float:
+async def _eval_normal_cases(repo: DrugRepository, cases: list[TestCaseDrugs], stats: dict[str, int | float]) -> float:
     elapsed = 0.0
     for case in cases:
         for drug_name in case.drugs:
@@ -194,15 +192,19 @@ async def main() -> None:
         cases = parse_test_cases(SPEC_PATH.read_text(encoding="utf-8"))
         repo = DrugRepository()
 
-        print(f"=== 약품 매칭률 측정 결과 (drugs 적재 건수: {drug_count:,}건, 현재 기준값: {dr.SIMILARITY_THRESHOLD}) ===\n")
+        print(
+            f"=== 약품 매칭률 측정 결과 (drugs 적재 건수: {drug_count:,}건, 현재 기준값: {dr.SIMILARITY_THRESHOLD}) ===\n"
+        )
 
         for case in cases:
             print(f"[{case.case_title}]")
             for drug_name in case.drugs:
                 match, is_oral = await repo.match(drug_name)
                 if drug_name in EXPECTED_NONE_DRUGS:
+                    cand_str = ", ".join(f"{c.item_name}({c.similarity})" for c in match.candidates)
+                    extra = f" [{cand_str}]" if cand_str else ""
                     tag = "정상 미매칭(가상 약)" if match.status == MatchStatus.NONE else "오탐(확인 필요)"
-                    print(f"  - {drug_name} -> {match.status.value.upper()} ({tag})")
+                    print(f"  - {drug_name} -> {match.status.value.upper()}{extra} ({tag})")
                     continue
 
                 hit, top1 = await check_answer_rank(match, drug_name)
@@ -241,7 +243,9 @@ async def main() -> None:
 
         total_fake = 1 + len(EXTRA_NONE_DRUGS)
         print("=== 유사도 기준값(SIMILARITY_THRESHOLD)별 비교 ===")
-        print("| 기준값 | 정상 정답 포함(1순위) | 오인식 전체(1순위) | 유사도 필요 구간(1순위) | 가상 약 오탐(FP) | repo.match() 시간 |")
+        print(
+            "| 기준값 | 정상 정답 포함(1순위) | 오인식 전체(1순위) | 유사도 필요 구간(1순위) | 가상 약 오탐(FP) | repo.match() 시간 |"
+        )
         print("| :---: | :---: | :---: | :---: | :---: | :---: |")
         for threshold in THRESHOLDS_TO_COMPARE:
             s = await evaluate_threshold(repo, cases, threshold)
