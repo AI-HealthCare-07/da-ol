@@ -9,7 +9,7 @@ from tortoise.contrib.test import TestCase
 from app.core.jwt.tokens import AccessToken
 from app.main import app
 from app.models.enums import Gender
-from app.models.users import HealthProfile, User
+from app.models.users import HealthProfile, User, UserCondition
 
 URL = "/api/v1/users/me/health-profile"
 
@@ -68,6 +68,7 @@ class TestHealthProfile(TestCase):
         assert data["is_registered"] is False
         assert data["conditions"] == []
         assert data["height_cm"] is None
+        assert data["allergies"] is None
 
     # ---- 저장 ----
     async def test_put_then_get(self):
@@ -123,3 +124,40 @@ class TestHealthProfile(TestCase):
             health_body(conditions=[{"condition_code": "diabetes"}, {"condition_code": "diabetes"}]),
             {"conditions": "같은 질환이 두 번 들어 있어요"},
         )
+
+    # ---- 전체 교체 ----
+    async def test_put_replaces_conditions(self):
+        # 실행: 두 번 저장
+        await self.put(health_body())
+        response = await self.put(health_body(conditions=[{"condition_code": "diabetes"}]))
+
+        # 확인 1: 응답에는 당뇨 하나만 남아야 해요
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["conditions"] == [
+            {"condition_code": "diabetes", "condition_text": None},
+        ]
+        # 확인 2: DB에도 한 줄만 남아야 해요 (지우고 다시 넣기가 제대로 됐는지)
+        assert await UserCondition.filter(user_id=self.user.id).count() == 1
+
+    # ---- 암호화 ----
+    async def test_allergies_encrypted_in_db(self):
+        await self.put(health_body())
+
+        profile = await HealthProfile.get(user_id=self.user.id)
+        assert profile.allergies.startswith("v1:")  # 암호문 표시
+        assert "페니실린" not in profile.allergies  # 원래 글자가 그대로 들어 있으면 안 돼요
+
+        condition = await UserCondition.get(user_id=self.user.id, condition_code="other")
+        assert condition.condition_text.startswith("v1:")
+
+    # ---- GET /users/me ----
+    async def test_get_me(self):
+        token = AccessToken.for_user(self.user)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["user_id"] == self.user.id
+        assert data["nickname"] == "건강이a1b2"
+        assert data["gender"] == "female"
