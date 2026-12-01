@@ -128,6 +128,16 @@ flowchart LR
 - **비용**: Claude 크레딧은 1인당 월 $20(NFR-006), 팀 5명이라 월 $100입니다. 80% 주의·100% 제한은 운영진 요금 관리 가이드 기준이고(11/27 회의 안건 8), 팀 채널 80% 알림은 2차입니다. 필요한 줄만 넣고 `max_tokens`를 정하며, 프롬프트 캐싱은 2차입니다.
 - **모델**: 개발은 `claude-haiku-5-5`. NFR-006에는 배포 기간 Sonnet으로 적혀 있지만, 11/27 회의에서 고도화 주간에 Haiku·Sonnet을 비교해 정하기로 했습니다. 정해지면 NFR-006도 함께 고칩니다.
 - **사용량 확인**: LLM·임베딩 호출마다 기능·모델·입출력 토큰·응답 시간·성공 여부를 `llm_call_logs`에 남겨 사용량을 확인합니다(NFR-006, #106). 질문·처방 내용 같은 개인정보는 남기지 않습니다.
+- **공용 호출 모듈** (12/1, #102): Claude 호출은 `app/core/llm/`을 거칩니다. 처방 인식·가이드·챗봇이 같이 씁니다.
+  - `client.py`의 `LlmClient`가 하는 일
+    - 동시 호출 수 제한(`LLM_MAX_CONCURRENCY`)
+    - SDK 재시도(`LLM_SDK_MAX_RETRIES`)와 호출당 시간 제한(`LLM_TIMEOUT_SEC`)
+    - `llm_call_logs` 기록. `prompt_version_id`를 항상 채우고, 프롬프트가 등록되지 않았으면 부르지 않습니다.
+  - 에러 종류(거절·최대 토큰·빈 응답·API 오류)는 `llm_call_logs`에 칸을 두지 않습니다. 앱 로그에 종류 이름만 남깁니다(12/1 결정).
+  - 프롬프트 본문은 `app/core/llm/prompts/{kind}_{version}.md` 파일로 둡니다. 등록은 `scripts/llm/register_prompts.py`로 배포·로컬 준비 때 합니다(API 명세서 7-7). 같은 버전의 본문이 바뀌면 등록이 실패하므로 새 버전 파일을 만듭니다.
+- **Temperature를 보내지 않음** (12/1, #102): `claude-haiku-5-5`(그리고 현재 API 버전의 모든 모델)는 기본값이 아닌 `temperature`를 보내면 400 에러를 냅니다. 그래서 NFR-017의 "Temperature 0.1~0.2 고정"은 지킬 수 없고, `prompt_versions.temperature`는 기본값을 기록만 합니다.
+  - 출력 일관성은 대신 이렇게 지킵니다: structured outputs(JSON 스키마)로 형식을 고정하고, 프롬프트를 버전으로 고정합니다.
+  - NFR-017 문구를 고칠지는 팀이 정합니다(담당 박유정).
 
 ### D8. 개인정보
 

@@ -207,8 +207,12 @@ def test_requires_url_and_secret():
 # ---------------------------------------------------------------------------
 # run_scan_job에 끼워서 끝까지
 # ---------------------------------------------------------------------------
+# case04_table.json의 5번째 줄(p1-l4)에 있는 약. OCR 줄에 없는 약은 빠지므로(#102) 실제 줄에 맞춘 LLM 응답을 씁니다.
+CASE04_LLM = {"drugs": [{"line_ref": "p1-l4", "drug_name": "코대원포르테시럽", "dose_text": "20mL"}]}
+
+
 def deps_with_clova(handler):
-    deps = make_deps(ocr=client_with(handler))
+    deps = make_deps([CASE04_LLM], ocr=client_with(handler))
 
     async def page_images(scan_id):
         return [(1, PNG)]

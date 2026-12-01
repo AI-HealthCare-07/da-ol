@@ -1,0 +1,55 @@
+import pytest
+
+from app.dependencies import scan as scan_deps
+from app.dependencies.scan import NotConnected, get_scan_deps
+from app.dtos.scan import DocType
+from app.repositories.drug_repository import DrugRepository
+from app.repositories.scan_repository import ScanRepository
+from app.services.instruction_parser import RuleInstructionParser
+from app.services.structurer import ClaudeStructurer
+
+
+@pytest.fixture
+def api_key(monkeypatch):
+    """LLM 키 값을 테스트마다 정하고, 앱 전체에 하나만 두는 정리기 캐시를 앞뒤로 비움."""
+
+    def set_key(value: str) -> None:
+        monkeypatch.setattr(scan_deps.config, "ANTHROPIC_API_KEY", value)
+        scan_deps._structurer.cache_clear()
+
+    yield set_key
+    scan_deps._structurer.cache_clear()
+
+
+async def test_get_scan_deps_builds_real_parts():
+    deps = get_scan_deps()
+
+    assert isinstance(deps.repo, ScanRepository)
+    assert isinstance(deps.catalog, DrugRepository)
+    assert isinstance(deps.instructions, RuleInstructionParser)
+
+
+async def test_not_connected_parts_raise():
+    part = NotConnected()
+
+    with pytest.raises(RuntimeError):
+        await part.delete_pages(1)
+    with pytest.raises(RuntimeError):
+        await part.structure([], DocType.PRESCRIPTION, user_id=7)  # run_scan_job과 같은 인자로 불러도 TypeError가 아님
+    with pytest.raises(RuntimeError):
+        await part.read_page(b"")
+
+
+def test_llm_is_claude_structurer_and_shared_when_key_set(api_key):
+    api_key("test-key-not-real")  # 객체만 만들고 API는 부르지 않음
+
+    first, second = get_scan_deps(), get_scan_deps()
+
+    assert isinstance(first.llm, ClaudeStructurer)
+    assert first.llm is second.llm  # 요청마다 새로 만들면 동시 호출 제한이 사라짐
+
+
+def test_llm_not_connected_without_key(api_key):
+    api_key("")
+
+    assert isinstance(get_scan_deps().llm, NotConnected)

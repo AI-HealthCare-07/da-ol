@@ -44,6 +44,14 @@ class Config(BaseSettings):
     CLOVA_OCR_URL: str = ""
     CLOVA_OCR_SECRET: str = ""
 
+    # Claude API (app/core/llm). 개발 모델은 Haiku, 배포 모델은 고도화 주간에 결정(ARCHITECTURE D7)
+    ANTHROPIC_API_KEY: str = ""
+    LLM_MODEL: str = "claude-haiku-5-5"
+    # 시도 한 번당 제한. 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
+    LLM_TIMEOUT_SEC: float = 25.0
+    LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
+    LLM_MAX_CONCURRENCY: int = 4  # 앱 전체 동시 호출 수
+
     # 카카오 로그인 (명세 4-1). 값은 카카오 개발자 콘솔 [플랫폼 키] > REST API 키
     KAKAO_REST_API_KEY: str = ""
     KAKAO_CLIENT_SECRET: str = ""

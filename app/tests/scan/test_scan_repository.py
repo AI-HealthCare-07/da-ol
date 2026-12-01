@@ -10,6 +10,7 @@ from tortoise.contrib.test import TestCase
 import app.services.scan_service as sp
 from app.core import config, crypto
 from app.core.crypto import DecryptionError
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
 from app.models.enums import PrescriptionSource
@@ -86,7 +87,7 @@ class ScanRepositoryTest(TestCase):
     async def test_get_not_found(self):
         with self.assertRaises(sp.ScanStateError) as e:
             await self.repo.get(999_999)
-        assert e.exception.code == "NOT_FOUND"
+        assert e.exception.code == ErrorCode.NOT_FOUND
 
     async def test_get_for_update_in_transaction(self):
         doc = await self.create()
@@ -224,6 +225,16 @@ class ScanRepositoryTest(TestCase):
         await self.repo.expire(doc.scan_id)
         await self.repo.save_parsed_result(doc.scan_id, {"edited": "늦게 온 저장"})  # 만료 뒤엔 무시
         assert (await self.repo.get(doc.scan_id)).parsed_result is None
+
+    async def test_save_parsed_result_in_transaction(self):
+        doc = await self.create()
+        async with self.repo.transaction() as conn:
+            await self.repo.save_parsed_result(doc.scan_id, {"edited": True}, conn=conn)  # 읽는 중이면 무시
+        assert (await self.repo.get(doc.scan_id)).parsed_result is None
+        await self.repo.finish_ocr_done(doc.scan_id, {"edited": False})
+        async with self.repo.transaction() as conn:
+            await self.repo.save_parsed_result(doc.scan_id, {"edited": True}, conn=conn)
+        assert (await self.repo.get(doc.scan_id)).parsed_result == {"edited": True}
 
     async def test_masked_lines_not_saved_after_cancel(self):
         # OCR 도중 회원이 취소(expire) → 그 뒤에 끝난 OCR이 가린 줄을 저장하려 해도 남지 않음 (#96 리뷰)
