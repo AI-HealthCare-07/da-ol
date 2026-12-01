@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
 from app.apis.v1.stubs import not_implemented
-from app.core.exceptions import AppError
+from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
 from app.dtos.scan import DocType
 from app.models.users import User
+from app.services.scan_service import ScanStateError
 from app.services.scan_upload import UploadError, prepare_pages, read_uploads
 
 scan_router = APIRouter(tags=["scans"])
@@ -21,6 +22,28 @@ scan_router = APIRouter(tags=["scans"])
 def upload_error(e: UploadError) -> AppError:
     """파일 검사 실패 → 1-1 에러 형식({code, message}). 6-3 상태 코드·문구 그대로."""
     return AppError(e.status_code, e.code, e.message)
+
+
+# 문서 상태·소유 에러 → (HTTP 상태, 화면 문구). 명세 1-1·6-3 그대로. 다른 회원의 문서도 404
+SCAN_STATE_ERRORS: dict[ErrorCode, tuple[int, str]] = {
+    ErrorCode.NOT_FOUND: (status.HTTP_404_NOT_FOUND, "처방전을 찾을 수 없어요"),
+    ErrorCode.DOCUMENT_NOT_READY: (status.HTTP_409_CONFLICT, "아직 처방전을 읽고 있어요"),
+    ErrorCode.DOCUMENT_ALREADY_CONFIRMED: (status.HTTP_409_CONFLICT, "이미 등록된 처방이에요"),
+    ErrorCode.DOCUMENT_EXPIRED: (status.HTTP_410_GONE, "파일이 삭제됐어요. 다시 올려 주세요"),
+}
+
+
+def state_error(e: ScanStateError) -> AppError:
+    """문서 상태·소유 에러 → 1-1 에러 형식({code, message}). 조회·수정·확정·취소 라우터가 함께 씀."""
+    status_code, message = SCAN_STATE_ERRORS[e.code]
+    return AppError(status_code, e.code, message)
+
+
+def validation_error(fields: dict[str, str]) -> AppError:
+    """칸별 사유를 담은 422 (명세 1-1)"""
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.VALIDATION_ERROR, VALIDATION_MESSAGE, extra={"fields": fields}
+    )
 
 
 @scan_router.post("/scans", status_code=status.HTTP_202_ACCEPTED)

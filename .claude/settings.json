@@ -5,7 +5,31 @@
       "Read(.env)",
       "Read(.*.env)",
       "Read(.env.local)",
-      "Read(.env.*.local)"
+      "Read(.env.*.local)",
+      "Bash(* .env)",
+      "Bash(* .env *)",
+      "Bash(*/.env)",
+      "Bash(*/.env *)",
+      "Bash(*/.local.env*)",
+      "Bash(* .local.env*)",
+      "Bash(*/.prod.env*)",
+      "Bash(* .prod.env*)",
+      "Bash(*.env.local*)",
+      "Bash(*.env.*.local*)",
+      "PowerShell(* .env)",
+      "PowerShell(* .env *)",
+      "PowerShell(*/.env)",
+      "PowerShell(*/.env *)",
+      "PowerShell(*/.local.env*)",
+      "PowerShell(* .local.env*)",
+      "PowerShell(*/.prod.env*)",
+      "PowerShell(* .prod.env*)",
+      "PowerShell(*.env.local*)",
+      "PowerShell(*.env.*.local*)",
+      "PowerShell(*\\.env)",
+      "PowerShell(*\\.env *)",
+      "PowerShell(*\\.local.env*)",
+      "PowerShell(*\\.prod.env*)"
     ]
   }
 }
