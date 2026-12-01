@@ -507,7 +507,7 @@ def test_result_saved_before_alerts_reads_as_empty():
 
 
 # ---------------------------------------------------------------------------
-# OCR 줄에 없는 약 빼기 (#102, 설계 4-6-1)
+# OCR 줄에 없는 약 빼기 (#102, 명세 6장 POST /scans 비고)
 # ---------------------------------------------------------------------------
 def _doc(*drugs) -> sp.LlmDocument:
     return sp.LlmDocument(drugs=[sp.LlmDrug(line_ref=ref, drug_name=name) for ref, name in drugs])

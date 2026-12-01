@@ -147,6 +147,14 @@ class TestLlmClient(TestCase):
         await asyncio.gather(*(self.call(c) for _ in range(3)))
         assert fake.max_in_flight == 1
 
+    async def test_latency_excludes_concurrency_wait(self):
+        # 동시 호출 1개, API 0.2초 × 3건: 대기를 넣으면 마지막 건이 약 600ms로 쌓임
+        c, _ = self.client([text_response("{}") for _ in range(3)], delay=0.2, max_concurrency=1)
+        await asyncio.gather(*(self.call(c) for _ in range(3)))
+        latencies = [log.latency_ms for log in await LlmCallLog.all()]
+        assert len(latencies) == 3
+        assert max(latencies) < 380
+
     async def test_failure_log_has_no_content(self):
         c, _ = self.client([text_response("노바스크정", stop_reason="refusal")])
         with self.assertLogs(client_mod.logger, level=logging.WARNING) as logs:

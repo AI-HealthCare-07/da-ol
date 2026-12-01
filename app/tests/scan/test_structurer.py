@@ -12,6 +12,7 @@ from app.services.clova_ocr import parse_clova_response
 from app.services.structurer import (
     STRUCTURE_MAX_TOKENS,
     ClaudeStructurer,
+    _strict,
     build_user_content,
     llm_document_schema,
 )
@@ -110,3 +111,25 @@ def test_prompt_file_has_rules():
     text = load_prompt_text(PARSE_DOCUMENT_V1)
     for word in ["line_ref", "null", "YYYY-MM-DD"]:
         assert word in text
+
+
+def test_strict_keeps_fields_named_title_or_description():
+    from pydantic import BaseModel, Field
+
+    class Item(BaseModel):
+        title: str = Field(default="", description="칸 설명")
+        description: str | None = None
+
+    class Doc(BaseModel):
+        default: int = 0
+        items: list[Item]
+
+    schema = _strict(Doc.model_json_schema())
+    item = schema["$defs"]["Item"]
+    assert set(item["properties"]) == {"title", "description"}
+    assert item["required"] == ["title", "description"]
+    assert "description" not in item["properties"]["title"]  # 스키마 키워드는 그대로 뺌
+    assert "default" not in item["properties"]["title"]
+    assert set(schema["properties"]) == {"default", "items"}
+    assert schema["required"] == ["default", "items"]
+    assert "title" not in schema

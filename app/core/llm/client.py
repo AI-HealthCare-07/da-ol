@@ -73,6 +73,7 @@ class LlmClient:
         started = time.monotonic()
         try:
             async with self._limit:
+                started = time.monotonic()  # latency_ms는 API 호출 시간만(동시 호출 대기 제외)
                 try:
                     response = await self._api.messages.create(
                         model=self.model,

@@ -19,11 +19,18 @@ from app.services.scan_service import LlmDocument
 STRUCTURE_MAX_TOKENS = 4096
 
 
-def _strict(node: Any) -> Any:
+def _strict(node: Any, *, field_map: bool = False) -> Any:
     """모든 object를 additionalProperties=false로 닫고 모든 속성을 required로 둡니다(없는 값은 null로 받음).
-    structured outputs가 받지 않는 title·default·description은 뺍니다."""
+    structured outputs가 받지 않는 title·default·description 키워드는 뺍니다.
+    properties 안의 키는 칸 이름이라 title·description이라도 지우지 않습니다."""
     if isinstance(node, dict):
-        out = {k: _strict(v) for k, v in node.items() if k not in ("title", "default", "description")}
+        if field_map:
+            return {k: _strict(v) for k, v in node.items()}
+        out = {
+            k: _strict(v, field_map=(k == "properties"))
+            for k, v in node.items()
+            if k not in ("title", "default", "description")
+        }
         if out.get("type") == "object" and "properties" in out:
             out["additionalProperties"] = False
             out["required"] = list(out["properties"])
