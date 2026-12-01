@@ -14,7 +14,7 @@ MEAL_KO = {"breakfast": "아침", "lunch": "점심", "dinner": "저녁"}
 TAKE_WORDS = {"do": "드세요", "time": "드시는 시간은", "can": "드실 수 있어요"}
 USE_WORDS = {"do": "사용하세요", "time": "사용하시는 시간은", "can": "사용하실 수 있어요"}
 # 이름에 이 말이 있으면 먹지 않는 약으로 봐요. 공공데이터에 먹는 약으로 잘못 들어간 점안액이 있어서 is_oral보다 먼저 봐요
-# ('질정'은 도네페질정·세프로질정 같은 먹는 약 이름에도 들어가서 넣지 않아요)
+# ('질정'은 도네페질정·세프로질정 같은 먹는 약에도 들어가서 이 목록에서 제외, 공공데이터와 일치하지 않은 약일 때만 따로 확인)
 NOT_ORAL_IN_NAME = (
     "점안",
     "점이",
@@ -87,6 +87,9 @@ def _taken_by_mouth(drug: ConfirmedDrug) -> bool:
         return False
     if drug["has_public_data"]:
         return drug["is_oral"] is True
+    # 공공데이터와 일치하지 않는 약 이름에 '질정'이 있으면 "사용하세요"를 출력합니다(질에 넣는 약에 "드세요" 출력 방지).
+    if "질정" in names:
+        return False
     unit = drug["dose_per_time"]["unit"] or ""
     return any(word in names for word in ORAL_IN_NAME) or unit in ORAL_UNITS
 

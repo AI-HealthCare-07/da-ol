@@ -122,3 +122,17 @@ def test_unmatched_without_clue_says_use():
     d = drug([dose(1, None)], dose_text="10mL", is_oral=None)
     d |= {"drug_name": "가상액", "drug_name_raw": "가상액"}
     assert build_easy_text(d) == "하루 한 번, 10mL씩 사용하세요. 사용하시는 시간은 의사·약사에게 확인해 주세요."
+
+
+def test_unmatched_vaginal_tablet_says_use():
+    # 공공데이터와 일치하지 않는 약 이름에 '질정'이 있으면 "사용하세요"를 출력합니다(질에 넣는 약에 "드세요" 출력 방지).
+    d = drug([dose(1, "bedtime")], is_oral=None)
+    d |= {"drug_name": "카네스텐질정", "drug_name_raw": "카네스텐질정"}
+    assert build_easy_text(d) == "하루 한 번, 자기 전에 1정씩 사용하세요."
+
+
+def test_matched_donepezil_says_take():
+    # 공공데이터와 일치하는 약 이름에 '질정'이 있어도 데이터(is_oral=True)를 따라 "드세요"를 출력합니다.
+    d = drug([dose(1, "bedtime")], is_oral=True)
+    d |= {"drug_name": "도네페질정", "drug_name_raw": "도네페질정", "has_public_data": True}
+    assert build_easy_text(d) == "하루 한 번, 자기 전에 1정씩 드세요."
