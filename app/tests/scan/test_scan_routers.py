@@ -1,10 +1,10 @@
-"""라우터의 에러 변환 도우미 (명세 6-3, 1-1 형식)"""
+"""스캔 라우터의 에러 변환 (명세 6장 상태 코드·문구)"""
 
 import pytest
 
-import app.services.scan_service as sp
 from app.apis.v1 import scan_routers
 from app.core.exceptions import ErrorCode
+from app.services import scan_service as sp
 
 
 @pytest.mark.parametrize(
@@ -21,10 +21,41 @@ def test_state_error_maps_to_spec(code, status_code, message):
     assert (err.status_code, err.code, err.message) == (status_code, code, message)
 
 
-def test_state_error_codes_cover_all_scan_state_errors():
-    assert set(scan_routers.SCAN_STATE_ERRORS) == {
-        ErrorCode.NOT_FOUND,
-        ErrorCode.DOCUMENT_NOT_READY,
-        ErrorCode.DOCUMENT_ALREADY_CONFIRMED,
-        ErrorCode.DOCUMENT_EXPIRED,
-    }
+def test_validation_error_has_fields():
+    err = scan_routers.validation_error({"drugs[0].total_days": "총 일수를 입력해 주세요"})
+    assert err.status_code == 422
+    assert err.code == ErrorCode.VALIDATION_ERROR
+    assert err.extra == {"fields": {"drugs[0].total_days": "총 일수를 입력해 주세요"}}
+
+
+def test_every_service_state_error_is_mapped_by_router():
+    """서비스가 실제로 내는 상태 오류가 모두 라우터 표에 있어 500이 되지 않아야 함"""
+    from dataclasses import replace
+
+    from app.dtos.scan import ConfirmRequest, DocumentStatus
+    from app.tests.scan.fakes import make_deps, new_doc, run
+
+    body = ConfirmRequest.model_construct()
+
+    async def never(*a, **k):
+        raise AssertionError("부르면 안 됨")
+
+    def deps_with(status):
+        return make_deps(doc=replace(new_doc(), status=status))
+
+    calls = [
+        lambda: sp.confirm_scan(make_deps(), 42, 999, body, never),
+        lambda: sp.confirm_scan(deps_with(DocumentStatus.UPLOADED), 42, 7, body, never),
+        lambda: sp.confirm_scan(deps_with(DocumentStatus.CONFIRMED), 42, 7, body, never),
+        lambda: sp.confirm_scan(deps_with(DocumentStatus.EXPIRED), 42, 7, body, never),
+        lambda: sp.cancel_scan(make_deps(), 42, 999),
+        lambda: sp.cancel_scan(deps_with(DocumentStatus.CONFIRMED), 42, 7),
+    ]
+    seen = set()
+    for call in calls:
+        with pytest.raises(sp.ScanStateError) as e:
+            run(call())
+        err = scan_routers.state_error(e.value)
+        assert err.status_code in {404, 409, 410}
+        seen.add(err.code)
+    assert seen == set(scan_routers.SCAN_STATE_ERRORS)

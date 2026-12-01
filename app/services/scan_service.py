@@ -63,7 +63,7 @@ from app.dtos.scan import (
 from app.services.missing_drugs import find_possibly_missing_drugs
 from app.services.text_rules import MaskSpan, apply_mask_spans, find_mask_spans, is_suspicious_dose, parse_dose_text
 
-if TYPE_CHECKING:  # 타입 표시용. 실제 import는 쓰는 함수 안에서 함(app.core를 불러오면 .env를 읽음)
+if TYPE_CHECKING:  # app.core는 설정(Config)을 읽어서, 가져오기만 해도 CLOVA 모듈이 설정을 읽게 되므로 실행 때 불러옴
     from app.core.exceptions import ErrorCode
 
 # ---------------------------------------------------------------------------
@@ -851,11 +851,15 @@ async def repick_doc_type(deps: Deps, scan_id: int, doc_type: DocType, schedule:
 # ---------------------------------------------------------------------------
 # POST /scans/{scan_id}/confirm, DELETE /scans/{scan_id}
 # ---------------------------------------------------------------------------
-class ScanStateError(Exception):
-    """문서 상태·소유 때문에 처리할 수 없음. 라우터가 `state_error()`로 {code, message}(1-1)로 바꿔 돌려줍니다.
+def _error_codes() -> type[ErrorCode]:
+    # app.core를 불러오면 설정(Config)을 읽는데 clova_ocr가 이 모듈을 가져오므로, 쓸 때 한 곳에서만 불러옴
+    from app.core.exceptions import ErrorCode
 
-    code: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED
-    """
+    return ErrorCode
+
+
+class ScanStateError(Exception):
+    """API가 에러 코드로 바꿈: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED"""
 
     def __init__(self, code: ErrorCode):
         super().__init__(code.value)
@@ -870,18 +874,16 @@ async def confirm_scan(
     create_prescription: Callable[..., Awaitable[dict]],
     background_tasks=None,
 ) -> dict:
-    from app.core.exceptions import ErrorCode  # 늦은 import: 위 TYPE_CHECKING 참고
-
     async with deps.repo.transaction() as conn:  # 블록이 끝나면 커밋(3)
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)  # 1. 잠그고 상태·소유 확인
         if doc.user_id != user_id:
-            raise ScanStateError(ErrorCode.NOT_FOUND)
+            raise ScanStateError(_error_codes().NOT_FOUND)
         if doc.status != DocumentStatus.OCR_DONE:
             raise ScanStateError(
                 {
-                    DocumentStatus.CONFIRMED: ErrorCode.DOCUMENT_ALREADY_CONFIRMED,
-                    DocumentStatus.EXPIRED: ErrorCode.DOCUMENT_EXPIRED,
-                }.get(doc.status, ErrorCode.DOCUMENT_NOT_READY)
+                    DocumentStatus.CONFIRMED: _error_codes().DOCUMENT_ALREADY_CONFIRMED,
+                    DocumentStatus.EXPIRED: _error_codes().DOCUMENT_EXPIRED,
+                }.get(doc.status, _error_codes().DOCUMENT_NOT_READY)
             )
         result = await create_prescription(
             conn,
@@ -896,14 +898,12 @@ async def confirm_scan(
 
 
 async def cancel_scan(deps: Deps, scan_id: int, user_id: int) -> None:
-    from app.core.exceptions import ErrorCode  # 늦은 import: 위 TYPE_CHECKING 참고
-
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
         if doc.user_id != user_id:
-            raise ScanStateError(ErrorCode.NOT_FOUND)
+            raise ScanStateError(_error_codes().NOT_FOUND)
         if doc.status == DocumentStatus.CONFIRMED:
-            raise ScanStateError(ErrorCode.DOCUMENT_ALREADY_CONFIRMED)
+            raise ScanStateError(_error_codes().DOCUMENT_ALREADY_CONFIRMED)
         if doc.status == DocumentStatus.EXPIRED:
             return  # 여러 번 눌러도 204
         await deps.repo.expire(scan_id, conn=conn)  # 행은 남겨 하루 20회에 셈
