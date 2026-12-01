@@ -1,6 +1,6 @@
 """생활습관 항목 고르기 (app/services/lifestyle_rules.py). DB 없이 가상 주의사항 글로 확인합니다."""
 
-from app.services.lifestyle_rules import LifestyleProfile, select_lifestyle_lines, topics_for
+from app.services.lifestyle_rules import TOPIC_PATTERNS, LifestyleProfile, select_lifestyle_lines, topics_for
 
 # 허가정보 모양을 흉내 낸 가상 주의사항 (실제 약 아님)
 PERMIT_TEXT = """1. 경고
@@ -66,7 +66,7 @@ def test_skips_no_effect_result_in_kept_section():
     lines = select_lifestyle_lines(PERMIT_TEXT, ["음주"])
 
     assert "2) 알코올: 이 약의 약동학에 유의적인 변화가 없었다." not in texts(lines)
-    # 상호작용 문단이지만 '괜찮았다'는 결과라 빠져요. 같은 문단의 자몽주스 항목은 남아요(위 테스트).
+    # 상호작용 문단이지만 '괜찮았다'는 결과라 제외됨. 같은 문단의 자몽주스 항목은 남음(위 테스트).
 
 
 def test_surgery_is_not_drinking():
@@ -89,3 +89,23 @@ def test_mental_disorder_is_not_kidney():
 def test_empty_precautions():
     assert select_lifestyle_lines(None, ["공통"]) == []
     assert select_lifestyle_lines("", ["공통"]) == []
+
+
+def test_liver_disorder_is_liver():
+    lines = select_lifestyle_lines("1) 중증의 간장애 환자에는 신중히 투여한다.", ["간"])
+    assert [(line.text, line.topics) for line in lines] == [("1) 중증의 간장애 환자에는 신중히 투여한다.", ("간",))]
+
+
+def test_every_profile_topic_has_pattern():
+    profile = LifestyleProfile(
+        drinks_per_week=1,
+        is_smoker=True,
+        is_pregnant_or_nursing=True,
+        condition_codes=frozenset({"kidney", "liver"}),
+        age=65,
+    )
+    topics = topics_for(profile)
+
+    assert topics == ["음주", "흡연", "임신·수유", "신장", "간", "65세 이상", "공통"]
+    assert [topic for topic in topics if topic not in TOPIC_PATTERNS] == []
+    # 주제가 TOPIC_PATTERNS에서 누락되면 여기서 실패.
