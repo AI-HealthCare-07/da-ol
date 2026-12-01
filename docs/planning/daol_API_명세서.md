@@ -2414,7 +2414,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이면 답변 없이 바로 `done` |
   | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}` → 바로 `done` |
   | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`, 생활습관·질환 자료 근거는 `rag_document_id` |
+  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`, 질환 자료 근거(2차)는 `rag_document_id` |
   | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
   | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}` |
 
@@ -2547,3 +2547,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-30 | 채민 | 6-2 빠진 약 알림 확정(#45): `ocr_done` 응답에 `possibly_missing[]`(`page_no`, `raw_text`, `drug_name`, `drug_id`, `item_name`) 추가, 이미 목록에 있는 약은 알리지 않음, 같은 `drug_id`를 추가하면 알림 삭제, 검사 실패 시 빈 배열 |
 | 2026-12-01 | 유정 | 7-1·7-7 생활습관 가이드를 11/27 회의 결정(약 주의사항에서 건강 프로필에 맞는 줄 고르기)으로 수정: 카드 모양(`items[]`: `text`·`my_situation`은 LLM·검사, `source_text`는 원문·검사 안 함, `is_contraindication`), 금기 카드는 빼지 않고 고정 문장, 생활습관 프롬프트 규칙(채민님 #113리뷰 1·2·3). 7-6 SSE 비고를 nginx 기준으로 수정 |
 | 2026-12-01 | 유정 | 채민님 #127리뷰 반영: 7-1 `공통` 금기 카드 고정 문장, 검사로 카드가 모두 빠졌을 때 문구, 7-7 생활습관 프롬프트 숫자 단위 |
+| 2026-12-01 | 유정 | 설아님 #127리뷰 반영: 7-6 `sources` 근거 설명을 약 근거(`drug_id`)와 질환 자료 근거(2차, `rag_document_id`)로 정리, 가짜 응답 API의 생활습관 예시를 7-1 카드 모양으로 |
