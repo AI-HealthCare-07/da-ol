@@ -122,7 +122,7 @@ uv sync --group ai   # AI 워커용
 ### 4. 환경 변수 설정
 
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
-
+> 아래 명령은 `.env` 파일을 만들어서 AI 도구는 실행하지 못하게 막혀 있어요. 터미널에서 직접 실행해 주세요.
 ```bash
 cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
 cp envs/example.prod.env envs/.prod.env     # 배포용
