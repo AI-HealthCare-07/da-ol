@@ -3,6 +3,7 @@
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+from fastapi import BackgroundTasks
 from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
@@ -15,9 +16,12 @@ from app.models.enums import (
     DocumentType,
     DoseConditionType,
     DrugDataSource,
+    GuideStatus,
+    GuideType,
     ScheduleStatus,
     TimeBasis,
 )
+from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
@@ -76,10 +80,12 @@ class CreatePrescriptionTest(TestCase):
         document_id: int | None = None,
         **body: Any,
     ):
+        self.tasks = BackgroundTasks()
         async with in_transaction() as conn:
             return await create_prescription(
                 conn, self.user.id, {"drugs": drugs, **body},
-                source=source, now=now, medical_document_id=document_id,  # type: ignore[arg-type]
+                source=source, background_tasks=self.tasks, now=now,  # type: ignore[arg-type]
+                medical_document_id=document_id,
             )  # fmt: skip
 
     # ---- 명세 예시 -------------------------------------------------------------------
@@ -90,7 +96,6 @@ class CreatePrescriptionTest(TestCase):
         assert result.intake_count == 7
         assert result.first_intake_at == datetime(2026, 11, 20, 19, 0, tzinfo=KST)
         assert result.conditions_to_confirm == []
-        assert result.guide_ids == {}  # 가이드 연결 전
         item = result.items[0]
         assert [s.dose_time for s in item.schedules] == ["08:30", "13:00", "19:00"]
         assert item.schedule_status == "ok" and item.end_date == date(2026, 11, 22)
@@ -222,9 +227,27 @@ class CreatePrescriptionTest(TestCase):
         result = await self.create([line], source="ocr")
         assert result.intake_count == 0
 
+    # ---- 가이드 (처리 순서 8, 7-7) ---------------------------------------------------------
+    async def test_starts_two_guides_in_same_transaction(self):
+        result = await self.create([drug_line(drug_id=self.drug.id)])
+
+        assert set(result.guide_ids) == {"medication", "lifestyle"}
+        guides = await Guide.filter(prescription_id=result.prescription_id).order_by("id")
+        assert [(g.id, g.guide_type, g.status, g.user_id) for g in guides] == [
+            (result.guide_ids["medication"], GuideType.MEDICATION, GuideStatus.GENERATING, self.user.id),
+            (result.guide_ids["lifestyle"], GuideType.LIFESTYLE, GuideStatus.GENERATING, self.user.id),
+        ]
+        assert len(self.tasks.tasks) == 2  # 응답 뒤 실행될 생성 작업
+
+    async def test_ocr_also_starts_guides(self):
+        result = await self.create([ocr_line(drug_id=self.drug.id)], source="ocr")
+        assert set(result.guide_ids) == {"medication", "lifestyle"}
+
     # ---- 에러 ----------------------------------------------------------------------------
     async def assert_nothing_saved(self):
         assert not await Prescription.filter(user_id=self.user.id).exists()
+        assert not await Guide.filter(user_id=self.user.id).exists()  # 가이드 행도 안 남음
+        assert self.tasks.tasks == []  # 가이드 생성 작업도 등록 안 됨
 
     async def test_validation_error_collects_all_drugs(self):
         with self.assertRaises(PrescriptionValidationError) as e:

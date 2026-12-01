@@ -137,4 +137,4 @@ class PrescriptionCreated(BaseModel):
     conditions_to_confirm: list[ConditionToConfirm]  # 6장 확정 응답에 그대로 사용
     intake_count: int  # 만든 intake_logs 수
     first_intake_at: datetime | None
-    guide_ids: dict[str, int] = {}  # TODO(#61): #106 머지·start_guide_generation()(7-7) 연결 후 채움
+    guide_ids: dict[str, int]  # {"medication": guide_id, "lifestyle": guide_id} (7-7)

@@ -41,6 +41,7 @@ from app.models.enums import (
 )
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.services.guide_service import start_guide_generation
 
 # ---------------------------------------------------------------------------
 # 규칙 값 (명세 4장 POST /prescriptions 표, create_prescription() 처리 순서 1)
@@ -318,18 +319,18 @@ async def create_prescription(
     data: PrescriptionIn | dict[str, Any],
     *,
     source: Literal["ocr", "manual"],
-    background_tasks: BackgroundTasks | None = None,
+    background_tasks: BackgroundTasks,
     medical_document_id: int | None = None,
     now: datetime | None = None,
 ) -> PrescriptionCreated:
-    """처방 저장 → 시간표 계산 → 복용 기록 생성 → (OCR이면) 문서 확정을 부른 쪽의 트랜잭션(`conn`)에서 처리합니다.
+    """처방 저장 → 시간표 계산 → 복용 기록 생성 → (OCR이면) 문서 확정 → 가이드 행 생성을
+    부른 쪽의 트랜잭션(`conn`)에서 처리합니다.
 
     - 커밋하지 않습니다. 부른 API가 `async with in_transaction() as conn:` 블록으로 커밋합니다(4-9 #22).
     - 입력이 틀리면 `PrescriptionValidationError`, 없는 약이면 `AppError(DRUG_NOT_FOUND)`,
       직접 입력인데 종료일이 지났으면 `AppError(PRESCRIPTION_ALREADY_ENDED)`를 던집니다.
-    - 가이드 행 생성·`start_guide_generation()`(처리 순서 8)은 #106·7-7이 들어오면 연결합니다.
+    - 가이드 생성 작업은 `background_tasks`에 등록되어 응답을 보낸 뒤(커밋 뒤) 실행됩니다(7-7).
     """
-    _ = background_tasks  # TODO(#61): start_guide_generation(conn, prescription_id, background_tasks) 연결
     manual = source == PrescriptionSource.MANUAL.value
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     body = _parse_input(data)
@@ -390,6 +391,9 @@ async def create_prescription(
             )
         )
 
+    # 8. 가이드 행(generating) 2개 + 생성 작업 등록(7-7)
+    guide_ids = await start_guide_generation(conn, prescription.id, background_tasks)
+
     first = min((_log_datetime(log) for log in logs), default=None)
     return PrescriptionCreated(
         prescription_id=prescription.id,
@@ -397,6 +401,7 @@ async def create_prescription(
         conditions_to_confirm=to_confirm,
         intake_count=len(logs),
         first_intake_at=first,
+        guide_ids=guide_ids,
     )
 
 
