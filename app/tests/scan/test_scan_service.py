@@ -569,3 +569,29 @@ def test_job_dropped_drug_line_can_be_missing_candidate():
     parsed = deps.repo.doc.parsed_result
     assert [d["drug_name"]["value"] for d in parsed["drugs"]] == ["가상캡슐"]
     assert [m["drug_id"] for m in parsed["possibly_missing"]] == [1203]
+
+
+# ---------------------------------------------------------------------------
+# LLM 단계 시간 예산 (#102 리뷰): 남은 작업 시간 안에 끝나지 않으면 timeout
+# ---------------------------------------------------------------------------
+class SlowLlm:
+    def __init__(self, delay):
+        self.delay, self.calls = delay, 0
+
+    async def structure(self, numbered_lines, doc_type, *, user_id):
+        self.calls += 1
+        await asyncio.sleep(self.delay)
+        return json.dumps(GOOD_LLM, ensure_ascii=False)
+
+
+def test_llm_step_stops_at_remaining_job_time():
+    almost_over = new_doc(processing_started_at=NOW - sp.JOB_TIMEOUT + timedelta(milliseconds=100))
+    deps = replace(make_deps(doc=almost_over), llm=SlowLlm(delay=5))
+    run(asyncio.wait_for(sp.run_scan_job(deps, 42), timeout=2))  # 5초를 다 기다리지 않음
+    assert deps.repo.doc.fail_reason == FailReason.TIMEOUT
+    assert deps.llm.calls == 1  # 시간이 다 되면 재요청하지 않음
+
+
+def test_drop_empty_drug_name():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", ""), ("p1-l0", " ")), _lines("노바스크정 5mg 1 1 30"))
+    assert kept.drugs == [] and dropped == 2

@@ -72,14 +72,15 @@ scripts/llm/record_structurer.py             # 실제 응답 저장 + 끝까지 
 ### 4-3. 공용 클라이언트 (`app/core/llm/client.py`)
 
 - 앱 전체에서 `LlmClient` 하나를 씁니다. 안에 `AsyncAnthropic` 하나와 `asyncio.Semaphore(LLM_MAX_CONCURRENCY)` 하나를 둡니다.
-- 설정(`app/core/config.py`에 추가): `ANTHROPIC_API_KEY`, `LLM_MODEL="claude-haiku-5-5"`, `LLM_TIMEOUT_SEC`, `LLM_MAX_CONCURRENCY`.
-- 재시도: SDK 내장 재시도(429·5xx·연결 오류)를 씁니다. 형식 오류 재요청은 지금처럼 `run_scan_job`의 `_retry`가 맡습니다. 두 재시도가 겹쳐 90초를 넘지 않도록 SDK `max_retries`와 호출당 timeout을 작게 잡습니다(시작값 `max_retries=1`, 25초. 실제 응답 시간을 보고 조정).
+- 설정(`app/core/config.py`에 추가): `ANTHROPIC_API_KEY`, `LLM_MODEL="claude-haiku-5-5"`, `LLM_TIMEOUT_SEC`(시도당 25초), `LLM_SDK_MAX_RETRIES`(1), `LLM_MAX_CONCURRENCY`(4).
+- 재시도: SDK 내장 재시도(429·5xx·연결 오류)를 씁니다. 형식 오류 재요청은 지금처럼 `run_scan_job`의 `_retry`가 맡습니다.
+- 시간 예산(12/1 리뷰 반영): 두 재시도가 겹치면 LLM 단계만 최대 약 100초가 될 수 있습니다. 그래서 `run_scan_job`이 LLM 단계 전체(동시 호출 대기 포함)를 **남은 작업 시간**(`JOB_TIMEOUT - 경과 시간`) 안에서 끊고, 넘으면 `timeout`으로 실패합니다.
 - 호출 함수 하나: 목적(`LlmPurpose`), 프롬프트 버전, 사용자 메시지, JSON 스키마(선택), `max_tokens`, `user_id`를 받아 응답 글자를 돌려줍니다.
   - JSON이 필요한 호출은 structured outputs(`output_config.format`, `json_schema`)로 형식을 보장합니다.
   - `stop_reason`이 `refusal`·`max_tokens`이면 예외를 냅니다(부르는 쪽 재요청 → `structure_error`).
   - `temperature`는 보내지 않습니다(4-4).
 - **호출 기록**: 성공이든 실패든 `finally`에서 `llm_call_logs` 한 행을 남깁니다. 남기는 칸은 `user`, `purpose`, `model`, `prompt_version`(항상 채움), `input_tokens`, `output_tokens`, `cache_read_tokens`, `latency_ms`, `success`입니다. 응답을 받지 못한 실패는 토큰을 0으로 남깁니다.
-  - 에러 종류는 `logger.warning("llm call failed: purpose=%s error=%s", ...)`로 **종류 이름만** 앱 로그에 남깁니다(12/1 결정).
+  - 에러 종류는 `logger.warning("llm call failed: purpose=%s kind=%s %s", ...)`로 앱 로그에 남깁니다(12/1 결정). 남기는 것은 실패 종류(`refusal`·`max_tokens`·`empty`·`api`·`prompt`)와, API 오류일 때 오류 종류 이름·상태 코드(예: `AuthenticationError status=401`)뿐입니다. 오류 메시지 본문은 남기지 않습니다.
   - 기록 저장이 실패해도 예외를 밖으로 내보내지 않고 경고 로그만 남깁니다.
 
 ### 4-4. 프롬프트 버전 (`app/core/llm/prompts.py`)
@@ -112,8 +113,10 @@ scripts/llm/record_structurer.py             # 실제 응답 저장 + 끝까지 
 
 ```python
 class Structurer(Protocol):
-    async def structure(self, numbered_lines: list[str], doc_type: DocType, *, user_id: int) -> str: ...
+    async def structure(self, numbered_lines: list[str], doc_type: DocType, *, user_id: int | None) -> str: ...
 ```
+
+`None`은 회원이 없는 호출(실제 응답 저장 스크립트)용입니다. `run_scan_job`은 항상 `doc.user_id`를 넘깁니다.
 
 `run_scan_job`은 `doc.user_id`를 넘기고, `app/tests/scan/fakes.py`의 `FakeLlm`도 같이 고칩니다. API 모양은 바뀌지 않습니다.
 
@@ -123,6 +126,7 @@ LLM 응답을 받은 뒤, `assemble_parsed_result`에 넘기기 전에 아래 �
 
 - `line_ref`가 가린 줄 목록에 없는 약
 - `line_ref`가 가리키는 줄에 `drug_name`이 없는 약. 공백을 무시하고 부분 문자열로 비교하며, `build_field`의 `text` 비교와 같은 기준입니다.
+- `drug_name`이 비어 있거나 공백뿐인 약(12/1 리뷰 반영. 빈 글자는 어느 줄에나 들어 있는 것으로 판정되기 때문)
 
 처리 규칙:
 - 뺀 뒤 약이 0개이면 `NO_DRUG_FOUND`로 처리합니다. 지금 있는 `if not llm_doc.drugs` 판단을 빼기 다음으로 옮깁니다.
@@ -137,7 +141,8 @@ LLM 응답을 받은 뒤, `assemble_parsed_result`에 넘기기 전에 아래 �
   - 테스트 처방은 모두 가상 데이터라 저장해도 됩니다. 실제 처방전 응답은 저장하지 않습니다(fixture README와 같은 규칙).
 - pytest (실제 API 호출 없음):
   - `core/test_llm_client.py`: 가짜 Anthropic 객체로 성공·실패 모두 `llm_call_logs` 행이 남는지, `prompt_version_id`가 채워지는지, refusal·max_tokens를 실패로 보는지, temperature를 보내지 않는지, 기록 저장 실패를 삼키는지 확인
-  - `scan/test_structurer.py`: 저장 응답 5건을 확인합니다.
+  - `scan/test_structurer.py`: 요청 모양, 스키마, 가린 줄만 보내는지 확인합니다.
+  - `scan/test_structurer_saved.py`: 저장 응답 5건을 확인합니다.
     - `LlmDocument`로 읽히고 `assemble_parsed_result`까지 가는지
     - 요청에 가리기 전 글자(테스트 처방 속 이름·연락처)가 없는지
     - 빼기 규칙(4-6-1)으로 빠지는 약이 몇 개인지. 0개가 아니면 프롬프트를 다듬습니다

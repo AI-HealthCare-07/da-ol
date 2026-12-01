@@ -402,7 +402,11 @@ def drop_drugs_not_in_lines(doc: LlmDocument, lines: list[OcrLine]) -> tuple[Llm
     공백은 무시하고 비교합니다(build_field의 text 비교와 같은 기준). (남은 문서, 뺀 개수)를 돌려줍니다.
     빠진 약의 줄은 linked_refs에 들어가지 않으므로 빠진 약 알림(#45) 후보로 남습니다."""
     by_ref = {ln.ref: _norm(ln.text) for ln in lines}
-    kept = [d for d in doc.drugs if d.line_ref in by_ref and _norm(d.drug_name) in by_ref[d.line_ref]]
+    kept = [
+        d
+        for d in doc.drugs
+        if d.line_ref in by_ref and _norm(d.drug_name) and _norm(d.drug_name) in by_ref[d.line_ref]  # 빈 이름도 뺌
+    ]
     return doc.model_copy(update={"drugs": kept}), len(doc.drugs) - len(kept)
 
 
@@ -498,6 +502,31 @@ async def _check_alive(deps: Deps, scan_id: int) -> ScanDoc:
     return doc
 
 
+async def _structure_lines(deps: Deps, scan_id: int, lines: list[OcrLine]) -> LlmDocument:
+    """③ 가린 줄을 LLM으로 정리하고 OCR 줄에 없는 약을 뺍니다. 약이 남지 않으면 NO_DRUG_FOUND."""
+    doc = await _check_alive(deps, scan_id)
+    numbered = [f"[{ln.ref}] {ln.text}" for ln in lines]
+
+    async def ask_llm() -> LlmDocument:
+        return parse_llm_output(await deps.llm.structure(numbered, doc.doc_type, user_id=doc.user_id))
+
+    # LLM 단계 전체(동시 호출 대기·SDK 재시도·형식 재요청)를 남은 작업 시간 안에 끝냄(#102 리뷰)
+    remaining = (JOB_TIMEOUT - (deps.now() - doc.processing_started_at)).total_seconds()
+    try:
+        llm_doc = await asyncio.wait_for(
+            _retry(ask_llm, retries=LLM_MAX_RETRY, fail=FailReason.STRUCTURE_ERROR), timeout=max(remaining, 0)
+        )
+    except TimeoutError:
+        raise ScanFailed(FailReason.TIMEOUT) from None
+
+    llm_doc, dropped = drop_drugs_not_in_lines(llm_doc, lines)
+    if dropped:
+        logger.info("dropped drugs not in ocr lines: scan_id=%s count=%s", scan_id, dropped)  # 약 이름은 남기지 않음
+    if not llm_doc.drugs:
+        raise ScanFailed(FailReason.NO_DRUG_FOUND)
+    return llm_doc
+
+
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
     """BackgroundTasks.add_task(run_scan_job, deps, scan_id)로 등록합니다."""
     try:
@@ -522,20 +551,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
             await deps.repo.set_step(scan_id, ScanStep.STRUCTURING)
 
         # ③ 약 정보 정리 (LLM, 가린 줄만)
-        doc = await _check_alive(deps, scan_id)
-        numbered = [f"[{ln.ref}] {ln.text}" for ln in lines]
-
-        async def ask_llm() -> LlmDocument:
-            return parse_llm_output(await deps.llm.structure(numbered, doc.doc_type, user_id=doc.user_id))
-
-        llm_doc = await _retry(ask_llm, retries=LLM_MAX_RETRY, fail=FailReason.STRUCTURE_ERROR)
-        llm_doc, dropped = drop_drugs_not_in_lines(llm_doc, lines)
-        if dropped:
-            logger.info(
-                "dropped drugs not in ocr lines: scan_id=%s count=%s", scan_id, dropped
-            )  # 약 이름은 남기지 않음
-        if not llm_doc.drugs:
-            raise ScanFailed(FailReason.NO_DRUG_FOUND)
+        llm_doc = await _structure_lines(deps, scan_id, lines)
 
         # ④ 줄별 규칙 처리
         parsed = await assemble_parsed_result(

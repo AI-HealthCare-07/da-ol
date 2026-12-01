@@ -47,7 +47,8 @@ class Config(BaseSettings):
     # Claude API (app/core/llm). 개발 모델은 Haiku, 배포 모델은 고도화 주간에 결정(ARCHITECTURE D7)
     ANTHROPIC_API_KEY: str = ""
     LLM_MODEL: str = "claude-haiku-5-5"
-    LLM_TIMEOUT_SEC: float = 25.0  # 호출당. 재요청까지 합쳐 작업 90초(JOB_TIMEOUT) 안에 끝나게
+    # 시도 한 번당 제한. 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
+    LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
     LLM_MAX_CONCURRENCY: int = 4  # 앱 전체 동시 호출 수
 
