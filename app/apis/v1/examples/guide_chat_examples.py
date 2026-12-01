@@ -6,10 +6,7 @@
 
 DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다."
 DRUG_SOURCE = {"drug_id": 1203, "name": "의약품개요정보(e약은요): 가상캡슐"}
-GUIDELINE_SOURCE = {
-    "rag_document_id": 31,
-    "name": "한국인을 위한 식생활지침 (보건복지부·농림축산식품부·식품의약품안전처)",
-}
+PERMIT_SOURCE = {"drug_id": 1203, "name": "의약품 제품 허가정보: 가상캡슐"}
 
 # 7-1 완성
 GUIDE_COMPLETED = {
@@ -64,13 +61,50 @@ GUIDE_COMPLETED = {
         "status": "completed",
         "created_at": "2026-11-20T09:01:10+09:00",
         "content": {
-            "diet": [
-                {"item_id": "l-d1", "text": "가상 식단 문장이에요.", "sources": [GUIDELINE_SOURCE], "check": None}
+            "rules_version": "lifestyle_rules_v1",
+            "topics": ["음주", "신장", "공통"],
+            "items": [
+                {
+                    "item_id": "l1",
+                    "topic": "음주",
+                    "prescription_item_id": 502,
+                    "drug_id": 1203,
+                    "drug_name": "가상캡슐",
+                    "text": "이 약을 드시는 동안에는 술을 피하는 게 좋아요.",
+                    "my_situation": "술을 드신다고 입력하셔서 알려 드려요.",
+                    "source_text": ["1) 이 약을 복용하는 동안 음주를 피할 것."],
+                    "is_contraindication": False,
+                    "sources": [PERMIT_SOURCE],
+                    "check": None,
+                },
+                {
+                    "item_id": "l2",
+                    "topic": "신장",
+                    "prescription_item_id": 502,
+                    "drug_id": 1203,
+                    "drug_name": "가상캡슐",
+                    "text": "신장 질환이 심한 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+                    "my_situation": "건강 프로필에 신장 질환이 있어서 알려 드려요.",
+                    "source_text": ["2) 중증의 신장애 환자"],
+                    "is_contraindication": True,
+                    "sources": [PERMIT_SOURCE],
+                    "check": None,
+                },
+                {
+                    "item_id": "l3",
+                    "topic": "공통",
+                    "prescription_item_id": 502,
+                    "drug_id": 1203,
+                    "drug_name": "가상캡슐",
+                    "text": "자몽주스는 이 약의 효과를 바꿀 수 있어 함께 드시지 않는 게 좋아요.",
+                    "my_situation": None,
+                    "source_text": ["1) 자몽주스와 함께 투여 시 혈중 농도가 증가하였다."],
+                    "is_contraindication": False,
+                    "sources": [PERMIT_SOURCE],
+                    "check": None,
+                },
             ],
-            "exercise": [],
-            "sleep": [],
-            "smoking_alcohol": [],
-            "sources": [GUIDELINE_SOURCE],
+            "sources": [{**PERMIT_SOURCE, "data_fetched_at": "2026-11-24"}],
         },
     },
 }
