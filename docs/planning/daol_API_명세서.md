@@ -1045,7 +1045,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `drug_name` | `drug_id`가 있으면 `drugs.item_name`, 없으면 `prescription_items.drug_name_raw` |
 | `ingredient_name` | `drugs.ingredient_name`. 매칭되지 않은 약은 `null`. 화면은 `상품명(성분명)`으로 붙여 보여 줍니다 |
 | `has_public_data` | `drug_id`가 있으면 `true`. `false`이면 "이 약은 안내 정보가 없어요"(REQ-OCR-005) |
-| `is_oral` | `drugs.is_oral`. `true`이면 먹는 약입니다. 매칭되지 않은 약과 제형을 모르는 약은 `null`입니다. 가이드 먹는 법 문장(7-1 `easy_text`)은 `true`일 때만 "드세요", 그 밖에는 "사용하세요"로 씁니다(AGENTS.md 7장) |
+| `is_oral` | `drugs.is_oral`. `true`이면 먹는 약입니다. 매칭되지 않은 약과 제형을 모르는 약은 `null`입니다. 가이드 먹는 법 문장(7-1 `easy_text`)은 먹는 약이 분명할 때만 "드세요", 그 밖에는 "사용하세요"로 씁니다. 판단 기준은 `build_easy_text()`(`app/services/guide_text.py`)를 따릅니다(AGENTS.md 7장) |
 | `dose_per_time` | `prescription_items.dose_text`를 `parse_dose_text()`(6-4)로 읽은 `{text, min, max, unit, parsed}` |
 | `end_date` | `start_date + total_days − 1`(ERD에 칸 없음, 4장과 같음) |
 | `remaining_days` | 오늘이 복용 기간 안이면 `end_date − 오늘 + 1`, 시작 전이면 `total_days`, 끝났으면 `0` |
