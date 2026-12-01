@@ -1045,6 +1045,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `drug_name` | `drug_id`가 있으면 `drugs.item_name`, 없으면 `prescription_items.drug_name_raw` |
 | `ingredient_name` | `drugs.ingredient_name`. 매칭되지 않은 약은 `null`. 화면은 `상품명(성분명)`으로 붙여 보여 줍니다 |
 | `has_public_data` | `drug_id`가 있으면 `true`. `false`이면 "이 약은 안내 정보가 없어요"(REQ-OCR-005) |
+| `is_oral` | `drugs.is_oral`. `true`이면 먹는 약입니다. 매칭되지 않은 약과 제형을 모르는 약은 `null`입니다. 가이드 먹는 법 문장(7-1 `easy_text`)은 `true`일 때만 "드세요", 그 밖에는 "사용하세요"로 씁니다(AGENTS.md 7장) |
 | `dose_per_time` | `prescription_items.dose_text`를 `parse_dose_text()`(6-4)로 읽은 `{text, min, max, unit, parsed}` |
 | `end_date` | `start_date + total_days − 1`(ERD에 칸 없음, 4장과 같음) |
 | `remaining_days` | 오늘이 복용 기간 안이면 `end_date − 오늘 + 1`, 시작 전이면 `total_days`, 끝났으면 `0` |
@@ -1387,6 +1388,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
               "drug_name_raw": "다올정10mg",   # 처방전에 적힌 이름 그대로(항상 채움). 검증의 허용 이름
               "ingredient_name": "다올성분",
               "has_public_data": True,
+              "is_oral": True,               # 먹는 약이면 True. 매칭 안 된 약·제형을 모르는 약은 None
               "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
               "times_per_day": 3,            # 필요시 약은 하루 최대 횟수 또는 None
               "total_days": 5,
@@ -2569,3 +2571,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 7-1 비고에 공용 함수 이름 추가(30초 판단 `is_guide_timed_out()`, 먹는 법 문장 `build_easy_text()`) |
 | 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |
+| 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 5장 `get_confirmed_prescription()` 반환에 `is_oral` 추가(5-0 표·반환 예시), 가이드 먹는 법 문장은 먹는 약만 "드세요", 그 밖에는 "사용하세요" |
