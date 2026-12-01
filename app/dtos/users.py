@@ -1,14 +1,15 @@
 """회원 API 요청·응답 (명세 4장 `GET /users/me`, `POST /users/me/profile`)."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from dateutil.relativedelta import relativedelta
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core import config
 from app.core.exceptions import UserMessageError
-from app.models.enums import Gender
+from app.models.enums import ConditionCode, Gender
 from app.models.users import User
 
 MIN_BIRTH_DATE = date(1900, 1, 1)
@@ -81,3 +82,49 @@ class UserMeResponse(BaseModel):
             is_profile_completed=user.is_profile_completed,
             created_at=user.created_at.astimezone(config.TIMEZONE),  # 명세 예시처럼 +09:00
         )
+
+
+class ConditionItem(BaseModel):
+    condition_code: ConditionCode
+    condition_text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=200)] | None = None
+
+
+class HealthProfileRequest(BaseModel):
+    height_cm: Decimal | None = Field(default=None, ge=50, le=250, max_digits=5, decimal_places=1)
+    weight_kg: Decimal | None = Field(default=None, ge=10, le=300, max_digits=5, decimal_places=1)
+    conditions: list[ConditionItem] = Field(default_factory=list)
+    allergies: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=200)] | None = None
+    is_pregnant_or_nursing: bool | None = None
+    is_smoker: bool | None = None
+    drinks_per_week: int | None = Field(default=None, ge=0, le=7)
+    exercise_per_week: int | None = Field(default=None, ge=0, le=7)
+
+    @field_validator("conditions")
+    @classmethod
+    def check_conditions(cls, v: list[ConditionItem]) -> list[ConditionItem]:
+        others = [c for c in v if c.condition_code == ConditionCode.OTHER]
+
+        if any(not c.condition_text for c in others):
+            raise UserMessageError("기타 질환 이름을 입력해 주세요")
+
+        if len(others) > 5:
+            raise UserMessageError("기타 질환은 5개까지 입력할 수 있어요")
+
+        codes = [c.condition_code for c in v if c.condition_code != ConditionCode.OTHER]
+        if len(codes) != len(set(codes)):
+            raise UserMessageError("같은 질환이 두 번 들어 있어요")
+
+        return v
+
+
+class HealthProfileResponse(BaseModel):
+    height_cm: float | None
+    weight_kg: float | None
+    conditions: list[ConditionItem]
+    allergies: str | None
+    is_pregnant_or_nursing: bool | None = None
+    is_smoker: bool | None = None
+    drinks_per_week: int | None = None
+    exercise_per_week: int | None = None
+    is_registered: bool
+    updated_at: datetime | None
