@@ -782,7 +782,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       data: PrescriptionIn | dict,               # 6장 확정 API는 body.model_dump(mode="json")
       *,
       source: Literal["ocr", "manual"],          # prescriptions.source
-      background_tasks: BackgroundTasks | None = None,  # 가이드 생성 작업 등록용(7-7)
+      background_tasks: BackgroundTasks,         # 가이드 생성 작업 등록용(7-7). 요청 핸들러에서 받아 넘김
       medical_document_id: int | None = None,    # OCR 확정일 때만 → prescriptions.document_id
       now: datetime | None = None,               # 테스트용. None이면 현재 KST
   ) -> PrescriptionCreated: ...
@@ -2494,3 +2494,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`). 4장 `GET /intakes` 예시·비고와 5장 홈 예시의 문구도 함수 결과에 맞춤(민정님 섹션은 확인 요청) |
 | 2026-11-30 | 채민 | 6-2 빠진 약 알림 확정(#45): `ocr_done` 응답에 `possibly_missing[]`(`page_no`, `raw_text`, `drug_name`, `drug_id`, `item_name`) 추가, 이미 목록에 있는 약은 알리지 않음, 같은 `drug_id`를 추가하면 알림 삭제, 검사 실패 시 빈 배열 |
 | 2026-11-30 | 민정 | 4장 `create_prescription()` 구현에 맞춤(#61): Tortoise라 `conn` 인자, 입력은 `PrescriptionIn` 또는 dict·`timing` 등은 글자로 받아 `validate_drug_input()`이 검사, 반환 `CreatedItem` 칸, `DRUG_NOT_FOUND`·`is_oral` NULL 허용·OCR 종료 처방 저장, 등록 시각과 같은 회차 포함, 확정 때 `masked_lines`·`step`도 NULL, 분 없는 식전·식후는 끼니 시각, `start_guide_generation()` 반환을 `guide_ids`로 |
+| 2026-12-01 | 민정 | 4장 `create_prescription()`: `background_tasks`를 필수로(기본값 `None` 삭제). `start_guide_generation()`(7-7)이 꼭 받아야 하고, 6장 확정 API도 이미 넘김(#61) |
