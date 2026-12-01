@@ -151,6 +151,15 @@ class ScanRepositoryTest(TestCase):
         row = await MedicalDocument.get(id=doc.scan_id)
         assert row.masked_lines is None and row.parsed_result is None  # NFR-004
 
+    async def test_clear_ocr_data_on_confirm(self):
+        doc = await self.create()
+        await self.repo.save_masked_lines(doc.scan_id, [{"page_no": 1, "line_idx": 0, "words": [["가상정", 0.9]]}])
+        await self.repo.finish_ocr_done(doc.scan_id, {"drugs": []})
+        async with self.repo.transaction() as conn:
+            await self.repo.clear_ocr_data(doc.scan_id, conn=conn)
+        row = await MedicalDocument.get(id=doc.scan_id)
+        assert row.masked_lines is None and row.parsed_result is None and row.step is None  # NFR-004
+
     # ---- 암호화 저장 (NFR-004, #104) ------------------------------------------
     async def test_encrypted_in_db_and_readable_in_app(self):
         doc = await self.create()

@@ -1455,6 +1455,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `expired` | `null` | "파일이 삭제됐어요. 다시 올려 주세요" | B-1 |
 
 - `ocr_done`은 OCR과 약 정보 정리가 **모두** 끝난 상태입니다(이름은 ERD를 따름).
+- `step`은 `medical_documents.step`에 저장합니다(`uploaded`일 때만 값, 그 밖에는 `NULL`). 마이그레이션 `2_..._scan_step_masked_lines`로 추가했습니다(#63).
+- 읽은 OCR 줄은 `mask_lines()`로 가린 뒤 암호화해 `medical_documents.masked_lines`에 둡니다. 문서 종류를 다시 고를 때(`PATCH /scans` ②) OCR을 다시 부르지 않고 이 줄로 정리만 다시 합니다. `document_pages.ocr_text`에는 줄 번호·글자별 신뢰도가 없어서 따로 둡니다. 확정(`confirmed`)·만료(`expired`) 때 `parsed_result`와 함께 `NULL`로 비웁니다(REQ-NFR-004, #63).
 - 최대 대기 시간: 업로드 후 **90초**(제안, 가상 처방전 테스트 후 조정). 90초가 지나도 끝나지 않으면 서버가 `ocr_failed`(`fail_reason: timeout`)로 바꾸고, 프론트도 90초가 지나면 조회를 멈추고 실패 화면을 보여 줍니다.
 
 실패 사유(`fail_reason`)와 화면 문구(`message`)는 아래와 같습니다. `message`는 서버가 내려 주므로 그대로 띄우면 됩니다.
@@ -1879,7 +1881,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 처리 순서
     1. 문서 행을 잠그고 상태·소유를 확인합니다(`ocr_done`이 아니면 위 에러).
     2. `create_prescription(db, user_id, data, source="ocr", background_tasks=..., medical_document_id=42)`를 부릅니다(4장). 필수 칸 검사, 처방·시간표·복용 기록 저장, 문서 `confirmed`·`parsed_result = NULL` 처리, 가이드 행 생성이 이 함수 안에서 한 트랜잭션으로 끝납니다. 검사 실패(`PrescriptionValidationError`)는 `VALIDATION_ERROR`로 바꿔 돌려줍니다.
-    3. 이 API가 커밋합니다(4장: 커밋은 부른 API).
+    3. 같은 트랜잭션에서 `step`·`parsed_result`·`masked_lines`를 `NULL`로 비우고(REQ-NFR-004, #63), 이 API가 커밋합니다(4장: 커밋은 부른 API).
     4. 커밋 뒤에 원본 파일·페이지 이미지를 지웁니다. 파일 삭제는 트랜잭션으로 되돌릴 수 없어서 커밋 뒤에 합니다.
     5. `create_prescription()`이 돌려준 `prescription_id`, `conditions_to_confirm`을 그대로 응답합니다.
   - 4 삭제에 실패해도 응답은 성공으로 돌려주고, 정리 작업이 다시 지웁니다. 2가 실패하면 트랜잭션이 모두 되돌려져 상태는 `ocr_done`으로 남고 원본도 지우지 않으므로 회원이 다시 [저장하기]를 누를 수 있습니다.
@@ -1901,7 +1903,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 에러: `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `DOCUMENT_ALREADY_CONFIRMED`(409) 이미 확정한 문서 → 홈으로 이동
 - 비고:
   - `uploaded`·`ocr_done`·`ocr_failed` 상태에서 받습니다. 이미 `expired`면 아무것도 하지 않고 204를 돌려줍니다(여러 번 눌러도 같음).
-  - 문서 행은 지우지 않고 `status = expired`, `parsed_result = NULL`로 바꾼 뒤 원본 파일·페이지 이미지를 지웁니다. 행을 남겨 회원당 하루 OCR 호출 수(20회)에 그대로 셉니다.
+  - 문서 행은 지우지 않고 `status = expired`, `step`·`parsed_result`·`masked_lines` = `NULL`로 바꾼 뒤 원본 파일·페이지 이미지를 지웁니다. 행을 남겨 회원당 하루 OCR 호출 수(20회)에 그대로 셉니다.
   - 읽기 작업이 아직 돌고 있으면, 작업은 결과를 저장하기 전에 문서 상태를 다시 읽어 `expired`면 결과를 버리고 끝냅니다. 이미 보낸 CLOVA OCR·LLM 호출은 되돌릴 수 없습니다.
   - 파일 삭제는 커밋 뒤에 합니다. 삭제에 실패해도 204를 돌려주고 정리 작업이 다시 지웁니다(확정 API 비고와 같음). 그래서 정리 작업은 3시간이 지난 문서뿐 아니라 `status`가 `confirmed`·`expired`인데 `document_pages.deleted_at`이 비어 있는(파일이 남은) 페이지도 골라 지웁니다.
   - 취소한 문서를 다시 열면 `expired` 화면(6-1)과 `DOCUMENT_EXPIRED`가 나옵니다. 3시간 만료와 취소에 모두 맞도록 문구를 "파일이 삭제됐어요. 다시 올려 주세요"로 통일했습니다(11/23 채민님 리뷰).
@@ -2485,3 +2487,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-30 | 설아 | 5-0 문구 규칙(민정님 리뷰): 식전·식후 0분은 분 빼기(`아침 식후`), 1·2회 묶을 때 끼니 붙이기(`1일 2회 아침·저녁 식후 30분`). 4장 `GET /intakes` 예시·비고와 5장 홈 예시의 문구도 함수 결과에 맞춤(민정님 섹션은 확인 요청) |
 | 2026-11-30 | 채민 | 6-2 빠진 약 알림 확정(#45): `ocr_done` 응답에 `possibly_missing[]`(`page_no`, `raw_text`, `drug_name`, `drug_id`, `item_name`) 추가, 이미 목록에 있는 약은 알리지 않음, 같은 `drug_id`를 추가하면 알림 삭제, 검사 실패 시 빈 배열 |
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
+| 2026-12-01 | 채민 | 6-1에 `step`·`masked_lines` 저장 칸(`medical_documents`, 마이그레이션 2) 설명 추가, 확정 처리 순서 3과 `DELETE /scans` 비고에 `step`·`masked_lines` 비우기 반영(REQ-NFR-004, #63) |

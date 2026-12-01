@@ -209,6 +209,13 @@ class ScanRepository:
             masked_lines=_encode(lines)
         )
 
+    async def clear_ocr_data(self, scan_id: int, *, conn: Any = None) -> None:
+        """확정할 때 인식 결과·가린 줄·단계를 비웁니다(NFR-004, #63). 상태(confirmed)는 create_prescription()이 바꿈."""
+        query = MedicalDocument.filter(id=scan_id)
+        if conn is not None:
+            query = query.using_db(conn)
+        await query.update(step=None, parsed_result=None, masked_lines=None)
+
     async def load_masked_lines(self, scan_id: int) -> list[dict]:
         text = await MedicalDocument.filter(id=scan_id).first().values_list("masked_lines", flat=True)
         return _decode(text) or []
