@@ -25,11 +25,18 @@ logger = logging.getLogger(__name__)
 
 
 class LlmCallFailed(Exception):  # noqa: N818
-    """kind: refusal / max_tokens / empty / api / prompt. 메시지에 프롬프트·응답 글자를 넣지 않습니다."""
+    """kind: refusal / max_tokens / empty / api / prompt. 메시지에 프롬프트·응답 글자를 넣지 않습니다.
+    detail: API 오류의 종류 이름과 상태 코드만(예: "AuthenticationError status=401"). API 오류 메시지 본문은 넣지 않습니다."""
 
-    def __init__(self, kind: str):
-        super().__init__(kind)
+    def __init__(self, kind: str, detail: str = ""):
+        super().__init__(f"{kind} ({detail})" if detail else kind)
         self.kind = kind
+        self.detail = detail
+
+
+def _api_error_detail(e: anthropic.APIError) -> str:
+    status = getattr(e, "status_code", None)
+    return f"{type(e).__name__} status={status}" if status is not None else type(e).__name__
 
 
 class LlmClient:
@@ -74,13 +81,13 @@ class LlmClient:
                         messages=[{"role": "user", "content": user_content}],
                         output_config=output_config,
                     )
-                except anthropic.APIError:
-                    raise LlmCallFailed("api") from None
+                except anthropic.APIError as e:
+                    raise LlmCallFailed("api", _api_error_detail(e)) from None
             text = _text_of(response)
             success = True
             return text
         except LlmCallFailed as e:
-            logger.warning("llm call failed: purpose=%s kind=%s", purpose.value, e.kind)
+            logger.warning("llm call failed: purpose=%s kind=%s %s", purpose.value, e.kind, e.detail)
             raise
         finally:
             await self._save_log(

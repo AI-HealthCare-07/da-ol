@@ -112,6 +112,22 @@ class TestLlmClient(TestCase):
         log = await LlmCallLog.get()
         assert (log.success, log.input_tokens, log.output_tokens) == (False, 0, 0)
 
+    async def test_api_status_error_shows_type_and_status_only(self):
+        req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+        body = {"error": {"type": "authentication_error", "message": "노바스크정 secret detail"}}
+        err = anthropic.AuthenticationError(
+            "노바스크정 secret detail", response=httpx2.Response(401, request=req, json=body), body=body
+        )
+        c, _ = self.client([err])
+        with self.assertLogs(client_mod.logger, level=logging.WARNING) as logs:
+            with pytest.raises(LlmCallFailed) as e:
+                await self.call(c)
+        assert e.value.detail == "AuthenticationError status=401"
+        assert "AuthenticationError status=401" in str(e.value)
+        joined = "\n".join(logs.output)
+        assert "AuthenticationError" in joined and "401" in joined
+        assert "노바스크" not in joined + str(e.value)
+
     async def test_unregistered_prompt_fails(self):
         await PromptVersion.all().delete()
         reset_prompt_cache()
