@@ -13,6 +13,9 @@
 
 ---
 
+> 🤖 **AI 코딩 도구(Claude Code, Codex, Cursor 등)를 쓰기 전에 [`AGENTS.md`](AGENTS.md)를 먼저 읽어 주세요.**
+> 작업 순서(분석 → 설계 → 개발 → 테스트), 함께 고칠 문서, 절대 하지 않는 것(의료 안전·보안)이 정리되어 있고, AI 도구도 같은 규칙을 읽고 작업합니다.
+
 ## 📌 프로젝트 소개
 
 진료 기록을 바탕으로 환자에게 꼭 필요한 **복약 안내**와 **생활 습관 개선 가이드**를 자동으로 만들어 주는 AI 웹 서비스입니다.
@@ -120,12 +123,35 @@ uv sync --group ai   # AI 워커용
 
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
 
+> 아래 명령은 `.env` 파일을 만들어서 AI 도구는 실행하지 못하게 막혀 있어요. 터미널에서 직접 실행해 주세요.
+
 ```bash
-cp envs/example.local.env envs/.local.env   # 로컬용
+cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
 cp envs/example.prod.env envs/.prod.env     # 배포용
 ```
 
 > ⚠️ `.env` 파일에는 비밀번호·API 키가 들어가므로 절대 커밋하지 마세요.
+
+Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 값은 필요할 때만 바꿉니다(기본값은 `app/core/config.py`).
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `LLM_MODEL` | `claude-haiku-5-5` | 호출 모델(개발용) |
+| `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
+| `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
+| `LLM_MAX_CONCURRENCY` | `4` | 앱 전체 동시 호출 수 |
+
+DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
+
+```bash
+uv run python scripts/llm/register_prompts.py
+```
+
+처방 인식 프롬프트(`parse_document_v1`)를 바꿨다면 테스트 처방(가상 데이터)의 실제 Claude 응답을 다시 받아 둡니다. CI는 이 저장 응답만 씁니다(`app/tests/scan/fixtures/claude/README.md`).
+
+```bash
+uv run python scripts/llm/record_structurer.py
+```
 
 ### 5. 서버 실행
 

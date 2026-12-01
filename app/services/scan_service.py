@@ -27,7 +27,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel
 
@@ -50,6 +50,7 @@ from app.dtos.scan import (
     MatchStatus,
     ParsedBy,
     ScanConfirmedResponse,
+    ScanDocTypeResponse,
     ScanDrug,
     ScanDrugEdit,
     ScanEditRequest,
@@ -62,6 +63,9 @@ from app.dtos.scan import (
 )
 from app.services.missing_drugs import find_possibly_missing_drugs
 from app.services.text_rules import MaskSpan, apply_mask_spans, find_mask_spans, is_suspicious_dose, parse_dose_text
+
+if TYPE_CHECKING:  # app.core는 설정(Config)을 읽어서, 가져오기만 해도 CLOVA 모듈이 설정을 읽게 되므로 실행 때 불러옴
+    from app.core.exceptions import ErrorCode
 
 # ---------------------------------------------------------------------------
 # 명세서 수치 (테스트 후 조정)
@@ -216,8 +220,9 @@ class LlmDocument(BaseModel):
 
 
 class Structurer(Protocol):
-    async def structure(self, numbered_lines: list[str], doc_type: DocType) -> str:
-        """LLM 원문 응답(JSON 문자열). llm_call_logs에는 메타 정보만 남기고 본문은 남기지 않음."""
+    async def structure(self, numbered_lines: list[str], doc_type: DocType, *, user_id: int | None) -> str:
+        """LLM 원문 응답(JSON 문자열). llm_call_logs에는 메타 정보만 남기고 본문은 남기지 않음.
+        user_id는 llm_call_logs.user용(회원 없는 스크립트 호출은 None). 구현: app/services/structurer.py"""
 
 
 class DrugCatalog(Protocol):
@@ -247,7 +252,7 @@ class ScanRepo(Protocol):
     async def set_reprocessing(self, scan_id: int, doc_type: DocType, now: datetime, *, conn: Any = None) -> None: ...
     async def finish_ocr_done(self, scan_id: int, parsed_result: dict) -> bool: ...
     async def finish_ocr_failed(self, scan_id: int, reason: FailReason) -> bool: ...
-    async def save_parsed_result(self, scan_id: int, parsed_result: dict) -> None: ...
+    async def save_parsed_result(self, scan_id: int, parsed_result: dict, *, conn: Any = None) -> None: ...
     async def expire(
         self, scan_id: int, *, conn: Any = None
     ) -> None: ...  # status=expired, parsed_result·masked_lines=NULL
@@ -396,6 +401,19 @@ def parse_llm_output(raw: str) -> LlmDocument:
     return LlmDocument.model_validate_json(text)
 
 
+def drop_drugs_not_in_lines(doc: LlmDocument, lines: list[OcrLine]) -> tuple[LlmDocument, int]:
+    """OCR 줄에 없는 약을 뺍니다(#102, 12/1 결정): 없는 줄 번호를 가리키거나, 가리킨 줄에 약 이름이 없는 약.
+    공백은 무시하고 비교합니다(build_field의 text 비교와 같은 기준). (남은 문서, 뺀 개수)를 돌려줍니다.
+    빠진 약의 줄은 linked_refs에 들어가지 않으므로 빠진 약 알림(#45) 후보로 남습니다."""
+    by_ref = {ln.ref: _norm(ln.text) for ln in lines}
+    kept = [
+        d
+        for d in doc.drugs
+        if d.line_ref in by_ref and _norm(d.drug_name) and _norm(d.drug_name) in by_ref[d.line_ref]  # 빈 이름도 뺌
+    ]
+    return doc.model_copy(update={"drugs": kept}), len(doc.drugs) - len(kept)
+
+
 async def assemble_parsed_result(
     doc: LlmDocument, lines: list[OcrLine], *, today: date, catalog: DrugCatalog, instructions: InstructionParser
 ) -> dict:
@@ -488,6 +506,31 @@ async def _check_alive(deps: Deps, scan_id: int) -> ScanDoc:
     return doc
 
 
+async def _structure_lines(deps: Deps, scan_id: int, lines: list[OcrLine]) -> LlmDocument:
+    """③ 가린 줄을 LLM으로 정리하고 OCR 줄에 없는 약을 뺍니다. 약이 남지 않으면 NO_DRUG_FOUND."""
+    doc = await _check_alive(deps, scan_id)
+    numbered = [f"[{ln.ref}] {ln.text}" for ln in lines]
+
+    async def ask_llm() -> LlmDocument:
+        return parse_llm_output(await deps.llm.structure(numbered, doc.doc_type, user_id=doc.user_id))
+
+    # LLM 단계 전체(동시 호출 대기·SDK 재시도·형식 재요청)를 남은 작업 시간 안에 끝냄(#102 리뷰)
+    remaining = (JOB_TIMEOUT - (deps.now() - doc.processing_started_at)).total_seconds()
+    try:
+        llm_doc = await asyncio.wait_for(
+            _retry(ask_llm, retries=LLM_MAX_RETRY, fail=FailReason.STRUCTURE_ERROR), timeout=max(remaining, 0)
+        )
+    except TimeoutError:
+        raise ScanFailed(FailReason.TIMEOUT) from None
+
+    llm_doc, dropped = drop_drugs_not_in_lines(llm_doc, lines)
+    if dropped:
+        logger.info("dropped drugs not in ocr lines: scan_id=%s count=%s", scan_id, dropped)  # 약 이름은 남기지 않음
+    if not llm_doc.drugs:
+        raise ScanFailed(FailReason.NO_DRUG_FOUND)
+    return llm_doc
+
+
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
     """BackgroundTasks.add_task(run_scan_job, deps, scan_id)로 등록합니다."""
     try:
@@ -512,15 +555,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
             await deps.repo.set_step(scan_id, ScanStep.STRUCTURING)
 
         # ③ 약 정보 정리 (LLM, 가린 줄만)
-        doc = await _check_alive(deps, scan_id)
-        numbered = [f"[{ln.ref}] {ln.text}" for ln in lines]
-
-        async def ask_llm() -> LlmDocument:
-            return parse_llm_output(await deps.llm.structure(numbered, doc.doc_type))
-
-        llm_doc = await _retry(ask_llm, retries=LLM_MAX_RETRY, fail=FailReason.STRUCTURE_ERROR)
-        if not llm_doc.drugs:
-            raise ScanFailed(FailReason.NO_DRUG_FOUND)
+        llm_doc = await _structure_lines(deps, scan_id, lines)
 
         # ④ 줄별 규칙 처리
         parsed = await assemble_parsed_result(
@@ -573,8 +608,11 @@ def _line_from_dict(d: dict) -> OcrLine:
 # ---------------------------------------------------------------------------
 # GET /scans/{scan_id}
 # ---------------------------------------------------------------------------
-async def get_scan(deps: Deps, scan_id: int, *, fill_default_meals: Callable[[list[dict], int | None], list[dict]]):
+async def get_scan(
+    deps: Deps, scan_id: int, user_id: int, *, fill_default_meals: Callable[[list[dict], int | None], list[dict]]
+):
     doc = await deps.repo.get(scan_id)
+    require_owner(doc, user_id)  # 시간 초과 처리보다 먼저: 남의 문서는 건드리지 않음
     if is_timed_out(doc, deps.now()):  # 작업이 멈춰도(서버 재시작 등) 조회에서 실패로 바꿈
         await deps.repo.finish_ocr_failed(scan_id, FailReason.TIMEOUT)
         doc = await deps.repo.get(scan_id)
@@ -600,6 +638,12 @@ async def get_scan(deps: Deps, scan_id: int, *, fill_default_meals: Callable[[li
     if doc.status == DocumentStatus.EXPIRED:
         return ScanExpiredResponse(scan_id=scan_id, status=doc.status)
 
+    return ocr_done_response(doc, fill_default_meals)
+
+
+def ocr_done_response(
+    doc: ScanDoc, fill_default_meals: Callable[[list[dict], int | None], list[dict]]
+) -> ScanOcrDoneResponse:
     # ocr_done: 끼니 기본값은 저장하지 않고 조회할 때마다 채움(민정 fill_default_meals)
     parsed = dict(doc.parsed_result)
     drugs = []
@@ -609,7 +653,7 @@ async def get_scan(deps: Deps, scan_id: int, *, fill_default_meals: Callable[[li
         d["dosage"] = {**d["dosage"], "doses": fill_default_meals(d["dosage"]["doses"], times)}
         drugs.append(d)
     return ScanOcrDoneResponse(
-        scan_id=scan_id,
+        scan_id=doc.scan_id,
         status=doc.status,
         doc_type=doc.doc_type,
         image_delete_due_at=doc.image_delete_due_at,
@@ -625,6 +669,31 @@ async def lookup_edit_drugs(catalog: DrugCatalog, req: ScanEditRequest) -> dict[
     """apply_edits()에 넘길 약 정보를 한 번에 조회합니다."""
     ids = sorted({d.drug_id for d in (req.drugs or []) if d.drug_id is not None})
     return await catalog.get_many(ids) if ids else {}
+
+
+async def save_edits(
+    deps: Deps,
+    scan_id: int,
+    user_id: int,
+    req: ScanEditRequest,
+    *,
+    fill_default_meals: Callable[[list[dict], int | None], list[dict]],
+) -> ScanOcrDoneResponse:
+    """PATCH ① 고친 값 저장. 잠그고 회원·상태를 확인한 뒤 저장합니다. 칸 하나라도 잘못이면 아무것도 저장하지 않습니다."""
+    async with deps.repo.transaction() as conn:
+        doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
+        require_owner(doc, user_id)
+        require_ocr_done(doc)
+        drug_lookup = await lookup_edit_drugs(deps.catalog, req)
+        edited = apply_edits(
+            doc.parsed_result,
+            req,
+            drug_lookup=drug_lookup,
+            instructions=deps.instructions,
+            today=deps.now().date(),
+        )
+        await deps.repo.save_parsed_result(scan_id, edited, conn=conn)
+    return ocr_done_response(replace(doc, parsed_result=edited), fill_default_meals)
 
 
 # PATCH에서 null을 보낼 수 없는 칸. 프론트는 안 바꾼 칸을 빼고 보내므로 null은 프론트 버그 → 422 (6장, 11/26 설아)
@@ -834,26 +903,68 @@ def can_repick_doc_type(doc: ScanDoc) -> bool:
     return doc.status == DocumentStatus.OCR_FAILED and doc.fail_reason in DOC_TYPE_RETRY_REASONS
 
 
-async def repick_doc_type(deps: Deps, scan_id: int, doc_type: DocType, schedule: Callable[..., None]) -> None:
+async def repick_doc_type(
+    deps: Deps, scan_id: int, user_id: int, doc_type: DocType, schedule: Callable[..., None]
+) -> ScanDocTypeResponse:
     """② 문서 종류 다시 고르기 → 202. 고친 값은 버리고, OCR 없이 가린 줄로 ③부터 다시.
-    schedule에는 BackgroundTasks.add_task를 넘깁니다."""
+    schedule에는 BackgroundTasks.add_task를 넘깁니다. 실패하면 schedule은 부르지 않습니다."""
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
+        require_owner(doc, user_id)
         if not can_repick_doc_type(doc):
+            codes = _error_codes()
+            state_codes = {
+                DocumentStatus.CONFIRMED: codes.DOCUMENT_ALREADY_CONFIRMED,
+                DocumentStatus.EXPIRED: codes.DOCUMENT_EXPIRED,
+                DocumentStatus.UPLOADED: codes.DOCUMENT_NOT_READY,
+            }
+            if doc.status in state_codes:
+                raise ScanStateError(state_codes[doc.status])
             raise ScanValidationError({"doc_type": "지금은 문서 종류를 바꿀 수 없어요"})
         await deps.repo.set_reprocessing(scan_id, doc_type, deps.now(), conn=conn)  # uploaded/structuring
     schedule(run_scan_job, deps, scan_id, from_saved_lines=True)
+    return ScanDocTypeResponse(
+        scan_id=scan_id, status=DocumentStatus.UPLOADED, step=ScanStep.STRUCTURING, doc_type=doc_type
+    )
 
 
 # ---------------------------------------------------------------------------
 # POST /scans/{scan_id}/confirm, DELETE /scans/{scan_id}
 # ---------------------------------------------------------------------------
-class ScanStateError(Exception):
-    """API가 에러 코드로 바꿈: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED"""
+def _error_codes() -> type[ErrorCode]:
+    # app.core를 불러오면 설정(Config)을 읽는데 clova_ocr가 이 모듈을 가져오므로, 쓸 때 한 곳에서만 불러옴
+    from app.core.exceptions import ErrorCode
 
-    def __init__(self, code: str):
-        super().__init__(code)
+    return ErrorCode
+
+
+class ScanStateError(Exception):
+    """문서 상태·소유 때문에 처리할 수 없음. 라우터가 `state_error()`로 {code, message}(1-1)로 바꿔 돌려줍니다.
+
+    code: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED
+    """
+
+    def __init__(self, code: ErrorCode):
+        super().__init__(code.value)
         self.code = code
+
+
+def require_owner(doc: ScanDoc, user_id: int) -> None:
+    """다른 회원의 문서는 403이 아니라 404(NOT_FOUND)."""
+    if doc.user_id != user_id:
+        raise ScanStateError(_error_codes().NOT_FOUND)
+
+
+def require_ocr_done(doc: ScanDoc) -> None:
+    if doc.status == DocumentStatus.OCR_DONE:
+        return
+    codes = _error_codes()
+    raise ScanStateError(
+        {
+            DocumentStatus.CONFIRMED: codes.DOCUMENT_ALREADY_CONFIRMED,
+            DocumentStatus.EXPIRED: codes.DOCUMENT_EXPIRED,
+        }.get(doc.status, codes.DOCUMENT_NOT_READY)
+    )
 
 
 async def confirm_scan(
@@ -866,15 +977,8 @@ async def confirm_scan(
 ) -> dict:
     async with deps.repo.transaction() as conn:  # 블록이 끝나면 커밋(3)
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)  # 1. 잠그고 상태·소유 확인
-        if doc.user_id != user_id:
-            raise ScanStateError("NOT_FOUND")
-        if doc.status != DocumentStatus.OCR_DONE:
-            raise ScanStateError(
-                {
-                    DocumentStatus.CONFIRMED: "DOCUMENT_ALREADY_CONFIRMED",
-                    DocumentStatus.EXPIRED: "DOCUMENT_EXPIRED",
-                }.get(doc.status, "DOCUMENT_NOT_READY")
-            )
+        require_owner(doc, user_id)
+        require_ocr_done(doc)
         result = await create_prescription(
             conn,
             user_id,
@@ -890,10 +994,9 @@ async def confirm_scan(
 async def cancel_scan(deps: Deps, scan_id: int, user_id: int) -> None:
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
-        if doc.user_id != user_id:
-            raise ScanStateError("NOT_FOUND")
+        require_owner(doc, user_id)
         if doc.status == DocumentStatus.CONFIRMED:
-            raise ScanStateError("DOCUMENT_ALREADY_CONFIRMED")
+            raise ScanStateError(_error_codes().DOCUMENT_ALREADY_CONFIRMED)
         if doc.status == DocumentStatus.EXPIRED:
             return  # 여러 번 눌러도 204
         await deps.repo.expire(scan_id, conn=conn)  # 행은 남겨 하루 20회에 셈

@@ -26,6 +26,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from app.core import config
 from app.core.config import Env
+from app.core.crypto import encrypt_json, encrypt_text
 from app.core.db.databases import TORTOISE_ORM
 from app.dtos.scan import (
     Cycle,
@@ -359,7 +360,7 @@ async def _seed_confirmed_case(
     today_kst: date,
 ) -> tuple[int, int, int, int]:
     """확정 처방 1건과 하위 약품·조건·일정·복약 로그를 적재한다."""
-    doc.parsed_result = json.dumps(case, ensure_ascii=False)
+    doc.parsed_result = encrypt_json(case)  # 앱과 같게 암호화해 저장(NFR-004, #104)
     await doc.save(update_fields=["parsed_result"])
 
     prescription = await Prescription.create(
@@ -470,13 +471,15 @@ async def run_seed() -> None:
 
             if not is_confirmed:
                 resolved_drugs = [await _resolve_drug(item) for item in case["items"]]
-                doc.parsed_result = _build_ocr_done_parsed_result(
-                    doc_id=doc.id,
-                    doc_type=doc_type,
-                    delete_due_at=delete_due_at,
-                    case=case,
-                    prescribed_date=prescribed_date,
-                    resolved_drugs=resolved_drugs,
+                doc.parsed_result = encrypt_text(  # 앱과 같게 암호화해 저장(NFR-004, #104)
+                    _build_ocr_done_parsed_result(
+                        doc_id=doc.id,
+                        doc_type=doc_type,
+                        delete_due_at=delete_due_at,
+                        case=case,
+                        prescribed_date=prescribed_date,
+                        resolved_drugs=resolved_drugs,
+                    )
                 )
                 await doc.save(update_fields=["parsed_result"])
                 continue

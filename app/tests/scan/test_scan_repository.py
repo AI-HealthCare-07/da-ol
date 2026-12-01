@@ -1,17 +1,29 @@
 """scan_repository(DB) 테스트. conftest의 테스트 DB를 씁니다(docker compose의 db가 켜져 있어야 함)."""
 
+import base64
 from datetime import UTC, timedelta
 
+import pytest
 from tortoise import timezone
 from tortoise.contrib.test import TestCase
 
 import app.services.scan_service as sp
+from app.core import config, crypto
+from app.core.crypto import DecryptionError
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
 from app.models.enums import PrescriptionSource
 from app.models.prescriptions import Prescription
 from app.models.users import User
-from app.repositories.scan_repository import KST, NewPage, ScanRepository, kst_day_start
+from app.repositories.scan_repository import (
+    KST,
+    NewPage,
+    ScanRepository,
+    check_stored_rows_readable,
+    encrypt_plain_rows,
+    kst_day_start,
+)
 from app.tests.scan.fakes import GOOD_LLM, FakeCatalog, FakeFiles, FakeInstructions, FakeLlm, FakeOcr
 
 
@@ -75,7 +87,7 @@ class ScanRepositoryTest(TestCase):
     async def test_get_not_found(self):
         with self.assertRaises(sp.ScanStateError) as e:
             await self.repo.get(999_999)
-        assert e.exception.code == "NOT_FOUND"
+        assert e.exception.code == ErrorCode.NOT_FOUND
 
     async def test_get_for_update_in_transaction(self):
         doc = await self.create()
@@ -139,6 +151,50 @@ class ScanRepositoryTest(TestCase):
         row = await MedicalDocument.get(id=doc.scan_id)
         assert row.masked_lines is None and row.parsed_result is None  # NFR-004
 
+    # ---- 암호화 저장 (NFR-004, #104) ------------------------------------------
+    async def test_encrypted_in_db_and_readable_in_app(self):
+        doc = await self.create()
+        lines = [{"page_no": 1, "line_idx": 0, "words": [["[이름]", 0.99], ["가상정", 0.95]]}]
+        await self.repo.save_masked_lines(doc.scan_id, lines)
+        await self.repo.finish_ocr_done(doc.scan_id, {"drugs": [{"drug_name": "가상정"}]})
+
+        row = await MedicalDocument.get(id=doc.scan_id)  # DB에서 직접 보면 읽을 수 없음
+        for raw in (row.parsed_result, row.masked_lines):
+            assert raw.startswith("v1:") and "가상정" not in raw and "[이름]" not in raw
+        # 앱(get, load_masked_lines)에서는 그대로 읽힘
+        assert (await self.repo.get(doc.scan_id)).parsed_result == {"drugs": [{"drug_name": "가상정"}]}
+        assert await self.repo.load_masked_lines(doc.scan_id) == lines
+
+    async def test_startup_check_rejects_other_key(self):
+        doc = await self.create()
+        await self.repo.finish_ocr_done(doc.scan_id, {"drugs": []})
+        await check_stored_rows_readable()  # 같은 키면 통과
+
+        original = config.DATA_ENCRYPTION_KEY
+        config.DATA_ENCRYPTION_KEY = base64.b64encode(b"another-32-byte-key-for-testing!").decode()
+        crypto.reset_key_cache()
+        try:
+            with pytest.raises(DecryptionError):
+                await check_stored_rows_readable()
+        finally:
+            config.DATA_ENCRYPTION_KEY = original
+            crypto.reset_key_cache()
+
+    async def test_encrypt_plain_rows(self):
+        # 암호화 전에 저장된 평문 행(개발 DB) → 시작 확인이 막고, 변환 뒤에는 그대로 읽힘
+        doc = await self.create()
+        await MedicalDocument.filter(id=doc.scan_id).update(
+            status=DocumentStatus.OCR_DONE, parsed_result='{"drugs": [1]}', masked_lines="[]"
+        )
+        with pytest.raises(DecryptionError, match="encrypt_scan_rows"):
+            await check_stored_rows_readable()
+
+        assert await encrypt_plain_rows() == 1
+        assert await encrypt_plain_rows() == 0  # 이미 암호화된 값은 건너뜀
+        await check_stored_rows_readable()
+        assert (await self.repo.get(doc.scan_id)).parsed_result == {"drugs": [1]}
+        assert await self.repo.load_masked_lines(doc.scan_id) == []
+
     async def test_page_images_in_order_and_skip_deleted(self):
         doc = await self.create(pages=3)
         self.files = {"scans/1.png": b"one", "scans/2.png": b"two", "scans/3.png": b"three"}
@@ -169,6 +225,16 @@ class ScanRepositoryTest(TestCase):
         await self.repo.expire(doc.scan_id)
         await self.repo.save_parsed_result(doc.scan_id, {"edited": "늦게 온 저장"})  # 만료 뒤엔 무시
         assert (await self.repo.get(doc.scan_id)).parsed_result is None
+
+    async def test_save_parsed_result_in_transaction(self):
+        doc = await self.create()
+        async with self.repo.transaction() as conn:
+            await self.repo.save_parsed_result(doc.scan_id, {"edited": True}, conn=conn)  # 읽는 중이면 무시
+        assert (await self.repo.get(doc.scan_id)).parsed_result is None
+        await self.repo.finish_ocr_done(doc.scan_id, {"edited": False})
+        async with self.repo.transaction() as conn:
+            await self.repo.save_parsed_result(doc.scan_id, {"edited": True}, conn=conn)
+        assert (await self.repo.get(doc.scan_id)).parsed_result == {"edited": True}
 
     async def test_masked_lines_not_saved_after_cancel(self):
         # OCR 도중 회원이 취소(expire) → 그 뒤에 끝난 OCR이 가린 줄을 저장하려 해도 남지 않음 (#96 리뷰)

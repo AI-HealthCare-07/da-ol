@@ -128,6 +128,16 @@ flowchart LR
 - **비용**: Claude 크레딧은 1인당 월 $20(NFR-006), 팀 5명이라 월 $100입니다. 80% 주의·100% 제한은 운영진 요금 관리 가이드 기준이고(11/27 회의 안건 8), 팀 채널 80% 알림은 2차입니다. 필요한 줄만 넣고 `max_tokens`를 정하며, 프롬프트 캐싱은 2차입니다.
 - **모델**: 개발은 `claude-haiku-5-5`. NFR-006에는 배포 기간 Sonnet으로 적혀 있지만, 11/27 회의에서 고도화 주간에 Haiku·Sonnet을 비교해 정하기로 했습니다. 정해지면 NFR-006도 함께 고칩니다.
 - **사용량 확인**: LLM·임베딩 호출마다 기능·모델·입출력 토큰·응답 시간·성공 여부를 `llm_call_logs`에 남겨 사용량을 확인합니다(NFR-006, #106). 질문·처방 내용 같은 개인정보는 남기지 않습니다.
+- **공용 호출 모듈** (12/1, #102): Claude 호출은 `app/core/llm/`을 거칩니다. 처방 인식·가이드·챗봇이 같이 씁니다.
+  - `client.py`의 `LlmClient`가 하는 일
+    - 동시 호출 수 제한(`LLM_MAX_CONCURRENCY`)
+    - SDK 재시도(`LLM_SDK_MAX_RETRIES`)와 호출당 시간 제한(`LLM_TIMEOUT_SEC`)
+    - `llm_call_logs` 기록. `prompt_version_id`를 항상 채우고, 프롬프트가 등록되지 않았으면 부르지 않습니다.
+  - 에러 종류(거절·최대 토큰·빈 응답·API 오류)는 `llm_call_logs`에 칸을 두지 않습니다. 앱 로그에 종류 이름만 남깁니다(12/1 결정).
+  - 프롬프트 본문은 `app/core/llm/prompts/{kind}_{version}.md` 파일로 둡니다. 등록은 `scripts/llm/register_prompts.py`로 배포·로컬 준비 때 합니다(API 명세서 7-7). 같은 버전의 본문이 바뀌면 등록이 실패하므로 새 버전 파일을 만듭니다.
+- **Temperature를 보내지 않음** (12/1, #102): `claude-haiku-5-5`(그리고 현재 API 버전의 모든 모델)는 기본값이 아닌 `temperature`를 보내면 400 에러를 냅니다. 그래서 NFR-017의 "Temperature 0.1~0.2 고정"은 지킬 수 없고, `prompt_versions.temperature`는 기본값을 기록만 합니다.
+  - 출력 일관성은 대신 이렇게 지킵니다: structured outputs(JSON 스키마)로 형식을 고정하고, 프롬프트를 버전으로 고정합니다.
+  - NFR-017 문구를 고칠지는 팀이 정합니다(담당 박유정).
 
 ### D8. 개인정보
 
@@ -142,7 +152,7 @@ flowchart LR
 | 챗봇 질문 | DB 저장, Claude로 전송 | `mask_text()`를 거친 뒤에만 |
 
 - **알려진 한계**: 이름은 '성명:'처럼 이름표가 있거나 '○○○ 님 귀하'처럼 호칭이 붙을 때만 가립니다. 이름표 없이 적힌 이름은 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
-- 건강 프로필과 `medical_documents.parsed_result`·`masked_lines` 등 '암호화' 표시 칸은 AES-256으로 저장할 **예정**입니다(NFR-004, ERD 공통 규칙, #104). 지금은 JSON 글자로 저장되고, 암호화 키를 어디에 둘지 6장에서 정합니다.
+- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
 
 ### D9. DB 마이그레이션
@@ -171,7 +181,7 @@ flowchart LR
 | --- | --- | --- |
 | 프론트 | `npm run dev` + 개발 서버 프록시(`/api` → `localhost:8000`) | nginx가 빌드 파일 서빙 |
 | 파일 저장 | 로컬 폴더 | S3 |
-| 설정 | `envs/.local.env` | `envs/.prod.env` (LLM·OCR·카카오 키는 배포할 때 EC2에서) |
+| 설정 | `.env` (프로젝트 맨 위) | `envs/.prod.env` (LLM·OCR·카카오 키는 배포할 때 EC2에서) |
 | AWS 계정 | 쓰지 않음 — 12/18까지 로컬에서 끝냄 | 배포할 만한 상태가 되면 팀장이 만듦 |
 
 ## 6. 아직 할 일·정할 것
@@ -181,7 +191,7 @@ flowchart LR
 | 메모리 측정 → AI 워커 분리·uvicorn 프로세스 수·t3.medium 유지 여부 | 12/9 | 전원 (3D 홈 메모리는 김설아) |
 | DB 백업 방식 (예: `pg_dump` 주기 실행, EBS 스냅샷) | 12/2 멘토링 질문 후 | — |
 | 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
-| 건강 프로필 AES-256 암호화 구현, 암호화 키 보관 위치 | 1차 | — |
+| 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
 | S3 접근 방식 (EC2 IAM 역할 / 접근 키) | AWS 계정을 만든 뒤 | — |
 | 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
 | prod compose에서 `redis`·`ai-worker` 빼기, 정리 작업 서비스 추가, DB·FastAPI 포트 닫기, `example.prod.env` 정리 | 배포 틀 수정 시 | 이재경 |
@@ -213,3 +223,4 @@ flowchart LR
 | --- | --- |
 | 2026-11-30 | 처음 작성 (11/27 회의 안건 1~3·6, 명세 3-1·4-1, 2주차 멘토링, 레포 코드 기준) |
 | 2026-11-30 | 검수 반영: 개인정보 흐름(CLOVA·S3 원본) 명시, 암호화 '예정'으로 정정, 토큰 한계·로그인 CSRF, 사양·크레딧(운영진 가이드), D10 외부 서비스 선택 이유, D11 AWS 계정 시점·수동 배포, 6·7장 보강 |
+| 2026-11-30 | 암호화 공용 함수(`app/core/crypto.py`, AES-256-GCM)와 키 `DATA_ENCRYPTION_KEY` 반영, `parsed_result`·`masked_lines` 암호화 적용(#104) |
