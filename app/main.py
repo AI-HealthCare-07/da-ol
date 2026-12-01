@@ -1,12 +1,34 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import ORJSONResponse
 
 from app.apis.v1 import v1_routers
+from app.core.crypto import check_encryption_key
 from app.core.db.databases import initialize_tortoise
 from app.core.exceptions import register_exception_handlers
+from app.repositories.scan_repository import check_stored_rows_readable
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """앱이 시작할 때 암호화 키를 확인합니다(NFR-004, #104).
+
+    register_tortoise가 이 lifespan을 감싸서 DB 연결 뒤에 실행됩니다. 키가 없거나 형식이 틀리면
+    EncryptionKeyError, 저장된 값을 이 키로 풀 수 없으면 DecryptionError로 시작이 멈춥니다.
+    """
+    check_encryption_key()
+    await check_stored_rows_readable()
+    yield
+
 
 app = FastAPI(
-    default_response_class=ORJSONResponse, docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json"
+    default_response_class=ORJSONResponse,
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+    lifespan=lifespan,
 )
 initialize_tortoise(app)
 register_exception_handlers(app)

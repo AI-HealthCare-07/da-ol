@@ -8,12 +8,14 @@ LLM이 정리하면서 약 줄을 통째로 빠뜨리면 drugs에 그 줄이 없
    - 같은 줄에 용량·횟수·일수 숫자(1정, 3회, 30일 등)도 있는 줄
    → 머리글(의약품명 1회 투약량 …)·안내문(식사 후 30분 복용)·'예정' 같은 일반 단어는 여기서 걸러집니다.
 2. 약 DB 확인(find_possibly_missing_drugs): 후보 줄의 약 이름을 DrugCatalog.match()로 찾아
-   비슷한 약이 있을 때만 '빠진 약일 수 있음'으로 봅니다.
+   비슷한 약이 있을 때만 '빠진 약일 수 있음'으로 봅니다. 정확 일치면 그 약, 후보만 있으면 첫 후보를 붙입니다.
+   이미 drugs[]에 있는 약(같은 drug_id)과 같은 약을 가리키는 줄은 알리지 않고, 같은 약이 여러 줄이면 한 번만 알립니다.
 
 잡는 것: OCR은 읽었는데 LLM이 빠뜨린 약.
 못 잡는 것: OCR이 아예 못 읽은 줄(대조할 줄이 없음).
 
-응답 형식(possibly_missing)과 화면 연결은 다음 단계입니다(설아님과 화면 문구 정한 뒤).
+결과는 parsed_result["possibly_missing"]에 저장되고 GET /scans ocr_done 응답에 그대로 나갑니다(명세 6-2).
+회원이 같은 drug_id의 약을 추가하면(PATCH) 그 알림은 지워집니다(scan_service.drop_resolved_missing).
 줄은 가린 뒤의 글자(mask_lines 결과)를 넘깁니다.
 """
 
@@ -21,9 +23,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from app.dtos.scan import MatchStatus
-from app.services.scan_service import DrugCatalog, OcrLine
+
+if TYPE_CHECKING:  # scan_service가 이 모듈을 불러 쓰므로 실행 중에는 import하지 않음(순환 import 방지)
+    from app.services.scan_service import DrugCatalog, OcrLine
 
 # 약 이름 끝에 오는 제형. 긴 표현부터 검사해야 '점안액'이 '액'으로 먼저 끝나지 않습니다.
 _DRUG_FORMS = sorted(
@@ -87,13 +92,58 @@ def find_unlinked_drug_lines(lines: list[OcrLine], linked_refs: set[str]) -> lis
     return found
 
 
+@dataclass(frozen=True)
+class MissingDrugAlert:
+    """화면 알림 한 건("빠진 약이 있을 수 있어요"). [이 약 추가하기]는 drug_id·drug_name을 미리 채웁니다."""
+
+    page_no: int
+    line_idx: int
+    raw_text: str  # 가린 원문 줄
+    drug_name: str  # 줄에서 찾은 약 이름(처방전 표기)
+    drug_id: int  # 매칭된 약(정확 일치면 그 약, 아니면 첫 후보)
+    item_name: str  # drugs.item_name
+
+    def to_json(self) -> dict:
+        """parsed_result·응답 모양 (명세 6-2 possibly_missing[])."""
+        return {
+            "page_no": self.page_no,
+            "raw_text": self.raw_text,
+            "drug_name": self.drug_name,
+            "drug_id": self.drug_id,
+            "item_name": self.item_name,
+        }
+
+
 async def find_possibly_missing_drugs(
-    lines: list[OcrLine], linked_refs: set[str], catalog: DrugCatalog
-) -> list[MissingDrugCandidate]:
-    """2단계: 1단계 후보 중 약 DB에 비슷한 약이 있는 줄만 남깁니다(오탐 줄이기)."""
-    result = []
+    lines: list[OcrLine],
+    linked_refs: set[str],
+    catalog: DrugCatalog,
+    *,
+    listed_drug_ids: set[int] | None = None,
+) -> list[MissingDrugAlert]:
+    """2단계: 1단계 후보 중 약 DB에 비슷한 약이 있는 줄만 남깁니다(오탐 줄이기).
+
+    listed_drug_ids: 이미 drugs[]에 매칭된 약. 같은 약을 가리키는 줄(표가 두 줄로 읽힌 경우 등)은 알리지 않습니다.
+    """
+    seen = set(listed_drug_ids or ())
+    picked: list[tuple[MissingDrugCandidate, int, str | None]] = []
     for cand in find_unlinked_drug_lines(lines, linked_refs):
         match, _ = await catalog.match(cand.drug_name)
-        if match.status != MatchStatus.NONE:
-            result.append(cand)
+        if match.status == MatchStatus.EXACT and match.drug_id is not None:
+            drug_id, item_name = match.drug_id, None  # 이름은 아래에서 한 번에 조회
+        elif match.status == MatchStatus.CANDIDATES and match.candidates:
+            drug_id, item_name = match.candidates[0].drug_id, match.candidates[0].item_name
+        else:
+            continue
+        if drug_id in seen:
+            continue
+        seen.add(drug_id)
+        picked.append((cand, drug_id, item_name))
+
+    need_names = [drug_id for _, drug_id, name in picked if name is None]
+    names = await catalog.get_many(need_names) if need_names else {}
+    result = []
+    for cand, drug_id, item_name in picked:
+        name = item_name or (names[drug_id][0] if drug_id in names else cand.drug_name)
+        result.append(MissingDrugAlert(cand.page_no, cand.line_idx, cand.raw_text, cand.drug_name, drug_id, name))
     return result

@@ -16,6 +16,7 @@ from app.dtos.scan import (
     DocType,
     DocumentStatus,
     FailReason,
+    ScanEditRequest,
     ScanOcrDoneResponse,
     ScanStatusResponse,
     ScanStep,
@@ -25,6 +26,7 @@ from app.tests.scan.fakes import (
     NOW,
     FakeCatalog,
     FakeFiles,
+    FakeInstructions,
     FakeOcr,
     W,
     edit,
@@ -420,3 +422,85 @@ def test_mask_lines_same_as_mask_line_when_not_split():
         sp.make_line(1, 1, [W("세토펜정", 0.99), W("1정", 0.99), W("3회", 0.99), W("3일", 0.99)]),
     ]
     assert [ln.text for ln in sp.mask_lines(lines)] == [sp.mask_line(ln).text for ln in lines]
+
+
+# ---------------------------------------------------------------------------
+# 빠진 약 알림 (6-2, 이슈 #45)
+# ---------------------------------------------------------------------------
+def llm_without_gasang():
+    llm = json.loads(json.dumps(GOOD_LLM))
+    llm["drugs"] = [d for d in llm["drugs"] if d["line_ref"] != "p1-l3"]  # LLM이 가상정 줄을 빠뜨림
+    return llm
+
+
+def job_with_missing_drug():
+    deps = make_deps([llm_without_gasang()])
+    run(sp.run_scan_job(deps, 42))
+    return deps
+
+
+def test_no_alert_when_all_drugs_listed():
+    deps = make_deps()
+    run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.parsed_result["possibly_missing"] == []
+
+
+def test_dropped_drug_is_alerted_and_in_response():
+    deps = job_with_missing_drug()
+    doc = deps.repo.doc
+    assert doc.status == DocumentStatus.OCR_DONE
+    assert [d["drug_name"]["value"] for d in doc.parsed_result["drugs"]] == ["가상캡슐"]
+    assert doc.parsed_result["possibly_missing"] == [
+        {
+            "page_no": 1,
+            "raw_text": "가상정5mg 1정 3 5 식후30분",
+            "drug_name": "가상정5mg",
+            "drug_id": 1203,
+            "item_name": "가상정 5mg",
+        }
+    ]
+    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    assert [m.drug_id for m in resp.possibly_missing] == [1203]
+    TypeAdapter(ScanStatusResponse).validate_python(resp.model_dump(mode="json"))
+
+
+def test_adding_same_drug_clears_alert():
+    parsed = job_with_missing_drug().repo.doc.parsed_result
+    lookup = {1203: ("가상정 5mg", True), 2210: ("가상캡슐 250mg", True)}
+
+    def patch(body):
+        req = ScanEditRequest.model_validate(body)
+        return sp.apply_edits(parsed, req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date())
+
+    # 다른 약을 추가하면 알림은 그대로
+    other = patch({"drugs": [{"drug_name": "가상캡슐 250mg", "drug_id": 2210}]})
+    assert [m["drug_id"] for m in other["possibly_missing"]] == [1203]
+    # [이 약 추가하기]로 같은 drug_id를 추가하면 알림이 사라짐
+    added = patch({"drugs": [{"drug_name": "가상정5mg", "drug_id": 1203}]})
+    assert added["possibly_missing"] == []
+    # 있던 줄의 약을 그 약으로 바꿔도 사라짐
+    changed = patch({"drugs": [{"line_no": 1, "drug_id": 1203}]})
+    assert changed["possibly_missing"] == []
+
+
+def test_missing_check_error_does_not_fail_scan():
+    class NoNamesCatalog(FakeCatalog):
+        async def get_many(self, drug_ids):
+            raise RuntimeError("db down")
+
+    deps = make_deps([llm_without_gasang()])
+    deps.catalog = NoNamesCatalog()
+    run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.status == DocumentStatus.OCR_DONE  # 보조 기능이라 인식 결과는 그대로
+    assert deps.repo.doc.parsed_result["possibly_missing"] == []
+
+
+def test_result_saved_before_alerts_reads_as_empty():
+    # 이 기능 전에 저장된 parsed_result(possibly_missing 칸 없음)도 그대로 읽힘
+    deps = make_deps()
+    run(sp.run_scan_job(deps, 42))
+    old = dict(deps.repo.doc.parsed_result)
+    del old["possibly_missing"]
+    deps.repo.doc = replace(deps.repo.doc, parsed_result=old)
+    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    assert resp.possibly_missing == []

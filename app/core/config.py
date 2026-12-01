@@ -32,6 +32,9 @@ class Config(BaseSettings):
 
     COOKIE_DOMAIN: str = "localhost"
 
+    # DB 민감 정보 암호화 키 (AES-256, app/core/crypto.py). 32바이트 base64. 비어 있으면 앱이 시작하지 않음
+    DATA_ENCRYPTION_KEY: str = ""
+
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # 명세 1장: 액세스 토큰 30분
     REFRESH_TOKEN_EXPIRE_MINUTES: int = 14 * 24 * 60
