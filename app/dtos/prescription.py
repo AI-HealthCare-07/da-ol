@@ -32,6 +32,7 @@ class ConfirmedDrug(TypedDict):
     drug_name_raw: str  # 처방전에 적힌 이름 그대로 (prescription_items.drug_name_raw, 항상 채움)
     ingredient_name: str | None
     has_public_data: bool
+    is_oral: bool | None  # drugs.is_oral. 매칭 안 된 약·제형을 모르는 약은 None (가이드 '드세요'/'사용하세요', 7-1)
     dose_per_time: DosePerTime
     times_per_day: int | None  # 필요시 약은 하루 최대 횟수 또는 None
     total_days: int

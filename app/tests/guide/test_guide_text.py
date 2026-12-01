@@ -18,7 +18,9 @@ def dose(dose_no: int, timing: str | None, meal: str | None = None, offset_min: 
     }
 
 
-def drug(doses: list[ConfirmedDose], *, times_per_day: int | None = None, dose_text: str = "1정") -> ConfirmedDrug:
+def drug(
+    doses: list[ConfirmedDose], *, times_per_day: int | None = None, dose_text: str = "1정", is_oral: bool | None = True
+) -> ConfirmedDrug:
     return {
         "prescription_item_id": 1,
         "drug_id": None,
@@ -26,6 +28,7 @@ def drug(doses: list[ConfirmedDose], *, times_per_day: int | None = None, dose_t
         "drug_name_raw": "가상정",
         "ingredient_name": None,
         "has_public_data": False,
+        "is_oral": is_oral,
         "dose_per_time": parse_dose_text(dose_text),
         "times_per_day": times_per_day if times_per_day is not None else len(doses),
         "total_days": 7,
@@ -94,3 +97,28 @@ def test_unparsed_dose_has_no_ssik():
 def test_same_input_same_text():
     d = drug([dose(1, "after_meal", "breakfast", 30)])
     assert build_easy_text(d) == build_easy_text(d)
+
+
+def test_not_oral_drug_says_use_not_take():
+    # 공공데이터에서 못 찾은 연고: 이름에 "연고"가 있어서 "사용하세요"
+    ointment = drug([dose(1, "after_meal", "breakfast", 0), dose(2, "bedtime")], dose_text="적당량", is_oral=None)
+    ointment |= {"drug_name": "가상연고", "drug_name_raw": "가상연고"}
+    assert build_easy_text(ointment) == "하루 두 번(아침 식사 후, 자기 전) 적당량 사용하세요."
+
+    # 공공데이터에는 먹는 약으로 잘못 들어간 점안액: 이름이 먼저라 "사용하세요"
+    eye_drop = drug([dose(1, "bedtime")], dose_text="1방울", is_oral=True)
+    eye_drop |= {"drug_name": "가상점안액", "drug_name_raw": "가상점안액", "has_public_data": True}
+    assert build_easy_text(eye_drop) == "하루 한 번, 자기 전에 1방울씩 사용하세요."
+
+
+def test_unmatched_tablet_says_take():
+    # OCR이 이름을 잘못 읽어 못 찾은 알약도 이름에 "정"이 있으면 "드세요"
+    d = drug([dose(1, "after_meal", "breakfast", 30)], is_oral=None)
+    assert build_easy_text(d) == "하루 한 번, 아침 식사 후 30분에 1정씩 드세요."
+
+
+def test_unmatched_without_clue_says_use():
+    # 이름·단위에 먹는 약 단서가 없으면(액, mL) "사용하세요"
+    d = drug([dose(1, None)], dose_text="10mL", is_oral=None)
+    d |= {"drug_name": "가상액", "drug_name_raw": "가상액"}
+    assert build_easy_text(d) == "하루 한 번, 10mL씩 사용하세요. 사용하시는 시간은 의사·약사에게 확인해 주세요."

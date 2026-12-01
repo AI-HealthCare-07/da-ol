@@ -188,6 +188,7 @@ def _build_drug(item: PrescriptionItem) -> ConfirmedDrug:
         "drug_name_raw": item.drug_name_raw,
         "ingredient_name": drug.ingredient_name if drug else None,
         "has_public_data": drug is not None,
+        "is_oral": drug.is_oral if drug else None,
         "dose_per_time": parse_dose_text(item.dose_text),
         "times_per_day": item.times_per_day,
         "total_days": item.total_days,
