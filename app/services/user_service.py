@@ -4,9 +4,9 @@ from fastapi import status
 from tortoise.transactions import in_transaction
 
 from app.core.exceptions import AppError, ErrorCode
-from app.dtos.users import ProfileRequest
+from app.dtos.users import HealthProfileResponse, ProfileRequest
 from app.models.enums import ConsentType
-from app.models.users import User, UserConsent
+from app.models.users import HealthProfile, User, UserCondition, UserConsent
 
 
 class UserService:
@@ -37,3 +37,12 @@ class UserService:
                     consent_type=ConsentType(consent.consent_type),
                 )
         return user
+
+    async def get_health_profile(self, user_id: int) -> HealthProfileResponse:
+        """건강 프로필 조회(명세 4장). 입력 전이면 404가 아니라 is_registered: false."""
+        profile = await HealthProfile.get_or_none(user_id=user_id)
+        if profile is None:
+            return HealthProfileResponse(is_registered=False)
+
+        conditions = await UserCondition.filter(user_id=user_id).order_by(UserCondition.id)
+        return HealthProfileResponse.from_models(profile, conditions)

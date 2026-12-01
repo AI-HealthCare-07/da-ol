@@ -8,9 +8,10 @@ from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core import config
+from app.core.crypto import decrypt_text
 from app.core.exceptions import UserMessageError
 from app.models.enums import ConditionCode, Gender
-from app.models.users import User
+from app.models.users import HealthProfile, User, UserCondition
 
 MIN_BIRTH_DATE = date(1900, 1, 1)
 MIN_AGE = 14  # 만 14세 미만은 법정대리인 동의가 필요해서 1차는 가입을 막음 (명세 4-9 13)
@@ -118,13 +119,35 @@ class HealthProfileRequest(BaseModel):
 
 
 class HealthProfileResponse(BaseModel):
-    height_cm: float | None
-    weight_kg: float | None
-    conditions: list[ConditionItem]
-    allergies: str | None
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    conditions: list[ConditionItem] = Field(default_factory=list)
+    allergies: str | None = None
     is_pregnant_or_nursing: bool | None = None
     is_smoker: bool | None = None
     drinks_per_week: int | None = None
     exercise_per_week: int | None = None
     is_registered: bool
-    updated_at: datetime | None
+    updated_at: datetime | None = None
+
+    @classmethod
+    def from_models(cls, profile: HealthProfile, conditions: list[UserCondition]) -> "HealthProfileResponse":
+        """DB 행 -> 응답. 암호화된 칸은 풀고, Decimal은 float으로 바꿉니다."""
+        return cls(
+            is_registered=True,
+            height_cm=float(profile.height_cm) if profile.height_cm is not None else None,
+            weight_kg=float(profile.weight_kg) if profile.weight_kg is not None else None,
+            allergies=decrypt_text(profile.allergies) if profile.allergies else None,
+            conditions=[
+                ConditionItem(
+                    condition_code=c.condition_code,
+                    condition_text=decrypt_text(c.condition_text) if c.condition_text else None,
+                )
+                for c in conditions
+            ],
+            is_pregnant_or_nursing=profile.is_pregnant_or_nursing,
+            is_smoker=profile.is_smoker,
+            drinks_per_week=profile.drinks_per_week,
+            exercise_per_week=profile.exercise_per_week,
+            updated_at=profile.updated_at.astimezone(config.TIMEZONE),
+        )
