@@ -216,8 +216,9 @@ class LlmDocument(BaseModel):
 
 
 class Structurer(Protocol):
-    async def structure(self, numbered_lines: list[str], doc_type: DocType) -> str:
-        """LLM 원문 응답(JSON 문자열). llm_call_logs에는 메타 정보만 남기고 본문은 남기지 않음."""
+    async def structure(self, numbered_lines: list[str], doc_type: DocType, *, user_id: int | None) -> str:
+        """LLM 원문 응답(JSON 문자열). llm_call_logs에는 메타 정보만 남기고 본문은 남기지 않음.
+        user_id는 llm_call_logs.user용(회원 없는 스크립트 호출은 None). 구현: app/services/structurer.py"""
 
 
 class DrugCatalog(Protocol):
@@ -396,6 +397,15 @@ def parse_llm_output(raw: str) -> LlmDocument:
     return LlmDocument.model_validate_json(text)
 
 
+def drop_drugs_not_in_lines(doc: LlmDocument, lines: list[OcrLine]) -> tuple[LlmDocument, int]:
+    """OCR 줄에 없는 약을 뺍니다(#102, 12/1 결정): 없는 줄 번호를 가리키거나, 가리킨 줄에 약 이름이 없는 약.
+    공백은 무시하고 비교합니다(build_field의 text 비교와 같은 기준). (남은 문서, 뺀 개수)를 돌려줍니다.
+    빠진 약의 줄은 linked_refs에 들어가지 않으므로 빠진 약 알림(#45) 후보로 남습니다."""
+    by_ref = {ln.ref: _norm(ln.text) for ln in lines}
+    kept = [d for d in doc.drugs if d.line_ref in by_ref and _norm(d.drug_name) in by_ref[d.line_ref]]
+    return doc.model_copy(update={"drugs": kept}), len(doc.drugs) - len(kept)
+
+
 async def assemble_parsed_result(
     doc: LlmDocument, lines: list[OcrLine], *, today: date, catalog: DrugCatalog, instructions: InstructionParser
 ) -> dict:
@@ -516,9 +526,14 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
         numbered = [f"[{ln.ref}] {ln.text}" for ln in lines]
 
         async def ask_llm() -> LlmDocument:
-            return parse_llm_output(await deps.llm.structure(numbered, doc.doc_type))
+            return parse_llm_output(await deps.llm.structure(numbered, doc.doc_type, user_id=doc.user_id))
 
         llm_doc = await _retry(ask_llm, retries=LLM_MAX_RETRY, fail=FailReason.STRUCTURE_ERROR)
+        llm_doc, dropped = drop_drugs_not_in_lines(llm_doc, lines)
+        if dropped:
+            logger.info(
+                "dropped drugs not in ocr lines: scan_id=%s count=%s", scan_id, dropped
+            )  # 약 이름은 남기지 않음
         if not llm_doc.drugs:
             raise ScanFailed(FailReason.NO_DRUG_FOUND)
 

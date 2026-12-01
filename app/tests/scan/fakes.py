@@ -80,10 +80,11 @@ GOOD_LLM = {
 
 class FakeLlm:
     def __init__(self, responses):
-        self.responses, self.seen = list(responses), []
+        self.responses, self.seen, self.seen_user_ids = list(responses), [], []
 
-    async def structure(self, numbered_lines, doc_type):
+    async def structure(self, numbered_lines, doc_type, *, user_id):
         self.seen.append(numbered_lines)
+        self.seen_user_ids.append(user_id)
         r = self.responses.pop(0)
         return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
 

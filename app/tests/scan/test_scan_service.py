@@ -92,12 +92,12 @@ def test_job_success_end_to_end():
 def test_changed_value_has_no_confidence():
     llm = json.loads(json.dumps(GOOD_LLM))
     llm["drugs"][1]["drug_name"] = "가상정 5mg"  # 띄어쓰기만 다르면 같은 값으로 봄
-    llm["drugs"][0]["drug_name"] = "가상캡슐250"  # 원문에 없는 글자 → 바뀐 값
+    llm["drugs"][0]["drug_name"] = "가상캡슐250"  # 원문에 없는 글자 → OCR 줄에 없는 약이라 빠짐(#102)
     deps = make_deps([llm])
     run(sp.run_scan_job(deps, 42))
     by_name = {d["line_no"]: d["drug_name"] for d in deps.repo.doc.parsed_result["drugs"]}
     assert by_name[1]["confidence"] == 0.91
-    assert by_name[2] == {"value": "가상캡슐250", "confidence": None, "needs_check": True}
+    assert list(by_name) == [1]
 
 
 @pytest.mark.parametrize("fail_times, status", [(2, DocumentStatus.OCR_DONE), (3, DocumentStatus.OCR_FAILED)])
@@ -504,3 +504,68 @@ def test_result_saved_before_alerts_reads_as_empty():
     deps.repo.doc = replace(deps.repo.doc, parsed_result=old)
     resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
     assert resp.possibly_missing == []
+
+
+# ---------------------------------------------------------------------------
+# OCR 줄에 없는 약 빼기 (#102, 설계 4-6-1)
+# ---------------------------------------------------------------------------
+def _doc(*drugs) -> sp.LlmDocument:
+    return sp.LlmDocument(drugs=[sp.LlmDrug(line_ref=ref, drug_name=name) for ref, name in drugs])
+
+
+def _lines(*texts) -> list[sp.OcrLine]:
+    return [sp.make_line(1, i, [W(t, 0.9) for t in text.split()]) for i, text in enumerate(texts)]
+
+
+def test_drop_unknown_line_ref():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p9-l99", "노바스크정")), _lines("노바스크정 5mg 1 1 30"))
+    assert kept.drugs == [] and dropped == 1
+
+
+def test_drop_name_not_in_line():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", "아스피린정")), _lines("노바스크정 5mg 1 1 30"))
+    assert kept.drugs == [] and dropped == 1
+
+
+def test_keep_name_with_different_spacing():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", "노바스크정")), _lines("노바스크 정 5mg 1 1 30"))
+    assert [d.drug_name for d in kept.drugs] == ["노바스크정"] and dropped == 0
+
+
+def test_keep_same_drug_on_two_lines():
+    lines = _lines("무코스타정 1정 3 5", "무코스타정 1정 3 3")
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", "무코스타정"), ("p1-l1", "무코스타정")), lines)
+    assert [d.line_ref for d in kept.drugs] == ["p1-l0", "p1-l1"] and dropped == 0
+
+
+def test_drop_keeps_doc_fields():
+    doc = sp.LlmDocument(hospital_name="가상내과의원", drugs=[sp.LlmDrug(line_ref="p9-l9", drug_name="x")])
+    kept, _ = sp.drop_drugs_not_in_lines(doc, _lines("가상내과의원"))
+    assert kept.hospital_name == "가상내과의원"
+
+
+def test_job_all_dropped_is_no_drug_found():
+    invented = {"drugs": [{"line_ref": "p1-l3", "drug_name": "지어낸정"}]}
+    deps = make_deps([invented])
+    run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.fail_reason == FailReason.NO_DRUG_FOUND
+
+
+def test_job_passes_user_id():
+    deps = make_deps()
+    run(sp.run_scan_job(deps, 42))
+    assert deps.llm.seen_user_ids == [deps.repo.doc.user_id]
+
+
+def test_job_dropped_drug_line_can_be_missing_candidate():
+    wrong_line = {
+        "drugs": [
+            {"line_ref": "p1-l4", "drug_name": "가상캡슐", "dose_text": "1캡슐", "times_per_day": 2, "total_days": 5},
+            {"line_ref": "p1-l4", "drug_name": "가상정5mg"},  # 가리킨 줄에 없는 이름 → 빠짐
+        ]
+    }
+    deps = make_deps([wrong_line])
+    run(sp.run_scan_job(deps, 42))
+    parsed = deps.repo.doc.parsed_result
+    assert [d["drug_name"]["value"] for d in parsed["drugs"]] == ["가상캡슐"]
+    assert [m["drug_id"] for m in parsed["possibly_missing"]] == [1203]
