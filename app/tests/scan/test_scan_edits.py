@@ -60,5 +60,5 @@ def test_null_still_allowed_where_it_means_something():
 
 def test_uploaded_without_step_shows_reading():
     deps = make_deps(doc=new_doc(step=None))  # 업로드 직후 작업이 아직 step을 못 채움
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert resp.step == ScanStep.READING

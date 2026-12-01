@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
 from app.apis.v1.stubs import not_implemented
-from app.core.exceptions import AppError, ErrorCode
+from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
 from app.dtos.scan import DocType
 from app.models.users import User
@@ -37,6 +37,13 @@ def state_error(e: ScanStateError) -> AppError:
     """문서 상태·소유 에러 → 1-1 에러 형식({code, message}). 조회·수정·확정·취소 라우터가 함께 씀."""
     status_code, message = SCAN_STATE_ERRORS[e.code]
     return AppError(status_code, e.code, message)
+
+
+def validation_error(fields: dict[str, str]) -> AppError:
+    """칸별 사유를 담은 422 (명세 1-1)"""
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.VALIDATION_ERROR, VALIDATION_MESSAGE, extra={"fields": fields}
+    )
 
 
 @scan_router.post("/scans", status_code=status.HTTP_202_ACCEPTED)

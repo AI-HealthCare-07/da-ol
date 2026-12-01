@@ -216,11 +216,12 @@ class ScanRepository:
     # ------------------------------------------------------------------
     # PATCH /scans (고친 값 저장·문서 종류 다시 고르기)
     # ------------------------------------------------------------------
-    async def save_parsed_result(self, scan_id: int, parsed_result: dict) -> None:
+    async def save_parsed_result(self, scan_id: int, parsed_result: dict, *, conn: Any = None) -> None:
         # 고친 값 저장(PATCH ①)은 확인 화면(ocr_done)일 때만. 그사이 만료·확정된 문서에 다시 쓰지 않음
-        await MedicalDocument.filter(id=scan_id, status=DocumentStatus.OCR_DONE.value).update(
-            parsed_result=_encode(parsed_result)
-        )
+        query = MedicalDocument.filter(id=scan_id, status=DocumentStatus.OCR_DONE.value)
+        if conn is not None:
+            query = query.using_db(conn)
+        await query.update(parsed_result=_encode(parsed_result))
 
     async def set_reprocessing(self, scan_id: int, doc_type: DocType, now: datetime, *, conn: Any = None) -> None:
         """문서 종류를 다시 골라 정리만 다시 함: uploaded / structuring, 90초 기준 시각을 지금으로."""
