@@ -142,6 +142,12 @@ DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가
 uv run python scripts/llm/register_prompts.py
 ```
 
+처방 인식 프롬프트(`parse_document_v1`)를 바꿨다면 테스트 처방(가상 데이터)의 실제 Claude 응답을 다시 받아 둡니다. CI는 이 저장 응답만 씁니다(`app/tests/scan/fixtures/claude/README.md`).
+
+```bash
+uv run python scripts/llm/record_structurer.py
+```
+
 ### 5. 서버 실행
 
 **Docker Compose로 전체 실행** (API, Worker, DB, Redis, Nginx)
