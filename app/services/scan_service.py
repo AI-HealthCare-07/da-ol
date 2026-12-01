@@ -576,8 +576,11 @@ def _line_from_dict(d: dict) -> OcrLine:
 # ---------------------------------------------------------------------------
 # GET /scans/{scan_id}
 # ---------------------------------------------------------------------------
-async def get_scan(deps: Deps, scan_id: int, *, fill_default_meals: Callable[[list[dict], int | None], list[dict]]):
+async def get_scan(
+    deps: Deps, scan_id: int, user_id: int, *, fill_default_meals: Callable[[list[dict], int | None], list[dict]]
+):
     doc = await deps.repo.get(scan_id)
+    require_owner(doc, user_id)  # 시간 초과 처리보다 먼저: 남의 문서는 건드리지 않음
     if is_timed_out(doc, deps.now()):  # 작업이 멈춰도(서버 재시작 등) 조회에서 실패로 바꿈
         await deps.repo.finish_ocr_failed(scan_id, FailReason.TIMEOUT)
         doc = await deps.repo.get(scan_id)
@@ -603,6 +606,12 @@ async def get_scan(deps: Deps, scan_id: int, *, fill_default_meals: Callable[[li
     if doc.status == DocumentStatus.EXPIRED:
         return ScanExpiredResponse(scan_id=scan_id, status=doc.status)
 
+    return ocr_done_response(doc, fill_default_meals)
+
+
+def ocr_done_response(
+    doc: ScanDoc, fill_default_meals: Callable[[list[dict], int | None], list[dict]]
+) -> ScanOcrDoneResponse:
     # ocr_done: 끼니 기본값은 저장하지 않고 조회할 때마다 채움(민정 fill_default_meals)
     parsed = dict(doc.parsed_result)
     drugs = []
@@ -612,7 +621,7 @@ async def get_scan(deps: Deps, scan_id: int, *, fill_default_meals: Callable[[li
         d["dosage"] = {**d["dosage"], "doses": fill_default_meals(d["dosage"]["doses"], times)}
         drugs.append(d)
     return ScanOcrDoneResponse(
-        scan_id=scan_id,
+        scan_id=doc.scan_id,
         status=doc.status,
         doc_type=doc.doc_type,
         image_delete_due_at=doc.image_delete_due_at,
@@ -866,6 +875,24 @@ class ScanStateError(Exception):
         self.code = code
 
 
+def require_owner(doc: ScanDoc, user_id: int) -> None:
+    """다른 회원의 문서는 403이 아니라 404(NOT_FOUND)."""
+    if doc.user_id != user_id:
+        raise ScanStateError(_error_codes().NOT_FOUND)
+
+
+def require_ocr_done(doc: ScanDoc) -> None:
+    if doc.status == DocumentStatus.OCR_DONE:
+        return
+    codes = _error_codes()
+    raise ScanStateError(
+        {
+            DocumentStatus.CONFIRMED: codes.DOCUMENT_ALREADY_CONFIRMED,
+            DocumentStatus.EXPIRED: codes.DOCUMENT_EXPIRED,
+        }.get(doc.status, codes.DOCUMENT_NOT_READY)
+    )
+
+
 async def confirm_scan(
     deps: Deps,
     scan_id: int,
@@ -876,15 +903,8 @@ async def confirm_scan(
 ) -> dict:
     async with deps.repo.transaction() as conn:  # 블록이 끝나면 커밋(3)
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)  # 1. 잠그고 상태·소유 확인
-        if doc.user_id != user_id:
-            raise ScanStateError(_error_codes().NOT_FOUND)
-        if doc.status != DocumentStatus.OCR_DONE:
-            raise ScanStateError(
-                {
-                    DocumentStatus.CONFIRMED: _error_codes().DOCUMENT_ALREADY_CONFIRMED,
-                    DocumentStatus.EXPIRED: _error_codes().DOCUMENT_EXPIRED,
-                }.get(doc.status, _error_codes().DOCUMENT_NOT_READY)
-            )
+        require_owner(doc, user_id)
+        require_ocr_done(doc)
         result = await create_prescription(
             conn,
             user_id,
@@ -900,8 +920,7 @@ async def confirm_scan(
 async def cancel_scan(deps: Deps, scan_id: int, user_id: int) -> None:
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
-        if doc.user_id != user_id:
-            raise ScanStateError(_error_codes().NOT_FOUND)
+        require_owner(doc, user_id)
         if doc.status == DocumentStatus.CONFIRMED:
             raise ScanStateError(_error_codes().DOCUMENT_ALREADY_CONFIRMED)
         if doc.status == DocumentStatus.EXPIRED:

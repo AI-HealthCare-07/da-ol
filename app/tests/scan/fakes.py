@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 import app.services.scan_service as sp
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import (
     Cycle,
     CycleType,
@@ -128,8 +129,9 @@ class FakeFiles:
 
 
 class FakeRepo:
-    def __init__(self, doc):
+    def __init__(self, doc, missing=False):
         self.doc, self.lines, self.pages_deleted_at = doc, None, None
+        self.missing = missing  # True면 get()이 NOT_FOUND
         self.tx_count = 0
         self.expire_after_reads = None  # n번째 get 뒤에 취소된 것처럼
 
@@ -139,6 +141,8 @@ class FakeRepo:
         yield "conn"
 
     async def get(self, scan_id, *, for_update=False, conn=None):
+        if self.missing:
+            raise sp.ScanStateError(ErrorCode.NOT_FOUND)
         if self.expire_after_reads is not None:
             self.expire_after_reads -= 1
             if self.expire_after_reads < 0:

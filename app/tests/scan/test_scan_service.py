@@ -85,7 +85,7 @@ def test_job_success_end_to_end():
     assert doc.parsed_result["prescribed_date"] == {"value": "2026-11-20", "confidence": 0.93, "needs_check": False}
 
     # GET 응답이 계약과 맞음
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert isinstance(resp, ScanOcrDoneResponse)
     TypeAdapter(ScanStatusResponse).validate_python(resp.model_dump(mode="json"))
 
@@ -153,7 +153,7 @@ def assert_reason(deps, reason):
 # ---------------------------------------------------------------------------
 def test_get_marks_timeout_when_job_stalled():
     deps = make_deps(doc=new_doc(processing_started_at=NOW - timedelta(seconds=120)))
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert resp.status == DocumentStatus.OCR_FAILED and resp.fail_reason == FailReason.TIMEOUT
     assert resp.message.startswith("인식에 실패했어요")
 
@@ -460,7 +460,7 @@ def test_dropped_drug_is_alerted_and_in_response():
             "item_name": "가상정 5mg",
         }
     ]
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert [m.drug_id for m in resp.possibly_missing] == [1203]
     TypeAdapter(ScanStatusResponse).validate_python(resp.model_dump(mode="json"))
 
@@ -503,5 +503,31 @@ def test_result_saved_before_alerts_reads_as_empty():
     old = dict(deps.repo.doc.parsed_result)
     del old["possibly_missing"]
     deps.repo.doc = replace(deps.repo.doc, parsed_result=old)
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert resp.possibly_missing == []
+
+
+# ---------------------------------------------------------------------------
+# 소유·상태 확인
+# ---------------------------------------------------------------------------
+def test_get_other_users_doc_is_not_found_and_untouched():
+    deps = make_deps(doc=new_doc(user_id=7, processing_started_at=NOW - timedelta(seconds=200)))
+    with pytest.raises(sp.ScanStateError) as e:
+        run(sp.get_scan(deps, 42, 999, fill_default_meals=fill_meals_passthrough))
+    assert e.value.code == ErrorCode.NOT_FOUND
+    assert deps.repo.doc.status == DocumentStatus.UPLOADED  # 시간 초과 처리 안 함
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (DocumentStatus.UPLOADED, ErrorCode.DOCUMENT_NOT_READY),
+        (DocumentStatus.OCR_FAILED, ErrorCode.DOCUMENT_NOT_READY),
+        (DocumentStatus.CONFIRMED, ErrorCode.DOCUMENT_ALREADY_CONFIRMED),
+        (DocumentStatus.EXPIRED, ErrorCode.DOCUMENT_EXPIRED),
+    ],
+)
+def test_require_ocr_done(status, code):
+    with pytest.raises(sp.ScanStateError) as e:
+        sp.require_ocr_done(new_doc(status=status))
+    assert e.value.code == code
