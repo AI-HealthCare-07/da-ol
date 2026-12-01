@@ -21,6 +21,9 @@ from app.dtos.prescription import (
     CreatedSchedule,
     DoseIn,
     DrugIn,
+    ManualItem,
+    ManualPrescriptionResponse,
+    ManualSchedule,
     PrescriptionCreated,
     PrescriptionIn,
 )
@@ -42,6 +45,7 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.guide_service import start_guide_generation
+from app.services.prescription_query import format_condition_label
 
 # ---------------------------------------------------------------------------
 # 규칙 값 (명세 4장 POST /prescriptions 표, create_prescription() 처리 순서 1)
@@ -573,3 +577,36 @@ async def _save_drug(
 
 def _log_datetime(log: IntakeLog) -> datetime:
     return datetime.combine(log.log_date, log.scheduled_time, tzinfo=config.TIMEZONE)
+
+
+# ---------------------------------------------------------------------------
+# 4. POST /prescriptions 응답 (명세 4장)
+# ---------------------------------------------------------------------------
+def build_manual_response(created: PrescriptionCreated) -> ManualPrescriptionResponse:
+    """create_prescription() 결과 → 직접 입력 응답. 회차 조각(timing·meal·offset_min)을 화면 문구로 바꿉니다."""
+    return ManualPrescriptionResponse(
+        prescription_id=created.prescription_id,
+        items=[
+            ManualItem(
+                **item.model_dump(exclude={"schedules"}),
+                schedules=[_manual_schedule(s) for s in item.schedules],
+            )
+            for item in created.items
+        ],
+        conditions_to_confirm=created.conditions_to_confirm,
+        first_intake_at=created.first_intake_at,
+    )
+
+
+def _manual_schedule(schedule: CreatedSchedule) -> ManualSchedule:
+    label = format_condition_label(
+        DoseConditionType(schedule.timing) if schedule.timing else None,
+        MealType(schedule.meal) if schedule.meal else None,
+        schedule.offset_min,
+    )
+    return ManualSchedule(
+        condition_id=schedule.condition_id,
+        dose_no=schedule.dose_no,
+        dose_time=schedule.dose_time,
+        condition_label=label,
+    )

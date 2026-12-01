@@ -6,19 +6,53 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
+from tortoise.transactions import in_transaction
 
 from app.apis.v1.stubs import not_implemented
+from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
+from app.dtos.prescription import ManualPrescriptionRequest, ManualPrescriptionResponse
 from app.models.users import User
+from app.services.prescription_service import (
+    PrescriptionValidationError,
+    build_manual_response,
+    create_prescription,
+)
 
 prescription_router = APIRouter(tags=["prescriptions"])
 
 
-@prescription_router.post("/prescriptions", status_code=status.HTTP_201_CREATED)
-async def create_manual_prescription(_user: Annotated[User, Depends(get_request_user)]):
-    """처방 직접 입력 → `create_prescription()` (MED-001, B-1). 구현: 민정"""
-    return not_implemented()
+@prescription_router.post(
+    "/prescriptions", response_model=ManualPrescriptionResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_manual_prescription(
+    body: ManualPrescriptionRequest,
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_request_user)],
+) -> ManualPrescriptionResponse:
+    """처방 직접 입력 → `create_prescription()` (MED-001, B-1). 구현: 민정
+
+    블록이 끝나면 커밋되고, 에러가 나면 처방·시간표·복용 기록·가이드 행이 모두 취소됩니다(4-9 #22).
+    가이드 생성 작업은 응답을 보낸 뒤 시작됩니다(7-7).
+    """
+    try:
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn,
+                user.id,
+                body.model_dump(mode="json"),
+                source="manual",
+                background_tasks=background_tasks,
+            )
+    except PrescriptionValidationError as e:
+        raise AppError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            ErrorCode.VALIDATION_ERROR,
+            VALIDATION_MESSAGE,
+            extra={"fields": e.fields},
+        ) from None
+    return build_manual_response(created)
 
 
 @prescription_router.get("/prescriptions", status_code=status.HTTP_200_OK)

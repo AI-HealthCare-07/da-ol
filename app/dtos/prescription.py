@@ -138,3 +138,52 @@ class PrescriptionCreated(BaseModel):
     intake_count: int  # 만든 intake_logs 수
     first_intake_at: datetime | None
     guide_ids: dict[str, int]  # {"medication": guide_id, "lifestyle": guide_id} (7-7)
+
+
+# ── POST /prescriptions 요청·응답 (명세 4장, 직접 입력) ──
+# 요청은 PrescriptionIn에서 OCR에서만 생기는 칸(line_no, raw_text, instruction_text)을 뺀 모양입니다. 보내도 무시됩니다.
+
+
+class ManualDrugIn(BaseModel):
+    drug_id: int | None
+    drug_name: str
+    dose_per_time: DosePerTimeIn
+    times_per_day: int | None
+    total_days: int
+    dosage: DosageIn
+
+
+class ManualPrescriptionRequest(BaseModel):
+    hospital_name: str | None = None  # 1차 화면은 보내지 않음(2차)
+    prescribed_date: date | None = None
+    memo: str | None = None  # 1차 화면은 보내지 않음(2차)
+    drugs: list[ManualDrugIn]
+
+
+class ManualSchedule(BaseModel):
+    condition_id: int
+    dose_no: int
+    dose_time: str | None  # "08:30"
+    condition_label: str  # "아침 식후 30분" (format_condition_label, 5-0)
+
+
+class ManualItem(BaseModel):
+    prescription_item_id: int
+    drug_id: int | None
+    drug_name: str
+    dose_text: str
+    start_date: date
+    end_date: date
+    is_as_needed: bool
+    schedule_status: Literal["ok", "needs_check"] | None
+    schedules: list[ManualSchedule]
+
+
+class ManualPrescriptionResponse(BaseModel):
+    prescription_id: int
+    source: Literal["manual"] = "manual"
+    status: Literal["active"] = "active"
+    items: list[ManualItem]
+    conditions_to_confirm: list[ConditionToConfirm]  # 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열
+    uses_default_routine: bool = True  # 1차는 항상 기본 일과(REQ-USER-013은 2차)
+    first_intake_at: datetime | None
