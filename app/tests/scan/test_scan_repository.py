@@ -10,6 +10,7 @@ from tortoise.contrib.test import TestCase
 import app.services.scan_service as sp
 from app.core import config, crypto
 from app.core.crypto import DecryptionError
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
 from app.models.enums import PrescriptionSource
@@ -86,7 +87,7 @@ class ScanRepositoryTest(TestCase):
     async def test_get_not_found(self):
         with self.assertRaises(sp.ScanStateError) as e:
             await self.repo.get(999_999)
-        assert e.exception.code == "NOT_FOUND"
+        assert e.exception.code == ErrorCode.NOT_FOUND
 
     async def test_get_for_update_in_transaction(self):
         doc = await self.create()

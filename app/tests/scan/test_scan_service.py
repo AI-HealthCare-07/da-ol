@@ -12,6 +12,7 @@ import pytest
 from pydantic import TypeAdapter
 
 import app.services.scan_service as sp
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import (
     DocType,
     DocumentStatus,
@@ -354,10 +355,10 @@ def test_confirm_rejects_not_ready_and_other_user():
 
     with pytest.raises(sp.ScanStateError) as e:
         run(sp.confirm_scan(deps, 42, 7, body, never))
-    assert e.value.code == "DOCUMENT_NOT_READY"
+    assert e.value.code == ErrorCode.DOCUMENT_NOT_READY
     with pytest.raises(sp.ScanStateError) as e:
         run(sp.confirm_scan(deps, 42, 999, body, never))
-    assert e.value.code == "NOT_FOUND"
+    assert e.value.code == ErrorCode.NOT_FOUND
 
 
 def test_ocr_call_timeout_counts_as_failure():

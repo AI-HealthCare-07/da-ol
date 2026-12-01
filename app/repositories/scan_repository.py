@@ -20,6 +20,7 @@ from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
 from app.core.crypto import decrypt_json, encrypt_json, encrypt_text, is_encrypted
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
 from app.models.prescriptions import Prescription
@@ -109,7 +110,7 @@ class ScanRepository:
             query = query.select_for_update()
         doc = await query.first()
         if doc is None:
-            raise ScanStateError("NOT_FOUND")
+            raise ScanStateError(ErrorCode.NOT_FOUND)
         return await self._to_scan_doc(doc, conn)
 
     async def _to_scan_doc(self, doc: MedicalDocument, conn: Any = None) -> ScanDoc:
