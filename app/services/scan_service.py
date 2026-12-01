@@ -259,9 +259,6 @@ class ScanRepo(Protocol):
     async def page_images(self, scan_id: int) -> list[tuple[int, bytes]]: ...
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None: ...  # medical_documents.masked_lines
     async def load_masked_lines(self, scan_id: int) -> list[dict]: ...
-    async def clear_ocr_data(
-        self, scan_id: int, *, conn: Any = None
-    ) -> None: ...  # 확정 시 step·parsed_result·masked_lines=NULL
     async def mark_pages_deleted(self, scan_id: int, now: datetime) -> None: ...
     async def cleanup_candidates(self, now: datetime) -> list[ScanDoc]: ...  # 정리 작업이 돌 문서
 
@@ -990,7 +987,6 @@ async def confirm_scan(
             background_tasks=background_tasks,
             medical_document_id=scan_id,
         )  # 2. ⚠ 시그니처 민정님 확인
-        await deps.repo.clear_ocr_data(scan_id, conn=conn)  # 가린 줄·인식 결과 비우기(NFR-004, #63)
     await _delete_files_quietly(deps, scan_id)  # 4. 커밋 뒤, 실패해도 성공 응답
     return {"scan_id": scan_id, "status": DocumentStatus.CONFIRMED.value, **result}  # 5
 

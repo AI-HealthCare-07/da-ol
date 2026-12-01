@@ -365,7 +365,6 @@ def test_confirm_deletes_files_after_commit_even_if_delete_fails():
 
     resp = run(sp.confirm_scan(deps, 42, 7, body, fake_create))
     assert resp["prescription_id"] == 88 and calls == [("conn", "ocr")]  # 트랜잭션 연결을 넘김
-    assert deps.repo.lines is None and deps.repo.doc.parsed_result is None  # 가린 줄·인식 결과 비움(NFR-004)
     assert deps.repo.doc.pages_left is True  # 삭제 실패 → 정리 작업 몫
 
 

@@ -187,10 +187,6 @@ class FakeRepo:
     async def load_masked_lines(self, scan_id):
         return self.lines
 
-    async def clear_ocr_data(self, scan_id, *, conn=None):
-        self.lines = None
-        self.doc = replace(self.doc, step=None, parsed_result=None)
-
     async def mark_pages_deleted(self, scan_id, now):
         self.pages_deleted_at = now
         self.doc = replace(self.doc, pages_left=False)
