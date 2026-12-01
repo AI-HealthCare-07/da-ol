@@ -3,8 +3,8 @@
 - conn을 받는 메서드는 그 트랜잭션 안에서 실행합니다(확정·취소·다시 고르기처럼 "잠그고 확인 후 바꾸기").
 - 읽기 작업이 끝날 때 상태를 바꾸는 메서드(finish_ocr_done/failed)는 "아직 uploaded일 때만" 바꾸는
   조건부 UPDATE라서, 그사이 회원이 취소(expired)하거나 시간 초과로 바뀐 문서를 덮어쓰지 않습니다.
-- parsed_result·masked_lines는 JSON 글자로 저장합니다. 명세상 마스킹 후 암호화 대상이라,
-  암호화 공용 함수가 생기면 _encode/_decode 두 곳만 바꾸면 됩니다.
+- parsed_result·masked_lines는 마스킹한 JSON을 AES-256으로 암호화해 저장합니다(NFR-004, #104).
+  암호화·복호화는 _encode/_decode 두 곳에서만 합니다(app/core/crypto.py). DB에서 직접 보면 "v1:..." 글자만 보여요.
 - 시각은 tortoise.timezone.now()와 같은 기준으로 넘겨 주세요(Deps.now).
 """
 
@@ -19,6 +19,7 @@ from typing import Any
 from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
+from app.core.crypto import decrypt_json, encrypt_json, encrypt_text, is_encrypted
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
 from app.models.prescriptions import Prescription
@@ -41,13 +42,48 @@ class NewPage:
     source_page_no: int = 1  # 원본 파일 안의 페이지(PDF), 이미지는 1
 
 
+ENCRYPTED_FIELDS = ("parsed_result", "masked_lines")
+
+
 def _encode(value: Any) -> str:
-    # TODO(암호화 공용 함수): 마스킹 후 암호화(NFR-004)
-    return json.dumps(value, ensure_ascii=False)
+    """마스킹한 값 → JSON → AES-256 암호화(NFR-004)."""
+    return encrypt_json(value)
 
 
 def _decode(text: str | None) -> Any:
-    return None if text is None else json.loads(text)
+    return decrypt_json(text)
+
+
+async def check_stored_rows_readable() -> None:
+    """저장된 값을 지금 키로 풀 수 있는지 한 행만 확인합니다. 앱 시작 때 부릅니다(app/main.py).
+
+    키가 암호화할 때와 다르거나, 암호화 전에 저장된 평문 행이 남아 있으면 DecryptionError로 시작을 멈춥니다.
+    평문 행은 scripts/encrypt_scan_rows.py(encrypt_plain_rows)로 바꿀 수 있어요.
+    """
+    for name in ENCRYPTED_FIELDS:
+        row = await MedicalDocument.filter(**{f"{name}__isnull": False}).order_by("-id").first().values(name)
+        if row is not None:
+            _decode(row[name])
+
+
+async def encrypt_plain_rows() -> int:
+    """암호화 전에 평문 JSON으로 저장된 parsed_result·masked_lines를 암호화합니다(#104). 바꾼 행 수를 돌려줌.
+
+    이미 암호화된 값("v1:")은 건너뛰므로 여러 번 실행해도 됩니다. 평문은 JSON인지 확인한 뒤 글자 그대로 암호화합니다.
+    """
+    changed = 0
+    q = Q(parsed_result__isnull=False) | Q(masked_lines__isnull=False)
+    for doc in await MedicalDocument.filter(q).only("id", *ENCRYPTED_FIELDS):
+        updates = {}
+        for name in ENCRYPTED_FIELDS:
+            value = getattr(doc, name)
+            if value is not None and not is_encrypted(value):
+                json.loads(value)  # 평문 JSON이 아니면 여기서 멈춤(무엇인지 모르는 값은 건드리지 않음)
+                updates[name] = encrypt_text(value)
+        if updates:
+            await MedicalDocument.filter(id=doc.id).update(**updates)
+            changed += 1
+    return changed
 
 
 class ScanRepository:

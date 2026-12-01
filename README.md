@@ -124,7 +124,7 @@ uv sync --group ai   # AI 워커용
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
 
 ```bash
-cp envs/example.local.env envs/.local.env   # 로컬용
+cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
 cp envs/example.prod.env envs/.prod.env     # 배포용
 ```
 

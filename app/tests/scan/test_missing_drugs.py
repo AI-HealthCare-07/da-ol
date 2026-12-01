@@ -3,7 +3,7 @@
 import pytest
 
 import app.services.scan_service as sp
-from app.dtos.scan import DrugMatch, MatchStatus
+from app.dtos.scan import DrugCandidate, DrugMatch, MatchStatus
 from app.services.missing_drugs import find_possibly_missing_drugs, find_unlinked_drug_lines
 from app.tests.scan.fakes import run
 from app.tests.scan.test_clova_real import EXPECTED_DRUGS, lines_of, nospace
@@ -117,3 +117,52 @@ def test_catalog_filters_unknown_names():
     assert len(find_unlinked_drug_lines(lines, set())) == 2  # 1단계에서는 둘 다 후보(약 DB에 없는 이름 포함)
     found = run(find_possibly_missing_drugs(lines, set(), OnlyKnownCatalog()))
     assert [c.drug_name for c in found] == ["가스모틴정 5mg"]
+
+
+# ---------------------------------------------------------------------------
+# 알림 내용: 매칭된 약 붙이기, 이미 목록에 있는 약 빼기, 같은 약 한 번만
+# ---------------------------------------------------------------------------
+class AlertCatalog:
+    """가스모틴정은 정확 일치(이름은 get_many로), 다올비타정은 후보만, 나머지는 없음."""
+
+    async def match(self, name):
+        n = nospace(name)
+        if n.startswith("가스모틴정"):
+            return DrugMatch(status=MatchStatus.EXACT, drug_id=1022, candidates=[]), True
+        if n.startswith("다올비타정"):
+            cand = DrugCandidate(drug_id=3001, item_name="다올비타정 100mg", company="가상제약", similarity=0.6)
+            return DrugMatch(status=MatchStatus.CANDIDATES, drug_id=None, candidates=[cand]), None
+        return DrugMatch(status=MatchStatus.NONE, drug_id=None, candidates=[]), None
+
+    async def get_many(self, drug_ids):
+        names = {1022: ("가스모틴정5밀리그램(모사프리드시트르산염수화물)", True)}
+        return {i: names[i] for i in drug_ids if i in names}
+
+
+def numbered(*lines_words):
+    return [sp.make_line(1, i, [W(w, 0.99) for w in words]) for i, words in enumerate(lines_words)]
+
+
+def test_alert_has_matched_drug():
+    lines = numbered(("가스모틴정", "5mg", "1정", "3회", "30일"), ("다올비타정", "1정", "1회"))
+    exact, cand = run(find_possibly_missing_drugs(lines, set(), AlertCatalog()))
+    assert exact.to_json() == {
+        "page_no": 1,
+        "raw_text": "가스모틴정 5mg 1정 3회 30일",
+        "drug_name": "가스모틴정 5mg",
+        "drug_id": 1022,
+        "item_name": "가스모틴정5밀리그램(모사프리드시트르산염수화물)",  # 정확 일치는 약 DB 이름
+    }
+    assert (cand.drug_id, cand.item_name) == (3001, "다올비타정 100mg")  # 후보만 있으면 첫 후보
+
+
+def test_drug_already_listed_is_not_alerted():
+    # 표가 두 줄로 읽혀 같은 약이 연결 안 된 줄로 한 번 더 나온 경우
+    lines = numbered(("가스모틴정", "5mg", "1정", "3회", "30일"))
+    assert run(find_possibly_missing_drugs(lines, set(), AlertCatalog(), listed_drug_ids={1022})) == []
+
+
+def test_same_drug_on_two_lines_alerted_once():
+    lines = numbered(("가스모틴정", "5mg", "1정", "3회"), ("가스모틴정", "5mg", "1정", "30일"))
+    found = run(find_possibly_missing_drugs(lines, set(), AlertCatalog()))
+    assert [m.line_idx for m in found] == [0]
