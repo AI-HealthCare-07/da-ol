@@ -332,7 +332,8 @@ async def create_prescription(
 
     - 커밋하지 않습니다. 부른 API가 `async with in_transaction() as conn:` 블록으로 커밋합니다(4-9 #22).
     - 입력이 틀리면 `PrescriptionValidationError`, 없는 약이면 `AppError(DRUG_NOT_FOUND)`,
-      직접 입력인데 종료일이 지났으면 `AppError(PRESCRIPTION_ALREADY_ENDED)`를 던집니다.
+      직접 입력인데 종료일이 지났으면 `AppError(PRESCRIPTION_ALREADY_ENDED)`,
+      `medical_document_id`가 내 `ocr_done` 문서가 아니면 `AppError(DOCUMENT_NOT_READY)`(409)를 던집니다.
     - 가이드 생성 작업은 `background_tasks`에 등록되어 응답을 보낸 뒤(커밋 뒤) 실행됩니다(7-7).
     """
     manual = source == PrescriptionSource.MANUAL.value
@@ -382,9 +383,11 @@ async def create_prescription(
         await IntakeLog.bulk_create(logs, using_db=conn)
 
     # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
+    #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
+    #    confirm_scan()이 먼저 잠그고 확인하므로 보통은 여기서 걸리지 않습니다.
     if medical_document_id is not None:
-        await (
-            MedicalDocument.filter(id=medical_document_id)
+        updated = await (
+            MedicalDocument.filter(id=medical_document_id, user_id=user_id, status=DocumentStatus.OCR_DONE)
             .using_db(conn)
             .update(
                 status=DocumentStatus.CONFIRMED,
@@ -394,6 +397,8 @@ async def create_prescription(
                 masked_lines=None,
             )
         )
+        if not updated:  # 다른 회원의 문서·이미 확정·만료 → 예외로 트랜잭션 전체 취소
+            raise AppError(status.HTTP_409_CONFLICT, ErrorCode.DOCUMENT_NOT_READY, "아직 처방전을 읽고 있어요")
 
     # 8. 가이드 행(generating) 2개 + 생성 작업 등록(7-7)
     guide_ids = await start_guide_generation(conn, prescription.id, background_tasks)

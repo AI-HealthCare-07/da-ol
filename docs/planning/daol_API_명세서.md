@@ -888,7 +888,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   4. `dose_conditions` 회차별 저장
   5. 시간표 계산 → `dose_schedules` 저장. 1차는 `day_type = weekday` 한 행만 만들고 매일 같은 시각을 씁니다(ERD). 필요시 회차는 행을 만들지 않습니다.
   6. `intake_logs` 생성: 시작일부터 종료일까지 매일 × `status = ok`인 회차, **등록 시각 이후 회차만**(등록 시각과 같은 시각의 회차는 포함. 6장 합의: 시작일이 과거여도 지난 회차는 만들지 않고 종료일은 그대로). `user_id`, `prescription_item_id`, `dose_condition_id`, `log_date`, `scheduled_time`(= `calculated_time`), `dose_text`(스냅샷), `status = pending`
-  7. OCR이면 `medical_documents.status = confirmed`, `confirmed_at = now`, `parsed_result`·`masked_lines`·`step = NULL`로 바꿉니다(확정 뒤에는 확인 화면용 값이 필요 없음). 6장 처리 순서 ③(문서 상태 `confirmed`)은 여기서 처리됩니다. `medical_documents`에는 `prescription_id` 칸이 없으므로, `GET /scans/{scan_id}`의 `prescription_id`는 `prescriptions.document_id`로 찾습니다.
+  7. OCR이면 `medical_documents.status = confirmed`, `confirmed_at = now`, `parsed_result`·`masked_lines`·`step = NULL`로 바꿉니다(확정 뒤에는 확인 화면용 값이 필요 없음). 이 함수 혼자서도 안전하도록 **`user_id`가 같고 `status = ocr_done`인 문서만** 바꾸는 조건부 UPDATE이고, 바뀐 행이 없으면(다른 회원의 문서·이미 확정·만료) `DOCUMENT_NOT_READY`(409)를 던져 처방 저장까지 모두 취소합니다. `confirm_scan()`이 먼저 문서를 잠그고 확인하므로 보통은 여기서 걸리지 않습니다(12/01 설아님 #131 리뷰). 6장 처리 순서 ③(문서 상태 `confirmed`)은 여기서 처리됩니다. `medical_documents`에는 `prescription_id` 칸이 없으므로, `GET /scans/{scan_id}`의 `prescription_id`는 `prescriptions.document_id`로 찾습니다.
   8. `start_guide_generation(conn, prescription_id, background_tasks)`(7-7)를 부릅니다. 같은 트랜잭션에서 `guides` 2행을 `generating`으로 만들고 생성 작업을 `background_tasks`에 등록합니다. 반환값 `{"medication": guide_id, "lifestyle": guide_id}`를 `guide_ids`에 담습니다.
   9. flush 후 반환합니다. **커밋은 부른 API가 합니다.** 등록된 가이드 작업은 응답을 보낸 뒤(커밋 뒤) 실행됩니다.
 - 시간표 계산 규칙(1차, 규칙 기반이라 같은 입력이면 항상 같은 결과):
@@ -2567,3 +2567,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 유정 | 채민님 #127리뷰 반영: 7-1 `공통` 금기 카드 고정 문장, 검사로 카드가 모두 빠졌을 때 문구, 7-7 생활습관 프롬프트 숫자 단위 |
 | 2026-12-01 | 유정 | 설아님 #127리뷰 반영: 7-6 `sources` 근거 설명을 약 근거(`drug_id`)와 질환 자료 근거(2차, `rag_document_id`)로 정리, 가짜 응답 API의 생활습관 예시를 7-1 카드 모양으로 |
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
+| 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |

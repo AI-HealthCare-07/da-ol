@@ -170,10 +170,12 @@ class CreatePrescriptionTest(TestCase):
         assert rx.hospital_name == "다올내과" and rx.memo == "아침에 먹기" and rx.document_id is None
 
     # ---- OCR 확정 경로 ------------------------------------------------------------------
-    async def make_document(self) -> MedicalDocument:
+    async def make_document(
+        self, *, user_id: int | None = None, status: DocumentStatus = DocumentStatus.OCR_DONE, **kw: Any
+    ) -> MedicalDocument:
         return await MedicalDocument.create(
-            user_id=self.user.id, doc_type=DocumentType.PRESCRIPTION, status=DocumentStatus.OCR_DONE,
-            image_delete_due_at=NOW + timedelta(hours=3), parsed_result="{}", masked_lines="[]",
+            user_id=user_id or self.user.id, doc_type=DocumentType.PRESCRIPTION, status=status,
+            image_delete_due_at=NOW + timedelta(hours=3), parsed_result="{}", masked_lines="[]", **kw,
         )  # fmt: skip
 
     async def test_ocr_confirm_marks_document_and_fills_meals(self):
@@ -282,6 +284,30 @@ class CreatePrescriptionTest(TestCase):
                 [drug_line(drug_id=self.drug.id), drug_line(drug_id=patch.id), drug_line(drug_id=unknown.id)]
             )
         assert e.exception.fields == {"drugs[1].drug_id": "먹는 약만 등록할 수 있어요"}
+
+    async def test_other_users_document_is_not_confirmed(self):
+        other = await User.create(kakao_id="kakao-rx-other", nickname="다른회원")
+        doc = await self.make_document(user_id=other.id)
+
+        with self.assertRaises(AppError) as e:
+            await self.create([ocr_line()], source="ocr", document_id=doc.id)
+
+        assert e.exception.code == ErrorCode.DOCUMENT_NOT_READY and e.exception.status_code == 409
+        await self.assert_nothing_saved()
+        doc = await MedicalDocument.get(id=doc.id)
+        assert doc.status == DocumentStatus.OCR_DONE and doc.confirmed_at is None
+
+    async def test_already_confirmed_document_is_not_confirmed_again(self):
+        first = NOW - timedelta(hours=1)
+        doc = await self.make_document(status=DocumentStatus.CONFIRMED, confirmed_at=first)
+
+        with self.assertRaises(AppError) as e:
+            await self.create([ocr_line()], source="ocr", document_id=doc.id)
+
+        assert e.exception.code == ErrorCode.DOCUMENT_NOT_READY
+        await self.assert_nothing_saved()
+        doc = await MedicalDocument.get(id=doc.id)
+        assert doc.confirmed_at == first  # 확정 시각을 다시 쓰지 않음
 
     async def test_manual_already_ended(self):
         line = drug_line(total_days=3)
