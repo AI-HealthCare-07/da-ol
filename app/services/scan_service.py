@@ -27,7 +27,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel
 
@@ -62,6 +62,9 @@ from app.dtos.scan import (
 )
 from app.services.missing_drugs import find_possibly_missing_drugs
 from app.services.text_rules import MaskSpan, apply_mask_spans, find_mask_spans, is_suspicious_dose, parse_dose_text
+
+if TYPE_CHECKING:  # 타입 표시용. 실제 import는 쓰는 함수 안에서 함(app.core를 불러오면 .env를 읽음)
+    from app.core.exceptions import ErrorCode
 
 # ---------------------------------------------------------------------------
 # 명세서 수치 (테스트 후 조정)
@@ -849,10 +852,13 @@ async def repick_doc_type(deps: Deps, scan_id: int, doc_type: DocType, schedule:
 # POST /scans/{scan_id}/confirm, DELETE /scans/{scan_id}
 # ---------------------------------------------------------------------------
 class ScanStateError(Exception):
-    """API가 에러 코드로 바꿈: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED"""
+    """문서 상태·소유 때문에 처리할 수 없음. 라우터가 `state_error()`로 {code, message}(1-1)로 바꿔 돌려줍니다.
 
-    def __init__(self, code: str):
-        super().__init__(code)
+    code: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED
+    """
+
+    def __init__(self, code: ErrorCode):
+        super().__init__(code.value)
         self.code = code
 
 
@@ -864,16 +870,18 @@ async def confirm_scan(
     create_prescription: Callable[..., Awaitable[dict]],
     background_tasks=None,
 ) -> dict:
+    from app.core.exceptions import ErrorCode  # 늦은 import: 위 TYPE_CHECKING 참고
+
     async with deps.repo.transaction() as conn:  # 블록이 끝나면 커밋(3)
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)  # 1. 잠그고 상태·소유 확인
         if doc.user_id != user_id:
-            raise ScanStateError("NOT_FOUND")
+            raise ScanStateError(ErrorCode.NOT_FOUND)
         if doc.status != DocumentStatus.OCR_DONE:
             raise ScanStateError(
                 {
-                    DocumentStatus.CONFIRMED: "DOCUMENT_ALREADY_CONFIRMED",
-                    DocumentStatus.EXPIRED: "DOCUMENT_EXPIRED",
-                }.get(doc.status, "DOCUMENT_NOT_READY")
+                    DocumentStatus.CONFIRMED: ErrorCode.DOCUMENT_ALREADY_CONFIRMED,
+                    DocumentStatus.EXPIRED: ErrorCode.DOCUMENT_EXPIRED,
+                }.get(doc.status, ErrorCode.DOCUMENT_NOT_READY)
             )
         result = await create_prescription(
             conn,
@@ -888,12 +896,14 @@ async def confirm_scan(
 
 
 async def cancel_scan(deps: Deps, scan_id: int, user_id: int) -> None:
+    from app.core.exceptions import ErrorCode  # 늦은 import: 위 TYPE_CHECKING 참고
+
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
         if doc.user_id != user_id:
-            raise ScanStateError("NOT_FOUND")
+            raise ScanStateError(ErrorCode.NOT_FOUND)
         if doc.status == DocumentStatus.CONFIRMED:
-            raise ScanStateError("DOCUMENT_ALREADY_CONFIRMED")
+            raise ScanStateError(ErrorCode.DOCUMENT_ALREADY_CONFIRMED)
         if doc.status == DocumentStatus.EXPIRED:
             return  # 여러 번 눌러도 204
         await deps.repo.expire(scan_id, conn=conn)  # 행은 남겨 하루 20회에 셈
