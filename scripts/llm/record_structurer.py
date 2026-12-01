@@ -30,18 +30,22 @@ from pathlib import Path
 
 from tortoise import Tortoise
 
-import app.services.scan_service as sp
-from app.core import config
-from app.core.db.databases import TORTOISE_ORM
-from app.core.llm.client import build_llm_client
-from app.core.llm.prompts import PARSE_DOCUMENT_V1
-from app.dtos.scan import DocType
-from app.services.clova_ocr import parse_clova_response
-from app.services.instruction_parser import RuleInstructionParser
-from app.services.structurer import ClaudeStructurer
-from app.tests.scan.fakes import NOW, FakeCatalog, FakeFiles, FakeRepo, new_doc
+ROOT_DIR = Path(__file__).resolve().parents[2]  # 파일로 바로 실행해도 app을 찾게(scripts/seed.py와 같은 방식)
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
-ROOT = Path(__file__).resolve().parents[2]
+import app.services.scan_service as sp  # noqa: E402
+from app.core import config  # noqa: E402
+from app.core.db.databases import TORTOISE_ORM  # noqa: E402
+from app.core.llm.client import build_llm_client  # noqa: E402
+from app.core.llm.prompts import PARSE_DOCUMENT_V1  # noqa: E402
+from app.dtos.scan import DocType  # noqa: E402
+from app.services.clova_ocr import parse_clova_response  # noqa: E402
+from app.services.instruction_parser import RuleInstructionParser  # noqa: E402
+from app.services.structurer import ClaudeStructurer  # noqa: E402
+from app.tests.scan.fakes import NOW, FakeCatalog, FakeFiles, FakeRepo, new_doc  # noqa: E402
+
+ROOT = ROOT_DIR
 CLOVA_DIR = ROOT / "app" / "tests" / "scan" / "fixtures" / "clova" / "real"
 OUT_DIR = ROOT / "app" / "tests" / "scan" / "fixtures" / "claude"
 DOC_TYPES = {11: DocType.PILL_ENVELOPE}  # 나머지는 처방전

@@ -11,12 +11,17 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from pathlib import Path
 
 from tortoise import Tortoise
 
-from app.core import config
-from app.core.db.databases import TORTOISE_ORM
-from app.core.llm.prompts import PromptMismatch, register_prompts
+ROOT_DIR = Path(__file__).resolve().parents[2]  # 파일로 바로 실행해도 app을 찾게(scripts/seed.py와 같은 방식)
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from app.core import config  # noqa: E402
+from app.core.db.databases import TORTOISE_ORM  # noqa: E402
+from app.core.llm.prompts import PromptMismatch, register_prompts  # noqa: E402
 
 
 async def main() -> int:
