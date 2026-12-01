@@ -625,7 +625,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 관련 화면: B-1(직접 입력)
 - 관련 테이블: `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `intake_logs`, `guides`, `drugs`(조회)
 - Path / Query: 없음
-- Request Body: 6장 확정 API(`POST /scans/{scan_id}/confirm`)의 Request Body와 같은 모양입니다. `line_no`, `instruction_text`만 없습니다. B-1 직접 입력과 B-2 확인 화면이 같은 약 줄 폼을 쓸 수 있습니다.
+- Request Body: 6장 확정 API(`POST /scans/{scan_id}/confirm`)의 Request Body와 같은 모양입니다. OCR에서만 생기는 `line_no`, `raw_text`, `instruction_text`만 없습니다(보내도 무시). B-1 직접 입력과 B-2 확인 화면이 같은 약 줄 폼을 쓸 수 있습니다.
 
   ```json
   {
@@ -2495,3 +2495,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-11-30 | 채민 | 6-2 빠진 약 알림 확정(#45): `ocr_done` 응답에 `possibly_missing[]`(`page_no`, `raw_text`, `drug_name`, `drug_id`, `item_name`) 추가, 이미 목록에 있는 약은 알리지 않음, 같은 `drug_id`를 추가하면 알림 삭제, 검사 실패 시 빈 배열 |
 | 2026-11-30 | 민정 | 4장 `create_prescription()` 구현에 맞춤(#61): Tortoise라 `conn` 인자, 입력은 `PrescriptionIn` 또는 dict·`timing` 등은 글자로 받아 `validate_drug_input()`이 검사, 반환 `CreatedItem` 칸, `DRUG_NOT_FOUND`·`is_oral` NULL 허용·OCR 종료 처방 저장, 등록 시각과 같은 회차 포함, 확정 때 `masked_lines`·`step`도 NULL, 분 없는 식전·식후는 끼니 시각, `start_guide_generation()` 반환을 `guide_ids`로 |
 | 2026-12-01 | 민정 | 4장 `create_prescription()`: `background_tasks`를 필수로(기본값 `None` 삭제). `start_guide_generation()`(7-7)이 꼭 받아야 하고, 6장 확정 API도 이미 넘김(#61) |
+| 2026-12-01 | 민정 | 4장 `POST /prescriptions` Request Body: 직접 입력에 없는 칸에 `raw_text` 추가(11/22 6장에 생긴 OCR 원문 칸), 보내도 무시한다고 명시(#61) |
