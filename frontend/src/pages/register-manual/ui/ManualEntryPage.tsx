@@ -208,7 +208,9 @@ interface DrugCardProps {
 }
 
 function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, onRemove }: DrugCardProps) {
-  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
+  // 너비는 칸마다 따로 줍니다(w-full과 w-20을 같이 쓰면 w-full이 이겨서 칸이 늘어남)
+  const base = "tap rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+  const field = `${base} w-full`;
   const err = (msg?: string) => (msg ? <p className="mt-1.5 text-[15px] text-[#c0502a]">{msg}</p> : null);
   const chip = (on: boolean) =>
     `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
@@ -250,9 +252,9 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       {/* 1회 용량 */}
       <div className="mt-5">
         <span className="mb-2 block font-bold">1회 용량</span>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
-            className={`${field} w-24 flex-none text-center`}
+            className={`${base} w-20 flex-none text-center`}
             inputMode="decimal"
             value={d.amount}
             onChange={(e) => onChange({ amount: e.target.value.trim() })}
@@ -328,7 +330,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
                     </button>
                   ))}
                   <input
-                    className={`${field} w-20 flex-none text-center`}
+                    className={`${base} w-20 flex-none text-center`}
                     inputMode="numeric"
                     value={dose.offset}
                     onChange={(e) => setDose(i, { offset: e.target.value.trim() })}
@@ -354,7 +356,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
           <span className="mb-2 block font-bold">총 복용 일수</span>
           <div className="flex items-center gap-2">
             <input
-              className={`${field} text-center`}
+              className={`${field} min-w-0 text-center`}
               inputMode="numeric"
               value={d.totalDays}
               onChange={(e) => onChange({ totalDays: e.target.value.trim() })}
