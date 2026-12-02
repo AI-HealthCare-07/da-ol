@@ -5,6 +5,7 @@ import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import app.services.scan_service as sp
 from app.core.exceptions import ErrorCode
@@ -235,3 +236,37 @@ def edit(body):
     return sp.apply_edits(
         parsed_after_job(), req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date()
     )
+
+
+def confirm_body():
+    from app.dtos.scan import ConfirmRequest
+
+    return ConfirmRequest.model_validate(
+        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
+            "confirm_request"
+        ]
+    )
+
+
+def created(**kw):
+    """items·guide_ids까지 채운 create_prescription() 결과 (확정 응답은 이 중 네 칸만 내보냄)"""
+    from app.dtos.prescription import PrescriptionCreated
+
+    base = {
+        "prescription_id": 88,
+        "items": [],
+        "conditions_to_confirm": [
+            {
+                "condition_id": 5,
+                "prescription_item_id": 3,
+                "drug_name": "가상정5mg",
+                "dose_no": 1,
+                "reason": "timing_unknown",
+            }
+        ],
+        "intake_count": 7,
+        "first_intake_at": None,
+        "guide_ids": {"medication": 1, "lifestyle": 2},
+    }
+    base.update(kw)
+    return PrescriptionCreated.model_validate(base)

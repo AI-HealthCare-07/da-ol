@@ -36,6 +36,7 @@ from app.dtos.scan import (
     DOC_TYPE_RETRY_REASONS,
     FAIL_MESSAGES,
     ConfirmRequest,
+    ConfirmResponse,
     Cycle,
     CycleType,
     DocType,
@@ -65,7 +66,10 @@ from app.services.missing_drugs import find_possibly_missing_drugs
 from app.services.text_rules import MaskSpan, apply_mask_spans, find_mask_spans, is_suspicious_dose, parse_dose_text
 
 if TYPE_CHECKING:  # app.core는 설정(Config)을 읽어서, 가져오기만 해도 CLOVA 모듈이 설정을 읽게 되므로 실행 때 불러옴
+    from fastapi import BackgroundTasks
+
     from app.core.exceptions import ErrorCode
+    from app.dtos.prescription import PrescriptionCreated
 
 # ---------------------------------------------------------------------------
 # 명세서 수치 (테스트 후 조정)
@@ -813,6 +817,9 @@ def apply_edits(
     용량을 글자로 고치면 parse_dose_text()로 다시 채우고, 복용 조건을 고르면 parsed_by=user."""
     result = {**parsed, "drugs": [dict(d) for d in parsed["drugs"]]}
     errors: dict[str, str] = {}
+    if "drugs" in req.model_fields_set and req.drugs is None:
+        # 안 바꿀 때는 drugs를 빼고 보냄. null은 프론트 버그라 422 (6장, 12/02 설아)
+        raise ScanValidationError({"drugs": "약 목록을 보내 주세요"})
     _edit_doc_fields(result, req)
 
     by_no = {d["line_no"]: d for d in result["drugs"]}
@@ -972,9 +979,16 @@ async def confirm_scan(
     scan_id: int,
     user_id: int,
     body: ConfirmRequest,
-    create_prescription: Callable[..., Awaitable[dict]],
-    background_tasks=None,
-) -> dict:
+    create_prescription: Callable[..., Awaitable[PrescriptionCreated]],
+    *,
+    background_tasks: BackgroundTasks,
+) -> ConfirmResponse:
+    """확정: 잠금 → 처방 저장(create_prescription, 같은 트랜잭션) → 커밋 → 원본 삭제.
+
+    문서를 confirmed로 바꾸고 parsed_result·masked_lines를 비우는 일은 create_prescription()이 합니다(7단계).
+    입력이 틀리면 PrescriptionValidationError가 그대로 올라가 트랜잭션이 되돌려지고 파일도 지우지 않습니다
+    (라우터가 422로 바꿈). background_tasks는 가이드 생성 작업 등록용이라 꼭 넘겨야 합니다.
+    """
     async with deps.repo.transaction() as conn:  # 블록이 끝나면 커밋(3)
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)  # 1. 잠그고 상태·소유 확인
         require_owner(doc, user_id)
@@ -986,9 +1000,14 @@ async def confirm_scan(
             source="ocr",
             background_tasks=background_tasks,
             medical_document_id=scan_id,
-        )  # 2. ⚠ 시그니처 민정님 확인
+        )  # 2. 처방 저장·시간표·문서 확정까지 한 트랜잭션
     await _delete_files_quietly(deps, scan_id)  # 4. 커밋 뒤, 실패해도 성공 응답
-    return {"scan_id": scan_id, "status": DocumentStatus.CONFIRMED.value, **result}  # 5
+    return ConfirmResponse(  # 5. 네 칸만 내보냄(items·guide_ids 등은 뺌)
+        scan_id=scan_id,
+        status=DocumentStatus.CONFIRMED,
+        prescription_id=result.prescription_id,
+        conditions_to_confirm=result.conditions_to_confirm,
+    )
 
 
 async def cancel_scan(deps: Deps, scan_id: int, user_id: int) -> None:
