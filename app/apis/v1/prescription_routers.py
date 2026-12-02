@@ -4,16 +4,28 @@
 가이드(`/prescriptions/{prescription_id}/guides`)는 `guide_routers.py`에 있습니다.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from tortoise.transactions import in_transaction
 
-from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
-from app.dtos.prescription import ManualPrescriptionRequest, ManualPrescriptionResponse
+from app.dtos.prescription import (
+    ManualPrescriptionRequest,
+    ManualPrescriptionResponse,
+    PrescriptionDetailResponse,
+    PrescriptionItemDetailResponse,
+    PrescriptionListResponse,
+)
 from app.models.users import User
+from app.services.prescription_query import (
+    PrescriptionItemNotFoundError,
+    PrescriptionNotFoundError,
+    get_prescription_detail,
+    get_prescription_item_detail,
+    list_prescriptions,
+)
 from app.services.prescription_service import (
     PrescriptionValidationError,
     build_manual_response,
@@ -55,19 +67,40 @@ async def create_manual_prescription(
     return build_manual_response(created)
 
 
-@prescription_router.get("/prescriptions", status_code=status.HTTP_200_OK)
-async def list_prescriptions(_user: Annotated[User, Depends(get_request_user)]):
+@prescription_router.get("/prescriptions", response_model=PrescriptionListResponse, status_code=status.HTTP_200_OK)
+async def get_prescriptions(
+    user: Annotated[User, Depends(get_request_user)],
+    tab: Literal["active", "ended"] = Query("active"),
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+) -> PrescriptionListResponse:
     """처방 목록, 복용 중 / 종료 (MED-002, C-1). 구현: 설아"""
-    return not_implemented()
+    return await list_prescriptions(user.id, tab=tab, page=page, size=size)
 
 
-@prescription_router.get("/prescriptions/{prescription_id}", status_code=status.HTTP_200_OK)
-async def get_prescription(prescription_id: int, _user: Annotated[User, Depends(get_request_user)]):
+@prescription_router.get(
+    "/prescriptions/{prescription_id}", response_model=PrescriptionDetailResponse, status_code=status.HTTP_200_OK
+)
+async def get_prescription(
+    prescription_id: int, user: Annotated[User, Depends(get_request_user)]
+) -> PrescriptionDetailResponse:
     """처방 상세: 약·복용 조건·시간표 (MED-002, C-1). 구현: 설아"""
-    return not_implemented()
+    try:
+        return await get_prescription_detail(prescription_id, user_id=user.id)
+    except PrescriptionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
 
 
-@prescription_router.get("/prescription-items/{prescription_item_id}", status_code=status.HTTP_200_OK)
-async def get_prescription_item(prescription_item_id: int, _user: Annotated[User, Depends(get_request_user)]):
+@prescription_router.get(
+    "/prescription-items/{prescription_item_id}",
+    response_model=PrescriptionItemDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_prescription_item(
+    prescription_item_id: int, user: Annotated[User, Depends(get_request_user)]
+) -> PrescriptionItemDetailResponse:
     """약 상세: 내 복용 정보 + 공공데이터 (MED-002, OCR-005, C-2). 구현: 설아"""
-    return not_implemented()
+    try:
+        return await get_prescription_item_detail(prescription_item_id, user_id=user.id)
+    except PrescriptionItemNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "약 정보를 찾을 수 없어요") from None
