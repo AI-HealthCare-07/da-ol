@@ -1,15 +1,17 @@
 """회원 API 요청·응답 (명세 4장 `GET /users/me`, `POST /users/me/profile`)."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from dateutil.relativedelta import relativedelta
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core import config
+from app.core.crypto import decrypt_text
 from app.core.exceptions import UserMessageError
-from app.models.enums import Gender
-from app.models.users import User
+from app.models.enums import ConditionCode, Gender
+from app.models.users import HealthProfile, User, UserCondition
 
 MIN_BIRTH_DATE = date(1900, 1, 1)
 MIN_AGE = 14  # 만 14세 미만은 법정대리인 동의가 필요해서 1차는 가입을 막음 (명세 4-9 13)
@@ -80,4 +82,72 @@ class UserMeResponse(BaseModel):
             gender=user.gender,
             is_profile_completed=user.is_profile_completed,
             created_at=user.created_at.astimezone(config.TIMEZONE),  # 명세 예시처럼 +09:00
+        )
+
+
+class ConditionItem(BaseModel):
+    condition_code: ConditionCode
+    condition_text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=200)] | None = None
+
+
+class HealthProfileRequest(BaseModel):
+    height_cm: Decimal | None = Field(default=None, ge=50, le=250, max_digits=5, decimal_places=1)
+    weight_kg: Decimal | None = Field(default=None, ge=10, le=300, max_digits=5, decimal_places=1)
+    conditions: list[ConditionItem] = Field(default_factory=list)
+    allergies: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=200)] | None = None
+    is_pregnant_or_nursing: bool | None = None
+    is_smoker: bool | None = None
+    drinks_per_week: int | None = Field(default=None, ge=0, le=7)
+    exercise_per_week: int | None = Field(default=None, ge=0, le=7)
+
+    @field_validator("conditions")
+    @classmethod
+    def check_conditions(cls, v: list[ConditionItem]) -> list[ConditionItem]:
+        others = [c for c in v if c.condition_code == ConditionCode.OTHER]
+
+        if any(not c.condition_text for c in others):
+            raise UserMessageError("기타 질환 이름을 입력해 주세요")
+
+        if len(others) > 5:
+            raise UserMessageError("기타 질환은 5개까지 입력할 수 있어요")
+
+        codes = [c.condition_code for c in v if c.condition_code != ConditionCode.OTHER]
+        if len(codes) != len(set(codes)):
+            raise UserMessageError("같은 질환이 두 번 들어 있어요")
+
+        return v
+
+
+class HealthProfileResponse(BaseModel):
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    conditions: list[ConditionItem] = Field(default_factory=list)
+    allergies: str | None = None
+    is_pregnant_or_nursing: bool | None = None
+    is_smoker: bool | None = None
+    drinks_per_week: int | None = None
+    exercise_per_week: int | None = None
+    is_registered: bool
+    updated_at: datetime | None = None
+
+    @classmethod
+    def from_models(cls, profile: HealthProfile, conditions: list[UserCondition]) -> "HealthProfileResponse":
+        """DB 행 -> 응답. 암호화된 칸은 풀고, Decimal은 float으로 바꿉니다."""
+        return cls(
+            is_registered=True,
+            height_cm=float(profile.height_cm) if profile.height_cm is not None else None,
+            weight_kg=float(profile.weight_kg) if profile.weight_kg is not None else None,
+            allergies=decrypt_text(profile.allergies) if profile.allergies else None,
+            conditions=[
+                ConditionItem(
+                    condition_code=c.condition_code,
+                    condition_text=decrypt_text(c.condition_text) if c.condition_text else None,
+                )
+                for c in conditions
+            ],
+            is_pregnant_or_nursing=profile.is_pregnant_or_nursing,
+            is_smoker=profile.is_smoker,
+            drinks_per_week=profile.drinks_per_week,
+            exercise_per_week=profile.exercise_per_week,
+            updated_at=profile.updated_at.astimezone(config.TIMEZONE),
         )
