@@ -104,6 +104,43 @@ export interface PrescriptionListResponse {
 
 export type PrescriptionTab = "active" | "ended";
 
-// tab은 "active"·"ended"만 와서 encodeURIComponent가 필요 없어요. page·size는 1차에 기본값(1, 20)
+// tab은 "active"·"ended"만 와서 encodeURIComponent가 필요 없음. page·size는 1차에 기본값(1, 20)
 export const getPrescriptions = (tab: PrescriptionTab) =>
   api<PrescriptionListResponse>(`/prescriptions?tab=${tab}`);
+
+
+// ---- 5장 GET /prescription-items/{prescription_item_id} (약 상세) ----
+// 회차 하나. 처방 상세(5장 GET /prescriptions/{id})의 doses와 같은 모양
+export interface DoseDetail {
+  condition_id: number;
+  dose_no: number;
+  condition_label: string; // 서버가 만든 문구 그대로 표시 (예: "아침 식후 30분")
+  dose_time: string | null; // "08:30". 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null
+  schedule_status: "ok" | "needs_check";
+  reason: "meal_unknown" | "timing_unknown" | null;
+}
+
+// 공공데이터 약 정보. 칸 이름은 drugs 컬럼 그대로. 비어 있는 칸은 null이고 화면은 그 섹션을 숨깁니다(명세 5장)
+export interface DrugInfo {
+  efficacy: string | null;
+  usage_text: string | null;
+  precautions: string | null;
+  side_effects: string | null;
+  storage_method: string | null;
+  source_name: string; // drugs.data_source로 정해짐: e약은요 / 의약품 허가정보
+  data_fetched_at: string; // 우리가 데이터를 받아 온 날. 하단에 "출처 · 기준일"로 표시 (REQ-MED-002)
+}
+
+// 약 상세. extends: 약 카드(PrescriptionListItem) 칸을 모두 물려받고 상세 칸만 더합니다.
+// 서버도 같은 방식(PrescriptionItemDetailResponse가 약 한 줄 모양을 이어받음)으로 만들어서 칸이 같습니다.
+export interface PrescriptionItemDetail extends PrescriptionListItem {
+  drug_name_raw: string; // 처방전·입력에 적힌 이름 그대로 (drug_name은 공공데이터 이름일 수 있음)
+  dose_per_time: { text: string }; // 화면은 text("1정")만 씀. 서버는 min·max·unit도 보내지만 1차 화면에서 안 씀
+  start_date: string;
+  end_date: string;
+  doses: DoseDetail[]; // 필요시 약은 []
+  prescription: { prescription_id: number; hospital_name: string | null; prescribed_date: string | null; created_at: string };
+  company: string | null; // 공공데이터에 없는 약은 null
+  image_url: string | null; // 낱알 이미지. 없으면 null이고 화면은 기본 약 그림
+  drug_info: DrugInfo | null; // 공공데이터에 없는 약은 통째로 null → "이 약은 안내 정보가 없어요"
+}
