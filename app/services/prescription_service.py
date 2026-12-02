@@ -432,7 +432,9 @@ async def _load_drugs(conn: BaseDBAsyncClient, body: PrescriptionIn) -> dict[int
         return {}
     found = {drug.id: drug for drug in await Drug.filter(id__in=ids).using_db(conn)}
     if ids - found.keys():
-        raise AppError(status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.DRUG_NOT_FOUND, "약을 다시 검색해서 골라 주세요")
+        raise AppError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.DRUG_NOT_FOUND, "약을 다시 검색해서 골라 주세요"
+        )
     errors = {
         f"drugs[{i}].drug_id": "먹는 약만 등록할 수 있어요"
         for i, d in enumerate(body.drugs)
