@@ -131,18 +131,40 @@ export interface DrugInfo {
   data_fetched_at: string; // 우리가 데이터를 받아 온 날. 하단에 "출처 · 기준일"로 표시 (REQ-MED-002)
 }
 
-// 약 상세. extends: 약 카드(PrescriptionListItem) 칸을 모두 물려받고 상세 칸만 더합니다.
-// 서버도 같은 방식(PrescriptionItemDetailResponse가 약 한 줄 모양을 이어받음)으로 만들어서 칸이 같습니다.
-export interface PrescriptionItemDetail extends PrescriptionListItem {
+// 약 한 줄의 공통 모양: 처방 상세의 items와 약 상세가 같이 씀.
+// 이어받는 순서: PrescriptionListItem(약 카드) → PrescriptionItemBase(+ 기간·회차) → PrescriptionItemDetail(+ 처방 정보·공공데이터)
+// 서버도 같은 방식(PrescriptionItemDetail → PrescriptionItemDetailResponse)으로 만들어서 칸이 같습니다.
+export interface PrescriptionItemBase extends PrescriptionListItem {
   drug_name_raw: string; // 처방전·입력에 적힌 이름 그대로 (drug_name은 공공데이터 이름일 수 있음)
   dose_per_time: { text: string }; // 화면은 text("1정")만 씀. 서버는 min·max·unit도 보내지만 1차 화면에서 안 씀
   start_date: string;
   end_date: string;
   doses: DoseDetail[]; // 필요시 약은 []
+}
+
+// 약 상세 = 공통 모양 + 처방 정보·공공데이터. 처방 상세의 items에는 이 4칸이 없음
+export interface PrescriptionItemDetail extends PrescriptionItemBase {
   prescription: { prescription_id: number; hospital_name: string | null; prescribed_date: string | null; created_at: string };
   company: string | null; // 공공데이터에 없는 약은 null
   image_url: string | null; // 낱알 이미지. 없으면 null이고 화면은 기본 약 그림
   drug_info: DrugInfo | null; // 공공데이터에 없는 약은 통째로 null → "이 약은 안내 정보가 없어요"
+}
+
+// ---- 5장 GET /prescriptions/{prescription_id} (처방 상세) ----
+// C-1에서 처방 묶음 헤더를 펼칠 때 부름. 약마다 회차별 복용 시각(doses)이 들어 있음
+export interface PrescriptionDetail {
+  prescription_id: number;
+  source: "ocr" | "manual";
+  hospital_name: string | null;
+  prescribed_date: string | null;
+  memo: string | null; // 직접 입력 메모. 1차 화면에는 입력 칸이 없어서 보통 null
+  created_at: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean; // 5-0 '복용 중'. 종료일이 오늘 이후인 약이 하나라도 있으면 true
+  uses_default_routine: boolean; // 1차는 항상 true (생활 일과 설정은 2차)
+  guide: { medication_status: string | null; lifestyle_status: string | null }; // 7-1 상태 값. 가이드 행이 없으면 null
+  items: PrescriptionItemBase[]; // 처방전 줄 순서
 }
 
 // 다른 회원의 약이면 서버가 403이 아니라 404로 답합니다(있는지조차 알려 주지 않으려는 것, AGENTS.md 5장)
