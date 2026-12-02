@@ -44,6 +44,16 @@ class DayType(StrEnum):
     SUN = "sun"
 
 
+class ConditionCode(StrEnum):
+    HYPERTENSION = "hypertension"
+    DIABETES = "diabetes"
+    DYSLIPIDEMIA = "dyslipidemia"
+    HEART = "heart"
+    KIDNEY = "kidney"
+    LIVER = "liver"
+    OTHER = "other"
+
+
 # ---- 의료 문서 · OCR ----
 class DocumentType(StrEnum):
     PRESCRIPTION = "prescription"  # 처방전
