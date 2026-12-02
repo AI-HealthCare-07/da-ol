@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { extraIngredient } from "@/shared/lib/drug";
 import {
     getPrescriptions,
     type PrescriptionListResponse,
@@ -90,7 +91,10 @@ export default function MedsPage() {
                         >
                             <p className="font-bold">
                                 {it.drug_name}
-                                {it.ingredient_name && <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>}
+                                {/* 상품명에 성분명이 이미 들어 있으면 따로 붙이지 않음 */}
+                                {extraIngredient(it.drug_name, it.ingredient_name) && (
+                                    <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>
+                                )}
                             </p>
                             <p className="text-[15px] text-ink-sub">
                                 {it.condition_summary} · {it.remaining_days > 0 ? `${it.remaining_days}일 남음` : "복용 끝"}

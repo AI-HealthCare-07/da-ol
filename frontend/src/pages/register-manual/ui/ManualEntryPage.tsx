@@ -11,6 +11,7 @@ import {
 } from "@/shared/api/prescriptions";
 import { getHealthProfile } from "@/shared/api/healthProfile";
 import { isValidDate, todayKST } from "@/shared/lib/date";
+import { extraIngredient } from "@/shared/lib/drug";
 import DrugSearch, { type PickedDrug } from "./DrugSearch";
 
 // B-1-3 직접 입력 (REQ-MED-001 1차 축소 범위, 명세 4장 POST /prescriptions, 와이어프레임 B-1-3)
@@ -305,7 +306,10 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
             <div>
               <p className="font-bold">
                 {d.drug.drug_name}
-                {d.drug.ingredient_name && <span className="font-normal text-ink-sub"> ({d.drug.ingredient_name})</span>}
+                {/* 상품명에 성분명이 이미 들어 있으면 따로 붙이지 않음 */}
+                {extraIngredient(d.drug.drug_name, d.drug.ingredient_name) && (
+                  <span className="font-normal text-ink-sub"> ({d.drug.ingredient_name})</span>
+                )}
               </p>
               {d.drug.drug_id === null && <p className="text-[14px] text-sun-ink">이 약은 안내 정보가 없어요</p>}
             </div>

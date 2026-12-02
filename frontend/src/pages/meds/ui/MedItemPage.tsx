@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
+import { extraIngredient } from "@/shared/lib/drug";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
 
 // C-2 약 상세 (REQ-MED-002, 명세 5장 GET /prescription-items/{prescription_item_id})
@@ -45,7 +46,8 @@ export default function MedItemPage() {
                 <div>
                     <h2 className="text-xl font-bold">{item.drug_name}</h2>
                     {/* 성분명·제조사는 공공데이터에 없는 약이면 null이라 숨김 */}
-                    {item.ingredient_name && <p className="text-ink-sub">{item.ingredient_name}</p>}
+                    {/* 상품명에 성분명이 이미 들어 있으면 줄을 따로 두지 않음 */}
+                    {extraIngredient(item.drug_name, item.ingredient_name) && <p className="text-ink-sub">{item.ingredient_name}</p>}
                     {item.company && <p className="text-[14px] text-ink-sub">{item.company}</p>}
                 </div>
             </section>
