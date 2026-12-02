@@ -3,7 +3,8 @@ import { ApiError } from "@/shared/api/client";
 import { searchDrugs, type DrugSearchItem } from "@/shared/api/prescriptions";
 
 // B-1-3 약 검색 (명세 6장 GET /drugs). 2자 이상, 300ms 디바운스, 최대 10개.
-// 결과가 없으면 [이름 그대로 저장] → drug_id null, '안내 정보 없음' 약으로 저장(REQ-OCR-005).
+// [이름 그대로 저장]은 결과가 있어도 항상 둡니다 → drug_id null, '안내 정보 없음' 약으로 저장(REQ-OCR-005).
+// 검색은 이름 유사도(pg_trgm)라 내 약이 DB에 없어도 비슷한 다른 약이 나올 수 있어서, 엉뚱한 약을 고르지 않게 하려는 것(#148 리뷰).
 
 export interface PickedDrug {
   drug_id: number | null;
@@ -70,7 +71,14 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
                 className="tap w-full px-4 py-2.5 text-left"
                 onClick={() => onPick({ drug_id: d.drug_id, drug_name: d.item_name, ingredient_name: d.ingredient_name })}
               >
-                <span className="block font-bold">{d.item_name}</span>
+                <span className="block font-bold">
+                  {d.item_name}
+                  {d.matched_by === "similar" && (
+                    <span className="ml-2 rounded-md bg-whitegold-light px-1.5 py-0.5 align-middle text-[13px] font-normal text-sun-ink">
+                      이름이 비슷한 약
+                    </span>
+                  )}
+                </span>
                 <span className="block text-[14px] text-ink-sub">
                   {[d.ingredient_name, d.company].filter(Boolean).join(" · ")}
                 </span>
@@ -80,9 +88,20 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
         </ul>
       )}
 
+      {items && items.length > 0 && !loading && (
+        <button
+          type="button"
+          className="tap mt-2 w-full rounded-xl px-4 py-2 text-left text-[15px] text-ink-sub"
+          onClick={() => onPick({ drug_id: null, drug_name: query, ingredient_name: null })}
+        >
+          찾는 약이 없나요? <span className="font-bold text-leaf underline">'{query}' 그대로 저장</span>
+        </button>
+      )}
+
       {items && items.length === 0 && !loading && (
         <div className="mt-2 rounded-xl bg-white p-4">
           <p className="text-ink-sub">검색 결과가 없어요. 약 이름 그대로 저장할 수도 있어요.</p>
+          <p className="mt-1 text-[14px] text-ink-sub">먹는 약만 등록할 수 있어요. 연고·안약·주사는 검색되지 않아요.</p>
           <button
             type="button"
             className="tap mt-3 w-full rounded-xl border-[1.5px] border-leaf font-bold text-leaf"
