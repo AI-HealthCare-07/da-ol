@@ -170,3 +170,7 @@ export interface PrescriptionDetail {
 // 다른 회원의 약이면 서버가 403이 아니라 404로 답합니다(있는지조차 알려 주지 않으려는 것, AGENTS.md 5장)
 export const getPrescriptionItem = (prescriptionItemId: number) =>
   api<PrescriptionItemDetail>(`/prescription-items/${prescriptionItemId}`);
+
+// 처방 하나 (getPrescriptions는 목록). 다른 회원의 처방이면 404
+export const getPrescription = (prescriptionId: number) =>
+  api<PrescriptionDetail>(`/prescriptions/${prescriptionId}`);
