@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
+import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
 import { KakaoCallbackPage, LoginPage } from "@/pages/login";
 import { ProfileSetupPage } from "@/pages/profile-setup";
@@ -39,7 +40,7 @@ export const router = createBrowserRouter([
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
           { path: "/meds/items/:itemId", element: <Placeholder code="C-2" title="약 상세" />, handle: { title: "약 상세" } },
           { path: "/guides/:prescriptionId", element: <Placeholder code="D-2" title="가이드" />, handle: { title: "가이드" } },
-          { path: "/my/health", element: <Placeholder code="E-2" title="건강 프로필" />, handle: { title: "건강 프로필" } },
+          { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
           { path: "/chat", element: <Placeholder code="F-1" title="AI 복약 상담" />, handle: { title: "AI 복약 상담", hideChat: true } },
         ],
       },

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { HealthProfileForm } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import {
   createManualPrescription,
@@ -7,6 +9,7 @@ import {
   type DrugInput,
   type Meal,
 } from "@/shared/api/prescriptions";
+import { getHealthProfile } from "@/shared/api/healthProfile";
 import { isValidDate, todayKST } from "@/shared/lib/date";
 import DrugSearch, { type PickedDrug } from "./DrugSearch";
 
@@ -14,7 +17,8 @@ import DrugSearch, { type PickedDrug } from "./DrugSearch";
 // - 약 여러 개를 한 처방으로 한 번에 저장합니다. 병원명·메모는 2차.
 // - 1일 횟수를 고르면 회차 조건을 미리 채워서 '복용 조건 확인 필요'가 생기지 않게 합니다.
 // - 복용 시각은 회원이 고르지 않고 서버가 기본 일과로 계산합니다.
-// TODO(#126 머지 후): 저장 전에 건강 프로필이 없으면(is_registered: false) 입력 팝업
+// - 저장 전에 건강 프로필이 없으면(is_registered: false) 입력 팝업: [프로필 입력하기] / [건너뛰고 저장] (와이어프레임 화면 연결)
+//   입력하기를 고르면 이 화면 위에 E-2와 같은 폼을 띄워서, 적어 둔 약이 사라지지 않게 합니다.
 
 const UNITS = ["정", "캡슐", "포", "mg", "mL"];
 const MEALS: { value: Meal; label: string }[] = [
@@ -127,6 +131,8 @@ export default function ManualEntryPage() {
   const [drugs, setDrugs] = useState<DraftDrug[]>([newDrug()]);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const [profileStep, setProfileStep] = useState<"ask" | "form" | null>(null); // 저장 전 건강 프로필 팝업
+  const { me } = useAuth();
 
   const errors = drugs.map((d) => validate(d, today));
   const canSubmit = !saving && drugs.length <= 20 && errors.every((e) => Object.keys(e).length === 0);
@@ -137,8 +143,23 @@ export default function ManualEntryPage() {
   const update = (key: number, patch: Partial<DraftDrug>) =>
     setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
-  const submit = async () => {
+  /** [등록 완료]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장 */
+  const onSubmitClick = async () => {
     if (!canSubmit) return;
+    try {
+      const profile = await getHealthProfile();
+      if (!profile.is_registered) {
+        setProfileStep("ask");
+        return;
+      }
+    } catch {
+      /* 프로필 조회가 실패해도 처방 저장은 막지 않습니다 */
+    }
+    await submit();
+  };
+
+  const submit = async () => {
+    setProfileStep(null);
     setSaving(true);
     setServerErrors({});
     try {
@@ -182,13 +203,45 @@ export default function ManualEntryPage() {
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
         <button
-          onClick={submit}
+          onClick={onSubmitClick}
           disabled={!canSubmit}
           className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]"
         >
           {saving ? "등록 중…" : `등록 완료 (${drugs.length}개)`}
         </button>
       </div>
+
+      {profileStep === "ask" && (
+        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setProfileStep(null)}>
+          <div className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold">건강 프로필을 먼저 입력할까요?</h2>
+            <p className="mt-2 text-ink-sub">기저질환·알레르기를 알려 주면 가이드를 내 상황에 맞게 만들어요. 나중에 마이페이지에서 입력해도 돼요.</p>
+            <div className="mt-6 grid gap-3">
+              <button onClick={() => setProfileStep("form")} className="tap rounded-xl bg-leaf py-3 text-lg font-bold text-white">
+                프로필 입력하기
+              </button>
+              <button onClick={submit} className="tap rounded-xl bg-[#efe9de] py-3 text-lg font-bold">
+                건너뛰고 저장
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {profileStep === "form" && (
+        <div className="fixed inset-0 z-20 overflow-y-auto bg-cream">
+          <div className="mx-auto max-w-[480px] px-5">
+            <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95">
+              <button className="tap -ml-2 text-xl" onClick={() => setProfileStep("ask")} aria-label="뒤로 가기">
+                ‹
+              </button>
+              <h1 className="text-lg font-bold">건강 프로필</h1>
+              <span className="w-11" />
+            </header>
+            <HealthProfileForm initial={null} isFemale={me?.gender === "female"} submitLabel="저장하고 처방 등록" onSaved={() => void submit()} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
