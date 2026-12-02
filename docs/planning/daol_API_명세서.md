@@ -1770,7 +1770,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```json
   { "scan_id": 42, "status": "uploaded", "step": "structuring", "doc_type": "pill_envelope" }
   ```
-- 에러: `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `VALIDATION_ERROR`(422) 없는 `line_no`·없는 `drug_id`·1차에서 받지 않는 `timing`·`dose_per_time`/`dosage`에 `null` → `fields`의 칸 표시. 한 칸이라도 잘못되면 아무것도 저장하지 않음 / `DOCUMENT_NOT_READY`(409) 아직 읽는 중 → 로딩 화면 유지 / `DOCUMENT_ALREADY_CONFIRMED`(409) → 처방 상세로 이동 / `DOCUMENT_EXPIRED`(410) → B-1로 이동
+- 에러: `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `VALIDATION_ERROR`(422) 없는 `line_no`·없는 `drug_id`·1차에서 받지 않는 `timing`·`dose_per_time`/`dosage`에 `null`·빈 본문 `{}`(`fields.body`) → `fields`의 칸 표시. 한 칸이라도 잘못되면 아무것도 저장하지 않음 / `DOCUMENT_NOT_READY`(409) 아직 읽는 중 → 로딩 화면 유지 / `DOCUMENT_ALREADY_CONFIRMED`(409) → 처방 상세로 이동 / `DOCUMENT_EXPIRED`(410) → B-1로 이동
 - 비고:
   - 고친 칸은 `confidence: null`, `needs_check: false`가 됩니다. 단, 고친 용량을 표현 사전으로 읽을 수 없거나(`parsed: false`) 정·캡슐·포 0.25 미만이면 `needs_check: true`로 두어 노란색 표시를 유지합니다(읽을 수 없는 용량도 확정할 수 있지만, 빈칸으로는 확정할 수 없음(4장 확정 검사)). `dosage`를 고르면 `parsed_by: "user"`, `needs_confirm: false`가 됩니다.
   - 용량을 글자로 고치면(`{"text": "5mL"}`) 서버가 표현 사전으로 `min`·`max`·`unit`·`parsed`를 다시 채웁니다. 빈 글자(`{"text": ""}`)는 회원이 칸을 비운 것으로 보고 읽을 수 없는 용량과 같게 둡니다.
@@ -2575,3 +2575,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 5장 `get_confirmed_prescription()` 반환에 `is_oral` 추가(5-0 표·반환 예시), 가이드 먹는 법 문장은 먹는 약만 "드세요", 그 밖에는 "사용하세요" |
 | 2026-12-01 | 채민 | 6-1에 `step`·`masked_lines` 저장 칸(`medical_documents`, 마이그레이션 2) 설명 추가, 확정 처리 순서 2(4장 `create_prescription()` 7단계와 맞춤)와 `DELETE /scans` 비고에 `step`·`masked_lines` 비우기 반영(REQ-NFR-004, #63) |
+| 2026-12-02 | 채민 | 6장 `PATCH /scans/{scan_id}` 빈 본문 `{}` 422(`fields.body`) 추가 (#103) |

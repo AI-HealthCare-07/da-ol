@@ -6,17 +6,26 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, Response, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.scan import get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
-from app.dtos.scan import DocType, ScanStatusResponse
+from app.dtos.scan import (
+    DocType,
+    ScanDocTypeRequest,
+    ScanDocTypeResponse,
+    ScanEditRequest,
+    ScanOcrDoneResponse,
+    ScanStatusResponse,
+)
 from app.models.users import User
 from app.services import scan_service
-from app.services.scan_service import Deps, ScanStateError
+from app.services.scan_service import Deps, ScanStateError, ScanValidationError
 from app.services.scan_upload import UploadError, prepare_pages, read_uploads
 
 scan_router = APIRouter(tags=["scans"])
@@ -88,9 +97,36 @@ async def get_scan(
 
 
 @scan_router.patch("/scans/{scan_id}", status_code=status.HTTP_200_OK)
-async def update_scan(scan_id: int, _user: Annotated[User, Depends(get_request_user)]):
+async def update_scan(
+    scan_id: int,
+    body: Annotated[dict, Body(description="고친 값(ScanEditRequest) 또는 {doc_type}만")],
+    response: Response,
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_request_user)],
+    deps: Annotated[Deps, Depends(get_scan_deps)],
+    fill_meals: Annotated[Callable[[list[dict], int | None], list[dict]], Depends(get_fill_default_meals)],
+) -> ScanOcrDoneResponse | ScanDocTypeResponse:
     """인식 결과 수정·문서 종류 다시 고르기, 다시 읽으면 202 (OCR-001·004, B-2)"""
-    return not_implemented()
+    if not body:
+        raise validation_error({"body": "고칠 내용을 보내 주세요"})
+    if "doc_type" in body and len(body) > 1:
+        raise validation_error({"doc_type": "문서 종류와 고친 값은 함께 보낼 수 없어요"})
+    try:
+        if "doc_type" in body:
+            req = ScanDocTypeRequest.model_validate(body)
+            result = await scan_service.repick_doc_type(
+                deps, scan_id, user.id, req.doc_type, schedule=background_tasks.add_task
+            )
+            response.status_code = status.HTTP_202_ACCEPTED
+            return result
+        edit = ScanEditRequest.model_validate(body)
+        return await scan_service.save_edits(deps, scan_id, user.id, edit, fill_default_meals=fill_meals)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors()) from None  # 공용 422 처리기가 칸 키(drugs[0].line_no)로 바꿈
+    except ScanValidationError as e:
+        raise validation_error(e.fields) from None
+    except ScanStateError as e:
+        raise state_error(e) from None
 
 
 @scan_router.get("/scans/{scan_id}/pages/{page_no}/image", status_code=status.HTTP_200_OK)

@@ -78,10 +78,10 @@ def scan_api():
     from app.models.users import User
     from app.tests.scan.fakes import fill_meals_passthrough
 
-    async def call(method: str, deps):
+    async def call(method: str, deps, json=None):
         app.dependency_overrides[get_scan_deps] = lambda: deps
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            return await client.request(method, "/api/v1/scans/42")
+            return await client.request(method, "/api/v1/scans/42", json=json)
 
     app.dependency_overrides[get_request_user] = lambda: User(id=7)
     app.dependency_overrides[get_fill_default_meals] = lambda: fill_meals_passthrough
@@ -200,6 +200,88 @@ async def test_delete_confirmed_409(scan_api):
 
 async def test_delete_other_user_404(scan_api):
     response = await scan_api("DELETE", deps_for(user_id=999))
+
+    assert response.status_code == 404
+    assert response.json() == NOT_FOUND
+
+
+# ---------------------------------------------------------------------------
+# PATCH /scans/{scan_id} 라우터 (수정 200 · 문서 종류 다시 고르기 202)
+# ---------------------------------------------------------------------------
+def done_deps(parsed, **doc_kw):
+    from app.dtos.scan import DocumentStatus
+
+    return deps_for(status=DocumentStatus.OCR_DONE, step=None, parsed_result=parsed, **doc_kw)
+
+
+async def test_patch_edit_200_edited(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {"prescribed_date": "2026-11-19"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["edited"] is True
+    assert body["status"] == "ocr_done"
+
+
+async def test_patch_null_dose_422(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {"drugs": [{"line_no": 1, "dose_per_time": None}]})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert "drugs[0].dose_per_time" in body["fields"]
+
+
+async def test_patch_wrong_type_422(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {"drugs": [{"line_no": "a"}]})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert "drugs[0].line_no" in body["fields"]
+
+
+async def test_patch_empty_body_422(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {})
+
+    assert response.status_code == 422
+    assert response.json()["fields"] == {"body": "고칠 내용을 보내 주세요"}
+
+
+async def test_patch_doc_type_with_edits_422(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {"doc_type": "pill_envelope", "drugs": []})
+
+    assert response.status_code == 422
+    assert "doc_type" in response.json()["fields"]
+
+
+async def test_patch_repick_202(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {"doc_type": "pill_envelope"})
+
+    assert response.status_code == 202
+    assert response.json() == {"scan_id": 42, "status": "uploaded", "step": "structuring", "doc_type": "pill_envelope"}
+
+
+async def test_patch_while_reading_409(scan_api):
+    response = await scan_api("PATCH", deps_for(), {"prescribed_date": "2026-11-19"})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "DOCUMENT_NOT_READY"
+
+
+async def test_patch_expired_410(scan_api):
+    from app.dtos.scan import DocumentStatus
+
+    response = await scan_api(
+        "PATCH", deps_for(status=DocumentStatus.EXPIRED, step=None), {"prescribed_date": "2026-11-19"}
+    )
+
+    assert response.status_code == 410
+    assert response.json()["code"] == "DOCUMENT_EXPIRED"
+
+
+async def test_patch_other_user_404(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed, user_id=999), {"prescribed_date": "2026-11-19"})
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
