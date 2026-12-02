@@ -1599,6 +1599,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 약 정보 정리(LLM) 단계는 재요청·동시 호출 대기를 포함해 90초 중 남은 시간 안에서 끊고, 넘으면 `timeout`입니다.
   - `image_delete_due_at`은 업로드 시각 + 3시간입니다. 그때까지 확정하지 않으면 정리 작업이 원본 파일·페이지 이미지·인식 결과를 지우고 `expired`로 바꿉니다. 수정해도 연장되지 않습니다.
   - 처리 순서: 하루 20회 확인(파일 검사보다 먼저) → 파일 검사 → `FileStore`에 저장 → 문서·페이지 행 만들기 → 읽기 시작. 저장 위치는 올린 묶음마다 `scans/{무작위}/` 폴더이고 `document_pages.file_path`·`image_path`에 그 경로(로컬 경로 또는 S3 키)를 넣습니다. 행을 만들다 실패하면 저장한 파일을 지웁니다(#65).
+  - 횟수 확인과 행 만들기 사이에 잠금이 없어 같은 회원이 동시에 올리면 20회를 조금 넘을 수 있어요(1차 허용, #153 설아님 리뷰).
 
 ### [GET] /api/v1/scans/{scan_id}
 - 설명: 진행 상태를 돌려줍니다. 인식이 끝났으면(`ocr_done`) 확인 화면(B-2)에 쓸 인식 결과를 함께 돌려줍니다.
@@ -1789,7 +1790,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - Path / Query: Path `scan_id`(`medical_documents.id`), `page_no`(1부터)
 - Request Body: 없음
 - Response Body (200): JSON이 아닌 이미지 파일입니다. 사진은 올린 형식 그대로 `Content-Type: image/jpeg` 또는 `image/png`, PDF 페이지는 그린 `image/png`입니다.
-- 에러: `NOT_FOUND`(404) 없는 문서·없는 페이지·다른 회원의 문서 → 원본 칸에 "이미지를 불러올 수 없어요" / `DOCUMENT_NOT_READY`(409) 페이지 이미지를 아직 만드는 중 / `DOCUMENT_EXPIRED`(410) 만료되었거나 확정 후 삭제됨 → B-1로 이동
+- 에러: `NOT_FOUND`(404) 없는 문서·없는 페이지·다른 회원의 문서 → 원본 칸에 "이미지를 불러올 수 없어요" / `DOCUMENT_EXPIRED`(410) 만료되었거나 확정 후 삭제됨 → B-1로 이동
 - 비고:
   - `Authorization` 헤더가 필요해서 `<img src="...">`로 바로 쓸 수 없습니다. `fetch`로 받아 `URL.createObjectURL()`로 띄워 주세요.
   - `Cache-Control: no-store`로 내려서 브라우저에 남지 않게 합니다. 확정하면 원본이 지워지므로 확정 뒤에는 이 API를 부르지 않습니다.
@@ -2583,3 +2584,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
 | 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
 | 2026-12-02 | 채민 | 6장 `POST /scans` 비고에 처리 순서·파일 저장 위치 추가, 원본 이미지 API `Content-Type`을 jpeg·png로(PDF 페이지는 png), 3시간 지난 뒤 410 비고 추가 (#65) |
+| 2026-12-02 | 채민 | 설아님 #153 리뷰 반영: 6장 원본 이미지 API 에러에서 `DOCUMENT_NOT_READY`(409) 빼기(업로드 때 이미지를 만들어 둠), `POST /scans` 비고에 하루 20회 동시 요청 한계(1차 허용) 추가 |
