@@ -67,6 +67,14 @@ VALIDATION_MESSAGE = "입력한 내용을 확인해 주세요"
 DEFAULT_FIELD_MESSAGE = "형식이 맞지 않아요"
 LOC_PREFIXES = ("body", "query", "path", "header", "cookie")
 
+
+class UserMessageError(ValueError):
+    """DTO 검사에서 회원에게 그대로 보여 줄 사유. 예: `raise UserMessageError("만 14세 이상만 가입할 수 있어요")`
+
+    그냥 `ValueError`(예: 검사 중 `int("abc")` 실패)는 내부 문구라 "형식이 맞지 않아요"로 바꿔 내보냅니다.
+    """
+
+
 # pydantic 에러 종류 → 칸별 문구. 표에 없는 종류는 DEFAULT_FIELD_MESSAGE.
 FIELD_MESSAGES: dict[str, str] = {
     "missing": "필수 항목이에요",
@@ -88,6 +96,8 @@ FIELD_MESSAGES: dict[str, str] = {
     "float_parsing": "숫자를 입력해 주세요",
     "float_type": "숫자를 입력해 주세요",
     "decimal_parsing": "숫자를 입력해 주세요",
+    "decimal_max_places": "소수 {decimal_places}자리까지 입력해 주세요",
+    "decimal_max_digits": "너무 큰 숫자예요",
     "bool_parsing": "참/거짓 값이 아니에요",
     "json_invalid": "요청 형식이 맞지 않아요",
 }
@@ -107,6 +117,11 @@ def field_key(loc: tuple[int | str, ...]) -> str:
 
 
 def field_message(error: dict[str, Any]) -> str:
+    if error.get("type") == "value_error":
+        # raise UserMessageError("문구")로 정한 문구만 그대로 내려줍니다(회원 화면에 그대로 보임).
+        # 그 밖의 ValueError는 내부 문구(영어 등)가 보이지 않게 기본 문구로 바꿉니다.
+        cause = (error.get("ctx") or {}).get("error")
+        return str(cause) if isinstance(cause, UserMessageError) and str(cause) else DEFAULT_FIELD_MESSAGE
     template = FIELD_MESSAGES.get(error.get("type", ""))
     if template is None:
         return DEFAULT_FIELD_MESSAGE

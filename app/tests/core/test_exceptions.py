@@ -5,10 +5,10 @@ from datetime import date
 import pytest
 from fastapi import FastAPI, Form
 from httpx import ASGITransport, AsyncClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette import status
 
-from app.core.exceptions import AppError, ErrorCode, field_key, register_exception_handlers
+from app.core.exceptions import AppError, ErrorCode, UserMessageError, field_key, register_exception_handlers
 
 
 class Dose(BaseModel):
@@ -26,6 +26,18 @@ class Body(BaseModel):
     birth_date: date
     drugs: list[Drug] = []
     flag: bool = False
+    code: str = ""
+
+    @field_validator("code")
+    @classmethod
+    def check_code(cls, v: str) -> str:
+        if v == "bad":
+            raise UserMessageError("코드를 다시 확인해 주세요")
+        if v == "empty":
+            raise UserMessageError()
+        if v == "crash":
+            int("abc")  # 검사 코드 안의 내부 오류(그냥 ValueError)
+        return v
 
 
 app = FastAPI()
@@ -89,6 +101,23 @@ async def test_unknown_error_type_uses_default_message():
     # bool 칸에 목록 → bool_type. FIELD_MESSAGES 표에 없는 종류라 기본 문구
     fields = await post({"nickname": "다올이", "birth_date": "1958-03-14", "flag": [1]})
     assert fields == {"flag": "형식이 맞지 않아요"}
+
+
+async def test_value_error_uses_validator_message():
+    # DTO 검사의 UserMessageError 문구를 그대로, 다른 칸 오류와 한 번에 내려줌
+    fields = await post({"nickname": "a", "birth_date": "1958-03-14", "code": "bad"})
+    assert fields == {"nickname": "2자 이상 입력해 주세요", "code": "코드를 다시 확인해 주세요"}
+
+
+async def test_value_error_without_message_uses_default():
+    fields = await post({"nickname": "다올이", "birth_date": "1958-03-14", "code": "empty"})
+    assert fields == {"code": "형식이 맞지 않아요"}
+
+
+async def test_plain_value_error_hides_internal_message():
+    # int("abc") 같은 그냥 ValueError의 내부 문구("invalid literal for int()...")는 회원에게 보이지 않게
+    fields = await post({"nickname": "다올이", "birth_date": "1958-03-14", "code": "crash"})
+    assert fields == {"code": "형식이 맞지 않아요"}
 
 
 async def test_broken_json_body():

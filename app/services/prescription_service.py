@@ -1,0 +1,617 @@
+"""처방 저장 공용 함수 (명세 4장 `[내부] create_prescription()`). 담당: 민정
+
+OCR 확정(`POST /scans/{scan_id}/confirm`, 채민)과 직접 입력(`POST /prescriptions`, 민정)이 모두
+`create_prescription()`을 불러 저장 로직이 하나로 유지됩니다. 입력 이름 → ERD 이름 변환은 이 파일에서만 합니다.
+"""
+
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from typing import Any, Literal
+
+from fastapi import BackgroundTasks, status
+from pydantic import ValidationError
+from tortoise.backends.base.client import BaseDBAsyncClient
+
+from app.core import config
+from app.core.exceptions import AppError, ErrorCode, field_key, field_message
+from app.dtos.prescription import (
+    ConditionToConfirm,
+    CreatedItem,
+    CreatedSchedule,
+    DoseIn,
+    DrugIn,
+    ManualItem,
+    ManualPrescriptionResponse,
+    ManualSchedule,
+    PrescriptionCreated,
+    PrescriptionIn,
+)
+from app.models.documents import MedicalDocument
+from app.models.drugs import Drug
+from app.models.enums import (
+    CycleType,
+    DayType,
+    DocumentStatus,
+    DoseConditionType,
+    IntakeStatus,
+    MealType,
+    ParsedBy,
+    PrescriptionSource,
+    PrescriptionStatus,
+    ScheduleStatus,
+    TimeBasis,
+)
+from app.models.intake import IntakeLog
+from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.services.guide_service import start_guide_generation
+from app.services.prescription_query import format_condition_label
+
+# ---------------------------------------------------------------------------
+# 규칙 값 (명세 4장 POST /prescriptions 표, create_prescription() 처리 순서 1)
+# ---------------------------------------------------------------------------
+MAX_DRUGS = 20  # 직접 입력
+MAX_DRUG_NAME_MANUAL = 200
+MAX_DRUG_NAME = 500  # prescription_items.drug_name_raw
+MAX_DOSE_TEXT = 50  # prescription_items.dose_text
+MAX_DOSE_UNIT = 10
+MAX_HOSPITAL_NAME = 100
+MAX_MEMO = 500
+MAX_SOURCE_PHRASE = 100  # dose_conditions.source_phrase
+MAX_OFFSET_MIN = 120
+MAX_DOSE_AMOUNT = Decimal("99999.999")  # DecimalField(max_digits=8, decimal_places=3)
+
+MEAL_TIMINGS = {DoseConditionType.AFTER_MEAL.value, DoseConditionType.BEFORE_MEAL.value}
+ALLOWED_TIMINGS = MEAL_TIMINGS | {DoseConditionType.BEDTIME.value}
+ALLOWED_MEALS = {m.value for m in MealType}
+ALLOWED_PARSED_BY = {ParsedBy.RULE.value, ParsedBy.USER.value}  # llm은 2차(4-8 E9)
+MEAL_ORDER = [MealType.BREAKFAST.value, MealType.LUNCH.value, MealType.DINNER.value]
+
+
+@dataclass(frozen=True)
+class Routine:
+    """하루 일과. 1차는 기본 일과 하나만 씁니다(회원 일과는 2차, REQ-MED-011)."""
+
+    wake: time = time(7, 0)
+    breakfast: time = time(8, 0)
+    lunch: time = time(12, 30)
+    dinner: time = time(18, 30)
+    bedtime: time = time(23, 0)
+
+    def meal_time(self, meal: str) -> time:
+        return {"breakfast": self.breakfast, "lunch": self.lunch, "dinner": self.dinner}[meal]
+
+
+DEFAULT_ROUTINE = Routine()
+
+
+class PrescriptionValidationError(Exception):
+    """입력 검증 실패. 부른 API가 `VALIDATION_ERROR`(422)로 바꿉니다. `fields`는 입력 이름 경로(`drugs[1].total_days`)."""
+
+    def __init__(self, fields: dict[str, str]) -> None:
+        super().__init__("prescription validation failed")
+        self.fields = fields
+
+
+# ---------------------------------------------------------------------------
+# 1. 입력 검증 (DB 없이)
+# ---------------------------------------------------------------------------
+class _Errors:
+    """`{경로: 사유}` 모음. 한 칸에 사유가 여러 개면 첫 번째만 남깁니다(1-1)."""
+
+    def __init__(self, prefix: str) -> None:
+        self.prefix = prefix
+        self.fields: dict[str, str] = {}
+
+    def add(self, path: str, message: str) -> None:
+        self.fields.setdefault(f"{self.prefix}.{path}", message)
+
+
+def validate_drug_input(drug: DrugIn, *, index: int, manual: bool) -> dict[str, str]:
+    """약 한 줄을 검사해 `{경로: 사유}`를 돌려줍니다(문제 없으면 빈 dict).
+
+    두 API 공통 규칙에 더해 `manual=True`면 직접 입력 규칙(명세 4장 POST /prescriptions 표)까지 봅니다.
+    `drug_id`가 실제로 있는지·먹는 약인지는 DB가 필요해서 `create_prescription()`에서 봅니다.
+    """
+    errors = _Errors(f"drugs[{index}]")
+    _check_name(drug, errors, manual=manual)
+    _check_dose_amount(drug, errors, manual=manual)
+    _check_counts(drug, errors)
+    _check_dosage(drug, errors, manual=manual)
+    return errors.fields
+
+
+def _check_name(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
+    name = drug.drug_name.strip()
+    limit = MAX_DRUG_NAME_MANUAL if manual else MAX_DRUG_NAME
+    if not name:
+        errors.add("drug_name", "약 이름을 입력해 주세요")
+    elif len(name) > limit:
+        errors.add("drug_name", f"약 이름은 {limit}자까지 입력할 수 있어요")
+
+
+def _check_dose_amount(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
+    dpt = drug.dose_per_time
+    if manual:  # 직접 입력은 숫자 하나(min = max) + 단위
+        if not dpt.parsed or dpt.min is None or dpt.max is None or dpt.min != dpt.max:
+            errors.add("dose_per_time.min", "1회 용량을 숫자로 입력해 주세요")
+        elif dpt.min <= 0 or dpt.min > MAX_DOSE_AMOUNT:
+            errors.add("dose_per_time.min", "1회 용량은 0보다 큰 숫자로 입력해 주세요")
+        elif _decimal_places(dpt.min) > 3:
+            errors.add("dose_per_time.min", "1회 용량은 소수 셋째 자리까지 입력할 수 있어요")
+        unit = (dpt.unit or "").strip()
+        if not unit or len(unit) > MAX_DOSE_UNIT:
+            errors.add("dose_per_time.unit", f"단위는 1~{MAX_DOSE_UNIT}자로 입력해 주세요")
+    elif not dpt.text.strip():
+        errors.add("dose_per_time.text", "1회 용량을 입력해 주세요")
+    if len(dpt.text.strip()) > MAX_DOSE_TEXT:
+        errors.add("dose_per_time.text", f"1회 용량은 {MAX_DOSE_TEXT}자까지 입력할 수 있어요")
+
+
+def _check_counts(drug: DrugIn, errors: _Errors) -> None:
+    if drug.times_per_day is None:
+        if not drug.dosage.as_needed:
+            errors.add("times_per_day", "하루 복용 횟수를 입력해 주세요")
+    elif not 1 <= drug.times_per_day <= 4:
+        errors.add("times_per_day", "하루 복용 횟수는 1~4회로 입력해 주세요")
+    if not 1 <= drug.total_days <= 365:
+        errors.add("total_days", "복용 일수는 1~365일로 입력해 주세요")
+
+
+def _check_dosage(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
+    dosage = drug.dosage
+    if dosage.parsed_by not in ALLOWED_PARSED_BY or (manual and dosage.parsed_by != ParsedBy.USER.value):
+        errors.add("dosage.parsed_by", "복용 조건을 다시 골라 주세요")
+    if dosage.cycle.type != CycleType.DAILY.value:
+        errors.add("dosage.cycle.type", "매일 먹는 약만 등록할 수 있어요")
+
+    if dosage.as_needed:
+        if dosage.doses:
+            errors.add("dosage.doses", "필요시 약은 복용 회차를 고르지 않아요")
+        return
+
+    if drug.times_per_day is not None and len(dosage.doses) != drug.times_per_day:
+        errors.add("dosage.doses", "복용 회차 수가 하루 복용 횟수와 달라요")
+    elif [d.dose_no for d in dosage.doses] != list(range(1, len(dosage.doses) + 1)):
+        errors.add("dosage.doses", "복용 회차 순서가 맞지 않아요")
+
+    seen_conditions: set[tuple[str, str | None]] = set()
+    seen_meals: set[str] = set()
+    for j, dose in enumerate(dosage.doses):
+        if _check_dose(dose, errors, f"dosage.doses[{j}]", manual=manual):
+            _check_duplicate(dose, errors, f"dosage.doses[{j}]", seen_conditions, seen_meals, manual=manual)
+
+
+def _check_dose(dose: DoseIn, errors: _Errors, path: str, *, manual: bool) -> bool:
+    """회차 하나를 검사합니다. 값이 허용 범위라 중복 검사로 넘어가도 되면 True."""
+    if dose.timing is None:  # OCR은 '복용 조건 확인 필요'로 저장
+        if manual:
+            errors.add(f"{path}.timing", "복용 조건을 골라 주세요")
+        return False
+    if dose.timing not in ALLOWED_TIMINGS:
+        errors.add(f"{path}.timing", "식후·식전·취침 전 중에서 골라 주세요")
+        return False
+    if dose.meal is not None and dose.meal not in ALLOWED_MEALS:
+        errors.add(f"{path}.meal", "아침·점심·저녁 중에서 골라 주세요")
+        return False
+
+    if dose.timing not in MEAL_TIMINGS:  # bedtime
+        if dose.meal is not None or dose.offset_min is not None:
+            errors.add(f"{path}.timing", "취침 전은 끼니·분을 고르지 않아요")
+        return True
+    if dose.offset_min is not None and not 0 <= dose.offset_min <= MAX_OFFSET_MIN:
+        errors.add(f"{path}.offset_min", f"0~{MAX_OFFSET_MIN}분 사이로 입력해 주세요")
+    if manual and dose.meal is None:
+        errors.add(f"{path}.meal", "끼니를 골라 주세요")
+    if manual and dose.offset_min is None:
+        errors.add(f"{path}.offset_min", "몇 분인지 입력해 주세요")
+    return True
+
+
+def _check_duplicate(
+    dose: DoseIn,
+    errors: _Errors,
+    path: str,
+    seen_conditions: set[tuple[str, str | None]],
+    seen_meals: set[str],
+    *,
+    manual: bool,
+) -> None:
+    # 같은 조건이 두 번이면 같은 시각 복용 기록이 겹칩니다(intake_logs unique). 끼니를 모르는 식전·식후는 아직 비교하지 않음.
+    assert dose.timing is not None
+    if dose.meal is not None or dose.timing not in MEAL_TIMINGS:
+        key = (dose.timing, dose.meal)
+        if key in seen_conditions:
+            errors.add(f"{path}.timing", "같은 복용 조건이 두 번 있어요")
+        seen_conditions.add(key)
+    if manual and dose.meal is not None:  # 직접 입력은 한 약 안에서 같은 끼니 한 번만
+        if dose.meal in seen_meals:
+            errors.add(f"{path}.meal", "같은 끼니를 두 번 고를 수 없어요")
+        seen_meals.add(dose.meal)
+
+
+def _decimal_places(value: Decimal) -> int:
+    exponent = value.normalize().as_tuple().exponent
+    return -exponent if isinstance(exponent, int) and exponent < 0 else 0
+
+
+def _validate_prescription(data: PrescriptionIn, *, manual: bool) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    if data.hospital_name is not None and len(data.hospital_name.strip()) > MAX_HOSPITAL_NAME:
+        errors["hospital_name"] = f"병원 이름은 {MAX_HOSPITAL_NAME}자까지 입력할 수 있어요"
+    if data.memo is not None and len(data.memo.strip()) > MAX_MEMO:
+        errors["memo"] = f"메모는 {MAX_MEMO}자까지 입력할 수 있어요"
+    if not data.drugs:
+        errors["drugs"] = "약을 1개 이상 입력해 주세요"
+    elif manual and len(data.drugs) > MAX_DRUGS:
+        errors["drugs"] = f"약은 {MAX_DRUGS}개까지 입력할 수 있어요"
+    for i, drug in enumerate(data.drugs):
+        for key, message in validate_drug_input(drug, index=i, manual=manual).items():
+            errors.setdefault(key, message)
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# 2. 끼니 채우기·시간표 계산 (DB 없이, 같은 입력이면 항상 같은 결과)
+# ---------------------------------------------------------------------------
+def fill_default_meals(doses: list[DoseIn], times_per_day: int | None) -> list[DoseIn]:
+    """식전·식후인데 끼니가 비어 있을 때, 1일 3회(식사 조건 3개) 또는 1일 4회(식사 조건 3개 + 취침 전)면
+    `dose_no` 순서대로 아침·점심·저녁을 채웁니다(명세 4장 시간표 규칙). 그 밖에는 그대로 둡니다.
+    """
+    meal_doses = [d for d in doses if d.timing in MEAL_TIMINGS]
+    others = [d for d in doses if d.timing not in MEAL_TIMINGS]
+    fillable = len(meal_doses) == 3 and all(d.meal is None for d in meal_doses)
+    if times_per_day == 3:
+        fillable = fillable and not others
+    elif times_per_day == 4:
+        fillable = fillable and len(others) == 1 and others[0].timing == DoseConditionType.BEDTIME.value
+    else:
+        fillable = False
+    if not fillable:
+        return doses
+
+    meals = iter(MEAL_ORDER)
+    return [
+        d.model_copy(update={"meal": next(meals)}) if d.timing in MEAL_TIMINGS else d
+        for d in sorted(doses, key=lambda d: d.dose_no)
+    ]
+
+
+@dataclass(frozen=True)
+class SlotSchedule:
+    dose_no: int
+    calculated_time: time | None  # 확인 필요면 None
+    reason: Literal["meal_unknown", "timing_unknown"] | None  # 확인 필요 사유
+
+
+def calculate_schedule(doses: list[DoseIn], routine: Routine = DEFAULT_ROUTINE) -> list[SlotSchedule]:
+    """회차별 복용 시각을 계산합니다(명세 4장 시간표 계산 규칙, 1차 규칙 기반).
+
+    끼니 채우기(`fill_default_meals`)를 거친 회차를 받습니다. 필요시 약은 회차가 없어 빈 목록입니다.
+    `offset_min`이 비어 있는 식전·식후는 끼니 시각 그대로 씁니다(원문에 분이 없을 때, 임의로 정하지 않음).
+    """
+    result = []
+    for d in sorted(doses, key=lambda d: d.dose_no):
+        if d.timing is None:
+            result.append(SlotSchedule(d.dose_no, None, "timing_unknown"))
+        elif d.timing == DoseConditionType.BEDTIME.value:
+            result.append(SlotSchedule(d.dose_no, routine.bedtime, None))
+        elif d.meal is None:
+            result.append(SlotSchedule(d.dose_no, None, "meal_unknown"))
+        else:
+            minutes = d.offset_min or 0
+            sign = 1 if d.timing == DoseConditionType.AFTER_MEAL.value else -1
+            base = datetime.combine(date.min, routine.meal_time(d.meal))
+            result.append(SlotSchedule(d.dose_no, (base + timedelta(minutes=sign * minutes)).time(), None))
+    return result
+
+
+def end_date_of(start_date: date, total_days: int) -> date:
+    return start_date + timedelta(days=total_days - 1)
+
+
+def _format_amount(value: Decimal) -> str:
+    return format(value.normalize(), "f")
+
+
+# ---------------------------------------------------------------------------
+# 3. 저장
+# ---------------------------------------------------------------------------
+async def create_prescription(
+    conn: BaseDBAsyncClient,
+    user_id: int,
+    data: PrescriptionIn | dict[str, Any],
+    *,
+    source: Literal["ocr", "manual"],
+    background_tasks: BackgroundTasks,
+    medical_document_id: int | None = None,
+    now: datetime | None = None,
+) -> PrescriptionCreated:
+    """처방 저장 → 시간표 계산 → 복용 기록 생성 → (OCR이면) 문서 확정 → 가이드 행 생성을
+    부른 쪽의 트랜잭션(`conn`)에서 처리합니다.
+
+    - 커밋하지 않습니다. 부른 API가 `async with in_transaction() as conn:` 블록으로 커밋합니다(4-9 #22).
+    - 입력이 틀리면 `PrescriptionValidationError`, 없는 약이면 `AppError(DRUG_NOT_FOUND)`,
+      직접 입력인데 종료일이 지났으면 `AppError(PRESCRIPTION_ALREADY_ENDED)`,
+      `medical_document_id`가 내 `ocr_done` 문서가 아니면 `AppError(DOCUMENT_NOT_READY)`(409)를 던집니다.
+    - 가이드 생성 작업은 `background_tasks`에 등록되어 응답을 보낸 뒤(커밋 뒤) 실행됩니다(7-7).
+    """
+    manual = source == PrescriptionSource.MANUAL.value
+    now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    body = _parse_input(data)
+
+    errors = _validate_prescription(body, manual=manual)
+    if errors:
+        raise PrescriptionValidationError(errors)
+    drugs_by_id = await _load_drugs(conn, body)
+
+    if manual:
+        today = now_kst.date()
+        for drug in body.drugs:
+            if end_date_of(drug.dosage.cycle.start_date, drug.total_days) < today:
+                raise AppError(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    ErrorCode.PRESCRIPTION_ALREADY_ENDED,
+                    "복용 기간이 이미 끝났어요. 시작일을 확인해 주세요",
+                )
+
+    # 2. prescriptions
+    prescription = await Prescription.create(
+        user_id=user_id,
+        document_id=medical_document_id,
+        source=PrescriptionSource(source),
+        hospital_name=(body.hospital_name or "").strip() or None,
+        prescribed_date=body.prescribed_date,
+        memo=((body.memo or "").strip() or None) if manual else None,
+        status=PrescriptionStatus.ACTIVE,
+        using_db=conn,
+    )
+
+    items: list[CreatedItem] = []
+    to_confirm: list[ConditionToConfirm] = []
+    logs: list[IntakeLog] = []
+    for drug in body.drugs:
+        item, item_logs, item_to_confirm = await _save_drug(
+            conn, user_id, prescription.id, drug, drugs_by_id, manual=manual, now_kst=now_kst
+        )
+        items.append(item)
+        logs.extend(item_logs)
+        to_confirm.extend(item_to_confirm)
+
+    # 6. intake_logs
+    if logs:
+        await IntakeLog.bulk_create(logs, using_db=conn)
+
+    # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
+    #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
+    #    confirm_scan()이 먼저 잠그고 확인하므로 보통은 여기서 걸리지 않습니다.
+    if medical_document_id is not None:
+        updated = await (
+            MedicalDocument.filter(id=medical_document_id, user_id=user_id, status=DocumentStatus.OCR_DONE)
+            .using_db(conn)
+            .update(
+                status=DocumentStatus.CONFIRMED,
+                confirmed_at=now_kst,
+                step=None,
+                parsed_result=None,
+                masked_lines=None,
+            )
+        )
+        if not updated:  # 다른 회원의 문서·이미 확정·만료 → 예외로 트랜잭션 전체 취소
+            raise AppError(status.HTTP_409_CONFLICT, ErrorCode.DOCUMENT_NOT_READY, "아직 처방전을 읽고 있어요")
+
+    # 8. 가이드 행(generating) 2개 + 생성 작업 등록(7-7)
+    guide_ids = await start_guide_generation(conn, prescription.id, background_tasks)
+
+    first = min((_log_datetime(log) for log in logs), default=None)
+    return PrescriptionCreated(
+        prescription_id=prescription.id,
+        items=items,
+        conditions_to_confirm=to_confirm,
+        intake_count=len(logs),
+        first_intake_at=first,
+        guide_ids=guide_ids,
+    )
+
+
+def _parse_input(data: PrescriptionIn | dict[str, Any]) -> PrescriptionIn:
+    if isinstance(data, PrescriptionIn):
+        return data
+    try:
+        return PrescriptionIn.model_validate(data)
+    except ValidationError as e:  # dict로 받은 경우(OCR 확정)도 같은 422 모양으로
+        fields: dict[str, str] = {}
+        for err in e.errors():
+            fields.setdefault(field_key(tuple(err.get("loc", ()))), field_message(dict(err)))
+        raise PrescriptionValidationError(fields) from e
+
+
+async def _load_drugs(conn: BaseDBAsyncClient, body: PrescriptionIn) -> dict[int, Drug]:
+    ids = {d.drug_id for d in body.drugs if d.drug_id is not None}
+    if not ids:
+        return {}
+    found = {drug.id: drug for drug in await Drug.filter(id__in=ids).using_db(conn)}
+    if ids - found.keys():
+        raise AppError(status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.DRUG_NOT_FOUND, "약을 다시 검색해 주세요")
+    errors = {
+        f"drugs[{i}].drug_id": "먹는 약만 등록할 수 있어요"
+        for i, d in enumerate(body.drugs)
+        if d.drug_id is not None and found[d.drug_id].is_oral is False  # 모르면(NULL) 막지 않음
+    }
+    if errors:
+        raise PrescriptionValidationError(errors)
+    return found
+
+
+async def _save_drug(
+    conn: BaseDBAsyncClient,
+    user_id: int,
+    prescription_id: int,
+    drug: DrugIn,
+    drugs_by_id: dict[int, Drug],
+    *,
+    manual: bool,
+    now_kst: datetime,
+) -> tuple[CreatedItem, list[IntakeLog], list[ConditionToConfirm]]:
+    dpt = drug.dose_per_time
+    dose_text = dpt.text.strip()
+    if manual and not dose_text and dpt.min is not None:
+        dose_text = f"{_format_amount(dpt.min)}{(dpt.unit or '').strip()}"  # 예: "1정"
+    drug_name = drug.drug_name.strip()
+    if manual and drug.drug_id is not None:
+        drug_name = drugs_by_id[drug.drug_id].item_name  # 직접 입력은 검색 결과 이름으로
+    start_date = drug.dosage.cycle.start_date
+    as_needed = drug.dosage.as_needed
+
+    # 3. prescription_items
+    item = await PrescriptionItem.create(
+        prescription_id=prescription_id,
+        drug_id=drug.drug_id,
+        drug_name_raw=drug_name,
+        source_text=(drug.raw_text or "").strip()[:500] or None,
+        dose_text=dose_text,
+        dose_amount=dpt.min if dpt.parsed and dpt.min is not None and dpt.min == dpt.max else None,
+        dose_unit=(dpt.unit or "").strip() or None,
+        cycle_type=CycleType.DAILY,
+        times_per_day=drug.times_per_day,
+        start_date=start_date,
+        total_days=drug.total_days,
+        using_db=conn,
+    )
+    created = CreatedItem(
+        prescription_item_id=item.id,
+        drug_id=drug.drug_id,
+        drug_name=drug_name,
+        dose_text=dose_text,
+        start_date=start_date,
+        end_date=end_date_of(start_date, drug.total_days),
+        is_as_needed=as_needed,
+        schedule_status=None,
+        schedules=[],
+    )
+    parsed_by = ParsedBy(drug.dosage.parsed_by)
+    source_phrase = (drug.instruction_text or "").strip()[:MAX_SOURCE_PHRASE] or None
+
+    # 4. dose_conditions — 필요시 약은 약 단위 조건 1행, 시간표·복용 기록 없음
+    if as_needed:
+        await DoseCondition.create(
+            prescription_item_id=item.id,
+            slot_no=1,
+            condition_type=DoseConditionType.AS_NEEDED,
+            time_basis=TimeBasis.PRESCRIPTION,
+            source_phrase=source_phrase,
+            parsed_by=parsed_by,
+            user_confirmed=True,
+            using_db=conn,
+        )
+        return created, [], []
+
+    doses = fill_default_meals(drug.dosage.doses, drug.times_per_day)
+    slots = {s.dose_no: s for s in calculate_schedule(doses)}
+    to_confirm: list[ConditionToConfirm] = []
+    saved: list[tuple[DoseCondition, SlotSchedule]] = []
+    for dose in doses:
+        slot = slots[dose.dose_no]
+        condition = await DoseCondition.create(
+            prescription_item_id=item.id,
+            slot_no=dose.dose_no,
+            condition_type=DoseConditionType(dose.timing) if dose.timing else None,
+            meal=MealType(dose.meal) if dose.meal else None,
+            offset_minutes=dose.offset_min,
+            time_basis=TimeBasis.NEEDS_CHECK if slot.reason else TimeBasis.PRESCRIPTION,
+            source_phrase=source_phrase,
+            parsed_by=parsed_by,
+            user_confirmed=dose.timing is not None,
+            using_db=conn,
+        )
+        # 5. dose_schedules — 1차는 weekday 한 행, 매일 같은 시각
+        await DoseSchedule.create(
+            dose_condition_id=condition.id,
+            day_type=DayType.WEEKDAY,
+            calculated_time=slot.calculated_time,
+            status=ScheduleStatus.NEEDS_CHECK if slot.reason else ScheduleStatus.OK,
+            using_db=conn,
+        )
+        saved.append((condition, slot))
+        created.schedules.append(
+            CreatedSchedule(
+                condition_id=condition.id,
+                dose_no=dose.dose_no,
+                dose_time=slot.calculated_time.strftime("%H:%M") if slot.calculated_time else None,
+                timing=dose.timing,
+                meal=dose.meal,
+                offset_min=dose.offset_min,
+            )
+        )
+        if slot.reason:
+            to_confirm.append(
+                ConditionToConfirm(
+                    condition_id=condition.id,
+                    prescription_item_id=item.id,
+                    drug_name=drug_name,
+                    dose_no=dose.dose_no,
+                    reason=slot.reason,
+                )
+            )
+
+    created.schedule_status = "needs_check" if to_confirm else "ok"
+    if to_confirm:  # 회차 하나라도 확인 필요면 그 약은 복용 기록을 만들지 않음(모두 고르면 recalculate_schedule())
+        return created, [], to_confirm
+
+    # 6. intake_logs — 시작일~종료일 매일 × 회차, 등록 시각 이후 회차만(6장 합의)
+    logs = []
+    for day in range(drug.total_days):
+        log_date = start_date + timedelta(days=day)
+        for condition, slot in saved:
+            assert slot.calculated_time is not None
+            if datetime.combine(log_date, slot.calculated_time, tzinfo=config.TIMEZONE) < now_kst:
+                continue
+            logs.append(
+                IntakeLog(
+                    user_id=user_id,
+                    prescription_item_id=item.id,
+                    dose_condition_id=condition.id,
+                    log_date=log_date,
+                    scheduled_time=slot.calculated_time,
+                    dose_text=dose_text,
+                    status=IntakeStatus.PENDING,
+                )
+            )
+    return created, logs, []
+
+
+def _log_datetime(log: IntakeLog) -> datetime:
+    return datetime.combine(log.log_date, log.scheduled_time, tzinfo=config.TIMEZONE)
+
+
+# ---------------------------------------------------------------------------
+# 4. POST /prescriptions 응답 (명세 4장)
+# ---------------------------------------------------------------------------
+def build_manual_response(created: PrescriptionCreated) -> ManualPrescriptionResponse:
+    """create_prescription() 결과 → 직접 입력 응답. 회차 조각(timing·meal·offset_min)을 화면 문구로 바꿉니다."""
+    return ManualPrescriptionResponse(
+        prescription_id=created.prescription_id,
+        items=[
+            ManualItem(
+                **item.model_dump(exclude={"schedules"}),
+                schedules=[_manual_schedule(s) for s in item.schedules],
+            )
+            for item in created.items
+        ],
+        conditions_to_confirm=created.conditions_to_confirm,
+        first_intake_at=created.first_intake_at,
+    )
+
+
+def _manual_schedule(schedule: CreatedSchedule) -> ManualSchedule:
+    label = format_condition_label(
+        DoseConditionType(schedule.timing) if schedule.timing else None,
+        MealType(schedule.meal) if schedule.meal else None,
+        schedule.offset_min,
+    )
+    return ManualSchedule(
+        condition_id=schedule.condition_id,
+        dose_no=schedule.dose_no,
+        dose_time=schedule.dose_time,
+        condition_label=label,
+    )

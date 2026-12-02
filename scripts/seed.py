@@ -26,6 +26,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from app.core import config
 from app.core.config import Env
+from app.core.crypto import encrypt_json, encrypt_text
 from app.core.db.databases import TORTOISE_ORM
 from app.dtos.scan import (
     Cycle,
@@ -304,7 +305,7 @@ async def _seed_condition_and_schedules(
     end_date: date,
     today_kst: date,
 ) -> tuple[int, int]:
-    """복용 조건 1건과 평일·주말 시간표, 복용 기간 내 복약 로그를 생성한다."""
+    """복용 조건 1건과 기본 일과(weekday) 시간표, 복용 기간 내 복약 로그를 생성한다."""
     cond_type_raw = cond.get("condition_type")
     meal_raw = cond.get("meal")
     time_basis = TimeBasis(cond["time_basis"])
@@ -327,14 +328,13 @@ async def _seed_condition_and_schedules(
     calc_time = _parse_time(cond.get("calculated_time"))
     sched_status = ScheduleStatus(cond["status"])
 
-    # 주말에 실행해도 홈이 비지 않도록 평일·주말 일정 모두 생성
-    for day_type in (DayType.WEEKDAY, DayType.WEEKEND):
-        await DoseSchedule.create(
-            dose_condition=condition,
-            day_type=day_type,
-            calculated_time=calc_time,
-            status=sched_status,
-        )
+    # 1차는 기본 일과로 weekday 한 행만 생성 (주말에도 weekday 행을 그대로 사용)
+    await DoseSchedule.create(
+        dose_condition=condition,
+        day_type=DayType.WEEKDAY,
+        calculated_time=calc_time,
+        status=sched_status,
+    )
 
     intakes_created = 0
     if sched_status == ScheduleStatus.OK and calc_time is not None:
@@ -349,7 +349,7 @@ async def _seed_condition_and_schedules(
             end_date=end_date,
             today_kst=today_kst,
         )
-    return 2, intakes_created
+    return 1, intakes_created
 
 
 async def _seed_confirmed_case(
@@ -360,7 +360,7 @@ async def _seed_confirmed_case(
     today_kst: date,
 ) -> tuple[int, int, int, int]:
     """확정 처방 1건과 하위 약품·조건·일정·복약 로그를 적재한다."""
-    doc.parsed_result = json.dumps(case, ensure_ascii=False)
+    doc.parsed_result = encrypt_json(case)  # 앱과 같게 암호화해 저장(NFR-004, #104)
     await doc.save(update_fields=["parsed_result"])
 
     prescription = await Prescription.create(
@@ -471,13 +471,15 @@ async def run_seed() -> None:
 
             if not is_confirmed:
                 resolved_drugs = [await _resolve_drug(item) for item in case["items"]]
-                doc.parsed_result = _build_ocr_done_parsed_result(
-                    doc_id=doc.id,
-                    doc_type=doc_type,
-                    delete_due_at=delete_due_at,
-                    case=case,
-                    prescribed_date=prescribed_date,
-                    resolved_drugs=resolved_drugs,
+                doc.parsed_result = encrypt_text(  # 앱과 같게 암호화해 저장(NFR-004, #104)
+                    _build_ocr_done_parsed_result(
+                        doc_id=doc.id,
+                        doc_type=doc_type,
+                        delete_due_at=delete_due_at,
+                        case=case,
+                        prescribed_date=prescribed_date,
+                        resolved_drugs=resolved_drugs,
+                    )
                 )
                 await doc.save(update_fields=["parsed_result"])
                 continue

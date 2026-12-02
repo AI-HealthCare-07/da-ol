@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 import app.services.scan_service as sp
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import (
     Cycle,
     CycleType,
@@ -28,7 +29,13 @@ W = sp.OcrWord
 
 
 def run(coro):
-    return asyncio.run(coro)
+    """코루틴을 새 루프에서 돌립니다. asyncio.run()은 끝나면서 '현재 이벤트 루프'를 비워서,
+    뒤에 도는 DB 테스트(TestCase)가 'There is no current event loop'로 실패해요. 그래서 현재 루프는 건드리지 않아요."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
 
 
 # ---------------------------------------------------------------------------
@@ -74,10 +81,11 @@ GOOD_LLM = {
 
 class FakeLlm:
     def __init__(self, responses):
-        self.responses, self.seen = list(responses), []
+        self.responses, self.seen, self.seen_user_ids = list(responses), [], []
 
-    async def structure(self, numbered_lines, doc_type):
+    async def structure(self, numbered_lines, doc_type, *, user_id):
         self.seen.append(numbered_lines)
+        self.seen_user_ids.append(user_id)
         r = self.responses.pop(0)
         return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
 
@@ -122,8 +130,9 @@ class FakeFiles:
 
 
 class FakeRepo:
-    def __init__(self, doc):
+    def __init__(self, doc, missing=False):
         self.doc, self.lines, self.pages_deleted_at = doc, None, None
+        self.missing = missing  # True면 get()이 NOT_FOUND
         self.tx_count = 0
         self.expire_after_reads = None  # n번째 get 뒤에 취소된 것처럼
 
@@ -133,6 +142,8 @@ class FakeRepo:
         yield "conn"
 
     async def get(self, scan_id, *, for_update=False, conn=None):
+        if self.missing:
+            raise sp.ScanStateError(ErrorCode.NOT_FOUND)
         if self.expire_after_reads is not None:
             self.expire_after_reads -= 1
             if self.expire_after_reads < 0:
@@ -161,7 +172,7 @@ class FakeRepo:
         self.doc = replace(self.doc, status=DocumentStatus.OCR_FAILED, step=None, fail_reason=reason)
         return True
 
-    async def save_parsed_result(self, scan_id, parsed):
+    async def save_parsed_result(self, scan_id, parsed, *, conn=None):
         self.doc = replace(self.doc, parsed_result=parsed)
 
     async def expire(self, scan_id, *, conn=None):
