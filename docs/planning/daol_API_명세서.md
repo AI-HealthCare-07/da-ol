@@ -1045,6 +1045,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `drug_name` | `drug_id`가 있으면 `drugs.item_name`, 없으면 `prescription_items.drug_name_raw` |
 | `ingredient_name` | `drugs.ingredient_name`. 매칭되지 않은 약은 `null`. 화면은 `상품명(성분명)`으로 붙여 보여 줍니다 |
 | `has_public_data` | `drug_id`가 있으면 `true`. `false`이면 "이 약은 안내 정보가 없어요"(REQ-OCR-005) |
+| `is_oral` | `drugs.is_oral`. `true`이면 먹는 약입니다. 매칭되지 않은 약과 제형을 모르는 약은 `null`입니다. 가이드 먹는 법 문장(7-1 `easy_text`)은 먹는 약이 분명할 때만 "드세요", 그 밖에는 "사용하세요"로 씁니다. 판단 기준은 `build_easy_text()`(`app/services/guide_text.py`)를 따릅니다(AGENTS.md 7장) |
 | `dose_per_time` | `prescription_items.dose_text`를 `parse_dose_text()`(6-4)로 읽은 `{text, min, max, unit, parsed}` |
 | `end_date` | `start_date + total_days − 1`(ERD에 칸 없음, 4장과 같음) |
 | `remaining_days` | 오늘이 복용 기간 안이면 `end_date − 오늘 + 1`, 시작 전이면 `total_days`, 끝났으면 `0` |
@@ -1387,6 +1388,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
               "drug_name_raw": "다올정10mg",   # 처방전에 적힌 이름 그대로(항상 채움). 검증의 허용 이름
               "ingredient_name": "다올성분",
               "has_public_data": True,
+              "is_oral": True,               # 먹는 약이면 True. 매칭 안 된 약·제형을 모르는 약은 None
               "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
               "times_per_day": 3,            # 필요시 약은 하루 최대 횟수 또는 None
               "total_days": 5,
@@ -2266,11 +2268,11 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     | `completed_with_replacements` | 가이드 표시. `check: "fallback"`인 문장 옆에 '확인 필요' + "이 부분은 의사·약사에게 확인해 주세요" |
     | `failed` | `fallback`의 약 기본 정보 + "가이드 생성이 지연되고 있어요. 잠시 후 다시 시도해 주세요" + [다시 시도](REQ-GUIDE-007 문구, 11/23) |
   - 화면은 두 가이드가 모두 `completed`, `completed_with_replacements`, `failed` 중 하나가 되면 폴링을 멈춥니다.
-  - 30초 시간 초과는 두 곳에서 처리합니다. ① 백그라운드 작업이 30초 안에 끝나지 않으면 스스로 `failed`로 바꿉니다. ② 서버가 생성 중에 재시작되면 행이 `generating`·`verifying`에 남으므로, 이 API를 부를 때 상태가 `generating`·`verifying`이고 `updated_at`이 30초보다 오래됐으면 **그 자리에서 `failed`로 바꿔** 내려줍니다(민정님 제안).
+  - 30초 시간 초과는 두 곳에서 처리합니다. ① 백그라운드 작업이 30초 안에 끝나지 않으면 스스로 `failed`로 바꿉니다. ② 서버가 생성 중에 재시작되면 행이 `generating`·`verifying`에 남으므로, 이 API를 부를 때 상태가 `generating`·`verifying`이고 `updated_at`이 30초보다 오래됐으면 **그 자리에서 `failed`로 바꿔** 내려줍니다(민정님 제안). 판단은 `is_guide_timed_out()`(`app/services/guide_service.py`, 기준 `GUIDE_TIMEOUT`)으로 하고, 5장 홈 `generating_guides`도 같은 기준을 씁니다.
   - 가이드 행이 아예 없으면(행을 만들기 전에 실패) `medication`·`lifestyle`을 모두 `failed`(`guide_id: null`)로 내려주고, 7-2 [다시 시도]가 행을 새로 만듭니다. 1차는 `create_prescription()` 트랜잭션 안에서 행을 만들기 때문에 처방이 있으면 행도 있는 게 정상입니다.
   - 만드는 중·실패 응답에도 `is_outdated`, `used_default_profile`, `disclaimer` 키를 항상 넣습니다(값이 없으면 `null`). 프론트 응답 타입을 하나로 쓰기 위함입니다.
   - 용량·횟수·일수·복용 시각은 확정 처방(`get_confirmed_prescription()`)에서 그대로 복사합니다. LLM이 만들지 않습니다.
-  - `how_to_take` 전체(`dose_per_time`, `times_per_day`, `total_days`, `dose_times`, `easy_text`)는 **조회할 때** `get_confirmed_prescription()`(5장) 값으로 채웁니다. 확정 후 복용 조건을 바꿔도(`PATCH /dose-conditions`) 가이드와 처방이 어긋나지 않게 하기 위함입니다(6장 채민님 제안, 11/23 설아 확장). 모두 코드 틀로 만드는 칸이라 LLM을 다시 부르지 않습니다. 필요시 약과 `needs_check` 회차의 `dose_times`는 빈 목록입니다.
+  - `how_to_take` 전체(`dose_per_time`, `times_per_day`, `total_days`, `dose_times`, `easy_text`)는 **조회할 때** `get_confirmed_prescription()`(5장) 값으로 채웁니다. 확정 후 복용 조건을 바꿔도(`PATCH /dose-conditions`) 가이드와 처방이 어긋나지 않게 하기 위함입니다(6장 채민님 제안, 11/23 설아 확장). 모두 코드 틀로 만드는 칸이라 LLM을 다시 부르지 않습니다. 필요시 약과 `needs_check` 회차의 `dose_times`는 빈 목록입니다. `easy_text`는 `build_easy_text()`(`app/services/guide_text.py`)로 만들고, `verify_guide()`(VERI-001)도 같은 함수로 비교합니다.
   - `has_public_data: false`(약품 매칭 실패)인 약은 복용 방법만 보여 주고 "이 약은 안내 정보가 없어요"를 표시합니다.
   - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. '출처 확인됨'(`verified`)은 2차(VERI-006)입니다.
   - `fallback` 항목은 표시만 하지 않고 **문장을 바꿔서** 내려줍니다. 금지 표현이 나온 문장이 그대로 보이지 않게 하기 위함입니다.
@@ -2567,4 +2569,6 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 유정 | 채민님 #127리뷰 반영: 7-1 `공통` 금기 카드 고정 문장, 검사로 카드가 모두 빠졌을 때 문구, 7-7 생활습관 프롬프트 숫자 단위 |
 | 2026-12-01 | 유정 | 설아님 #127리뷰 반영: 7-6 `sources` 근거 설명을 약 근거(`drug_id`)와 질환 자료 근거(2차, `rag_document_id`)로 정리, 가짜 응답 API의 생활습관 예시를 7-1 카드 모양으로 |
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
+| 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 7-1 비고에 공용 함수 이름 추가(30초 판단 `is_guide_timed_out()`, 먹는 법 문장 `build_easy_text()`) |
 | 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |
+| 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 5장 `get_confirmed_prescription()` 반환에 `is_oral` 추가(5-0 표·반환 예시), 가이드 먹는 법 문장은 먹는 약만 "드세요", 그 밖에는 "사용하세요" |
