@@ -1,0 +1,179 @@
+"""홈 (명세 5장 GET /home?date=). 담당: 설아
+
+하루치 값은 민정님 get_daily_intakes()(4장)를 그대로 쓰고, 홈에만 필요한 값을 더합니다:
+slot_label·slot_status, next_dose, week, has_active_prescription, generating_guides.
+"""
+
+from datetime import date, datetime, timedelta
+
+from tortoise.backends.base.client import BaseDBAsyncClient
+from tortoise.expressions import Q
+from tortoise.functions import Count
+
+from app.core import config
+from app.dtos.home import GeneratingGuide, HomeResponse, HomeSlot, NextDose, SlotStatus, WeekDay
+from app.dtos.intake import IntakeSlot
+from app.models.enums import DoseConditionType, GuideStatus, IntakeStatus, MealType
+from app.models.garden import DailyFlower
+from app.models.guides import Guide
+from app.models.intake import IntakeLog
+from app.models.prescriptions import PrescriptionItem
+from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
+from app.services.intake_service import VIEW_DAYS, get_daily_intakes
+
+BEDTIME = "bedtime"
+SLOT_LABELS: dict[str, str] = {
+    MealType.BREAKFAST.value: "아침",
+    MealType.LUNCH.value: "점심",
+    MealType.DINNER.value: "저녁",
+    BEDTIME: "취침 전",
+}
+MEAL_TIMINGS = {DoseConditionType.BEFORE_MEAL.value, DoseConditionType.AFTER_MEAL.value}
+
+
+async def get_home(
+    conn: BaseDBAsyncClient, user_id: int, log_date: date, *, now: datetime | None = None
+) -> HomeResponse:
+    """홈 화면 값을 한 번에 만듭니다.
+
+    - 조회 범위 밖이면 get_daily_intakes()의 IntakeDateOutOfRangeError가 그대로 올라갑니다(API가 422로).
+    - get_daily_intakes()가 지난 날짜 pending → missed를 바꾸므로 커밋은 부른 API가 합니다.
+    - now를 넣으면 그 시각(KST) 기준으로 오늘·지금을 정합니다(테스트용).
+    """
+    now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    today = now.date()
+    daily = await get_daily_intakes(conn, user_id, log_date, now=now)  # 먼저 불러야 week의 missed도 맞음
+
+    is_today = log_date == today
+    kinds = await _slot_kinds(conn, user_id, log_date)
+    slots = [_home_slot(slot, kinds, is_today=is_today, now_hm=now.strftime("%H:%M")) for slot in daily.slots]
+
+    return HomeResponse(
+        date=log_date,
+        is_today=is_today,
+        is_editable=daily.is_editable,
+        uses_default_routine=daily.uses_default_routine,
+        has_active_prescription=await _has_active_prescription(conn, user_id, today),
+        week=await _week(conn, user_id, today),
+        day_summary=daily.day_summary,
+        flower=daily.flower,
+        next_dose=_next_dose(slots, now.strftime("%H:%M")) if is_today else None,
+        slots=slots,
+        as_needed_items=daily.as_needed_items,
+        schedule_check_items=daily.schedule_check_items,
+        generating_guides=await _generating_guides(conn, user_id, now),
+    )
+
+
+# ---- 칸 이름·상태 -----------------------------------------------------------------
+def slot_label(kinds: list[str | None]) -> str | None:
+    """칸 안 회차가 모두 같은 끼니면 아침·점심·저녁, 모두 취침 전이면 '취침 전', 섞이거나 모르면 None."""
+    if kinds and None not in kinds and len(set(kinds)) == 1:
+        return SLOT_LABELS[kinds[0]]  # type: ignore[index]
+    return None
+
+
+def slot_status(statuses: list[str], scheduled_time: str, *, is_today: bool, now_hm: str) -> SlotStatus:
+    """done 모두 taken / due 오늘이고 복용 시각 전 / late 오늘 시각이 지났거나 지난 날짜."""
+    if statuses and all(s == IntakeStatus.TAKEN.value for s in statuses):
+        return "done"
+    if is_today and scheduled_time > now_hm:
+        return "due"
+    return "late"
+
+
+async def _slot_kinds(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> dict[int, str | None]:
+    """{intake_id: 'breakfast' / 'lunch' / 'dinner' / 'bedtime' / None}. 칸 이름을 정하려고 회차 조건을 읽습니다."""
+    rows = await (
+        IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
+        .using_db(conn)
+        .values("id", "dose_condition__condition_type", "dose_condition__meal")
+    )
+    kinds: dict[int, str | None] = {}
+    for row in rows:
+        timing = _value(row["dose_condition__condition_type"])
+        meal = _value(row["dose_condition__meal"])
+        if timing == DoseConditionType.BEDTIME.value:
+            kinds[row["id"]] = BEDTIME
+        elif timing in MEAL_TIMINGS and meal in SLOT_LABELS:
+            kinds[row["id"]] = meal
+        else:
+            kinds[row["id"]] = None
+    return kinds
+
+
+def _value(v: object) -> str | None:
+    """values()가 enum이나 글자로 돌려줘도 같은 글자로."""
+    if v is None:
+        return None
+    return str(getattr(v, "value", v))
+
+
+def _home_slot(slot: IntakeSlot, kinds: dict[int, str | None], *, is_today: bool, now_hm: str) -> HomeSlot:
+    return HomeSlot(
+        **slot.model_dump(),
+        slot_label=slot_label([kinds.get(i.intake_id) for i in slot.items]),
+        slot_status=slot_status([i.status for i in slot.items], slot.scheduled_time, is_today=is_today, now_hm=now_hm),
+    )
+
+
+def _next_dose(slots: list[HomeSlot], now_hm: str) -> NextDose | None:
+    for slot in slots:  # 이미 시각 순
+        if slot.scheduled_time > now_hm and slot.slot_status != "done":
+            return NextDose(scheduled_time=slot.scheduled_time, slot_label=slot.slot_label)
+    return None
+
+
+# ---- 요일 미니 약통 -----------------------------------------------------------------
+async def _week(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[WeekDay]:
+    """오늘−6일 ~ 오늘. 날짜별 집계 한 번 + 꽃 조회 한 번(명세 5장 비고).
+
+    개수 기준은 get_day_summary()와 같습니다: 필요시 약 기록 제외, done = taken 수.
+    """
+    start = today - timedelta(days=VIEW_DAYS - 1)
+    rows = await (
+        IntakeLog.filter(user_id=user_id, log_date__gte=start, log_date__lte=today, is_as_needed=False)
+        .using_db(conn)
+        .annotate(total=Count("id"), done=Count("id", _filter=Q(status=IntakeStatus.TAKEN)))
+        .group_by("log_date")
+        .values("log_date", "total", "done")
+    )
+    counts = {row["log_date"]: (row["done"], row["total"]) for row in rows}
+    bloomed = set(
+        await DailyFlower.filter(user_id=user_id, log_date__gte=start, log_date__lte=today)
+        .using_db(conn)
+        .values_list("log_date", flat=True)
+    )
+    days = [start + timedelta(days=i) for i in range(VIEW_DAYS)]
+    return [
+        WeekDay(date=d, done_count=counts.get(d, (0, 0))[0], total_count=counts.get(d, (0, 0))[1], bloomed=d in bloomed)
+        for d in days
+    ]
+
+
+# ---- 빈 상태·가이드 안내 -----------------------------------------------------------------
+async def _has_active_prescription(conn: BaseDBAsyncClient, user_id: int, today: date) -> bool:
+    """5-0 '복용 중': 종료일(시작일 + 일수 − 1)이 오늘 이후인 약이 하나라도 있으면 True."""
+    rows = await (
+        PrescriptionItem.filter(prescription__user_id=user_id).using_db(conn).values_list("start_date", "total_days")
+    )
+    return any(start + timedelta(days=days - 1) >= today for start, days in rows)
+
+
+async def _generating_guides(conn: BaseDBAsyncClient, user_id: int, now: datetime) -> list[GeneratingGuide]:
+    """복약·생활습관 가이드 중 하나라도 generating·verifying인 처방(7-1). 30초 넘게 멈춘 가이드는 뺍니다."""
+    guides = await (
+        Guide.filter(user_id=user_id, status__in=list(IN_PROGRESS_STATUSES))
+        .using_db(conn)
+        .select_related("prescription")
+        .order_by("prescription_id", "id")
+    )
+    result: list[GeneratingGuide] = []
+    seen: set[int] = set()
+    for guide in guides:
+        prescription = guide.prescription
+        if prescription.id in seen or is_guide_timed_out(GuideStatus(guide.status), guide.updated_at, now):
+            continue
+        seen.add(prescription.id)
+        result.append(GeneratingGuide(prescription_id=prescription.id, hospital_name=prescription.hospital_name))
+    return result
