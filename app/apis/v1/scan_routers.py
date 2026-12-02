@@ -115,18 +115,21 @@ async def update_scan(
         raise validation_error({"body": "고칠 내용을 보내 주세요"})
     if "doc_type" in body and len(body) > 1:
         raise validation_error({"doc_type": "문서 종류와 고친 값은 함께 보낼 수 없어요"})
+    # 본문 검사만 422로 바꿈. 응답을 만들다 난 검사 오류는 서버 오류라 그대로 둠
     try:
-        if "doc_type" in body:
-            req = ScanDocTypeRequest.model_validate(body)
+        req = ScanDocTypeRequest.model_validate(body) if "doc_type" in body else ScanEditRequest.model_validate(body)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors()) from None  # 공용 422 처리기가 칸 키(drugs[0].line_no)로 바꿈
+    if isinstance(req, ScanEditRequest) and not req.model_fields_set:
+        raise validation_error({"body": "고칠 내용을 보내 주세요"})  # 모르는 칸만 온 경우
+    try:
+        if isinstance(req, ScanDocTypeRequest):
             result = await scan_service.repick_doc_type(
                 deps, scan_id, user.id, req.doc_type, schedule=background_tasks.add_task
             )
             response.status_code = status.HTTP_202_ACCEPTED
             return result
-        edit = ScanEditRequest.model_validate(body)
-        return await scan_service.save_edits(deps, scan_id, user.id, edit, fill_default_meals=fill_meals)
-    except ValidationError as e:
-        raise RequestValidationError(e.errors()) from None  # 공용 422 처리기가 칸 키(drugs[0].line_no)로 바꿈
+        return await scan_service.save_edits(deps, scan_id, user.id, req, fill_default_meals=fill_meals)
     except ScanValidationError as e:
         raise validation_error(e.fields) from None
     except ScanStateError as e:

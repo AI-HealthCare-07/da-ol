@@ -252,6 +252,25 @@ async def test_patch_empty_body_422(scan_api, parsed):
     assert response.json()["fields"] == {"body": "고칠 내용을 보내 주세요"}
 
 
+async def test_patch_unknown_keys_only_422(scan_api, parsed):
+    response = await scan_api("PATCH", done_deps(parsed), {"foo": 1})
+
+    assert response.status_code == 422
+    assert response.json()["fields"] == {"body": "고칠 내용을 보내 주세요"}
+
+
+async def test_patch_repick_not_retryable_422(scan_api):
+    from app.dtos.scan import DocumentStatus, FailReason
+
+    deps = deps_for(status=DocumentStatus.OCR_FAILED, step=None, fail_reason=FailReason.NO_TEXT)
+    response = await scan_api("PATCH", deps, {"doc_type": "pill_envelope"})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["fields"] == {"doc_type": "지금은 문서 종류를 바꿀 수 없어요"}
+
+
 async def test_patch_doc_type_with_edits_422(scan_api, parsed):
     response = await scan_api("PATCH", done_deps(parsed), {"doc_type": "pill_envelope", "drugs": []})
 

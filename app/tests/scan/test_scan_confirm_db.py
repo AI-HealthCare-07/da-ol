@@ -6,7 +6,7 @@ from tortoise import timezone
 from tortoise.contrib.test import TestCase
 
 import app.services.scan_service as sp
-from app.core.exceptions import ErrorCode
+from app.core.exceptions import AppError, ErrorCode
 from app.dtos.scan import ConfirmRequest, DocType, DocumentStatus
 from app.models.documents import MedicalDocument
 from app.models.prescriptions import Prescription
@@ -93,6 +93,24 @@ class ScanConfirmDbTest(TestCase):
         assert len(prescriptions) == 1 and resp.prescription_id == prescriptions[0].id
         assert resp.scan_id == scan_id and resp.status == DocumentStatus.CONFIRMED
         assert self.files.deleted == [scan_id]  # 커밋 뒤 원본 삭제
+
+    async def test_confirm_unknown_drug_rolls_back(self):
+        """drugs에 없는 drug_id → DRUG_NOT_FOUND. 문서·인식 결과·원본은 그대로(되돌려짐)"""
+        scan_id = await self.make_ocr_done_scan()
+        body = confirm_request()
+        body.drugs[0].drug_id = 999999
+
+        with self.assertRaises(AppError) as e:
+            await sp.confirm_scan(
+                self.deps, scan_id, self.user.id, body, create_prescription, background_tasks=BackgroundTasks()
+            )
+
+        assert (e.exception.status_code, e.exception.code) == (422, ErrorCode.DRUG_NOT_FOUND)
+        row = await MedicalDocument.get(id=scan_id)
+        assert row.status == DocumentStatus.OCR_DONE.value
+        assert row.parsed_result is not None and row.masked_lines is not None
+        assert await Prescription.filter(document_id=scan_id).count() == 0
+        assert self.files.deleted == []
 
     async def test_confirm_twice_creates_one_prescription(self):
         scan_id = await self.make_ocr_done_scan()
