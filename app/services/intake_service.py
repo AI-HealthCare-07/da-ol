@@ -6,7 +6,7 @@
 
 from datetime import date, datetime, timedelta
 from itertools import groupby
-from typing import Literal
+from typing import Literal, cast
 
 from tortoise.backends.base.client import BaseDBAsyncClient
 
@@ -21,15 +21,19 @@ from app.dtos.intake import (
     IntakeSlot,
     ScheduleCheckItem,
 )
-from app.models.enums import DayType, DoseConditionType, IntakeStatus, ScheduleStatus
+from app.models.enums import DoseConditionType, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.services.prescription_query import (
-    MEAL_CONDITIONS,
     ConditionParts,
+    display_drug_name,
+    dose_reason,
+    drug_reason,
     format_condition_label,
     format_condition_summary,
+    item_end_date,
+    weekday_schedule,
 )
 
 VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (요일 미니 약통 7일)
@@ -98,15 +102,6 @@ async def get_daily_intakes(
     )
 
 
-def _drug_name(item: PrescriptionItem) -> str:
-    """5-0: drug_id가 있으면 drugs.item_name, 없으면 drug_name_raw."""
-    return item.drug.item_name if item.drug else item.drug_name_raw
-
-
-def _end_date(item: PrescriptionItem) -> date:
-    return item.start_date + timedelta(days=item.total_days - 1)
-
-
 def _intake_item(log: IntakeLog) -> IntakeItem:
     item: PrescriptionItem = log.prescription_item
     condition: DoseCondition | None = log.dose_condition
@@ -121,7 +116,7 @@ def _intake_item(log: IntakeLog) -> IntakeItem:
         intake_id=log.id,
         prescription_id=item.prescription_id,  # type: ignore[attr-defined]
         prescription_item_id=item.id,
-        drug_name=_drug_name(item),
+        drug_name=display_drug_name(item),
         dose_text=log.dose_text,
         condition_label=label,
         status=log.status.value,
@@ -149,24 +144,23 @@ async def _as_needed_items(conn: BaseDBAsyncClient, user_id: int, log_date: date
     return [
         AsNeededItem(
             prescription_item_id=item.id,
-            drug_name=_drug_name(item),
+            drug_name=display_drug_name(item),
             dose_text=item.dose_text,
             condition_summary=_summary(item, sorted(item.conditions, key=lambda c: c.slot_no)),
         )
         for item in sorted(items, key=lambda i: i.id)
-        if _end_date(item) >= log_date
+        if item_end_date(item) >= log_date
     ]
 
 
 def _check_reason(condition: DoseCondition) -> CheckReason:
-    """create_prescription()의 ConditionToConfirm.reason과 같은 기준."""
-    if condition.condition_type in MEAL_CONDITIONS and condition.meal is None:
-        return "meal_unknown"
-    return "timing_unknown"
+    """회차 reason은 dose_reason()(5-0). 조건은 다 아는데 시간표가 needs_check인 회차는 timing_unknown."""
+    return cast(CheckReason, dose_reason(condition) or "timing_unknown")
 
 
 def _needs_check(condition: DoseCondition) -> bool:
-    return any(s.day_type == DayType.WEEKDAY and s.status == ScheduleStatus.NEEDS_CHECK for s in condition.schedules)
+    schedule = weekday_schedule(condition)
+    return schedule is not None and schedule.status == ScheduleStatus.NEEDS_CHECK
 
 
 async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[ScheduleCheckItem]:
@@ -182,19 +176,19 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
     )
     result = []
     for item in sorted(items, key=lambda i: (i.prescription_id, i.id)):  # type: ignore[attr-defined]
-        if _end_date(item) < today:
+        if item_end_date(item) < today:
             continue
         conditions = sorted(item.conditions, key=lambda c: c.slot_no)
         to_check = [c for c in conditions if _needs_check(c)]
         if not to_check:
             continue
         reasons = [_check_reason(c) for c in to_check]
-        reason: CheckReason = "timing_unknown" if "timing_unknown" in reasons else "meal_unknown"
+        reason = cast(CheckReason, drug_reason(reasons))
         result.append(
             ScheduleCheckItem(
                 prescription_id=item.prescription_id,  # type: ignore[attr-defined]
                 prescription_item_id=item.id,
-                drug_name=_drug_name(item),
+                drug_name=display_drug_name(item),
                 dose_text=item.dose_text,
                 condition_summary=_summary(item, conditions),
                 reason=reason,
