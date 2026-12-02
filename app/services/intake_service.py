@@ -29,11 +29,11 @@ from app.services.prescription_query import (
     ConditionParts,
     display_drug_name,
     dose_reason,
+    dose_schedule_status,
     drug_reason,
     format_condition_label,
     format_condition_summary,
     item_end_date,
-    weekday_schedule,
 )
 
 VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (요일 미니 약통 7일)
@@ -154,23 +154,22 @@ async def _as_needed_items(conn: BaseDBAsyncClient, user_id: int, log_date: date
 
 
 def _check_reason(condition: DoseCondition) -> CheckReason:
-    """회차 reason은 dose_reason()(5-0). 조건은 다 아는데 시간표가 needs_check인 회차는 timing_unknown."""
-    return cast(CheckReason, dose_reason(condition) or "timing_unknown")
+    """회차 reason은 dose_reason()(5-0). 확인 필요 회차만 부르므로 값이 항상 있습니다."""
+    return cast(CheckReason, dose_reason(condition))
 
 
 def _needs_check(condition: DoseCondition) -> bool:
-    schedule = weekday_schedule(condition)
-    return schedule is not None and schedule.status == ScheduleStatus.NEEDS_CHECK
+    """확인 필요 회차: 시간표가 needs_check이거나 시간표 행이 없음(5-0). 필요시 회차는 시간표가 없어서 뺍니다."""
+    if condition.condition_type == DoseConditionType.AS_NEEDED:
+        return False
+    return dose_schedule_status(condition) == ScheduleStatus.NEEDS_CHECK
 
 
 async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[ScheduleCheckItem]:
     """오늘 복용 중(종료일 ≥ 오늘, 5-0)이면서 확인 필요 회차가 있는 약."""
     items = await (
-        PrescriptionItem.filter(
-            prescription__user_id=user_id,
-            conditions__schedules__status=ScheduleStatus.NEEDS_CHECK,
-        )
-        .distinct()
+        # 시간표 행이 없는 회차도 확인 필요라(5-0) 시간표 상태로 미리 거르지 않고 파이썬에서 거릅니다
+        PrescriptionItem.filter(prescription__user_id=user_id)
         .using_db(conn)
         .prefetch_related("drug", "conditions__schedules")
     )

@@ -136,6 +136,9 @@ class FakeRepo:
         self.missing = missing  # True면 get()이 NOT_FOUND
         self.tx_count = 0
         self.expire_after_reads = None  # n번째 get 뒤에 취소된 것처럼
+        self.scan_count = 0  # count_scans_since가 돌려줄 오늘 올린 횟수
+        self.created = []  # create_scan으로 받은 (user_id, doc_type, pages)
+        self.images = {}  # page_image: page_no → (image_path, 바이트)
 
     @asynccontextmanager
     async def transaction(self):
@@ -179,8 +182,21 @@ class FakeRepo:
     async def expire(self, scan_id, *, conn=None):
         self.doc = replace(self.doc, status=DocumentStatus.EXPIRED, parsed_result=None)
 
+    async def count_scans_since(self, user_id, since):
+        return self.scan_count
+
+    async def create_scan(self, user_id, doc_type, now, pages):
+        self.created.append((user_id, doc_type, pages))
+        self.doc = replace(
+            self.doc, user_id=user_id, doc_type=doc_type, image_delete_due_at=now + sp.IMAGE_TTL, page_count=len(pages)
+        )
+        return self.doc
+
     async def page_images(self, scan_id):
         return [(1, b"img")]
+
+    async def page_image(self, scan_id, page_no):
+        return self.images.get(page_no)
 
     async def save_masked_lines(self, scan_id, lines):
         self.lines = lines
