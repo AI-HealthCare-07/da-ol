@@ -27,6 +27,22 @@ const MOCK_START: Me =
     ? { ...MOCK_ME, name: null, birth_date: null, gender: null, is_profile_completed: false }
     : MOCK_ME;
 
+// 개발 모드 전용: ?dev_token=... 으로 카카오 없이 로그인 (scripts/issue_dev_token.py로 발급, 30분 유효).
+// - import.meta.env.DEV는 npm run dev에서만 true라 배포 빌드에서는 빠집니다.
+// - 컴포넌트 밖에서 한 번만 읽습니다. 개발 모드의 StrictMode는 useEffect를 두 번 실행하는데,
+//   안에서 읽고 주소에서 지우면 두 번째 실행이 토큰 없이 재발급을 시도해 로그아웃돼 버립니다.
+function takeDevToken(): string | null {
+  if (!import.meta.env.DEV) return null;
+  const url = new URL(window.location.href);
+  const token = url.searchParams.get("dev_token");
+  if (token) {
+    url.searchParams.delete("dev_token"); // 주소창·기록에 토큰을 남기지 않음
+    window.history.replaceState(null, "", url);
+  }
+  return token;
+}
+const DEV_TOKEN = takeDevToken();
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>(USE_MOCK ? "signed-in" : "loading");
   const [me, setMe] = useState<Me | null>(USE_MOCK ? MOCK_START : null);
@@ -56,6 +72,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       onSessionExpired: goGuest,
       onProfileRequired: () => setMe((m) => (m ? { ...m, is_profile_completed: false } : m)),
     });
+    if (DEV_TOKEN) {
+      setAccessToken(DEV_TOKEN);
+      void reloadMe();
+      return;
+    }
     refreshAccessToken()
       .then(() => reloadMe())
       .catch(goGuest);
