@@ -31,7 +31,8 @@ interface Props {
 
 const numText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
-/** 소수 1자리까지의 숫자, 범위 확인. 비어 있으면 null */
+/** 소수 1자리까지의 숫자, 범위 확인. 비어 있으면 null
+ *  범위·자릿수는 서버 DTO(HealthProfileRequest: 키 50~250, 몸무게 10~300, 소수 1자리)와 같아요. */
 function parseMeasure(text: string, min: number, max: number): { value: number | null; error: string } {
   const t = text.trim();
   if (!t) return { value: null, error: "" };
@@ -50,6 +51,8 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
   const [others, setOthers] = useState<string[]>(
     (initial?.conditions ?? []).filter((c) => c.condition_code === "other").map((c) => c.condition_text ?? ""),
   );
+  // "없음" 칩: 기저질환을 안 고른 것과 "없다고 답한 것"을 화면에서 구분하려고 둬요.
+  // 서버로는 둘 다 빈 배열(conditions: [])로 가요. 저장된 적이 있고 질환이 0개면 "없음"이 켜진 채로 열려요.
   const [noneChecked, setNoneChecked] = useState(!!initial?.is_registered && (initial?.conditions.length ?? 0) === 0);
   const [allergies, setAllergies] = useState(initial?.allergies ?? "");
   const [pregnant, setPregnant] = useState<boolean | null>(initial?.is_pregnant_or_nursing ?? null);
@@ -89,7 +92,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
         ...others.map((text) => ({ condition_code: "other" as const, condition_text: text.trim() })),
       ],
       allergies: allergies.trim() || null,
-      is_pregnant_or_nursing: isFemale ? pregnant : null,
+      is_pregnant_or_nursing: isFemale ? pregnant : null, // 여성 회원이 아니면 값을 보내면 서버가 422로 막아요
       is_smoker: smoker,
       drinks_per_week: drinks,
       exercise_per_week: exercise,
@@ -97,7 +100,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     setSaving(true);
     setServerErrors({});
     try {
-      onSaved(await saveHealthProfile(body));
+      onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보내요(빈 칸은 null)
     } catch (e) {
       if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
       else alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");

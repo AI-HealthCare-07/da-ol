@@ -70,15 +70,15 @@ export const createManualPrescription = (body: ManualPrescriptionInput) =>
 // ---- 5장 GET /prescriptions?tab= (내 약 목록) ----
 export interface PrescriptionListItem {
   prescription_item_id: number;
-  drug_id: number | null;
-  drug_name: string;
-  ingredient_name: string | null;
+  drug_id: number | null; // 이름 그대로 저장한 약(공공데이터에 없음)은 null
+  drug_name: string; // drug_id가 있으면 공공데이터 이름, 없으면 처방전·입력 이름 (명세 5-0)
+  ingredient_name: string | null; // 공공데이터에 없는 약은 null
   has_public_data: boolean;
-  condition_summary: string;
-  remaining_days: number;
+  condition_summary: string; // 서버가 만든 문구 그대로 표시 (예: "1일 3회 식후 30분")
+  remaining_days: number; // 끝난 약은 0, 시작 전이면 총 일수
   is_as_needed: boolean;
-  schedule_status: "ok" | "needs_check" | null;
-  reason: "meal_unknown" | "timing_unknown" | null;
+  schedule_status: "ok" | "needs_check" | null; // 필요시 약은 시간표가 없어서 null
+  reason: "meal_unknown" | "timing_unknown" | null; // 확인 필요 이유: 끼니만 모름 / 복용법 자체를 모름
 }
 
 export interface PrescriptionSummary {
@@ -104,5 +104,6 @@ export interface PrescriptionListResponse {
 
 export type PrescriptionTab = "active" | "ended";
 
+// tab은 "active"·"ended"만 와서 encodeURIComponent가 필요 없어요. page·size는 1차에 기본값(1, 20)
 export const getPrescriptions = (tab: PrescriptionTab) =>
   api<PrescriptionListResponse>(`/prescriptions?tab=${tab}`);

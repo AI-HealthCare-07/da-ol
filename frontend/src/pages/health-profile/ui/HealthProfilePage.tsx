@@ -30,7 +30,7 @@ export default function HealthProfilePage() {
         isFemale={me?.gender === "female"}
         onSaved={() => {
           alert("저장했어요");
-          void navigate(-1);
+          void navigate(-1); // 들어온 곳(마이페이지 등)으로 돌아가요. 1차에는 E-2 진입 경로가 여러 곳이라 고정 주소 대신 뒤로 가기
         }}
       />
     </div>

@@ -20,7 +20,9 @@ export default function MedsPage() {
 
     return (
         <div className="px-5 pt-2">
+            {/* 탭: 복용 중 / 복용 종료 (처방 단위, 와이어프레임 C-1). 기준은 서버가 날짜로 계산(명세 5-0 '복용 중') */}
             <div className="mb-4 grid grid-cols-2 gap-2">
+                {/* as const: value를 그냥 string이 아니라 "active" | "ended"로 고정해서 setTab(PrescriptionTab)에 바로 넣을 수 있게 */}
                 {([
                     { value: "active", label: "복용 중"},
                     { value: "ended", label: "복용 종료"},
@@ -28,8 +30,8 @@ export default function MedsPage() {
                     <button
                         key={t.value}
                         type="button"
-                        onClick={() => setTab(t.value)}
-                        aria-pressed={tab === t.value}
+                        onClick={() => setTab(t.value)} // tab이 바뀌면 위 useEffect([tab])가 목록을 다시 불러와요
+                        aria-pressed={tab === t.value} // 화면 읽기 프로그램에 "선택됨"을 알려 줘요
                         className={`tap rounded-xl border-[1.5px] ${
                             tab === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
                         }`}
