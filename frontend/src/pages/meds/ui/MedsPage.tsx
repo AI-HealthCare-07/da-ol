@@ -1,8 +1,28 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { getPrescriptions, type PrescriptionListResponse, type PrescriptionTab } from "@/shared/api/prescriptions";
+import {
+    getPrescriptions,
+    type PrescriptionListResponse,
+    type PrescriptionTab,
+    type PrescriptionSummary,
+} from "@/shared/api/prescriptions";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
+/** "2026-11-20" -> "11월 20일" */
+function monthDay(ymd: string): string {
+    const [, m, d] = ymd.split("-").map(Number);
+    return `${m}월 ${d}일`;
+}
+
+/** 처방 묶음 헤더: "다올내과의원 ∙ 11월 20일 처방" / 처방일이 없으면 "12월 2일 등록" (명세 5장) */
+function headerText(p: PrescriptionSummary): string {
+    const hospital = p.hospital_name ?? "병원 이름 없음";
+    const when = p.prescribed_date
+        ? `${monthDay(p.prescribed_date)} 처방`
+        : `${monthDay(p.created_at.slice(0, 10))} 등록`;
+    return `${hospital} · ${when}`;
+}
+
 
 export default function MedsPage() {
     const [tab, setTab] = useState<PrescriptionTab>("active");
@@ -50,7 +70,35 @@ export default function MedsPage() {
                     </Link>
                 </div>
             )}
-            {data && data.items.length > 0 && <p>처방 {data.total}개</p>}
+            {data?.items.map((p) => (
+                <section key={p.prescription_id} className="mb-4 rounded-2xl bg-white p-4 shadow-sm">
+                    {/*처방 묶음 헤더 */}
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-bold">{headerText(p)}</h2>
+                        <Link to={`/guides/${p.prescription_id}`} className="tap flex-none text-[15px] text-leaf underline">
+                            가이드 보기
+                        </Link>
+                    </div>
+                    {p.needs_check_count > 0 && <p className="mt-1 text-[14px] text-sun-ink">복용 조건 확인 필요</p>}
+
+                    {/* 약 카드: 누르면 C-2 약 상세 */}
+                    {p.items.map((it) => (
+                        <Link
+                            key={it.prescription_item_id}
+                            to={`/meds/items/${it.prescription_item_id}`}
+                            className="mt-2 block rounded-xl bg-[#faf6ee] px-4 py-3"
+                        >
+                            <p className="font-bold">
+                                {it.drug_name}
+                                {it.ingredient_name && <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>}
+                            </p>
+                            <p className="text-[15px] text-ink-sub">
+                                {it.condition_summary} · {it.remaining_days > 0 ? `${it.remaining_days}일 남음` : "복용 끝"}
+                            </p>
+                        </Link>
+                    ))}
+                </section>
+            ))}
         </div>
     );
 }
