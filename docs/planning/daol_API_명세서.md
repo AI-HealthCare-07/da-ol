@@ -568,8 +568,9 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `drug_name`은 표시용 값입니다. `drug_id`가 있으면 `drugs.item_name`, 없으면 `prescription_items.drug_name_raw`입니다. `dose_text`는 `intake_logs.dose_text`(그날 용량 스냅샷)입니다.
   - `log_date`는 ERD상 '기상 ~ 다음 기상 전' 하루지만, 1차는 기본 일과(기상 07:00, 취침 23:00)라 KST 달력 날짜와 같습니다.
   - 지난 날짜의 `pending`은 `missed`로 바꿉니다. 스케줄러 없이 이 API와 PATCH가 불릴 때 오늘 이전 `pending`을 `missed`로 갱신합니다. 2차에 알림 스케줄러가 생기면 자정 작업으로 옮깁니다. `GET /home?date=`(5장)도 같은 함수를 씁니다(설아님 확인, 11/23)
-  - 하루치 조회는 공용 서비스 함수 `get_daily_intakes(db, user_id, log_date, *, now=None)`(`app/services/intake_service.py`)가 맡고, `GET /intakes`와 `GET /home?date=`(5장)가 같이 부릅니다. 이 함수가 지난 날짜 `pending` → `missed`를 바꾸므로 커밋은 부른 API가 합니다(두 API 모두 조회지만 커밋함).
+  - 하루치 조회는 공용 서비스 함수 `get_daily_intakes(conn, user_id, log_date, *, now=None) -> DailyIntakes`(`app/services/intake_service.py`, 응답 모양 `app/dtos/intake.py`)가 맡고, `GET /intakes`와 `GET /home?date=`(5장)가 같이 부릅니다. `conn`은 Tortoise 연결(`in_transaction()`)입니다. 이 함수가 지난 날짜 `pending` → `missed`를 바꾸므로 커밋은 부른 API가 합니다(두 API 모두 조회지만 커밋함).
   - 필요시 약(`as_needed_items`)은 1차에서 목록만 보여주고 체크하지 않습니다(11/23 확정, 4-9 6). ERD `intake_logs`의 필요시 체크용 칸(`is_as_needed`, `scheduled_time = NULL`)은 2차에 `POST /intakes`를 만들 때 씁니다.
+  - 필요시 약은 그날이 복용 기간(시작일 ~ 종료일) 안인 약만 `as_needed_items`에 보여줍니다(5-0 '복용 중'과 같은 종료일 기준). 기간이 끝난 약이 보이면 아직 먹어도 되는 약으로 오해할 수 있어서입니다(12/2 설아님 #147 리뷰).
   - `schedule_check_items`는 `dose_schedules.status = needs_check`인 약입니다. 복용 기록이 없습니다. 오늘만 담고(지난 날짜면 빈 배열) 복용 중인 약만 담습니다(5-0 '복용 중' 기준). 약마다 `reason`으로 홈 화면 처리를 나눕니다(11/23 설아님 확인).
 
     | `reason` | 뜻 | 홈 화면 | 내려주는 칸 |
@@ -2576,3 +2577,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 5장 `get_confirmed_prescription()` 반환에 `is_oral` 추가(5-0 표·반환 예시), 가이드 먹는 법 문장은 먹는 약만 "드세요", 그 밖에는 "사용하세요" |
 | 2026-12-01 | 채민 | 6-1에 `step`·`masked_lines` 저장 칸(`medical_documents`, 마이그레이션 2) 설명 추가, 확정 처리 순서 2(4장 `create_prescription()` 7단계와 맞춤)와 `DELETE /scans` 비고에 `step`·`masked_lines` 비우기 반영(REQ-NFR-004, #63) |
 | 2026-12-02 | 채민 | 6장 `PATCH /scans/{scan_id}` 빈 본문 `{}`·모르는 칸만 보낸 본문 422(`fields.body`) 추가, `POST /scans/{scan_id}/confirm` 에러에 `DRUG_NOT_FOUND`(422) 추가 (#103) |
+| 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
+| 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
