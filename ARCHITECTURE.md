@@ -198,7 +198,6 @@ flowchart LR
 | nginx: 프론트 서빙(모든 주소 → `index.html`), `client_max_body_size 30M`, SSE 대기 시간 + 프론트 Dockerfile | 12/11 | 이재경·김설아 |
 | `FileStore` 로컬·S3 구현, 정리 작업 10분 실행 | 1차 | 이재경·이채민 |
 | 배포용 Claude 모델, Redis 캐싱 | 고도화 주간 | 박유정 |
-| `frontend/README.md`·`vercel.json`의 Vercel 기준 내용 정리, 요구사항 NFR-007·명세 3-1 수정 | 12/4 | 김설아 |
 
 ## 7. 발표 예상 질문
 
