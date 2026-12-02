@@ -22,3 +22,5 @@ venv/
 
 node_modules
 .vercel
+# 로컬 FileStore 저장 폴더 (처방전 원본·페이지 이미지, 개인정보)
+uploads/

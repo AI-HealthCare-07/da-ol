@@ -1,0 +1,7 @@
+{
+  "case": 7,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"화원대학내과\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l4\",\"drug_name\":\"노바스크정 5mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"아침 식후 30 분\"},{\"line_ref\":\"p1-l5\",\"drug_name\":\"다이아벡스정 500mg\",\"dose_text\":\"1정\",\"times_per_day\":2,\"total_days\":30,\"instruction_text\":\"아침·저녁 식 후 즉시\"},{\"line_ref\":\"p1-l6\",\"drug_name\":\"크레스토정 10mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"저녁 식후 30 분\"},{\"line_ref\":\"p1-l7\",\"drug_name\":\"아스피린프로텍트정 100mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"아침 식후 30 분\"}]}"
+}

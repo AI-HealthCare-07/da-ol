@@ -1,0 +1,67 @@
+import { api } from "./client";
+
+// ---- 6장 GET /drugs?q= (약 검색 자동완성) ----
+export interface DrugSearchItem {
+  drug_id: number;
+  item_name: string;
+  ingredient_name: string | null;
+  company: string | null;
+  is_oral: boolean | null;
+  has_public_data: boolean;
+  matched_by: "exact" | "prefix" | "similar";
+  similarity: number;
+}
+
+/** 상품명 검색. 공백을 뺀 1~50자, 직접 입력은 최대 10개(명세 기본값). 입력마다 부르지 않게 화면에서 300ms 디바운스 */
+export const searchDrugs = (q: string, signal?: AbortSignal) =>
+  api<{ items: DrugSearchItem[] }>(`/drugs?q=${encodeURIComponent(q)}&limit=10`, { signal });
+
+// ---- 4장 POST /prescriptions (처방 직접 입력) ----
+// 6장 확정 API(POST /scans/{scan_id}/confirm)와 같은 모양이라 B-2 확인 화면도 이 타입을 같이 씁니다.
+export type DoseTiming = "after_meal" | "before_meal" | "bedtime";
+export type Meal = "breakfast" | "lunch" | "dinner";
+
+export interface DoseInput {
+  dose_no: number; // 1부터
+  meal: Meal | null; // 식전·식후만, 취침 전은 null
+  timing: DoseTiming;
+  offset_min: number | null; // 식전·식후만 0~120, 취침 전은 null
+}
+
+export interface DrugInput {
+  drug_id: number | null; // 검색에 없는 약은 null (이름 그대로 저장)
+  drug_name: string;
+  dose_per_time: { text: string; min: number; max: number; unit: string; parsed: true }; // 직접 입력은 min = max
+  times_per_day: number; // 1~4, 필요시 약은 하루 최대 횟수
+  total_days: number; // 1~365
+  dosage: {
+    parsed_by: "user";
+    as_needed: boolean;
+    doses: DoseInput[]; // 필요시 약은 []
+    cycle: { type: "daily"; start_date: string };
+  };
+}
+
+export interface ManualPrescriptionInput {
+  drugs: DrugInput[]; // 1~20개. 병원명·메모는 1차 화면에 없음(2차)
+}
+
+export interface ManualPrescriptionCreated {
+  prescription_id: number;
+  source: "manual";
+  status: "active";
+  items: {
+    prescription_item_id: number;
+    drug_id: number | null;
+    drug_name: string;
+    dose_text: string;
+    start_date: string;
+    end_date: string;
+    is_as_needed: boolean;
+    schedule_status: "ok" | "needs_check" | null;
+    schedules: { condition_id: number; dose_no: number; dose_time: string | null; condition_label: string }[];
+  }[];
+}
+
+export const createManualPrescription = (body: ManualPrescriptionInput) =>
+  api<ManualPrescriptionCreated>("/prescriptions", { method: "POST", body });

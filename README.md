@@ -13,6 +13,9 @@
 
 ---
 
+> 🤖 **AI 코딩 도구(Claude Code, Codex, Cursor 등)를 쓰기 전에 [`AGENTS.md`](AGENTS.md)를 먼저 읽어 주세요.**
+> 작업 순서(분석 → 설계 → 개발 → 테스트), 함께 고칠 문서, 절대 하지 않는 것(의료 안전·보안)이 정리되어 있고, AI 도구도 같은 규칙을 읽고 작업합니다.
+
 ## 📌 프로젝트 소개
 
 진료 기록을 바탕으로 환자에게 꼭 필요한 **복약 안내**와 **생활 습관 개선 가이드**를 자동으로 만들어 주는 AI 웹 서비스입니다.
@@ -45,7 +48,7 @@
 | Database | PostgreSQL (pgvector), Redis |
 | Infra / 배포 | Docker Compose, Nginx, AWS EC2 |
 | 패키지 관리 | uv |
-| 코드 품질 | Ruff, Mypy, Pytest |
+| 코드 품질 | Ruff, Pytest |
 | 협업 도구 | GitHub, Discord, Notion |
 
 ---
@@ -120,12 +123,35 @@ uv sync --group ai   # AI 워커용
 
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
 
+> 아래 명령은 `.env` 파일을 만들어서 AI 도구는 실행하지 못하게 막혀 있어요. 터미널에서 직접 실행해 주세요.
+
 ```bash
-cp envs/example.local.env envs/.local.env   # 로컬용
+cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
 cp envs/example.prod.env envs/.prod.env     # 배포용
 ```
 
 > ⚠️ `.env` 파일에는 비밀번호·API 키가 들어가므로 절대 커밋하지 마세요.
+
+Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 값은 필요할 때만 바꿉니다(기본값은 `app/core/config.py`).
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `LLM_MODEL` | `claude-haiku-5-5` | 호출 모델(개발용) |
+| `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
+| `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
+| `LLM_MAX_CONCURRENCY` | `4` | 앱 전체 동시 호출 수 |
+
+DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
+
+```bash
+uv run python scripts/llm/register_prompts.py
+```
+
+처방 인식 프롬프트(`parse_document_v1`)를 바꿨다면 테스트 처방(가상 데이터)의 실제 Claude 응답을 다시 받아 둡니다. CI는 이 저장 응답만 씁니다(`app/tests/scan/fixtures/claude/README.md`).
+
+```bash
+uv run python scripts/llm/record_structurer.py
+```
 
 ### 5. 서버 실행
 
@@ -151,12 +177,11 @@ uv run python -m ai_worker.main
 
 ## 🧪 테스트 및 코드 품질
 
-PR을 올리기 전에 아래 스크립트로 확인해주세요.
+PR을 올리기 전에 아래 스크립트로 확인해주세요. CI(`.github/workflows/checks.yml`)도 PR마다 Ruff 검사·포맷과 테스트를 확인합니다.
 
 ```bash
 ./scripts/ci/run_test.sh          # 테스트 (Pytest)
 ./scripts/ci/code_formatting.sh   # 코드 포맷팅 (Ruff)
-./scripts/ci/check_mypy.sh        # 정적 타입 검사 (Mypy)
 ```
 
 ---
@@ -164,11 +189,15 @@ PR을 올리기 전에 아래 스크립트로 확인해주세요.
 ## 📝 개발 가이드
 
 - **API 추가**: `app/apis/v1/` 아래에 라우터 파일을 만들고 `app/apis/v1/__init__.py`에 등록합니다.
-- **DB 모델 추가**: `app/models/`에 Tortoise 모델을 정의하고 `app/core/db/databases.py`의 `MODELS` 리스트에 추가합니다.
+- **DB 모델 추가**: `app/models/`에 Tortoise 모델을 정의하고 `app/core/db/databases.py`의 `TORTOISE_APP_MODELS` 리스트에 추가합니다.
 - **AI 로직 추가**: `ai_worker/tasks/`에 처리 로직을 작성하고 `ai_worker/main.py`에서 호출하도록 구성합니다.
 - **테스트 추가**: `app/tests/기능이름/` 안에 둡니다. 같은 기능 테스트끼리 쓰는 가짜 객체는 그 폴더의 `fakes.py`에 둡니다(예: `app/tests/scan/fakes.py`).
-- **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drugs`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다. 기능에 속하지 않는 공용 코드(`app/core/`, `app/models/fields.py`같은 공용 칸) 테스트는 `app/tests/core/`에 둡니다.
-
+- **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다. 기능에 속하지 않는 공용 코드(`app/core/`, `app/models/fields.py`같은 공용 칸) 테스트는 `app/tests/core/`에 둡니다.
+- **개발용 인증 토큰 발급 (Swagger 테스트)**:
+  ```text
+  1. uv run python scripts/seed.py             # 시드 회원(김다올)·테스트 처방 적재
+  2. uv run python scripts/issue_dev_token.py  # 액세스 토큰 출력 (30분 유효)
+  3. Swagger(/api/docs) → Authorize에 붙여 넣기, 만료되면 2번 다시
 ---
 
 ## 🤝 협업 규칙

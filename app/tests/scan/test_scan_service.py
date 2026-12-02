@@ -6,16 +6,17 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from pydantic import TypeAdapter
 
 import app.services.scan_service as sp
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import (
     DocType,
     DocumentStatus,
     FailReason,
+    ScanEditRequest,
     ScanOcrDoneResponse,
     ScanStatusResponse,
     ScanStep,
@@ -25,12 +26,16 @@ from app.tests.scan.fakes import (
     NOW,
     FakeCatalog,
     FakeFiles,
+    FakeInstructions,
     FakeOcr,
     W,
+    confirm_body,
+    created,
     edit,
     fill_meals_passthrough,
     make_deps,
     new_doc,
+    parsed_after_job,
     run,
 )
 
@@ -82,7 +87,7 @@ def test_job_success_end_to_end():
     assert doc.parsed_result["prescribed_date"] == {"value": "2026-11-20", "confidence": 0.93, "needs_check": False}
 
     # GET 응답이 계약과 맞음
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert isinstance(resp, ScanOcrDoneResponse)
     TypeAdapter(ScanStatusResponse).validate_python(resp.model_dump(mode="json"))
 
@@ -90,12 +95,12 @@ def test_job_success_end_to_end():
 def test_changed_value_has_no_confidence():
     llm = json.loads(json.dumps(GOOD_LLM))
     llm["drugs"][1]["drug_name"] = "가상정 5mg"  # 띄어쓰기만 다르면 같은 값으로 봄
-    llm["drugs"][0]["drug_name"] = "가상캡슐250"  # 원문에 없는 글자 → 바뀐 값
+    llm["drugs"][0]["drug_name"] = "가상캡슐250"  # 원문에 없는 글자 → OCR 줄에 없는 약이라 빠짐(#102)
     deps = make_deps([llm])
     run(sp.run_scan_job(deps, 42))
     by_name = {d["line_no"]: d["drug_name"] for d in deps.repo.doc.parsed_result["drugs"]}
     assert by_name[1]["confidence"] == 0.91
-    assert by_name[2] == {"value": "가상캡슐250", "confidence": None, "needs_check": True}
+    assert list(by_name) == [1]
 
 
 @pytest.mark.parametrize("fail_times, status", [(2, DocumentStatus.OCR_DONE), (3, DocumentStatus.OCR_FAILED)])
@@ -150,7 +155,7 @@ def assert_reason(deps, reason):
 # ---------------------------------------------------------------------------
 def test_get_marks_timeout_when_job_stalled():
     deps = make_deps(doc=new_doc(processing_started_at=NOW - timedelta(seconds=120)))
-    resp = run(sp.get_scan(deps, 42, fill_default_meals=fill_meals_passthrough))
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
     assert resp.status == DocumentStatus.OCR_FAILED and resp.fail_reason == FailReason.TIMEOUT
     assert resp.message.startswith("인식에 실패했어요")
 
@@ -174,7 +179,12 @@ def test_repick_reuses_masked_lines_without_ocr():
     run(sp.run_scan_job(deps, 42))
     ocr_calls = deps.ocr.calls
     scheduled = []
-    run(sp.repick_doc_type(deps, 42, DocType.PILL_ENVELOPE, schedule=lambda fn, *a, **k: scheduled.append((fn, a, k))))
+    resp = run(
+        sp.repick_doc_type(
+            deps, 42, 7, DocType.PILL_ENVELOPE, schedule=lambda fn, *a, **k: scheduled.append((fn, a, k))
+        )
+    )
+    assert resp.step == ScanStep.STRUCTURING and resp.doc_type == DocType.PILL_ENVELOPE
     assert deps.repo.doc.status == DocumentStatus.UPLOADED and deps.repo.doc.step == ScanStep.STRUCTURING
     fn, a, k = scheduled[0]
     run(fn(*a, **k))
@@ -182,6 +192,48 @@ def test_repick_reuses_masked_lines_without_ocr():
     assert deps.repo.doc.status == DocumentStatus.OCR_DONE
     assert deps.repo.doc.doc_type == DocType.PILL_ENVELOPE
     assert "홍길동" not in json.dumps(deps.repo.lines, ensure_ascii=False)  # 저장된 줄도 가린 값
+
+
+def _repick(deps, user_id=7):
+    scheduled = []
+    coro = sp.repick_doc_type(
+        deps, 42, user_id, DocType.PILL_ENVELOPE, schedule=lambda fn, *a, **k: scheduled.append((fn, a, k))
+    )
+    return coro, scheduled
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (DocumentStatus.UPLOADED, ErrorCode.DOCUMENT_NOT_READY),
+        (DocumentStatus.CONFIRMED, ErrorCode.DOCUMENT_ALREADY_CONFIRMED),
+        (DocumentStatus.EXPIRED, ErrorCode.DOCUMENT_EXPIRED),
+    ],
+)
+def test_repick_state_errors(status, code):
+    deps = make_deps(doc=new_doc(status=status))
+    coro, scheduled = _repick(deps)
+    with pytest.raises(sp.ScanStateError) as e:
+        run(coro)
+    assert e.value.code == code and scheduled == []
+    assert deps.repo.doc.status == status  # 바뀌지 않음
+
+
+def test_repick_other_user_not_found():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result={}))
+    coro, scheduled = _repick(deps, user_id=999)
+    with pytest.raises(sp.ScanStateError) as e:
+        run(coro)
+    assert e.value.code == ErrorCode.NOT_FOUND and scheduled == []
+    assert deps.repo.doc.status == DocumentStatus.OCR_DONE
+
+
+def test_repick_unretryable_failure_is_validation_error():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_FAILED, fail_reason=FailReason.NO_TEXT))
+    coro, scheduled = _repick(deps)
+    with pytest.raises(sp.ScanValidationError):
+        run(coro)
+    assert scheduled == []
 
 
 # ---------------------------------------------------------------------------
@@ -297,24 +349,55 @@ def test_edit_validation_errors(body, path):
 # 확정·취소·정리
 # ---------------------------------------------------------------------------
 def test_confirm_deletes_files_after_commit_even_if_delete_fails():
+    from fastapi import BackgroundTasks
+
     deps = make_deps(files=FakeFiles(fail=True))
     run(sp.run_scan_job(deps, 42))
-    from app.dtos.scan import ConfirmRequest
-
-    body = ConfirmRequest.model_validate(
-        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
-            "confirm_request"
-        ]
-    )
     calls = []
+    tasks = BackgroundTasks()
 
     async def fake_create(conn, user_id, data, **kw):
-        calls.append((conn, kw["source"]))
-        return {"prescription_id": 88, "conditions_to_confirm": []}
+        calls.append((conn, kw["source"], kw["medical_document_id"], kw["background_tasks"]))
+        return created()
 
-    resp = run(sp.confirm_scan(deps, 42, 7, body, fake_create))
-    assert resp["prescription_id"] == 88 and calls == [("conn", "ocr")]  # 트랜잭션 연결을 넘김
+    resp = run(sp.confirm_scan(deps, 42, 7, confirm_body(), fake_create, background_tasks=tasks))
+    assert resp.prescription_id == 88
+    assert calls == [("conn", "ocr", 42, tasks)]  # 트랜잭션 연결과 BackgroundTasks를 그대로 넘김
     assert deps.repo.doc.pages_left is True  # 삭제 실패 → 정리 작업 몫
+
+
+def test_confirm_response_has_only_four_fields():
+    from fastapi import BackgroundTasks
+
+    deps = make_deps(files=FakeFiles())
+    run(sp.run_scan_job(deps, 42))
+
+    async def fake_create(conn, user_id, data, **kw):
+        return created()
+
+    resp = run(sp.confirm_scan(deps, 42, 7, confirm_body(), fake_create, background_tasks=BackgroundTasks()))
+    assert set(resp.model_dump()) == {"scan_id", "status", "prescription_id", "conditions_to_confirm"}
+    assert resp.status == DocumentStatus.CONFIRMED and resp.scan_id == 42
+    assert resp.conditions_to_confirm[0].condition_id == 5
+    assert deps.files.deleted == [42]
+
+
+def test_confirm_validation_error_keeps_doc_and_files():
+    from fastapi import BackgroundTasks
+
+    from app.services.prescription_service import PrescriptionValidationError
+
+    deps = make_deps(files=FakeFiles())
+    run(sp.run_scan_job(deps, 42))
+    fields = {"drugs[0].dose_per_time.text": "용량을 입력해 주세요"}
+
+    async def fake_create(conn, user_id, data, **kw):
+        raise PrescriptionValidationError(fields)
+
+    with pytest.raises(PrescriptionValidationError) as e:
+        run(sp.confirm_scan(deps, 42, 7, confirm_body(), fake_create, background_tasks=BackgroundTasks()))
+    assert e.value.fields == fields
+    assert deps.files.deleted == [] and deps.repo.doc.status == DocumentStatus.OCR_DONE
 
 
 def test_cancel_is_idempotent():
@@ -338,24 +421,20 @@ def test_cleanup_selection():
 
 
 def test_confirm_rejects_not_ready_and_other_user():
-    deps = make_deps()  # 아직 uploaded
-    from app.dtos.scan import ConfirmRequest
+    from fastapi import BackgroundTasks
 
-    body = ConfirmRequest.model_validate(
-        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
-            "confirm_request"
-        ]
-    )
+    deps = make_deps()  # 아직 uploaded
+    body, tasks = confirm_body(), BackgroundTasks()
 
     async def never(*a, **k):
         raise AssertionError("부르면 안 됨")
 
     with pytest.raises(sp.ScanStateError) as e:
-        run(sp.confirm_scan(deps, 42, 7, body, never))
-    assert e.value.code == "DOCUMENT_NOT_READY"
+        run(sp.confirm_scan(deps, 42, 7, body, never, background_tasks=tasks))
+    assert e.value.code == ErrorCode.DOCUMENT_NOT_READY
     with pytest.raises(sp.ScanStateError) as e:
-        run(sp.confirm_scan(deps, 42, 999, body, never))
-    assert e.value.code == "NOT_FOUND"
+        run(sp.confirm_scan(deps, 42, 999, body, never, background_tasks=tasks))
+    assert e.value.code == ErrorCode.NOT_FOUND
 
 
 def test_ocr_call_timeout_counts_as_failure():
@@ -420,3 +499,249 @@ def test_mask_lines_same_as_mask_line_when_not_split():
         sp.make_line(1, 1, [W("세토펜정", 0.99), W("1정", 0.99), W("3회", 0.99), W("3일", 0.99)]),
     ]
     assert [ln.text for ln in sp.mask_lines(lines)] == [sp.mask_line(ln).text for ln in lines]
+
+
+# ---------------------------------------------------------------------------
+# 빠진 약 알림 (6-2, 이슈 #45)
+# ---------------------------------------------------------------------------
+def llm_without_gasang():
+    llm = json.loads(json.dumps(GOOD_LLM))
+    llm["drugs"] = [d for d in llm["drugs"] if d["line_ref"] != "p1-l3"]  # LLM이 가상정 줄을 빠뜨림
+    return llm
+
+
+def job_with_missing_drug():
+    deps = make_deps([llm_without_gasang()])
+    run(sp.run_scan_job(deps, 42))
+    return deps
+
+
+def test_no_alert_when_all_drugs_listed():
+    deps = make_deps()
+    run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.parsed_result["possibly_missing"] == []
+
+
+def test_dropped_drug_is_alerted_and_in_response():
+    deps = job_with_missing_drug()
+    doc = deps.repo.doc
+    assert doc.status == DocumentStatus.OCR_DONE
+    assert [d["drug_name"]["value"] for d in doc.parsed_result["drugs"]] == ["가상캡슐"]
+    assert doc.parsed_result["possibly_missing"] == [
+        {
+            "page_no": 1,
+            "raw_text": "가상정5mg 1정 3 5 식후30분",
+            "drug_name": "가상정5mg",
+            "drug_id": 1203,
+            "item_name": "가상정 5mg",
+        }
+    ]
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
+    assert [m.drug_id for m in resp.possibly_missing] == [1203]
+    TypeAdapter(ScanStatusResponse).validate_python(resp.model_dump(mode="json"))
+
+
+def test_adding_same_drug_clears_alert():
+    parsed = job_with_missing_drug().repo.doc.parsed_result
+    lookup = {1203: ("가상정 5mg", True), 2210: ("가상캡슐 250mg", True)}
+
+    def patch(body):
+        req = ScanEditRequest.model_validate(body)
+        return sp.apply_edits(parsed, req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date())
+
+    # 다른 약을 추가하면 알림은 그대로
+    other = patch({"drugs": [{"drug_name": "가상캡슐 250mg", "drug_id": 2210}]})
+    assert [m["drug_id"] for m in other["possibly_missing"]] == [1203]
+    # [이 약 추가하기]로 같은 drug_id를 추가하면 알림이 사라짐
+    added = patch({"drugs": [{"drug_name": "가상정5mg", "drug_id": 1203}]})
+    assert added["possibly_missing"] == []
+    # 있던 줄의 약을 그 약으로 바꿔도 사라짐
+    changed = patch({"drugs": [{"line_no": 1, "drug_id": 1203}]})
+    assert changed["possibly_missing"] == []
+
+
+def test_missing_check_error_does_not_fail_scan():
+    class NoNamesCatalog(FakeCatalog):
+        async def get_many(self, drug_ids):
+            raise RuntimeError("db down")
+
+    deps = make_deps([llm_without_gasang()])
+    deps.catalog = NoNamesCatalog()
+    run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.status == DocumentStatus.OCR_DONE  # 보조 기능이라 인식 결과는 그대로
+    assert deps.repo.doc.parsed_result["possibly_missing"] == []
+
+
+def test_result_saved_before_alerts_reads_as_empty():
+    # 이 기능 전에 저장된 parsed_result(possibly_missing 칸 없음)도 그대로 읽힘
+    deps = make_deps()
+    run(sp.run_scan_job(deps, 42))
+    old = dict(deps.repo.doc.parsed_result)
+    del old["possibly_missing"]
+    deps.repo.doc = replace(deps.repo.doc, parsed_result=old)
+    resp = run(sp.get_scan(deps, 42, 7, fill_default_meals=fill_meals_passthrough))
+    assert resp.possibly_missing == []
+
+
+# ---------------------------------------------------------------------------
+# 소유·상태 확인
+# ---------------------------------------------------------------------------
+def test_get_other_users_doc_is_not_found_and_untouched():
+    deps = make_deps(doc=new_doc(user_id=7, processing_started_at=NOW - timedelta(seconds=200)))
+    with pytest.raises(sp.ScanStateError) as e:
+        run(sp.get_scan(deps, 42, 999, fill_default_meals=fill_meals_passthrough))
+    assert e.value.code == ErrorCode.NOT_FOUND
+    assert deps.repo.doc.status == DocumentStatus.UPLOADED  # 시간 초과 처리 안 함
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (DocumentStatus.UPLOADED, ErrorCode.DOCUMENT_NOT_READY),
+        (DocumentStatus.OCR_FAILED, ErrorCode.DOCUMENT_NOT_READY),
+        (DocumentStatus.CONFIRMED, ErrorCode.DOCUMENT_ALREADY_CONFIRMED),
+        (DocumentStatus.EXPIRED, ErrorCode.DOCUMENT_EXPIRED),
+    ],
+)
+def test_require_ocr_done(status, code):
+    with pytest.raises(sp.ScanStateError) as e:
+        sp.require_ocr_done(new_doc(status=status))
+    assert e.value.code == code
+
+
+# ---------------------------------------------------------------------------
+# PATCH 고친 값 저장 (회원·상태 확인)
+# ---------------------------------------------------------------------------
+def test_save_edits_saves_and_returns_edited():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=parsed_after_job()))
+    resp = run(
+        sp.save_edits(
+            deps, 42, 7, ScanEditRequest(prescribed_date="2026-11-19"), fill_default_meals=fill_meals_passthrough
+        )
+    )
+    assert resp.edited is True and deps.repo.doc.parsed_result["edited"] is True
+    assert deps.repo.doc.parsed_result["prescribed_date"]["value"] == "2026-11-19"
+
+
+@pytest.mark.parametrize(
+    "status, code",
+    [
+        (DocumentStatus.EXPIRED, ErrorCode.DOCUMENT_EXPIRED),
+        (DocumentStatus.CONFIRMED, ErrorCode.DOCUMENT_ALREADY_CONFIRMED),
+        (DocumentStatus.UPLOADED, ErrorCode.DOCUMENT_NOT_READY),
+    ],
+)
+def test_save_edits_rejects_closed_doc_without_saving(status, code):
+    before = parsed_after_job()
+    deps = make_deps(doc=new_doc(status=status, parsed_result=before))
+    with pytest.raises(sp.ScanStateError) as e:
+        run(sp.save_edits(deps, 42, 7, ScanEditRequest(hospital_name="x"), fill_default_meals=fill_meals_passthrough))
+    assert e.value.code == code and deps.repo.doc.parsed_result == before
+
+
+def test_save_edits_other_user_not_found():
+    before = parsed_after_job()
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=before))
+    with pytest.raises(sp.ScanStateError) as e:
+        run(sp.save_edits(deps, 42, 999, ScanEditRequest(hospital_name="x"), fill_default_meals=fill_meals_passthrough))
+    assert e.value.code == ErrorCode.NOT_FOUND and deps.repo.doc.parsed_result == before
+
+
+def test_save_edits_invalid_field_saves_nothing():
+    before = parsed_after_job()
+    deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=before))
+    req = ScanEditRequest.model_validate({"hospital_name": "x", "drugs": [{"line_no": 999}]})
+    with pytest.raises(sp.ScanValidationError):
+        run(sp.save_edits(deps, 42, 7, req, fill_default_meals=fill_meals_passthrough))
+    assert deps.repo.doc.parsed_result == before
+
+
+# ---------------------------------------------------------------------------
+# OCR 줄에 없는 약 빼기 (#102, 명세 6장 POST /scans 비고)
+# ---------------------------------------------------------------------------
+def _doc(*drugs) -> sp.LlmDocument:
+    return sp.LlmDocument(drugs=[sp.LlmDrug(line_ref=ref, drug_name=name) for ref, name in drugs])
+
+
+def _lines(*texts) -> list[sp.OcrLine]:
+    return [sp.make_line(1, i, [W(t, 0.9) for t in text.split()]) for i, text in enumerate(texts)]
+
+
+def test_drop_unknown_line_ref():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p9-l99", "노바스크정")), _lines("노바스크정 5mg 1 1 30"))
+    assert kept.drugs == [] and dropped == 1
+
+
+def test_drop_name_not_in_line():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", "아스피린정")), _lines("노바스크정 5mg 1 1 30"))
+    assert kept.drugs == [] and dropped == 1
+
+
+def test_keep_name_with_different_spacing():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", "노바스크정")), _lines("노바스크 정 5mg 1 1 30"))
+    assert [d.drug_name for d in kept.drugs] == ["노바스크정"] and dropped == 0
+
+
+def test_keep_same_drug_on_two_lines():
+    lines = _lines("무코스타정 1정 3 5", "무코스타정 1정 3 3")
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", "무코스타정"), ("p1-l1", "무코스타정")), lines)
+    assert [d.line_ref for d in kept.drugs] == ["p1-l0", "p1-l1"] and dropped == 0
+
+
+def test_drop_keeps_doc_fields():
+    doc = sp.LlmDocument(hospital_name="가상내과의원", drugs=[sp.LlmDrug(line_ref="p9-l9", drug_name="x")])
+    kept, _ = sp.drop_drugs_not_in_lines(doc, _lines("가상내과의원"))
+    assert kept.hospital_name == "가상내과의원"
+
+
+def test_job_all_dropped_is_no_drug_found():
+    invented = {"drugs": [{"line_ref": "p1-l3", "drug_name": "지어낸정"}]}
+    deps = make_deps([invented])
+    run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.fail_reason == FailReason.NO_DRUG_FOUND
+
+
+def test_job_passes_user_id():
+    deps = make_deps()
+    run(sp.run_scan_job(deps, 42))
+    assert deps.llm.seen_user_ids == [deps.repo.doc.user_id]
+
+
+def test_job_dropped_drug_line_can_be_missing_candidate():
+    wrong_line = {
+        "drugs": [
+            {"line_ref": "p1-l4", "drug_name": "가상캡슐", "dose_text": "1캡슐", "times_per_day": 2, "total_days": 5},
+            {"line_ref": "p1-l4", "drug_name": "가상정5mg"},  # 가리킨 줄에 없는 이름 → 빠짐
+        ]
+    }
+    deps = make_deps([wrong_line])
+    run(sp.run_scan_job(deps, 42))
+    parsed = deps.repo.doc.parsed_result
+    assert [d["drug_name"]["value"] for d in parsed["drugs"]] == ["가상캡슐"]
+    assert [m["drug_id"] for m in parsed["possibly_missing"]] == [1203]
+
+
+# ---------------------------------------------------------------------------
+# LLM 단계 시간 예산 (#102 리뷰): 남은 작업 시간 안에 끝나지 않으면 timeout
+# ---------------------------------------------------------------------------
+class SlowLlm:
+    def __init__(self, delay):
+        self.delay, self.calls = delay, 0
+
+    async def structure(self, numbered_lines, doc_type, *, user_id):
+        self.calls += 1
+        await asyncio.sleep(self.delay)
+        return json.dumps(GOOD_LLM, ensure_ascii=False)
+
+
+def test_llm_step_stops_at_remaining_job_time():
+    almost_over = new_doc(processing_started_at=NOW - sp.JOB_TIMEOUT + timedelta(milliseconds=100))
+    deps = replace(make_deps(doc=almost_over), llm=SlowLlm(delay=5))
+    run(asyncio.wait_for(sp.run_scan_job(deps, 42), timeout=2))  # 5초를 다 기다리지 않음
+    assert deps.repo.doc.fail_reason == FailReason.TIMEOUT
+    assert deps.llm.calls == 1  # 시간이 다 되면 재요청하지 않음
+
+
+def test_drop_empty_drug_name():
+    kept, dropped = sp.drop_drugs_not_in_lines(_doc(("p1-l0", ""), ("p1-l0", " ")), _lines("노바스크정 5mg 1 1 30"))
+    assert kept.drugs == [] and dropped == 2

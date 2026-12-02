@@ -1,0 +1,226 @@
+# ARCHITECTURE.md — 다올 시스템 구조와 결정 이유
+
+> 시스템이 **어떤 조각으로 이루어져 있고, 왜 그렇게 정했는지** 적는 문서입니다. 기준은 **12/23 첫 배포 목표 구조**(11/27 회의 결정)입니다.
+> 레포의 배포 틀(`infra/docker/docker-compose.prod.yml` 등)은 아직 결정 전 모습이 남아 있어서, 다른 곳은 [6. 아직 할 일·정할 것](#6-아직-할-일정할-것)에 적었습니다.
+> 그림으로 보기: [`docs/planning/다올_목표_아키텍처.html`](docs/planning/다올_목표_아키텍처.html), [`docs/planning/다올_목표_기술스택.html`](docs/planning/다올_목표_기술스택.html)
+
+## 1. 한눈에 보기
+
+```mermaid
+flowchart LR
+    U[사용자<br/>Chrome · 모바일 360px] -->|HTTPS| N[Nginx<br/>daol.site :443]
+    subgraph EC2["AWS EC2 · Docker Compose (80/443만 공개)"]
+        N -->|정적 파일| FE[React 빌드<br/>Vite · three.js]
+        N -->|/api/ 프록시| API[FastAPI<br/>uvicorn workers 3]
+        API -->|BackgroundTasks| BG[OCR 파이프라인<br/>가이드 생성]
+        API --> DB[(PostgreSQL 16<br/>+ pgvector)]
+        BG --> DB
+        CL[정리 작업<br/>10분마다 · 같은 이미지] --> DB
+        CB[Certbot] -.인증서.-> N
+    end
+    API -->|원본 업로드·읽기| S3[(Amazon S3<br/>처방전 원본)]
+    CL -->|만료 파일 삭제| S3
+    API -->|OAuth| K[카카오]
+    BG -->|페이지 이미지| OCR[CLOVA OCR]
+    BG -->|구조화·가이드| LLM[Claude API]
+    API -->|챗봇 SSE| LLM
+    API -->|질문 임베딩| EMB[OpenAI Embeddings]
+    PD[식약처 공공데이터] -.drugs 적재.-> DB
+```
+
+## 2. 구성 요소
+
+| 구성 요소 | 기술 | 하는 일 |
+| --- | --- | --- |
+| 프론트 | React 19, Vite, TypeScript, Tailwind v4, three.js | 화면(A~F). 빌드 파일을 nginx가 내보냄. API는 상대 경로 `/api/v1/...` |
+| 웹 서버 | Nginx + Certbot(Let's Encrypt) | HTTPS, 프론트 정적 파일, `/api/` → FastAPI 프록시. 업로드 30MB, SSE 대기 시간 |
+| API 서버 | FastAPI, Tortoise ORM(aerich), Pydantic | `/api/v1` 라우터(auth·user·scan·drug·prescription·intake·home·guide·chat). 인증·에러 형식 공통 처리 |
+| 백그라운드 작업 | FastAPI BackgroundTasks | OCR 파이프라인(`run_scan_job`), 가이드 생성(`run_guide_generation`) |
+| 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`) |
+| DB | PostgreSQL 16 + pgvector | 서비스 데이터 + RAG 문서 조각 벡터 검색을 한 DB에서 |
+| 파일 저장 | `FileStore` (로컬 폴더 / S3) | 처방전 원본. 로컬 개발은 폴더, 배포는 S3 |
+| 외부 API | 카카오 OAuth, CLOVA OCR(General V2), Claude API(개발 `claude-haiku-5-5`), OpenAI `text-embedding-3-small`, 식약처 e약은요·의약품 허가정보 | 로그인, 글자 인식, 구조화·가이드·챗봇, 임베딩, 약 정보 |
+| CI/CD | GitHub Actions, Docker Hub, `scripts/deployment.sh` | PR마다 ruff 검사·포맷·pytest(pgvector). 개발자 PC에서 amd64 이미지 build & push → EC2에서 compose pull |
+
+## 3. 주요 흐름
+
+### 처방전 등록 (시나리오 1, 4~7단계)
+
+1. `POST /scans`: 파일 검사(크기·형식·암호·손상·페이지 수) → PDF는 페이지 이미지로 펼침(무거운 작업이라 별도 스레드, #94) → `FileStore`에 원본 저장 → BackgroundTasks로 OCR 시작
+2. OCR 파이프라인(`run_scan_job`): 페이지 이미지를 CLOVA OCR로 보내 줄 단위 글자를 받음 → 받자마자 `mask_lines()`로 개인정보 가림 → Structurer(Claude, 프롬프트 `parse_document_v1`, #102)로 약·용량·복용법 구조화 → 규칙 사전(`RuleInstructionParser`)으로 복용 조건 변환 → 공공데이터 `drugs`와 약 매칭. 프론트는 `GET /scans/{id}`를 2초마다 확인
+3. 회원이 확인·수정 후 `POST /scans/{id}/confirm` → `create_prescription()`이 처방 저장 → **규칙 기반** 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작 → 원본 삭제
+4. 확정하지 않은 원본은 3시간 뒤 정리 작업이 삭제
+
+### 가이드 생성
+
+처방이 확정되면 복약 가이드와 생활습관 가이드를 따로, 동시에 만듭니다(명세 7-7).
+
+- **입력**: 복약 가이드는 `get_confirmed_prescription()`(확정 처방 + 회차별 조건) + 건강 프로필 + RAG 근거. 생활습관 가이드는 RAG 대신 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 맞는 항목만** 골라 넣습니다(11/27 회의).
+- **검증**: Claude로 생성 → `verify_guide()`(`kind="medication"` / `"lifestyle"`)가 처방과 숫자 대조·빠진 약·금지 표현 검사 → **통과한 것만** 저장·표시.
+- **걸린 항목**: 복약 가이드는 공공데이터 기본 문장으로 바꾸고, 생활습관 가이드는 그 항목을 뺍니다(`completed_with_replacements`). LLM 오류·30초 초과는 실패 + 다시 시도.
+
+### 챗봇
+
+질문 → `mask_text()` → 응급·처방 변경 질문 먼저 판별(응급 안내를 AI 답변보다 먼저) → 근거 검색 → Claude 답변을 SSE로 흘려 보냄 → 답변 검사. 근거 검색 방식은 GUIDE-003(키워드 + 임베딩 → 재정렬 → 상위 5개)이 기준이고, 1차에 어디까지 넣을지는 RAG를 구현하면서 시간·품질을 보고 정합니다(박유정).
+
+## 4. 결정 기록
+
+> 형식: 무엇을 정했나 / 왜 / 고르지 않은 안 / 다시 볼 때. 발표 질문 대비용입니다.
+
+### D1. 모놀리식: EC2 한 대 + Docker Compose
+
+- **정한 것**: 서비스를 나누지 않고 EC2 한 대에서 nginx·FastAPI·PostgreSQL을 compose로 띄웁니다.
+- **왜**: 5명이 6주 안에 만드는 MVP이고, 기능끼리 같은 DB 테이블(처방·복용 기록)을 많이 나눠 씁니다. 운영진 배포 가이드·레포 배포 틀도 이 구조입니다. 서버를 나누면 비용·배포·장애 지점이 늘어납니다.
+- **고르지 않은 안**: MSA(서비스별 서버), 관리형 DB(RDS) — 비용과 관리 부담 대비 MVP에서 얻는 게 적음(2주차 멘토링).
+- **무거운 작업**: OCR·LLM은 외부 API 호출이라 서버는 기다리기만 하고, PDF 그리기처럼 CPU를 쓰는 일은 별도 스레드에서 돌려 다른 요청이 멈추지 않게 합니다(#94).
+- **알려진 한계**: 서버 한 대라 EC2가 멈추면 서비스 전체가 멈추는 단일 장애점입니다. DB 백업 방식은 [6장](#6-아직-할-일정할-것)에서 정합니다.
+- **사양·비용**: 모델을 서버에서 돌리지 않고 API로만 호출하므로 운영진 가이드상 t3.micro~t3.medium 권장 범위입니다. 같은 서버에 DB·uvicorn 프로세스 3개·PDF 처리가 있어 **t3.medium(2 vCPU, 4GB)으로 시작**하고 12/9 메모리 측정으로 확정합니다. 비용은 새 계정 크레딧(20만) 안에서 쓰고, 부족하면 운영진과 상의합니다.
+- **다시 볼 때**: 무거운 작업(OCR·LLM)만 떼어 내야 하면 D3의 AI 워커로 먼저 분리합니다.
+
+### D2. nginx가 프론트까지 내보냄 (Vercel 안 씀)
+
+- **정한 것**: 프론트 빌드 파일도 EC2의 nginx가 내보내고, `/api/`만 FastAPI로 넘깁니다. (11/27 안건 1)
+- **왜**: 30MB 업로드·챗봇 SSE가 Vercel 프록시를 통과하는지 걱정할 필요 없이 nginx 설정으로 직접 해결합니다. 화면과 API가 같은 주소라 쿠키가 퍼스트파티이고 CORS 설정이 필요 없습니다. 멘토님도 Vercel 비추천.
+- **고르지 않은 안**: Vercel + rewrites(원래 계획), Vercel·EC2 두 주소 직접 호출(CORS credentials 필요).
+- **바뀌지 않는 것**: 프론트 상대 경로 `/api/v1/...`, 쿠키 `SameSite=Lax`·호스트 전용, 카카오 Redirect URI `https://daol.site/auth/kakao/callback`.
+
+### D3. AI 워커·Redis는 첫 배포에서 뺌 (12/9 재결정)
+
+- **정한 것**: OCR·가이드 생성은 FastAPI BackgroundTasks로 돌리고, `ai-worker`·`redis`는 compose에서 뺍니다. (11/27 안건 2)
+- **왜**: 지금 두 서비스를 쓰는 코드가 없고(`ai_worker/`는 템플릿), 1차 요구사항에도 없습니다(비동기 처리 NFR-002는 2차). BackgroundTasks는 서버가 재시작되면 돌던 작업이 사라지는 대신, 시간이 지난 작업을 실패로 바꾸고 회원이 다시 시도하게 합니다. OCR은 구현됨(조회할 때 90초가 지났으면 실패 처리), 가이드(30초)는 같은 방식으로 구현 예정입니다.
+- **멘토님 의견**: AI 작업이 API 서버 메모리를 차지해 다른 요청까지 같이 죽는 걸 막으려면 워커 분리가 좋고, "아키텍처까지 고려했다"는 어필도 됨. 그래서 **무조건 빼지 않고**, 로컬에서 `docker stats`로 OCR·가이드 생성 중 메모리를 재서 12/9까지 AI 워커 여부와 uvicorn 프로세스 수를 정합니다.
+- **옮기는 길**: `run_guide_generation(guide_id)`, `run_scan_job()`을 그대로 워커에서 부르면 되도록 함수 단위로 나눠 둠(명세 7-7).
+- **Redis**: 캐싱(NFR-013, 2차)을 고도화 주간에 만들 때 다시 검토합니다.
+
+### D4. 처방전 원본: FileStore(로컬/S3) + 10분 정리 작업
+
+- **정한 것**: 저장 위치를 설정 값으로 고르는 `FileStore`(저장·읽기·삭제). 로컬 개발은 폴더, 배포는 S3(운영진 가이드: 새 계정 크레딧 안에서 사용). (11/27 안건 3)
+- **왜**: 원본은 확정 즉시, 미확정이어도 3시간 뒤 지우는 임시 파일입니다(NFR-004). S3여도 원본은 공개 주소로 주지 않고 인증된 API(`GET /scans/{id}/pages/{no}/image`, `no-store`)로만 내려줍니다.
+- **정리 작업을 따로 둔 이유**: uvicorn이 프로세스 3개라 FastAPI 안에서 돌리면 같은 작업이 세 번 돕니다. 같은 이미지로 정리 작업만 도는 compose 서비스를 따로 둡니다.
+- **업로드 기준**: 파일 1개 10MB, 합계 30MB, 10장. 프론트가 올리기 전에 사진 크기를 줄입니다.
+- **저장 위치**: 올린 묶음마다 `scans/{무작위 32자}/` 폴더 하나(문서 번호는 행을 만든 뒤에 생겨서 폴더 이름에 안 넣음). 원본 삭제는 `document_pages`에 적힌 경로를 하나씩 지웁니다(`app/services/scan_files.py`, #65).
+
+### D5. 토큰 인증
+
+| 항목 | 방식 |
+| --- | --- |
+| 로그인 | 카카오 OAuth 인가 코드 → 서버가 카카오 회원번호로 회원 찾기/만들기. 로그인 시작 때 만든 `state` 값을 돌아올 때 대조해 **로그인 CSRF를 막음**(`frontend/src/shared/lib/kakao.ts`) |
+| 액세스 토큰 | JWT(HS256), 30분. 응답 본문으로 받고 **프론트 메모리에만** 둠(localStorage 안 씀 → 새로고침·다른 탭에 남지 않아 오래 두고 쓰는 탈취를 줄임. XSS 자체는 React 기본 이스케이프로 막음) |
+| 리프레시 토큰 | JWT가 아닌 무작위 문자열(48바이트), 14일. **HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth** 쿠키 → 자바스크립트로 읽을 수 없고, 인증 주소로만 전송 |
+| 서버 저장 | 리프레시 토큰 원문은 저장하지 않고 SHA-256 해시만 `refresh_tokens`에 저장 → DB가 새도 토큰을 쓸 수 없음 |
+| 재발급 | 쓸 때마다 새 토큰으로 바꾸고 옛 토큰은 무효화(회전). **이미 무효화된 토큰이 다시 오면 탈취로 보고 그 회원의 모든 토큰을 무효화** |
+| 새로고침 | 메모리의 액세스 토큰은 사라지므로 쿠키로 `POST /auth/refresh` → 새 액세스 토큰 |
+| 로그아웃 | 이 기기의 리프레시 토큰만 무효화 |
+| 접근 권한 | 다른 회원의 데이터는 403이 아니라 **404** (데이터가 있는지조차 숨김, NFR-003) |
+| 비밀키 | JWT 서명 키·외부 API 키는 `envs/.prod.env`에만 두고 커밋하지 않음(AI 도구의 `.env` 읽기도 차단, AGENTS.md) |
+
+- **알려진 한계**: 탭 두 개가 같은 리프레시 토큰으로 **동시에** 재발급을 요청하면, 두 번째 요청이 탈취로 판단돼 정상 회원도 로그아웃됩니다. 짧은 유예 시간을 둘지 12/2 멘토링에서 묻고 정합니다.
+
+### D6. PostgreSQL 하나로 서비스 DB + 벡터 DB
+
+- **정한 것**: RAG 문서 조각의 임베딩도 `pgvector`로 같은 DB에 둡니다.
+- **왜**: 근거 문서가 약 정보 위주로 규모가 작고, 별도 벡터 DB를 두면 서비스가 하나 더 늘어납니다(D1). 근거 출처를 `drug_id`로 서비스 데이터와 바로 연결할 수 있습니다.
+
+### D7. LLM은 "말"만, 숫자는 규칙으로 + AI 검증
+
+- **정한 것**: 복용 시각 계산·복용 조건 변환은 규칙 기반. LLM은 문서 구조화·가이드 문장·챗봇 답변에만 씁니다. 가이드는 `verify_guide()`를 통과해야 보여 줍니다.
+- **왜**: 약 먹는 시각은 같은 처방이면 항상 같아야 하고 틀리면 위험합니다. LLM이 만든 글은 처방에 없는 약·틀린 숫자·복용 중단 권유가 섞일 수 있어서 처방과 대조하는 단계를 둡니다.
+- **장애·과사용**: LLM이 응답하지 않거나 시간을 넘기면 공공데이터 기본 약 정보 + '다시 시도'를 보여 줍니다. 호출 제한을 넘으면 429 `RATE_LIMITED`.
+- **비용**: Claude 크레딧은 1인당 월 $20(NFR-006), 팀 5명이라 월 $100입니다. 80% 주의·100% 제한은 운영진 요금 관리 가이드 기준이고(11/27 회의 안건 8), 팀 채널 80% 알림은 2차입니다. 필요한 줄만 넣고 `max_tokens`를 정하며, 프롬프트 캐싱은 2차입니다.
+- **모델**: 개발은 `claude-haiku-5-5`. NFR-006에는 배포 기간 Sonnet으로 적혀 있지만, 11/27 회의에서 고도화 주간에 Haiku·Sonnet을 비교해 정하기로 했습니다. 정해지면 NFR-006도 함께 고칩니다.
+- **사용량 확인**: LLM·임베딩 호출마다 기능·모델·입출력 토큰·응답 시간·성공 여부를 `llm_call_logs`에 남겨 사용량을 확인합니다(NFR-006, #106). 질문·처방 내용 같은 개인정보는 남기지 않습니다.
+- **공용 호출 모듈** (12/1, #102): Claude 호출은 `app/core/llm/`을 거칩니다. 처방 인식·가이드·챗봇이 같이 씁니다.
+  - `client.py`의 `LlmClient`가 하는 일
+    - 동시 호출 수 제한(`LLM_MAX_CONCURRENCY`)
+    - SDK 재시도(`LLM_SDK_MAX_RETRIES`)와 호출당 시간 제한(`LLM_TIMEOUT_SEC`)
+    - `llm_call_logs` 기록. `prompt_version_id`를 항상 채우고, 프롬프트가 등록되지 않았으면 부르지 않습니다.
+  - 에러 종류(거절·최대 토큰·빈 응답·API 오류)는 `llm_call_logs`에 칸을 두지 않습니다. 앱 로그에 종류 이름만 남깁니다(12/1 결정).
+  - 프롬프트 본문은 `app/core/llm/prompts/{kind}_{version}.md` 파일로 둡니다. 등록은 `scripts/llm/register_prompts.py`로 배포·로컬 준비 때 합니다(API 명세서 7-7). 같은 버전의 본문이 바뀌면 등록이 실패하므로 새 버전 파일을 만듭니다.
+- **Temperature를 보내지 않음** (12/1, #102): `claude-haiku-5-5`(그리고 현재 API 버전의 모든 모델)는 기본값이 아닌 `temperature`를 보내면 400 에러를 냅니다. 그래서 NFR-017의 "Temperature 0.1~0.2 고정"은 지킬 수 없고, `prompt_versions.temperature`는 기본값을 기록만 합니다.
+  - 출력 일관성은 대신 이렇게 지킵니다: structured outputs(JSON 스키마)로 형식을 고정하고, 프롬프트를 버전으로 고정합니다.
+  - NFR-017 문구를 고칠지는 팀이 정합니다(담당 박유정).
+
+### D8. 개인정보
+
+처방전에는 이름·주민등록번호·병원 정보가 들어 있어서, 데이터가 어디로 가는지 그대로 적습니다.
+
+| 단계 | 어디로 | 가림 여부 |
+| --- | --- | --- |
+| 업로드 직후 | S3(배포) / 로컬 폴더(개발)에 **원본** 저장 | 원본 그대로. 확정 즉시, 미확정이어도 3시간 뒤 삭제. 화면에는 인증된 API로만 내려줌(D4) |
+| 글자 인식 | 페이지 이미지를 **CLOVA OCR(네이버 클라우드)로 전송** | 원본 그대로 — 글자를 읽어야 해서 가릴 수 없음 |
+| 인식 이후 (OCR 줄) | DB(`medical_documents.masked_lines`·`parsed_result`) 저장, Claude(구조화)로 전송 | `mask_lines()`로 이름·주민등록번호·환자번호·면허번호·연락처·이메일을 가린 뒤에만. 규칙은 `mask_text()`와 같고, 두 줄로 나뉜 값(`연락처: 010-` / `0000-0000`)까지 가림 |
+| 확정·만료 후 | `medical_documents` | `parsed_result`·`masked_lines`를 비움 (만료는 #96 구현, 확정은 #103) |
+| 챗봇 질문 | DB 저장, Claude로 전송 | `mask_text()`를 거친 뒤에만 |
+
+- **알려진 한계**: 이름은 '성명:'처럼 이름표가 있거나 '○○○ 님 귀하'처럼 호칭이 붙을 때만 가립니다. 이름표 없이 적힌 이름은 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
+- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
+- DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
+
+### D9. DB 마이그레이션
+
+- aerich(Tortoise) 사용. 11/27 이후 칸·테이블 추가는 배포 전이어도 **새 마이그레이션 파일**로 합니다(init 파일 수정 금지). 번호가 겹치면 나중에 머지되는 쪽이 다시 생성합니다. (11/27 안건 6)
+- ERD는 `docs/planning/daol_erd.dbml`(전체)과 `daol_erd_phase1.dbml`(1차)을 함께 관리합니다(AGENTS.md 3장).
+
+### D10. 외부 서비스를 고른 이유
+
+| 서비스 | 이유 |
+| --- | --- |
+| CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11), 다른 OCR과의 비교는 멘토님 권고 사항. **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
+| Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
+| OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106) |
+| 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
+
+### D11. AWS 계정은 배포할 수 있을 때 만들고, 첫 배포는 수동
+
+- 지금은 기능 개발에 집중하고 **배포할 만한 상태가 되면 팀장(김설아)이 만듭니다.** 그 전까지는 로컬 Docker Compose로 개발·확인합니다(12/18까지 로컬에서 끝내기).
+- 첫 배포는 개발자 PC에서 `scripts/deployment.sh`로 amd64 이미지를 Docker Hub에 올리고 EC2에서 compose pull 하는 수동 방식입니다. 자동 배포(CD)는 계정을 만든 뒤 필요하면 검토합니다.
+- PR마다 도는 CI(ruff 검사·포맷, pytest + pgvector)는 자동입니다.
+
+## 5. 환경별 차이
+
+| 항목 | 로컬 개발 | 배포 (EC2) |
+| --- | --- | --- |
+| 프론트 | `npm run dev` + 개발 서버 프록시(`/api` → `localhost:8000`) | nginx가 빌드 파일 서빙 |
+| 파일 저장 | 로컬 폴더 | S3 |
+| 설정 | `.env` (프로젝트 맨 위) | `envs/.prod.env` (LLM·OCR·카카오 키는 배포할 때 EC2에서) |
+| AWS 계정 | 쓰지 않음 — 12/18까지 로컬에서 끝냄 | 배포할 만한 상태가 되면 팀장이 만듦 |
+
+## 6. 아직 할 일·정할 것
+
+| 항목 | 언제 | 누가 |
+| --- | --- | --- |
+| 메모리 측정 → AI 워커 분리·uvicorn 프로세스 수·t3.medium 유지 여부 | 12/9 | 전원 (3D 홈 메모리는 김설아) |
+| DB 백업 방식 (예: `pg_dump` 주기 실행, EBS 스냅샷) | 12/2 멘토링 질문 후 | — |
+| 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
+| 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
+| S3 접근 방식 (EC2 IAM 역할 / 접근 키) | AWS 계정을 만든 뒤 | — |
+| 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
+| prod compose에서 `redis`·`ai-worker` 빼기, 정리 작업 서비스 추가, DB·FastAPI 포트 닫기, `example.prod.env` 정리 | 배포 틀 수정 시 | 이재경 |
+| nginx: 프론트 서빙(모든 주소 → `index.html`), `client_max_body_size 30M`, SSE 대기 시간 + 프론트 Dockerfile | 12/11 | 이재경·김설아 |
+| `FileStore` 로컬·S3 구현, 정리 작업 10분 실행 | 1차 | 이재경·이채민 |
+| 배포용 Claude 모델, Redis 캐싱 | 고도화 주간 | 박유정 |
+
+## 7. 발표 예상 질문
+
+| 질문 | 답의 근거 |
+| --- | --- |
+| 왜 MSA가 아니라 모놀리식인가요? | D1 |
+| MVP에 AI 워커·Redis가 왜 필요한가요? / 왜 안 썼나요? | D3 (측정 결과로 결정) |
+| 토큰은 어디에 저장하고, 탈취되면 어떻게 되나요? | D5 |
+| 왜 Vercel이 아니라 nginx인가요? | D2 |
+| LLM이 틀린 복약 정보를 만들면요? | D7 |
+| 처방전 사진 같은 민감정보는 어떻게 다루나요? 외부로 나가나요? | D4, D8 |
+| 서버 한 대인데 꺼지거나 DB가 날아가면요? 백업은요? | D1, 6장 |
+| 배포하다 서버가 재시작되면 돌던 작업은요? | D3 |
+| LLM API가 죽거나 요금이 폭주하면요? | D7 |
+| OCR은 왜 CLOVA, 임베딩은 왜 OpenAI인가요? | D10 |
+| 서버 사양은 왜 그걸로 했나요? | D1 |
+| 비밀키는 어떻게 관리하나요? 자동 배포는요? | D5, D11 |
+
+## 변경 이력
+
+| 날짜 | 내용 |
+| --- | --- |
+| 2026-11-30 | 처음 작성 (11/27 회의 안건 1~3·6, 명세 3-1·4-1, 2주차 멘토링, 레포 코드 기준) |
+| 2026-11-30 | 검수 반영: 개인정보 흐름(CLOVA·S3 원본) 명시, 암호화 '예정'으로 정정, 토큰 한계·로그인 CSRF, 사양·크레딧(운영진 가이드), D10 외부 서비스 선택 이유, D11 AWS 계정 시점·수동 배포, 6·7장 보강 |
+| 2026-11-30 | 암호화 공용 함수(`app/core/crypto.py`, AES-256-GCM)와 키 `DATA_ENCRYPTION_KEY` 반영, `parsed_result`·`masked_lines` 암호화 적용(#104) |

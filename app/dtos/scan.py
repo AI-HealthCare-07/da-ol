@@ -103,20 +103,6 @@ class ConditionReason(str, Enum):
     MEAL_UNKNOWN = "meal_unknown"
 
 
-class ScanErrorCode(str, Enum):  # 6-3 + 이 영역에서 쓰는 1-1 공통 코드
-    VALIDATION_ERROR = "VALIDATION_ERROR"
-    NOT_FOUND = "NOT_FOUND"
-    RATE_LIMITED = "RATE_LIMITED"
-    FILE_TOO_LARGE = "FILE_TOO_LARGE"
-    UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE"
-    ENCRYPTED_PDF = "ENCRYPTED_PDF"
-    INVALID_FILE = "INVALID_FILE"
-    TOO_MANY_PAGES = "TOO_MANY_PAGES"
-    DOCUMENT_NOT_READY = "DOCUMENT_NOT_READY"
-    DOCUMENT_ALREADY_CONFIRMED = "DOCUMENT_ALREADY_CONFIRMED"
-    DOCUMENT_EXPIRED = "DOCUMENT_EXPIRED"
-
-
 # ===========================================================================
 # 공통 조각 (6-2)
 # ===========================================================================
@@ -223,6 +209,16 @@ class ScanUploadedResponse(BaseModel):
     image_delete_due_at: datetime
 
 
+class PossiblyMissingDrug(BaseModel):
+    """빠진 약일 수 있는 줄 (6-2, 이슈 #45). 약 목록 맨 위 노란 알림 + [이 약 추가하기]/[괜찮아요]. 확정은 막지 않음."""
+
+    page_no: int
+    raw_text: str  # 가린 원문 줄
+    drug_name: str  # 줄에서 찾은 약 이름(처방전 표기). [이 약 추가하기]에 미리 채움
+    drug_id: int  # 매칭된 약. [이 약 추가하기]에 미리 채움
+    item_name: str  # drugs.item_name (화면 표시용)
+
+
 class ScanOcrDoneResponse(BaseModel):
     scan_id: int
     status: Literal[DocumentStatus.OCR_DONE]
@@ -236,6 +232,7 @@ class ScanOcrDoneResponse(BaseModel):
     hospital_name: FieldValue[str | None]
     prescribed_date: FieldValue[date | None]
     drugs: list[ScanDrug]
+    possibly_missing: list[PossiblyMissingDrug] = Field(default_factory=list)  # 없으면 [] (이전에 저장된 결과 포함)
 
 
 class ScanOcrFailedResponse(BaseModel):
@@ -357,6 +354,6 @@ class ConfirmResponse(BaseModel):
 # 에러 (1-1)
 # ===========================================================================
 class ErrorResponse(BaseModel):
-    code: ScanErrorCode
+    code: str  # 값은 app.core.exceptions.ErrorCode (dtos가 app.core를 불러오지 않게 글자로 둠)
     message: str
     fields: dict[str, str] | None = None  # {"drugs[1].total_days": "사유 문장"}

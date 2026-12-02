@@ -5,8 +5,10 @@ import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import app.services.scan_service as sp
+from app.core.exceptions import ErrorCode
 from app.dtos.scan import (
     Cycle,
     CycleType,
@@ -28,7 +30,13 @@ W = sp.OcrWord
 
 
 def run(coro):
-    return asyncio.run(coro)
+    """코루틴을 새 루프에서 돌립니다. asyncio.run()은 끝나면서 '현재 이벤트 루프'를 비워서,
+    뒤에 도는 DB 테스트(TestCase)가 'There is no current event loop'로 실패해요. 그래서 현재 루프는 건드리지 않아요."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
 
 
 # ---------------------------------------------------------------------------
@@ -74,10 +82,11 @@ GOOD_LLM = {
 
 class FakeLlm:
     def __init__(self, responses):
-        self.responses, self.seen = list(responses), []
+        self.responses, self.seen, self.seen_user_ids = list(responses), [], []
 
-    async def structure(self, numbered_lines, doc_type):
+    async def structure(self, numbered_lines, doc_type, *, user_id):
         self.seen.append(numbered_lines)
+        self.seen_user_ids.append(user_id)
         r = self.responses.pop(0)
         return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
 
@@ -122,10 +131,14 @@ class FakeFiles:
 
 
 class FakeRepo:
-    def __init__(self, doc):
+    def __init__(self, doc, missing=False):
         self.doc, self.lines, self.pages_deleted_at = doc, None, None
+        self.missing = missing  # True면 get()이 NOT_FOUND
         self.tx_count = 0
         self.expire_after_reads = None  # n번째 get 뒤에 취소된 것처럼
+        self.scan_count = 0  # count_scans_since가 돌려줄 오늘 올린 횟수
+        self.created = []  # create_scan으로 받은 (user_id, doc_type, pages)
+        self.images = {}  # page_image: page_no → (image_path, 바이트)
 
     @asynccontextmanager
     async def transaction(self):
@@ -133,6 +146,8 @@ class FakeRepo:
         yield "conn"
 
     async def get(self, scan_id, *, for_update=False, conn=None):
+        if self.missing:
+            raise sp.ScanStateError(ErrorCode.NOT_FOUND)
         if self.expire_after_reads is not None:
             self.expire_after_reads -= 1
             if self.expire_after_reads < 0:
@@ -161,14 +176,27 @@ class FakeRepo:
         self.doc = replace(self.doc, status=DocumentStatus.OCR_FAILED, step=None, fail_reason=reason)
         return True
 
-    async def save_parsed_result(self, scan_id, parsed):
+    async def save_parsed_result(self, scan_id, parsed, *, conn=None):
         self.doc = replace(self.doc, parsed_result=parsed)
 
     async def expire(self, scan_id, *, conn=None):
         self.doc = replace(self.doc, status=DocumentStatus.EXPIRED, parsed_result=None)
 
+    async def count_scans_since(self, user_id, since):
+        return self.scan_count
+
+    async def create_scan(self, user_id, doc_type, now, pages):
+        self.created.append((user_id, doc_type, pages))
+        self.doc = replace(
+            self.doc, user_id=user_id, doc_type=doc_type, image_delete_due_at=now + sp.IMAGE_TTL, page_count=len(pages)
+        )
+        return self.doc
+
     async def page_images(self, scan_id):
         return [(1, b"img")]
+
+    async def page_image(self, scan_id, page_no):
+        return self.images.get(page_no)
 
     async def save_masked_lines(self, scan_id, lines):
         self.lines = lines
@@ -224,3 +252,37 @@ def edit(body):
     return sp.apply_edits(
         parsed_after_job(), req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date()
     )
+
+
+def confirm_body():
+    from app.dtos.scan import ConfirmRequest
+
+    return ConfirmRequest.model_validate(
+        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
+            "confirm_request"
+        ]
+    )
+
+
+def created(**kw):
+    """items·guide_ids까지 채운 create_prescription() 결과 (확정 응답은 이 중 네 칸만 내보냄)"""
+    from app.dtos.prescription import PrescriptionCreated
+
+    base = {
+        "prescription_id": 88,
+        "items": [],
+        "conditions_to_confirm": [
+            {
+                "condition_id": 5,
+                "prescription_item_id": 3,
+                "drug_name": "가상정5mg",
+                "dose_no": 1,
+                "reason": "timing_unknown",
+            }
+        ],
+        "intake_count": 7,
+        "first_intake_at": None,
+        "guide_ids": {"medication": 1, "lifestyle": 2},
+    }
+    base.update(kw)
+    return PrescriptionCreated.model_validate(base)
