@@ -12,8 +12,9 @@ from tortoise.transactions import in_transaction
 from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
-from app.dtos.prescription import ManualPrescriptionRequest, ManualPrescriptionResponse
+from app.dtos.prescription import ManualPrescriptionRequest, ManualPrescriptionResponse, PrescriptionDetailResponse
 from app.models.users import User
+from app.services.prescription_query import PrescriptionNotFoundError, get_prescription_detail
 from app.services.prescription_service import (
     PrescriptionValidationError,
     build_manual_response,
@@ -61,10 +62,17 @@ async def list_prescriptions(_user: Annotated[User, Depends(get_request_user)]):
     return not_implemented()
 
 
-@prescription_router.get("/prescriptions/{prescription_id}", status_code=status.HTTP_200_OK)
-async def get_prescription(prescription_id: int, _user: Annotated[User, Depends(get_request_user)]):
+@prescription_router.get(
+    "/prescriptions/{prescription_id}", response_model=PrescriptionDetailResponse, status_code=status.HTTP_200_OK
+)
+async def get_prescription(
+    prescription_id: int, user: Annotated[User, Depends(get_request_user)]
+) -> PrescriptionDetailResponse:
     """처방 상세: 약·복용 조건·시간표 (MED-002, C-1). 구현: 설아"""
-    return not_implemented()
+    try:
+        return await get_prescription_detail(prescription_id, user_id=user.id)
+    except PrescriptionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
 
 
 @prescription_router.get("/prescription-items/{prescription_item_id}", status_code=status.HTTP_200_OK)

@@ -7,8 +7,19 @@
 from datetime import date, timedelta
 from typing import NamedTuple
 
-from app.dtos.prescription import ConfirmedDose, ConfirmedDrug, ConfirmedPrescription
-from app.models.enums import DayType, DoseConditionType, MealType, ScheduleStatus
+from app.core import config
+from app.dtos.prescription import (
+    ConfirmedDose,
+    ConfirmedDrug,
+    ConfirmedPrescription,
+    DoseDetail,
+    GuideStatusPair,
+    PrescriptionDetailResponse,
+    PrescriptionItemDetail,
+)
+from app.dtos.users import kst_today
+from app.models.enums import DayType, DoseConditionType, GuideType, MealType, ScheduleStatus
+from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.text_rules import parse_dose_text
 
@@ -239,3 +250,85 @@ def drug_reason(doses: list[ConfirmedDose]) -> str | None:
     if "meal_unknown" in reasons:
         return "meal_unknown"
     return None
+
+
+def build_item_detail(item: PrescriptionItem, today: date) -> PrescriptionItemDetail:
+    """약 한 줄의 화면용 값 (명세 5장 처방 상세·약 상세 공용).
+
+    get_confirmed_prescription()과 같은 _build_drug() 값에 remaining_days·약 reason·회차 condition_label을 더합니다.
+    """
+    drug = _build_drug(item)
+    conditions = sorted(item.conditions, key=lambda c: c.slot_no)
+    # _build_drug()의 doses는 같은 slot_no 순서라 회차 조건과 한 줄씩 맞습니다(필요시 약은 doses가 비어 있음)
+    doses = [
+        DoseDetail(
+            **dose,
+            condition_label=format_condition_label(c.condition_type, c.meal, c.offset_minutes, c.interval_hours),
+        )
+        for c, dose in zip(conditions, drug["doses"], strict=False)
+    ]
+    start_date = date.fromisoformat(drug["start_date"])
+    end_date = date.fromisoformat(drug["end_date"])
+    return PrescriptionItemDetail(
+        prescription_item_id=drug["prescription_item_id"],
+        drug_id=drug["drug_id"],
+        drug_name=drug["drug_name"],
+        drug_name_raw=drug["drug_name_raw"],
+        ingredient_name=drug["ingredient_name"],
+        has_public_data=drug["has_public_data"],
+        dose_per_time=drug["dose_per_time"],
+        times_per_day=drug["times_per_day"],
+        total_days=drug["total_days"],
+        start_date=start_date,
+        end_date=end_date,
+        remaining_days=remaining_days(start_date, end_date, drug["total_days"], today),
+        is_as_needed=drug["is_as_needed"],
+        condition_summary=drug["condition_summary"],
+        schedule_status=drug["schedule_status"],
+        reason=drug_reason(drug["doses"]),
+        doses=doses,
+    )
+
+
+async def guide_statuses(prescription_id: int) -> GuideStatusPair:
+    """복약·생활습관 가이드 상태 (7-1 값). 행이 없으면 None."""
+    statuses = {g.guide_type: g.status.value for g in await Guide.filter(prescription_id=prescription_id)}
+    return GuideStatusPair(
+        medication_status=statuses.get(GuideType.MEDICATION),
+        lifestyle_status=statuses.get(GuideType.LIFESTYLE),
+    )
+
+
+async def get_prescription_detail(
+    prescription_id: int, *, user_id: int, today: date | None = None
+) -> PrescriptionDetailResponse:
+    """처방 상세 (명세 5장 GET /prescriptions/{prescription_id}).
+
+    get_confirmed_prescription()과 같은 load_prescription()·_build_drug()로 읽어 화면과 가이드가 같은 값을 씁니다.
+    없거나 다른 회원의 처방이면 PrescriptionNotFoundError.
+    """
+    prescription = await load_prescription(prescription_id)
+    if prescription is None or prescription.user_id != user_id:  # type: ignore[attr-defined]
+        raise PrescriptionNotFoundError(prescription_id)
+
+    today = today or kst_today()
+    items = [build_item_detail(i, today) for i in sorted(prescription.items, key=lambda i: i.id)]
+    created_at = prescription.created_at.astimezone(config.TIMEZONE)
+    # 처방에는 약이 1개 이상 있지만(create_prescription 검사), 없을 때도 터지지 않게 등록일로 둡니다
+    start_date = min((i.start_date for i in items), default=created_at.date())
+    end_date = max((i.end_date for i in items), default=created_at.date())
+
+    return PrescriptionDetailResponse(
+        prescription_id=prescription.id,
+        source=prescription.source.value,
+        hospital_name=prescription.hospital_name,
+        prescribed_date=prescription.prescribed_date,
+        memo=prescription.memo,
+        created_at=created_at,
+        start_date=start_date,
+        end_date=end_date,
+        is_active=any(i.end_date >= today for i in items),  # 5-0 '복용 중'
+        uses_default_routine=True,  # 1차는 항상 기본 일과 (USER-013은 2차)
+        guide=await guide_statuses(prescription.id),
+        items=items,
+    )
