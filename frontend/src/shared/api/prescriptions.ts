@@ -65,3 +65,44 @@ export interface ManualPrescriptionCreated {
 
 export const createManualPrescription = (body: ManualPrescriptionInput) =>
   api<ManualPrescriptionCreated>("/prescriptions", { method: "POST", body });
+
+
+// ---- 5장 GET /prescriptions?tab= (내 약 목록) ----
+export interface PrescriptionListItem {
+  prescription_item_id: number;
+  drug_id: number | null;
+  drug_name: string;
+  ingredient_name: string | null;
+  has_public_data: boolean;
+  condition_summary: string;
+  remaining_days: number;
+  is_as_needed: boolean;
+  schedule_status: "ok" | "needs_check" | null;
+  reason: "meal_unknown" | "timing_unknown" | null;
+}
+
+export interface PrescriptionSummary {
+  prescription_id: number;
+  source: "ocr" | "manual";
+  hospital_name: string | null;
+  prescribed_date: string | null;
+  created_at: string;
+  start_date: string;
+  end_date: string;
+  drug_count: number;
+  needs_check_count: number;
+  guide_status: string | null;
+  items: PrescriptionListItem[];
+}
+
+export interface PrescriptionListResponse {
+  items: PrescriptionSummary[]
+  page: number;
+  size: number;
+  total: number;
+}
+
+export type PrescriptionTab = "active" | "ended";
+
+export const getPrescriptions = (tab: PrescriptionTab) =>
+  api<PrescriptionListResponse>(`/prescriptions?tab=${tab}`);

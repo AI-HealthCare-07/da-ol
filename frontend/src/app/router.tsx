@@ -6,6 +6,7 @@ import { HomePage } from "@/pages/home";
 import { KakaoCallbackPage, LoginPage } from "@/pages/login";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
+import { MedsPage } from "@/pages/meds";
 import Placeholder from "@/shared/ui/Placeholder";
 
 // 화면 번호는 와이어프레임(docs/planning/daol_wireframe.md) 기준
@@ -26,7 +27,7 @@ export const router = createBrowserRouter([
         element: <AppLayout />, // 헤더 + 하단 탭 + 챗봇 버튼
         children: [
           { path: "/", element: <HomePage />, handle: { tab: "home" } }, // A-2
-          { path: "/meds", element: <Placeholder code="C-1" title="내 약" />, handle: { tab: "meds" } },
+          { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <Placeholder code="D-1" title="가이드" />, handle: { tab: "guides" } },
           { path: "/my", element: <Placeholder code="E-1" title="마이페이지" />, handle: { tab: "my" } },
         ],
