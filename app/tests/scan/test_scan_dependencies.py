@@ -5,7 +5,9 @@ from app.dependencies.scan import NotConnected, get_scan_deps
 from app.dtos.scan import DocType
 from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
+from app.services.file_store import LocalFileStore
 from app.services.instruction_parser import RuleInstructionParser
+from app.services.scan_files import ScanPageFiles
 from app.services.structurer import ClaudeStructurer
 
 
@@ -21,12 +23,33 @@ def api_key(monkeypatch):
     scan_deps._structurer.cache_clear()
 
 
-async def test_get_scan_deps_builds_real_parts():
-    deps = get_scan_deps()
+@pytest.fixture
+def store(tmp_path):
+    return LocalFileStore(tmp_path)
+
+
+async def test_get_scan_deps_builds_real_parts(store):
+    deps = get_scan_deps(store)
 
     assert isinstance(deps.repo, ScanRepository)
     assert isinstance(deps.catalog, DrugRepository)
     assert isinstance(deps.instructions, RuleInstructionParser)
+    assert isinstance(deps.files, ScanPageFiles)  # 원본 삭제가 파일 저장소에 연결됨(#65)
+
+
+async def test_repo_reads_page_images_from_store(store):
+    await store.save("scans/x/page-1.png", b"png")
+
+    assert await get_scan_deps(store).repo._read_file("scans/x/page-1.png") == b"png"
+
+
+def test_ocr_not_connected_without_clova_settings(monkeypatch):
+    monkeypatch.setattr(scan_deps.config, "CLOVA_OCR_URL", "")
+    scan_deps._ocr.cache_clear()
+    try:
+        assert isinstance(scan_deps._ocr(), NotConnected)
+    finally:
+        scan_deps._ocr.cache_clear()
 
 
 async def test_not_connected_parts_raise():
@@ -40,19 +63,19 @@ async def test_not_connected_parts_raise():
         await part.read_page(b"")
 
 
-def test_llm_is_claude_structurer_and_shared_when_key_set(api_key):
+def test_llm_is_claude_structurer_and_shared_when_key_set(api_key, store):
     api_key("test-key-not-real")  # 객체만 만들고 API는 부르지 않음
 
-    first, second = get_scan_deps(), get_scan_deps()
+    first, second = get_scan_deps(store), get_scan_deps(store)
 
     assert isinstance(first.llm, ClaudeStructurer)
     assert first.llm is second.llm  # 요청마다 새로 만들면 동시 호출 제한이 사라짐
 
 
-def test_llm_not_connected_without_key(api_key):
+def test_llm_not_connected_without_key(api_key, store):
     api_key("")
 
-    assert isinstance(get_scan_deps().llm, NotConnected)
+    assert isinstance(get_scan_deps(store).llm, NotConnected)
 
 
 def test_fill_default_meals_adapter_fills_dict_doses():

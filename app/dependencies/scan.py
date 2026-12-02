@@ -1,7 +1,9 @@
 """scan 라우터가 쓰는 의존성. `Depends(get_scan_deps)`로 scan_service에 넘길 부품 묶음을 만듭니다."""
 
 from functools import lru_cache
+from typing import Annotated
 
+from fastapi import Depends
 from tortoise import timezone
 
 from app.core import config
@@ -10,17 +12,20 @@ from app.dtos.prescription import DoseIn
 from app.dtos.scan import DocType
 from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
+from app.services.clova_ocr import ClovaOcrClient
+from app.services.file_store import FileStore, get_file_store
 from app.services.instruction_parser import RuleInstructionParser
 from app.services.prescription_service import create_prescription, fill_default_meals
-from app.services.scan_service import Deps, Structurer
+from app.services.scan_files import ScanPageFiles
+from app.services.scan_service import Deps, OcrClient, Structurer
 from app.services.structurer import ClaudeStructurer
 
 
 class NotConnected:
-    """아직 연결되지 않은 부품의 자리 채움 객체.
+    """설정이 없어 연결하지 못한 부품의 자리 채움 객체.
 
-    OCR·파일 저장소의 실제 구현은 뒤에 연결됩니다(예: FileStore는 #65). LLM 키가 없는 환경(CI 등)에서는
-    LLM 정리기 자리에도 씁니다. 호출되면 조용히 넘어가지 않고 RuntimeError를 냅니다.
+    CLOVA·LLM 키가 없는 환경(CI 등)에서 OCR·LLM 정리기 자리에 씁니다. 호출되면 조용히 넘어가지 않고
+    RuntimeError를 내고, 읽기 작업은 ocr_failed로 끝납니다.
     """
 
     async def read_page(self, image: bytes):
@@ -41,14 +46,33 @@ def _structurer() -> Structurer:
     return ClaudeStructurer(build_llm_client())
 
 
-def get_scan_deps() -> Deps:
+@lru_cache(maxsize=1)
+def _ocr() -> OcrClient:
+    """CLOVA 클라이언트도 하나만 만들어 HTTP 연결을 나눠 씁니다. 주소·키가 없으면 읽기 작업이 ocr_error로 끝나요."""
+    if not config.CLOVA_OCR_URL or not config.CLOVA_OCR_SECRET:
+        return NotConnected()
+    return ClovaOcrClient.from_config(config)
+
+
+@lru_cache(maxsize=1)
+def _file_store() -> FileStore:
+    return get_file_store(config)  # FILE_STORE_BACKEND=local(폴더)/s3
+
+
+def get_file_store_dep() -> FileStore:
+    """원본 파일 저장소. 테스트에서 dependency_overrides로 임시 폴더 저장소로 바꿀 수 있게 의존성으로 둠."""
+    return _file_store()
+
+
+def get_scan_deps(store: Annotated[FileStore, Depends(get_file_store_dep)]) -> Deps:
+    repo = ScanRepository(read_file=store.read)
     return Deps(
-        repo=ScanRepository(),
-        ocr=NotConnected(),
+        repo=repo,
+        ocr=_ocr(),
         llm=_structurer(),
         catalog=DrugRepository(),
         instructions=RuleInstructionParser(),
-        files=NotConnected(),
+        files=ScanPageFiles(store, repo.page_paths),
         now=timezone.now,
     )
 
