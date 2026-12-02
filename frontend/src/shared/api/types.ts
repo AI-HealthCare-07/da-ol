@@ -60,7 +60,16 @@ export interface HomeResponse {
   next_dose: { scheduled_time: string; slot_label: string | null } | null;
   slots: HomeSlot[];
   as_needed_items: { prescription_item_id: number; drug_name: string; dose_text: string; condition_summary: string }[];
-  schedule_check_items: unknown[];
+  schedule_check_items: {
+    prescription_id: number;
+    prescription_item_id: number;
+    drug_name: string;
+    dose_text: string;
+    condition_summary: string;
+    schedule_status: "needs_check";
+    reason: "meal_unknown" | "timing_unknown";
+    conditions?: { condition_id: number; dose_no: number; reason: string; timing: string | null; offset_min: number | null }[];
+  }[];
   generating_guides: { prescription_id: number; hospital_name: string | null }[];
 }
 
