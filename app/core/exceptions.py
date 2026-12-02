@@ -96,6 +96,8 @@ FIELD_MESSAGES: dict[str, str] = {
     "float_parsing": "숫자를 입력해 주세요",
     "float_type": "숫자를 입력해 주세요",
     "decimal_parsing": "숫자를 입력해 주세요",
+    "decimal_max_places": "소수 {decimal_places}자리까지 입력해 주세요",
+    "decimal_max_digits": "너무 큰 숫자예요",
     "bool_parsing": "참/거짓 값이 아니에요",
     "json_invalid": "요청 형식이 맞지 않아요",
 }

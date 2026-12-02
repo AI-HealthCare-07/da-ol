@@ -6,7 +6,7 @@
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import BackgroundTasks
 from tortoise.backends.base.client import BaseDBAsyncClient
@@ -17,6 +17,16 @@ from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 
 logger = logging.getLogger(__name__)
+
+# 7-1 비고 30초 규칙. '만드는 중'인데 updated_at에서 이만큼 지나면 실패로 봅니다(7-1 조회·홈이 같이 씀)
+GUIDE_TIMEOUT = timedelta(seconds=30)
+IN_PROGRESS_STATUSES = (GuideStatus.GENERATING, GuideStatus.VERIFYING)
+
+
+def is_guide_timed_out(status: GuideStatus, updated_at: datetime, now: datetime | None = None) -> bool:
+    """만드는 중(generating·verifying)인데 updated_at에서 30초가 넘게 지났으면 True. 판단만 하고 상태는 failed로 변경되지 않습니다."""
+    now = now or datetime.now(config.TIMEZONE)
+    return status in IN_PROGRESS_STATUSES and now - updated_at > GUIDE_TIMEOUT
 
 
 async def start_guide_generation(
