@@ -16,7 +16,7 @@ from tortoise.transactions import in_transaction
 from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
-from app.models.enums import GuideStatus, IntakeStatus
+from app.models.enums import GuideStatus, GuideType, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
@@ -192,6 +192,17 @@ class HomeTest(TestCase):
             status=GuideStatus.GENERATING, updated_at=NOW - timedelta(seconds=31)
         )
         assert (await self.home()).generating_guides == []
+
+    async def test_generating_guides_keeps_prescription_if_one_guide_is_fresh(self):
+        created = await self.create([drug_line("다올정 10mg")])
+        # 복약 가이드만 31초 전으로 (생활습관 가이드는 방금 만든 그대로)
+        await Guide.filter(prescription_id=created.prescription_id, guide_type=GuideType.MEDICATION).update(
+            updated_at=NOW - timedelta(seconds=31)
+        )
+
+        result = await self.home()
+
+        assert [g.prescription_id for g in result.generating_guides] == [created.prescription_id]
 
     # ---- API ----
     async def get(self, params: dict[str, str]):
