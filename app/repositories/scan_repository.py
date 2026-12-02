@@ -202,6 +202,30 @@ class ScanRepository:
         )
         return [(page_no, await self._read_file(path)) for page_no, path in pages]
 
+    async def page_image(self, scan_id: int, page_no: int) -> tuple[str, bytes] | None:
+        """원본 보기(GET .../pages/{page_no}/image)용 (image_path, 바이트). 없는 페이지·이미 지운 페이지면 None."""
+        if self._read_file is None:
+            raise RuntimeError("ScanRepository에 read_file(FileStore)이 연결되지 않았어요")
+        path = (
+            await DocumentPage.filter(document_id=scan_id, page_no=page_no, deleted_at__isnull=True)
+            .first()
+            .values_list("image_path", flat=True)
+        )
+        if path is None:
+            return None
+        try:
+            return path, await self._read_file(path)
+        except FileNotFoundError:  # 행은 남았는데 파일이 지워진 경우(삭제 도중 등)
+            return None
+
+    async def page_paths(self, scan_id: int) -> list[str]:
+        """문서의 원본·페이지 이미지 경로(중복 없이). 원본 삭제(ScanPageFiles)가 씁니다.
+
+        이미 지운 페이지도 넣습니다. 지우다 실패했으면 다음 정리 때 다시 지워야 하고, 없는 파일은 그냥 넘어가요.
+        """
+        rows = await DocumentPage.filter(document_id=scan_id).order_by("page_no").values_list("file_path", "image_path")
+        return list(dict.fromkeys(path for row in rows for path in row))
+
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None:
         # 읽는 중(uploaded)일 때만 저장. OCR 도중 회원이 취소하면 expire()가 비운 뒤에 다시 저장돼
         # 만료 문서에 가린 줄이 남는 것을 막음(NFR-004, #96 리뷰)

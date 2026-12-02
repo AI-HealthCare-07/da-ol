@@ -251,6 +251,10 @@ class ScanRepo(Protocol):
     """Tortoise 구현은 app/repositories/scan_repository.py. conn이 있으면 그 트랜잭션 안에서 실행."""
 
     def transaction(self) -> AbstractAsyncContextManager[Any]: ...  # in_transaction()
+    async def count_scans_since(self, user_id: int, since: datetime) -> int: ...  # 하루 20회(expired 포함)
+    async def create_scan(
+        self, user_id: int, doc_type: DocType, now: datetime, pages: list[Any]
+    ) -> ScanDoc: ...  # pages: scan_repository.NewPage (파일은 먼저 저장)
     async def get(self, scan_id: int, *, for_update: bool = False, conn: Any = None) -> ScanDoc: ...
     async def set_step(self, scan_id: int, step: ScanStep) -> None: ...
     async def set_reprocessing(self, scan_id: int, doc_type: DocType, now: datetime, *, conn: Any = None) -> None: ...
@@ -261,6 +265,7 @@ class ScanRepo(Protocol):
         self, scan_id: int, *, conn: Any = None
     ) -> None: ...  # status=expired, parsed_result·masked_lines=NULL
     async def page_images(self, scan_id: int) -> list[tuple[int, bytes]]: ...
+    async def page_image(self, scan_id: int, page_no: int) -> tuple[str, bytes] | None: ...  # (image_path, 바이트)
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None: ...  # medical_documents.masked_lines
     async def load_masked_lines(self, scan_id: int) -> list[dict]: ...
     async def mark_pages_deleted(self, scan_id: int, now: datetime) -> None: ...
@@ -664,6 +669,30 @@ def ocr_done_response(
         pages=[ScanPage(page_no=i + 1) for i in range(doc.page_count)],
         **{**parsed, "drugs": drugs},
     )
+
+
+# ---------------------------------------------------------------------------
+# GET /scans/{scan_id}/pages/{page_no}/image
+# ---------------------------------------------------------------------------
+IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png"}
+
+
+async def get_page_image(deps: Deps, scan_id: int, page_no: int, user_id: int) -> tuple[bytes, str]:
+    """원본 페이지 이미지 (바이트, Content-Type). 페이지 이미지는 업로드 때 만들어 두므로 409는 나지 않습니다.
+
+    확정·취소·만료로 지웠거나 3시간이 지났으면 DOCUMENT_EXPIRED, 없는 페이지는 NOT_FOUND.
+    """
+    doc = await deps.repo.get(scan_id)
+    require_owner(doc, user_id)
+    codes = _error_codes()
+    gone = doc.status in (DocumentStatus.CONFIRMED, DocumentStatus.EXPIRED) or deps.now() >= doc.image_delete_due_at
+    if gone or not doc.pages_left:
+        raise ScanStateError(codes.DOCUMENT_EXPIRED)  # 정리 작업이 아직 안 돌았어도 3시간이 지나면 보여 주지 않음
+    found = await deps.repo.page_image(scan_id, page_no)
+    if found is None:
+        raise ScanStateError(codes.NOT_FOUND)
+    path, image = found
+    return image, IMAGE_TYPES.get(path.rsplit(".", 1)[-1].lower(), "application/octet-stream")
 
 
 # ---------------------------------------------------------------------------

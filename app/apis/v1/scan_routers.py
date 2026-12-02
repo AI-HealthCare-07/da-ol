@@ -13,13 +13,14 @@ from starlette.concurrency import run_in_threadpool
 
 from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
-from app.dependencies.scan import get_create_prescription, get_fill_default_meals, get_scan_deps
+from app.dependencies.scan import get_create_prescription, get_file_store_dep, get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
 from app.dtos.prescription import PrescriptionCreated
 from app.dtos.scan import (
     ConfirmRequest,
     ConfirmResponse,
     DocType,
+    ScanCreatedResponse,
     ScanDocTypeRequest,
     ScanDocTypeResponse,
     ScanEditRequest,
@@ -27,9 +28,12 @@ from app.dtos.scan import (
     ScanStatusResponse,
 )
 from app.models.users import User
+from app.repositories.scan_repository import kst_day_start
 from app.services import scan_service
+from app.services.file_store import FileStore
 from app.services.prescription_service import PrescriptionValidationError
-from app.services.scan_service import Deps, ScanStateError, ScanValidationError
+from app.services.scan_files import NewScan, start_scan
+from app.services.scan_service import DAILY_SCAN_LIMIT, Deps, ScanStateError, ScanValidationError
 from app.services.scan_upload import UploadError, prepare_pages, read_uploads
 
 scan_router = APIRouter(tags=["scans"])
@@ -62,16 +66,27 @@ def validation_error(fields: dict[str, str]) -> AppError:
     )
 
 
-@scan_router.post("/scans", status_code=status.HTTP_202_ACCEPTED)
+RATE_LIMIT_MESSAGE = "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요"
+
+
+@scan_router.post("/scans", status_code=status.HTTP_202_ACCEPTED, response_model=ScanCreatedResponse)
 async def upload_scan(
-    _user: Annotated[User, Depends(get_request_user)],
+    user: Annotated[User, Depends(get_request_user)],
     files: Annotated[list[UploadFile], File(description="jpg·png·pdf, 1개 10MB·합계 30MB, 올린 순서대로 페이지 번호")],
     doc_type: Annotated[DocType, Form(description="prescription(처방전) / pill_envelope(약봉투)")],
+    background_tasks: BackgroundTasks,
+    deps: Annotated[Deps, Depends(get_scan_deps)],
+    store: Annotated[FileStore, Depends(get_file_store_dep)],
 ):
     """처방전·약봉투 파일 업로드 → 읽기 시작 (OCR-001·002, B-1)
 
-    파일 크기·형식·암호·손상·페이지 수 검사는 요청을 받을 때 끝내고(6장 비고), 통과한 경우에만 202를 돌려줍니다.
+    하루 20회 확인 → 파일 검사(크기·형식·암호·손상·페이지 수) → 파일 저장(FileStore) → 문서·페이지 행 →
+    읽기 작업(run_scan_job)을 BackgroundTasks로 시작 → 202. 검사를 통과한 경우에만 행을 만듭니다(6장 비고).
     """
+    now = deps.now()
+    # 하루 20회(취소·만료 포함). 파일 검사보다 먼저 해서 막힐 요청에 PDF를 그리지 않음
+    if await deps.repo.count_scans_since(user.id, kst_day_start(now)) >= DAILY_SCAN_LIMIT:
+        raise AppError(status.HTTP_429_TOO_MANY_REQUESTS, ErrorCode.RATE_LIMITED, RATE_LIMIT_MESSAGE)
     try:
         uploaded = await read_uploads(files)
         # PDF 그리기는 무거운 일반 함수라 스레드에서 돌림. 이벤트 루프에서 바로 부르면 그리는 동안
@@ -80,10 +95,17 @@ async def upload_scan(
     except UploadError as e:
         raise upload_error(e) from None  # 파일 내용은 메시지·로그에 남기지 않음
 
-    # TODO(다음 단계): pages·doc_type으로 하루 20회 제한(RATE_LIMITED) 확인 → 문서·페이지 저장
-    # (scan_repository·FileStore) → run_scan_job 시작 → 202. 그 전까지 검사를 통과하면 501
-    del pages, doc_type
-    return not_implemented()
+    # 저장·행 만들기 중 실패하면 저장한 파일을 지우고 500(start_scan)
+    doc = await start_scan(store, deps.repo.create_scan, NewScan(user.id, doc_type, now, uploaded, pages))
+    background_tasks.add_task(scan_service.run_scan_job, deps, doc.scan_id)  # 응답을 보낸 뒤 시작
+    return ScanCreatedResponse(
+        scan_id=doc.scan_id,
+        status=doc.status,
+        step=doc.step,
+        doc_type=doc.doc_type,
+        page_count=doc.page_count,
+        image_delete_due_at=doc.image_delete_due_at,
+    )
 
 
 @scan_router.get("/scans/{scan_id}", status_code=status.HTTP_200_OK, response_model=ScanStatusResponse)
@@ -136,10 +158,27 @@ async def update_scan(
         raise state_error(e) from None
 
 
-@scan_router.get("/scans/{scan_id}/pages/{page_no}/image", status_code=status.HTTP_200_OK)
-async def get_scan_page_image(scan_id: int, page_no: int, _user: Annotated[User, Depends(get_request_user)]):
-    """원본 페이지 이미지, `Cache-Control: no-store` (OCR-004, B-2)"""
-    return not_implemented()
+@scan_router.get(
+    "/scans/{scan_id}/pages/{page_no}/image",
+    status_code=status.HTTP_200_OK,
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}, "image/png": {}}}},
+)
+async def get_scan_page_image(
+    scan_id: int,
+    page_no: int,
+    user: Annotated[User, Depends(get_request_user)],
+    deps: Annotated[Deps, Depends(get_scan_deps)],
+):
+    """원본 페이지 이미지, `Cache-Control: no-store` (OCR-004, B-2)
+
+    S3여도 공개 주소를 주지 않고 서버가 읽어서 내려줍니다(11/27 안건 3).
+    """
+    try:
+        image, media_type = await scan_service.get_page_image(deps, scan_id, page_no, user.id)
+    except ScanStateError as e:
+        raise state_error(e) from None
+    return Response(content=image, media_type=media_type, headers={"Cache-Control": "no-store"})
 
 
 @scan_router.post("/scans/{scan_id}/confirm", status_code=status.HTTP_201_CREATED, response_model=ConfirmResponse)
