@@ -130,6 +130,9 @@ export default function ManualEntryPage() {
 
   const errors = drugs.map((d) => validate(d, today));
   const canSubmit = !saving && drugs.length <= 20 && errors.every((e) => Object.keys(e).length === 0);
+  // 버튼이 꺼진 이유를 한 줄로 보여 줍니다 (첫 번째로 걸린 약·칸)
+  const blockIndex = errors.findIndex((e) => Object.keys(e).length > 0);
+  const blockReason = blockIndex >= 0 ? `약 ${blockIndex + 1}: ${Object.values(errors[blockIndex])[0]}` : "";
 
   const update = (key: number, patch: Partial<DraftDrug>) =>
     setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -177,6 +180,7 @@ export default function ManualEntryPage() {
       )}
 
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+        {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
         <button
           onClick={submit}
           disabled={!canSubmit}
