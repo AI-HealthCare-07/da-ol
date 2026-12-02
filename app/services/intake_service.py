@@ -1,7 +1,7 @@
 """하루치 복용 기록 (명세 4장 GET /intakes?date=). 담당: 민정
 
 - get_daily_intakes(): GET /intakes와 GET /home?date=(5장, 설아)가 같이 부름
-- get_day_summary(): 그날 먹은 수 / 전체 수. PATCH /intakes(재경)도 같이 씀
+- get_day_summary(): 그날 먹은 수 / 전체 수(필요시 약 제외). PATCH /intakes, GET /home의 week도 같은 기준
 """
 
 from datetime import date, datetime, timedelta
@@ -60,7 +60,7 @@ async def get_daily_intakes(
     3. slots: scheduled_time이 같은 기록끼리 묶음, 필요시 약 기록은 빼기
     4. as_needed_items: 그날 복용 중인 필요시 약
     5. schedule_check_items: 오늘만, 복용 중이면서 dose_schedules.status = needs_check인 약
-    6. day_summary(get_day_summary), flower(그날 daily_flowers 행이 있는지)
+    6. day_summary(get_day_summary()), flower(그날 daily_flowers 행이 있는지)
 
     커밋하지 않습니다. 2번 때문에 조회 API지만 부른 API가 커밋합니다.
     now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
@@ -93,11 +93,7 @@ async def get_daily_intakes(
         slots=slots,
         as_needed_items=await _as_needed_items(conn, user_id, log_date),
         schedule_check_items=await _schedule_check_items(conn, user_id, today) if log_date == today else [],
-        day_summary=DaySummary(
-            log_date=log_date,
-            done_count=sum(1 for log in logs if log.status == IntakeStatus.TAKEN),
-            total_count=len(logs),
-        ),
+        day_summary=await get_day_summary(conn, user_id, log_date),
         flower=Flower(bloomed=await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).exists()),
     )
 
@@ -220,5 +216,10 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
 
 
 async def get_day_summary(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> DaySummary:
-    """그날 필요시 약을 뺀 복용 기록의 taken 수 / 전체 수. 꽃 판정 기준과 같습니다(4장 PATCH /intakes 비고)."""
-    raise NotImplementedError
+    """그날 필요시 약을 뺀 복용 기록의 taken 수 / 전체 수. 꽃 판정과 GET /home week가 같은 기준을 씁니다."""
+    logs = IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False).using_db(conn)
+    return DaySummary(
+        log_date=log_date,
+        done_count=await logs.filter(status=IntakeStatus.TAKEN).count(),
+        total_count=await logs.count(),
+    )

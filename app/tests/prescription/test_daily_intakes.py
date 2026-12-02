@@ -15,8 +15,9 @@ from app.models.drugs import Drug
 from app.models.enums import DrugDataSource, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
+from app.models.prescriptions import PrescriptionItem
 from app.models.users import User
-from app.services.intake_service import IntakeDateOutOfRangeError, get_daily_intakes
+from app.services.intake_service import IntakeDateOutOfRangeError, get_daily_intakes, get_day_summary
 from app.services.prescription_service import create_prescription
 
 KST = config.TIMEZONE
@@ -194,6 +195,23 @@ class DailyIntakesTest(TestCase):
 
         assert result.day_summary.log_date == TODAY
         assert (result.day_summary.done_count, result.day_summary.total_count) == (1, 3)
+
+    async def test_get_day_summary_skips_as_needed_logs(self):
+        """PATCH /intakes·GET /home week도 쓰는 공용 함수. 필요시 체크 기록(2차)은 세지 않음."""
+        await self.create([drug_line("다올정"), as_needed_line("햇살정")])
+        await self.set_status(TODAY, time(8, 30), IntakeStatus.TAKEN, NOW)
+        as_needed = await PrescriptionItem.get(drug_name_raw="햇살정")
+        await IntakeLog.create(
+            user_id=self.user.id, prescription_item_id=as_needed.id, log_date=TODAY, scheduled_time=None,
+            dose_text="1정", is_as_needed=True, status=IntakeStatus.TAKEN, taken_at=NOW,
+        )  # fmt: skip
+
+        async with in_transaction() as conn:
+            summary = await get_day_summary(conn, self.user.id, TODAY)
+            other = await get_day_summary(conn, self.other.id, TODAY)
+
+        assert (summary.log_date, summary.done_count, summary.total_count) == (TODAY, 1, 3)
+        assert (other.done_count, other.total_count) == (0, 0)
 
     async def test_flower_reads_daily_flowers_row(self):
         assert (await self.get(TODAY)).flower.bloomed is False

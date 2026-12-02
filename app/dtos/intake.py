@@ -1,7 +1,7 @@
 """하루치 복용 기록 응답 모양 (명세 4장 GET /intakes?date=). 담당: 민정
 
-설아님 `GET /home?date=`(5장)가 같은 칸을 그대로 담고, 재경님 `PATCH /intakes`(4장) 응답이
-`DaySummary`·`Flower` 모양을 같이 씁니다. 칸을 바꾸면 명세 4장과 두 분께 알려 주세요.
+설아님 `GET /home?date=`(5장)가 같은 칸을 그대로 담고, `PATCH /intakes`(4장, 민정) 응답이
+`DaySummary`·`Flower` 모양을 같이 씁니다. 칸을 바꾸면 명세 4장과 설아님께 알려 주세요.
 """
 
 from datetime import date, datetime
@@ -72,7 +72,7 @@ class DaySummary(BaseModel):
 
 
 class Flower(BaseModel):
-    """그날 daily_flowers 행이 있는지. 피우기·지우기 판정은 PATCH /intakes(재경님 judge_flower())."""
+    """그날 daily_flowers 행이 있는지. 피우기·지우기 판정은 judge_flower()(재경님)."""
 
     bloomed: bool
 
