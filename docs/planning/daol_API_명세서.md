@@ -104,7 +104,7 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 생활습관·질환 자료 근거는 `rag_document_id` (7-1 비고) |
+| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 질환 자료 근거(2차)는 `rag_document_id` (7-1 비고) |
 | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
 | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. 사용량 차감 규칙은 2차(CHAT-006) |
 
@@ -225,8 +225,8 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | 처방 저장 함수 | 민정 | `create_prescription()` 하나로 처방·약·복용 조건 저장, 기본 일과로 `dose_schedules` 계산, `intake_logs` 생성, `start_guide_generation()` 호출까지 한 번에 처리합니다. OCR 확정과 직접 입력이 모두 이 함수를 부르므로 저장 로직이 두 벌로 갈라지지 않습니다 |
 | 공공데이터 `drugs` 적재 | 유정 | RAG용 e약은요 데이터를 받을 때 `drugs` 테이블에도 함께 넣습니다. 같은 데이터를 두 번 받지 않도록 한 파이프라인으로 처리합니다 |
 | 개인정보 가리기 함수 | 채민 | `mask_text()`: OCR 결과·챗봇 질문을 저장하거나 LLM에 보내기 전에 이름·주민등록번호·환자번호·면허번호·연락처를 가립니다(NFR-004). OCR(6장)과 챗봇(7-6)이 같은 함수를 씁니다 |
-| 백엔드 배포 | 민정 | EC2 + Docker Compose (NFR-007). 서버 주소는 `https://api.daol.site`(11/23 도메인 구매): EC2에 Elastic IP를 붙이고, Nginx에 Let's Encrypt 인증서를 붙입니다(DNS `api` A 레코드는 설아). 프론트가 Vercel rewrites로 `/api/*`를 넘겨받는 구조라 CORS credentials 설정은 하지 않습니다(4-1) |
-| 프론트 배포 | 설아 | Vercel. `vercel.json` rewrites로 `/api/:path*`를 `https://api.daol.site/api/:path*`로 넘겨 같은 주소처럼 씁니다(4-1). 로컬 개발도 개발 서버 프록시로 같은 방식을 씁니다. 첫 배포 때 30MB 업로드·챗봇 SSE가 프록시를 통과하는지 테스트하고, 막히면 4-1 Plan B로 바꿉니다 |
+| 백엔드 배포 | 민정 | EC2 + Docker Compose (NFR-007). 주소는 `https://daol.site` 하나입니다(11/23 도메인 구매): EC2에 Elastic IP를 붙이고, Nginx에 Let's Encrypt 인증서를 붙입니다(DNS A 레코드는 설아). Nginx가 프론트 빌드 파일을 내보내고 `/api/`만 FastAPI로 넘겨서 화면과 API가 같은 주소이므로 CORS credentials 설정은 하지 않습니다(4-1, ARCHITECTURE D2) |
+| 프론트 배포 | 설아 | EC2의 Nginx가 빌드 파일(`npm run build` → `dist`)을 내보냅니다(모든 주소 → `index.html`). API는 같은 주소의 상대 경로 `/api/v1/...`로 부릅니다(4-1). 로컬 개발은 개발 서버 프록시(`/api` → `localhost:8000`)로 같은 구조를 씁니다. 30MB 업로드·챗봇 SSE는 Nginx 설정(`client_max_body_size 30M`, SSE 버퍼링 끄기·대기 시간)으로 챙깁니다(ARCHITECTURE D2·6장, 11/27 회의 안건 1) |
 
 ---
 
@@ -268,11 +268,11 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 
 | 항목 | 값 |
 | --- | --- |
-| 쿠키 | `refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=1209600`(14일). `Domain`은 넣지 않습니다(호스트 전용 쿠키). 브라우저는 HTTPS인 Vercel 주소와 통신하고, Vercel → EC2 구간도 `https://api.daol.site`로 HTTPS입니다(REQ-NFR-003, 11/23 도메인 구매) |
+| 쿠키 | `refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=1209600`(14일). `Domain`은 넣지 않습니다(호스트 전용 쿠키). 브라우저는 HTTPS인 `https://daol.site`(EC2 Nginx)와 통신합니다(REQ-NFR-003, 11/23 도메인 구매) |
 | 액세스 토큰 | 응답 본문 `access_token`. 프론트는 메모리에만 보관하고 localStorage에 저장하지 않습니다 |
 | 서버 저장 | `refresh_tokens.token_hash`(SHA-256), `expires_at`(14일), `revoked_at`(무효화 시각) |
-| 배포 구조 | 프론트(Vercel)가 `/api/*` 요청을 rewrites로 EC2에 넘깁니다. 브라우저에는 같은 주소로 보여서 쿠키가 퍼스트파티가 되므로 `SameSite=Lax`로 충분하고, CORS `allow_credentials`·`credentials: "include"` 설정이 필요 없습니다. 프론트는 API를 상대 경로(`/api/v1/...`)로 부릅니다. `SameSite=None` 교차 사이트 쿠키는 사파리가 기본으로 막고 크롬도 막는 쪽이라 쓰지 않습니다(설아님 제안, 11/23) |
-| 대안(Plan B) | 첫 배포 때 30MB 업로드(6장)와 챗봇 SSE(7-6)가 프록시를 통과하지 못하면 프록시를 거치지 않고 화면 `daol.site`(Vercel), 서버 `api.daol.site`(EC2 + HTTPS, 이미 준비됨)로 바로 부릅니다. 두 주소는 같은 사이트라 `SameSite=Lax`는 유지되지만 출처(origin)가 달라서 백엔드 CORS `allow_credentials=True` + 허용 Origin 명시 + 프론트 `credentials: "include"`가 다시 필요합니다. 카카오 개발자 콘솔의 Redirect URI도 새 도메인으로 바꿉니다 |
+| 배포 구조 | EC2의 Nginx가 프론트와 `/api/`를 같은 주소(`daol.site`)로 내보냅니다(ARCHITECTURE D2, 11/27 회의 안건 1). 화면과 API가 같은 주소라 쿠키가 퍼스트파티가 되므로 `SameSite=Lax`로 충분하고, CORS `allow_credentials`·`credentials: "include"` 설정이 필요 없습니다. 프론트는 API를 상대 경로(`/api/v1/...`)로 부릅니다. `SameSite=None` 교차 사이트 쿠키는 사파리가 기본으로 막고 크롬도 막는 쪽이라 쓰지 않습니다(설아님 제안, 11/23) |
+| 대안(Plan B) | 없음. Vercel 프록시가 30MB 업로드·챗봇 SSE를 통과하지 못할 걱정을 없애려고 11/27에 Nginx로 바꿨습니다. 'Vercel + rewrites'와 'Vercel·EC2 두 주소 직접 호출(CORS credentials 필요)'은 고르지 않은 안입니다(ARCHITECTURE D2) |
 
 ### [POST] /api/v1/auth/kakao
 - 설명: 카카오 인가 코드로 로그인합니다. 처음 온 카카오 계정이면 회원을 만든 뒤 로그인합니다.
@@ -985,7 +985,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | No | 확인할 것 | 이 문서의 제안 | 같이 볼 사람 |
 | --- | --- | --- | --- |
 | 1 | ✅ 첫 로그인 응답의 `is_profile_completed` | 로그인·`GET /users/me` 응답에 넣었습니다. `false`이면 추가 정보 입력 화면으로 보내고, 그 전에는 다른 API가 `PROFILE_REQUIRED`입니다. 프론트는 앱 시작 때 `GET /users/me`로 라우팅(11/23) | 설아 |
-| 2 | 리프레시 토큰 쿠키와 동시 재발급 | 동시 재발급: ✅ 프론트 single-flight(11/23). 쿠키: Vercel rewrites로 같은 주소처럼 써서 `SameSite=Lax` 퍼스트파티 쿠키, CORS credentials 불필요(4-1). 첫 배포 때 30MB 업로드·SSE 프록시 통과를 테스트하고, 막히면 Plan B(`daol.site` / `api.daol.site`) | 설아 · 민정 |
+| 2 | 리프레시 토큰 쿠키와 동시 재발급 | 동시 재발급: ✅ 프론트 single-flight(11/23). 쿠키: ✅ Nginx가 화면과 API를 같은 주소로 내보내서 `SameSite=Lax` 퍼스트파티 쿠키, CORS credentials 불필요(4-1, ARCHITECTURE D2, 11/27) | 설아 · 민정 |
 | 3 | ✅ 건강 프로필 값 | 7-6 프롬프트에 4장 응답 이름을 그대로 쓰기로 함(11/20) | 유정 |
 | 4 | ✅ '최근 3일'의 범위 | 오늘−3일 ~ 오늘(4일치)(11/23) | 설아 |
 | 5 | ✅ 지난 날짜 `pending` → `missed` 처리 | 조회·체크 때 갱신. `GET /home?date=`도 같은 함수를 씀(11/23) | 설아 |
@@ -2068,8 +2068,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | 칸 | 설명 |
   | --- | --- |
   | `passed` | 틀린 곳이 하나도 없으면 `true` → `completed` |
-  | `fail_reasons[]` | `{type, drug_name, prescription_item_id, item_id, detail}`. 생활습관은 약에 속하지 않아 `drug_name`·`prescription_item_id`가 `null`. 약 단위 실패(아래 표의 `item_id`가 없는 실패)는 `item_id: null` |
-  | `item_checks` | 틀린 문장(`item_id`)마다 `"fallback"`. 가이드 생성 쪽이 7-1 비고 표대로 문장을 바꾸거나(복약) 빼고(생활습관) `check` 칸에 넣습니다 |
+  | `fail_reasons[]` | `{type, drug_name, prescription_item_id, item_id, detail}`. 생활습관 카드도 약 하나에 속하므로(7-1 `items[]`) `drug_name`·`prescription_item_id`를 채웁니다. 약 단위 실패(아래 표의 `item_id`가 없는 실패)는 `item_id: null` |
+  | `item_checks` | 틀린 문장(`item_id`)마다 `"fallback"`. 가이드 생성 쪽이 7-1 비고 표대로 문장을 바꾸거나(복약, 생활습관 금기 카드) 카드를 빼고(생활습관) `check` 칸에 넣습니다 |
 - 검사 규칙(1차, AI 문서 11-2):
 
   | 규칙 | 복약 | 생활습관 | 무엇을 | 실패 `type` |
@@ -2086,7 +2086,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 1차는 다시 쓰기가 없어서(1차 축소안) 검사는 가이드마다 한 번뿐이고, 틀린 문장에는 항상 `fallback`을 표시합니다. 그래서 `attempt_no`·`is_last_attempt` 입력은 두지 않습니다. 7-7 검증 호출에서도 두 인자를 빼 주세요 → 유정님 확인. 다시 쓰기는 2차에 `attempt_no`와 함께 추가합니다.
   - 약 단위 실패(`value_mismatch`·`text_number_mismatch`·`missing_value`·`missing_drug`)는 코드 틀 때문에 생기지 않아야 합니다. 생기면 7-7 합의대로 코드 오류로 기록하고 그 가이드를 `failed`로 처리합니다. 그래서 약 단위 대체 칸(`fallback_drug_ids`)은 두지 않습니다.
   - 문장을 무엇으로 바꾸는지는 7-1 비고 표를 따릅니다. 검증 함수는 표시만 하고 글은 바꾸지 않습니다.
-  - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 2차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(생활습관·질환 자료 근거)를 씁니다.
+  - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 2차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
   - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 검사 시간·실패 종류·프롬프트 버전(`guide_medication_v1` / `guide_lifestyle_v1`)을 서버 로그에 남깁니다.
   - 금지 표현·약 이름 목록은 `check_full()`(6-4)과 같은 규칙 파일(`verify_rules_v1`)을 씁니다.
@@ -2572,6 +2572,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 유정 | 채민님 #127리뷰 반영: 7-1 `공통` 금기 카드 고정 문장, 검사로 카드가 모두 빠졌을 때 문구, 7-7 생활습관 프롬프트 숫자 단위 |
 | 2026-12-01 | 유정 | 설아님 #127리뷰 반영: 7-6 `sources` 근거 설명을 약 근거(`drug_id`)와 질환 자료 근거(2차, `rag_document_id`)로 정리, 가짜 응답 API의 생활습관 예시를 7-1 카드 모양으로 |
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
+| 2026-12-01 | 설아 | 배포를 Nginx 기준으로(ARCHITECTURE D2, 11/27 회의 안건 1): 3-1 배포 두 행, 4-1 쿠키·배포 구조·Plan B 행, 열린 질문 2번. 생활습관 카드(#127)에 맞춰 1-3 `sources` 행, 5장 `verify_guide()` 출력 표 문구 수정(민정님·채민님 구역은 PR 리뷰로 확인) |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 7-1 비고에 공용 함수 이름 추가(30초 판단 `is_guide_timed_out()`, 먹는 법 문장 `build_easy_text()`) |
 | 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 5장 `get_confirmed_prescription()` 반환에 `is_oral` 추가(5-0 표·반환 예시), 가이드 먹는 법 문장은 먹는 약만 "드세요", 그 밖에는 "사용하세요" |

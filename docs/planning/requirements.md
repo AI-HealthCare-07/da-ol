@@ -1795,7 +1795,7 @@ Claude API 크레딧(1인당 월 $20) 안에서 개발·운영합니다.
 **구현 단계** 1차 · **중요도** 높음 · **구분** 필수 · **유형** 비기능 · **상태** 대기중 · **담당** —
 
 - 백엔드는 AWS EC2에 배포합니다. 백엔드와 DB(PostgreSQL + pgvector, 벡터 DB 겸용)를 각각 컨테이너로 분리하고 Docker Compose로 실행합니다.
-- 프론트엔드는 Vercel에 배포하고, /api/\* 요청을 Vercel rewrites로 EC2(https://api.daol.site, Let's Encrypt 인증서)에 넘깁니다(API 4-1). 브라우저 → Vercel → EC2 전 구간 HTTPS (REQ-NFR-003).
+- 프론트엔드 빌드 파일도 EC2의 Nginx가 내보내고, /api/\* 요청만 FastAPI로 넘깁니다. 화면과 API가 같은 주소(https://daol.site, Let's Encrypt 인증서)라 CORS credentials 설정이 필요 없습니다(API 3-1·4-1). 브라우저 → Nginx 구간 HTTPS (REQ-NFR-003).
 - 새 버전 배포와 롤백은 명령어 한 줄로 가능해야 합니다.
 
 **비고**
@@ -1803,6 +1803,7 @@ Claude API 크레딧(1인당 월 $20) 안에서 개발·운영합니다.
 - CI/CD(GitHub Actions) 도입은 일정 여유 시
 - 11/23 API 명세 교차 검증 반영: 프론트 Vercel, 벡터 DB는 pgvector라 DB 컨테이너에 포함 (API 3-1·4-1)
 - 11/23 서버 도메인 daol.site 구매: 서버 주소 api.daol.site, Vercel → EC2 구간도 HTTPS
+- 12/01 결정 반영: 프론트 배포를 Vercel에서 EC2 Nginx로 바꾸고 주소를 daol.site 하나로 정리 (출처: 11/27 회의록 안건 1, ARCHITECTURE D2)
 
 ---
 
@@ -2329,4 +2330,5 @@ Access Token이 만료되면 프론트엔드는 Refresh Token으로 새 Access T
 | 2026-11-27 | REQ-NOTI-005, REQ-NOTI-006 | 비어 있던 구분을 '추가'로 채움 | 11/27 팀장 확인 |
 | 2026-11-27 | 작성 기준 | 대표 타겟(11/19)과 문제 정의 문구(11/27)를 함께 적음 | 11/27 회의 |
 | 2026-11-27 | 전체 | 엑셀 '요구사항 정의서'·'범위 제외 (11-19)' 시트를 이 파일로 옮김. 이후 이 파일이 원본 | 팀 공지 후 확정 |
+| 2026-12-01 | REQ-NFR-007 | 프론트 배포를 Vercel에서 EC2 Nginx로 바꿈(화면과 API 같은 주소) | 11/27 회의 안건 1 |
 | 2026-12-01 | REQ-GUIDE-002 | 생활습관 가이드를 약 주의사항에서 건강 프로필에 맞는 줄을 골라 쉬운 말로 푸는 방식으로 바꿈 | 11/27 회의 안건 7 |

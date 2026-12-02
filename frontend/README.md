@@ -56,14 +56,13 @@ src/
 
 ## 정해 둔 규칙
 
-1. API는 항상 상대 경로 `/api/v1/...`로 부릅니다. 로컬은 개발 서버 프록시, 배포는 `vercel.json` rewrites가 `https://api.daol.site`로 넘깁니다. 그래서 리프레시 토큰 쿠키가 같은 사이트 쿠키로 따라갑니다(명세 4-1).
+1. API는 항상 상대 경로 `/api/v1/...`로 부릅니다. 로컬은 개발 서버 프록시, 배포는 같은 서버의 Nginx가 `/api/`를 FastAPI로 넘깁니다. 화면과 API가 같은 주소라 리프레시 토큰 쿠키가 같은 사이트 쿠키로 따라갑니다(명세 4-1, ARCHITECTURE D2).
 2. 액세스 토큰은 메모리에만 둡니다. 새로고침하면 쿠키로 재발급받습니다.
 3. 401이 여러 개 동시에 와도 재발급은 한 번만 부릅니다(single-flight).
 4. 복용 체크는 약 하나씩 `PATCH /intakes/{intake_id}`. [먹었어요]처럼 칸 전체를 체크할 때는 동시에 보내지 않고 하나씩 순서대로 보냅니다(꽃 판단이 어긋나지 않게).
 5. 본문 글자 16px 이상, 누를 수 있는 것은 최소 44×44 (`tap` 클래스).
 
-## 배포 (Vercel)
+## 배포 (EC2 Nginx)
 
-- Root Directory: `frontend`
-- Build Command: `npm run build`, Output: `dist`
-- 환경 변수: `VITE_KAKAO_CLIENT_ID`, `VITE_KAKAO_REDIRECT_URI`(`https://daol.site/auth/kakao/callback`), `VITE_USE_MOCK=false`
+- `npm run build`로 만든 `dist`를 EC2의 Nginx가 내보냅니다(모든 주소 → `index.html`, ARCHITECTURE D2·6장).
+- 빌드할 때 넣는 환경 변수(Vite는 빌드 시점에 값이 들어감): `VITE_KAKAO_CLIENT_ID`, `VITE_KAKAO_REDIRECT_URI`(`https://daol.site/auth/kakao/callback`), `VITE_USE_MOCK=false`
