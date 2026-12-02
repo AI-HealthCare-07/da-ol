@@ -11,7 +11,7 @@ from app.dtos.scan import DocType
 from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
 from app.services.instruction_parser import RuleInstructionParser
-from app.services.prescription_service import fill_default_meals
+from app.services.prescription_service import create_prescription, fill_default_meals
 from app.services.scan_service import Deps, Structurer
 from app.services.structurer import ClaudeStructurer
 
@@ -62,3 +62,8 @@ def fill_default_meal_dicts(doses: list[dict], times_per_day: int | None) -> lis
 def get_fill_default_meals():
     """GET /scans에서 끼니 기본값을 채우는 함수. 테스트에서 dependency_overrides로 바꿀 수 있게 의존성으로 둠."""
     return fill_default_meal_dicts
+
+
+def get_create_prescription():
+    """확정 때 처방을 저장하는 함수. 테스트에서 dependency_overrides로 가짜로 바꿀 수 있게 의존성으로 둠."""
+    return create_prescription

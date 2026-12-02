@@ -6,7 +6,6 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from pydantic import TypeAdapter
@@ -30,6 +29,8 @@ from app.tests.scan.fakes import (
     FakeInstructions,
     FakeOcr,
     W,
+    confirm_body,
+    created,
     edit,
     fill_meals_passthrough,
     make_deps,
@@ -348,24 +349,55 @@ def test_edit_validation_errors(body, path):
 # 확정·취소·정리
 # ---------------------------------------------------------------------------
 def test_confirm_deletes_files_after_commit_even_if_delete_fails():
+    from fastapi import BackgroundTasks
+
     deps = make_deps(files=FakeFiles(fail=True))
     run(sp.run_scan_job(deps, 42))
-    from app.dtos.scan import ConfirmRequest
-
-    body = ConfirmRequest.model_validate(
-        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
-            "confirm_request"
-        ]
-    )
     calls = []
+    tasks = BackgroundTasks()
 
     async def fake_create(conn, user_id, data, **kw):
-        calls.append((conn, kw["source"]))
-        return {"prescription_id": 88, "conditions_to_confirm": []}
+        calls.append((conn, kw["source"], kw["medical_document_id"], kw["background_tasks"]))
+        return created()
 
-    resp = run(sp.confirm_scan(deps, 42, 7, body, fake_create))
-    assert resp["prescription_id"] == 88 and calls == [("conn", "ocr")]  # 트랜잭션 연결을 넘김
+    resp = run(sp.confirm_scan(deps, 42, 7, confirm_body(), fake_create, background_tasks=tasks))
+    assert resp.prescription_id == 88
+    assert calls == [("conn", "ocr", 42, tasks)]  # 트랜잭션 연결과 BackgroundTasks를 그대로 넘김
     assert deps.repo.doc.pages_left is True  # 삭제 실패 → 정리 작업 몫
+
+
+def test_confirm_response_has_only_four_fields():
+    from fastapi import BackgroundTasks
+
+    deps = make_deps(files=FakeFiles())
+    run(sp.run_scan_job(deps, 42))
+
+    async def fake_create(conn, user_id, data, **kw):
+        return created()
+
+    resp = run(sp.confirm_scan(deps, 42, 7, confirm_body(), fake_create, background_tasks=BackgroundTasks()))
+    assert set(resp.model_dump()) == {"scan_id", "status", "prescription_id", "conditions_to_confirm"}
+    assert resp.status == DocumentStatus.CONFIRMED and resp.scan_id == 42
+    assert resp.conditions_to_confirm[0].condition_id == 5
+    assert deps.files.deleted == [42]
+
+
+def test_confirm_validation_error_keeps_doc_and_files():
+    from fastapi import BackgroundTasks
+
+    from app.services.prescription_service import PrescriptionValidationError
+
+    deps = make_deps(files=FakeFiles())
+    run(sp.run_scan_job(deps, 42))
+    fields = {"drugs[0].dose_per_time.text": "용량을 입력해 주세요"}
+
+    async def fake_create(conn, user_id, data, **kw):
+        raise PrescriptionValidationError(fields)
+
+    with pytest.raises(PrescriptionValidationError) as e:
+        run(sp.confirm_scan(deps, 42, 7, confirm_body(), fake_create, background_tasks=BackgroundTasks()))
+    assert e.value.fields == fields
+    assert deps.files.deleted == [] and deps.repo.doc.status == DocumentStatus.OCR_DONE
 
 
 def test_cancel_is_idempotent():
@@ -389,23 +421,19 @@ def test_cleanup_selection():
 
 
 def test_confirm_rejects_not_ready_and_other_user():
-    deps = make_deps()  # 아직 uploaded
-    from app.dtos.scan import ConfirmRequest
+    from fastapi import BackgroundTasks
 
-    body = ConfirmRequest.model_validate(
-        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
-            "confirm_request"
-        ]
-    )
+    deps = make_deps()  # 아직 uploaded
+    body, tasks = confirm_body(), BackgroundTasks()
 
     async def never(*a, **k):
         raise AssertionError("부르면 안 됨")
 
     with pytest.raises(sp.ScanStateError) as e:
-        run(sp.confirm_scan(deps, 42, 7, body, never))
+        run(sp.confirm_scan(deps, 42, 7, body, never, background_tasks=tasks))
     assert e.value.code == ErrorCode.DOCUMENT_NOT_READY
     with pytest.raises(sp.ScanStateError) as e:
-        run(sp.confirm_scan(deps, 42, 999, body, never))
+        run(sp.confirm_scan(deps, 42, 999, body, never, background_tasks=tasks))
     assert e.value.code == ErrorCode.NOT_FOUND
 
 

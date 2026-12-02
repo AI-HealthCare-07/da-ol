@@ -3,7 +3,7 @@
 로직은 `app/services/scan_service.py`에 있고, 여기서는 그 함수를 불러 연결합니다.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, Response, UploadFile, status
@@ -13,9 +13,12 @@ from starlette.concurrency import run_in_threadpool
 
 from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
-from app.dependencies.scan import get_fill_default_meals, get_scan_deps
+from app.dependencies.scan import get_create_prescription, get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
+from app.dtos.prescription import PrescriptionCreated
 from app.dtos.scan import (
+    ConfirmRequest,
+    ConfirmResponse,
     DocType,
     ScanDocTypeRequest,
     ScanDocTypeResponse,
@@ -25,6 +28,7 @@ from app.dtos.scan import (
 )
 from app.models.users import User
 from app.services import scan_service
+from app.services.prescription_service import PrescriptionValidationError
 from app.services.scan_service import Deps, ScanStateError, ScanValidationError
 from app.services.scan_upload import UploadError, prepare_pages, read_uploads
 
@@ -135,10 +139,24 @@ async def get_scan_page_image(scan_id: int, page_no: int, _user: Annotated[User,
     return not_implemented()
 
 
-@scan_router.post("/scans/{scan_id}/confirm", status_code=status.HTTP_201_CREATED)
-async def confirm_scan(scan_id: int, _user: Annotated[User, Depends(get_request_user)]):
+@scan_router.post("/scans/{scan_id}/confirm", status_code=status.HTTP_201_CREATED, response_model=ConfirmResponse)
+async def confirm_scan(
+    scan_id: int,
+    body: ConfirmRequest,
+    background_tasks: BackgroundTasks,
+    user: Annotated[User, Depends(get_request_user)],
+    deps: Annotated[Deps, Depends(get_scan_deps)],
+    create_prescription: Annotated[Callable[..., Awaitable[PrescriptionCreated]], Depends(get_create_prescription)],
+):
     """확정 → `create_prescription()` → 원본 삭제 (OCR-004, B-2)"""
-    return not_implemented()
+    try:
+        return await scan_service.confirm_scan(
+            deps, scan_id, user.id, body, create_prescription, background_tasks=background_tasks
+        )
+    except PrescriptionValidationError as e:
+        raise validation_error(e.fields) from None
+    except ScanStateError as e:
+        raise state_error(e) from None
 
 
 @scan_router.delete("/scans/{scan_id}", status_code=status.HTTP_204_NO_CONTENT)

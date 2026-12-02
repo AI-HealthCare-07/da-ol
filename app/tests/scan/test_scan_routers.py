@@ -32,10 +32,12 @@ def test_every_service_state_error_is_mapped_by_router():
     """서비스가 실제로 내는 상태 오류가 모두 라우터 표에 있어 500이 되지 않아야 함"""
     from dataclasses import replace
 
+    from fastapi import BackgroundTasks
+
     from app.dtos.scan import ConfirmRequest, DocumentStatus
     from app.tests.scan.fakes import make_deps, new_doc, run
 
-    body = ConfirmRequest.model_construct()
+    body, tasks = ConfirmRequest.model_construct(), BackgroundTasks()
 
     async def never(*a, **k):
         raise AssertionError("부르면 안 됨")
@@ -44,10 +46,10 @@ def test_every_service_state_error_is_mapped_by_router():
         return make_deps(doc=replace(new_doc(), status=status))
 
     calls = [
-        lambda: sp.confirm_scan(make_deps(), 42, 999, body, never),
-        lambda: sp.confirm_scan(deps_with(DocumentStatus.UPLOADED), 42, 7, body, never),
-        lambda: sp.confirm_scan(deps_with(DocumentStatus.CONFIRMED), 42, 7, body, never),
-        lambda: sp.confirm_scan(deps_with(DocumentStatus.EXPIRED), 42, 7, body, never),
+        lambda: sp.confirm_scan(make_deps(), 42, 999, body, never, background_tasks=tasks),
+        lambda: sp.confirm_scan(deps_with(DocumentStatus.UPLOADED), 42, 7, body, never, background_tasks=tasks),
+        lambda: sp.confirm_scan(deps_with(DocumentStatus.CONFIRMED), 42, 7, body, never, background_tasks=tasks),
+        lambda: sp.confirm_scan(deps_with(DocumentStatus.EXPIRED), 42, 7, body, never, background_tasks=tasks),
         lambda: sp.cancel_scan(make_deps(), 42, 999),
         lambda: sp.cancel_scan(deps_with(DocumentStatus.CONFIRMED), 42, 7),
     ]
@@ -72,21 +74,23 @@ def scan_api():
     """로그인(User id=7)·가짜 부품·끼니 채우기를 끼우고, deps를 받아 요청을 보내는 함수를 줌. 끝나면 override를 뺌."""
     from httpx import ASGITransport, AsyncClient
 
-    from app.dependencies.scan import get_fill_default_meals, get_scan_deps
+    from app.dependencies.scan import get_create_prescription, get_fill_default_meals, get_scan_deps
     from app.dependencies.security import get_request_user
     from app.main import app
     from app.models.users import User
     from app.tests.scan.fakes import fill_meals_passthrough
 
-    async def call(method: str, deps, json=None):
+    async def call(method: str, deps, json=None, *, path: str = "", create=None):
         app.dependency_overrides[get_scan_deps] = lambda: deps
+        if create is not None:
+            app.dependency_overrides[get_create_prescription] = lambda: create
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            return await client.request(method, "/api/v1/scans/42", json=json)
+            return await client.request(method, f"/api/v1/scans/42{path}", json=json)
 
     app.dependency_overrides[get_request_user] = lambda: User(id=7)
     app.dependency_overrides[get_fill_default_meals] = lambda: fill_meals_passthrough
     yield call
-    for dep in (get_request_user, get_scan_deps, get_fill_default_meals):
+    for dep in (get_request_user, get_scan_deps, get_fill_default_meals, get_create_prescription):
         app.dependency_overrides.pop(dep, None)
 
 
@@ -282,6 +286,99 @@ async def test_patch_expired_410(scan_api):
 
 async def test_patch_other_user_404(scan_api, parsed):
     response = await scan_api("PATCH", done_deps(parsed, user_id=999), {"prescribed_date": "2026-11-19"})
+
+    assert response.status_code == 404
+    assert response.json() == NOT_FOUND
+
+
+# ---------------------------------------------------------------------------
+# POST /scans/{scan_id}/confirm 라우터 (확정 201)
+# ---------------------------------------------------------------------------
+def confirm_json():
+    from app.tests.scan.fakes import confirm_body
+
+    return confirm_body().model_dump(mode="json")
+
+
+def fake_create_ok():
+    from app.tests.scan.fakes import created
+
+    async def fake_create(conn, user_id, data, **kw):
+        return created()
+
+    return fake_create
+
+
+async def test_confirm_201(scan_api, parsed):
+    response = await scan_api("POST", done_deps(parsed), confirm_json(), path="/confirm", create=fake_create_ok())
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "scan_id": 42,
+        "status": "confirmed",
+        "prescription_id": 88,
+        "conditions_to_confirm": [
+            {
+                "condition_id": 5,
+                "prescription_item_id": 3,
+                "drug_name": "가상정5mg",
+                "dose_no": 1,
+                "reason": "timing_unknown",
+            }
+        ],
+    }
+
+
+async def test_confirm_validation_422(scan_api, parsed):
+    from app.core.exceptions import VALIDATION_MESSAGE
+    from app.services.prescription_service import PrescriptionValidationError
+
+    fields = {"drugs[0].dose_per_time.text": "용량을 입력해 주세요"}
+
+    async def fake_create(conn, user_id, data, **kw):
+        raise PrescriptionValidationError(fields)
+
+    deps = done_deps(parsed)
+    response = await scan_api("POST", deps, confirm_json(), path="/confirm", create=fake_create)
+
+    assert response.status_code == 422
+    assert response.json() == {"code": "VALIDATION_ERROR", "message": VALIDATION_MESSAGE, "fields": fields}
+    assert deps.files.deleted == []  # 되돌려지고 원본도 그대로
+
+
+async def test_confirm_bad_body_422(scan_api, parsed):
+    response = await scan_api(
+        "POST", done_deps(parsed), {"drugs": [{"drug_name": "가상정"}]}, path="/confirm", create=fake_create_ok()
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert "drugs[0].total_days" in body["fields"]
+
+
+@pytest.mark.parametrize(
+    "status_name, http, code",
+    [
+        ("UPLOADED", 409, "DOCUMENT_NOT_READY"),
+        ("CONFIRMED", 409, "DOCUMENT_ALREADY_CONFIRMED"),
+        ("EXPIRED", 410, "DOCUMENT_EXPIRED"),
+    ],
+)
+async def test_confirm_state_errors(scan_api, status_name, http, code):
+    from app.dtos.scan import DocumentStatus
+
+    deps = deps_for(status=DocumentStatus[status_name], step=None)
+    response = await scan_api("POST", deps, confirm_json(), path="/confirm", create=fake_create_ok())
+
+    assert response.status_code == http
+    assert response.json()["code"] == code
+
+
+async def test_confirm_other_user_404(scan_api, parsed):
+    response = await scan_api(
+        "POST", done_deps(parsed, user_id=999), confirm_json(), path="/confirm", create=fake_create_ok()
+    )
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
