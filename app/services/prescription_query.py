@@ -4,7 +4,7 @@
 - format_condition_label/summary(): 복용 조건 표시 문구. 4장 홈·복용 기록(민정)과 같이 씀 (규칙은 명세 5-0)
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import NamedTuple
 
 from app.dtos.prescription import ConfirmedDose, ConfirmedDrug, ConfirmedPrescription
@@ -220,3 +220,22 @@ async def get_confirmed_prescription(prescription_id: int, *, user_id: int | Non
         "prescribed_date": prescription.prescribed_date.isoformat() if prescription.prescribed_date else None,
         "drugs": [_build_drug(i) for i in items],
     }
+
+
+def remaining_days(start_date: date, end_date: date, total_days: int, today: date) -> int:
+    """남은 일수 (명세 5-0)"""
+    if today < start_date:
+        return total_days
+    if today > end_date:
+        return 0
+    return (end_date - today).days + 1
+
+
+def drug_reason(doses: list[ConfirmedDose]) -> str | None:
+    """약 단위 reason (명세 5-0): timing_unknown이 먼저, 그다음 meal_unknown"""
+    reasons = {d["reason"] for d in doses}
+    if "timing_unknown" in reasons:
+        return "timing_unknown"
+    if "meal_unknown" in reasons:
+        return "meal_unknown"
+    return None
