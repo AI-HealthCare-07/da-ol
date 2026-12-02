@@ -4,7 +4,8 @@
 - format_condition_label/summary(): 복용 조건 표시 문구. 4장 홈·복용 기록(민정)과 같이 씀 (규칙은 명세 5-0)
 """
 
-from datetime import date, timedelta
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
 from typing import Literal, NamedTuple
 
 from app.core import config
@@ -24,9 +25,18 @@ from app.dtos.prescription import (
     PrescriptionSummary,
 )
 from app.dtos.users import kst_today
-from app.models.enums import DayType, DoseConditionType, DrugDataSource, GuideType, MealType, ScheduleStatus
+from app.models.enums import (
+    DayType,
+    DoseConditionType,
+    DrugDataSource,
+    GuideStatus,
+    GuideType,
+    MealType,
+    ScheduleStatus,
+)
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.services.guide_service import is_guide_timed_out
 from app.services.text_rules import parse_dose_text
 
 NEEDS_CHECK_LABEL = "복용 조건 확인 필요"
@@ -150,7 +160,7 @@ async def load_prescription(prescription_id: int) -> Prescription | None:
     )
 
 
-def _dose_reason(condition: DoseCondition) -> str | None:
+def dose_reason(condition: DoseCondition) -> str | None:
     if condition.condition_type is None:
         return "timing_unknown"
     if condition.condition_type in MEAL_CONDITIONS and condition.meal is None:
@@ -158,14 +168,14 @@ def _dose_reason(condition: DoseCondition) -> str | None:
     return None
 
 
-def _weekday_schedule(condition: DoseCondition) -> DoseSchedule | None:
+def weekday_schedule(condition: DoseCondition) -> DoseSchedule | None:
     """1차는 day_type = weekday 한 행만 만듭니다(ERD)."""
     return next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
 
 
 def _build_dose(condition: DoseCondition) -> ConfirmedDose:
-    schedule = _weekday_schedule(condition)
-    reason = _dose_reason(condition)
+    schedule = weekday_schedule(condition)
+    reason = dose_reason(condition)
     if schedule is not None:
         status = schedule.status
     else:  # 시간표 행이 없으면 시각을 알 수 없으니 확인 필요로 봄
@@ -183,6 +193,16 @@ def _build_dose(condition: DoseCondition) -> ConfirmedDose:
     }
 
 
+def item_end_date(item: PrescriptionItem) -> date:
+    """약 한 줄의 종료일 = 시작일 + 총 일수 − 1 (명세 5-0, ERD에 칸 없음)."""
+    return item.start_date + timedelta(days=item.total_days - 1)
+
+
+def display_drug_name(item: PrescriptionItem) -> str:
+    """5-0 표시 이름: drug_id가 있으면 drugs.item_name, 없으면 처방전 이름(drug_name_raw). item.drug를 미리 읽어 두세요."""
+    return item.drug.item_name if item.drug else item.drug_name_raw
+
+
 def _build_drug(item: PrescriptionItem) -> ConfirmedDrug:
     conditions = sorted(item.conditions, key=lambda c: c.slot_no)
     is_as_needed = any(c.condition_type == DoseConditionType.AS_NEEDED for c in conditions)
@@ -196,12 +216,12 @@ def _build_drug(item: PrescriptionItem) -> ConfirmedDrug:
         schedule_status = ScheduleStatus.OK.value
 
     drug = item.drug
-    end_date = item.start_date + timedelta(days=item.total_days - 1)
+    end_date = item_end_date(item)
     parts = [ConditionParts(c.condition_type, c.meal, c.offset_minutes, c.interval_hours) for c in conditions]
     return {
         "prescription_item_id": item.id,
         "drug_id": drug.id if drug else None,
-        "drug_name": drug.item_name if drug else item.drug_name_raw,
+        "drug_name": display_drug_name(item),
         "drug_name_raw": item.drug_name_raw,
         "ingredient_name": drug.ingredient_name if drug else None,
         "has_public_data": drug is not None,
@@ -248,9 +268,12 @@ def remaining_days(start_date: date, end_date: date, total_days: int, today: dat
     return (end_date - today).days + 1
 
 
-def drug_reason(doses: list[ConfirmedDose]) -> str | None:
-    """약 단위 reason (명세 5-0): timing_unknown이 먼저, 그다음 meal_unknown"""
-    reasons = {d["reason"] for d in doses}
+def drug_reason(reasons: Iterable[str | None]) -> str | None:
+    """약 단위 reason (명세 5-0): 회차 reason 중 timing_unknown이 먼저, 그다음 meal_unknown, 없으면 None.
+
+    회차 reason은 dose_reason()으로 만듭니다. 처방 조회(5장)와 하루치 복용 기록(4장)이 같이 씁니다.
+    """
+    reasons = set(reasons)
     if "timing_unknown" in reasons:
         return "timing_unknown"
     if "meal_unknown" in reasons:
@@ -291,7 +314,7 @@ def build_item_detail(item: PrescriptionItem, today: date) -> PrescriptionItemDe
         is_as_needed=drug["is_as_needed"],
         condition_summary=drug["condition_summary"],
         schedule_status=drug["schedule_status"],
-        reason=drug_reason(drug["doses"]),
+        reason=drug_reason(d["reason"] for d in drug["doses"]),
         doses=doses,
     )
 
@@ -312,9 +335,21 @@ def is_active_prescription(items: list[PrescriptionItemDetail], today: date) -> 
     return any(i.end_date >= today for i in items)
 
 
+def shown_guide_status(status: GuideStatus, updated_at: datetime) -> str:
+    """화면에 내려줄 가이드 상태 (7-1과 같은 값).
+
+    만드는 중(generating·verifying)인데 30초가 넘게 안 바뀌었으면 failed로 내려줍니다(서버 재시작 등으로 멈춘 경우).
+    DB 값을 failed로 바꾸는 건 7-1 조회가 하고, 여기서는 내려주는 값만 바꿉니다.
+    """
+    return GuideStatus.FAILED.value if is_guide_timed_out(status, updated_at) else status.value
+
+
 async def guide_statuses(prescription_id: int) -> GuideStatusPair:
     """복약·생활습관 가이드 상태 (7-1 값). 행이 없으면 None."""
-    statuses = {g.guide_type: g.status.value for g in await Guide.filter(prescription_id=prescription_id)}
+    statuses = {
+        g.guide_type: shown_guide_status(g.status, g.updated_at)
+        for g in await Guide.filter(prescription_id=prescription_id)
+    }
     return GuideStatusPair(
         medication_status=statuses.get(GuideType.MEDICATION),
         lifestyle_status=statuses.get(GuideType.LIFESTYLE),
@@ -404,7 +439,7 @@ async def get_prescription_item_detail(
             precautions=drug.precautions,
             side_effects=drug.side_effects,
             storage_method=drug.storage_method,
-            source_name=DRUG_SOURCE_NAMES[drug.data_source],
+            source_name=DRUG_SOURCE_NAMES.get(drug.data_source, "식품의약품안전처"),
             data_fetched_at=drug.data_fetched_at,
         )
         if drug
@@ -432,10 +467,8 @@ async def list_prescriptions(
     prescriptions = await Prescription.filter(user_id=user_id).prefetch_related(
         "items__drug", "items__conditions__schedules"
     )
-    guide_rows = await Guide.filter(user_id=user_id, guide_type=GuideType.MEDICATION).values(
-        "prescription_id", "status"
-    )
-    medication_status = {row["prescription_id"]: str(row["status"]) for row in guide_rows}
+    guides = await Guide.filter(user_id=user_id, guide_type=GuideType.MEDICATION)
+    medication_status = {g.prescription_id: shown_guide_status(g.status, g.updated_at) for g in guides}  # type: ignore[attr-defined]
 
     summaries: list[PrescriptionSummary] = []
     for prescription in prescriptions:

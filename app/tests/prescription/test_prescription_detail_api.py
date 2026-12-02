@@ -4,12 +4,13 @@
 날짜에 따라 바뀌는 값(remaining_days·is_active)은 서비스 함수에 today를 넘겨 고정합니다.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 from tortoise.contrib.test import TestCase
 
+from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
 from app.models.enums import GuideStatus, GuideType
@@ -31,12 +32,9 @@ def test_remaining_days():
 
 
 def test_drug_reason():
-    def dose(reason):
-        return {"reason": reason}
-
-    assert drug_reason([dose(None), dose(None)]) is None
-    assert drug_reason([dose("meal_unknown"), dose(None)]) == "meal_unknown"
-    assert drug_reason([dose("meal_unknown"), dose("timing_unknown")]) == "timing_unknown"  # timing이 먼저
+    assert drug_reason([None, None]) is None
+    assert drug_reason(["meal_unknown", None]) == "meal_unknown"
+    assert drug_reason(["meal_unknown", "timing_unknown"]) == "timing_unknown"  # timing이 먼저
     assert drug_reason([]) is None  # 필요시 약
 
 
@@ -137,6 +135,19 @@ class TestPrescriptionDetail(TestCase):
         data = (await self.get(rx.id)).json()
 
         assert data["guide"] == {"medication_status": "completed", "lifestyle_status": "generating"}
+
+    async def test_stuck_guide_is_shown_as_failed(self):
+        """만드는 중으로 30초 넘게 멈춘 가이드는 failed로 내려줍니다(7-1과 같음). DB 값은 그대로."""
+        rx = await create_seed_prescription(self.user, 1)
+        guide = await Guide.create(
+            user=self.user, prescription=rx, guide_type=GuideType.MEDICATION, status=GuideStatus.GENERATING
+        )
+        await Guide.filter(id=guide.id).update(updated_at=datetime.now(config.TIMEZONE) - timedelta(seconds=31))
+
+        data = (await self.get(rx.id)).json()
+
+        assert data["guide"]["medication_status"] == "failed"
+        assert (await Guide.get(id=guide.id)).status == GuideStatus.GENERATING
 
     # ---- 404 ----
     async def test_other_users_prescription_is_404(self):

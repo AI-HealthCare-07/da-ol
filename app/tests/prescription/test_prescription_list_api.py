@@ -4,12 +4,13 @@
 날짜에 따라 탭이 바뀌므로 서비스 함수에 today를 넘겨 고정합니다.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 from tortoise.contrib.test import TestCase
 
+from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
 from app.models.enums import GuideStatus, GuideType
@@ -94,6 +95,17 @@ class TestPrescriptionList(TestCase):
 
         case01 = next(p for p in result.items if p.prescription_id == self.case01.id)
         assert case01.guide_status == "completed"
+
+    async def test_stuck_guide_is_shown_as_failed(self):
+        guide = await Guide.create(
+            user=self.user, prescription=self.case01, guide_type=GuideType.MEDICATION, status=GuideStatus.VERIFYING
+        )
+        await Guide.filter(id=guide.id).update(updated_at=datetime.now(config.TIMEZONE) - timedelta(seconds=31))
+
+        result = await list_prescriptions(self.user.id, tab="active", today=TODAY)
+
+        case01 = next(p for p in result.items if p.prescription_id == self.case01.id)
+        assert case01.guide_status == "failed"
 
     # ---- API ----
     async def get(self, params: dict, user: User | None = None):
