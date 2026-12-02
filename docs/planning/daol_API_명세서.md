@@ -247,7 +247,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | `PROFILE_ALREADY_COMPLETED` | 409 | 추가 정보를 이미 입력한 회원이 다시 호출 | `GET /users/me`를 다시 불러 홈으로 이동 |
 | `INTAKE_EDIT_EXPIRED` | 422 | 수정 가능 기간(오늘−3일 ~ 오늘)보다 이전 기록 | "3일이 지난 기록은 수정할 수 없어요" |
 | `INTAKE_FUTURE_DATE` | 422 | 내일 이후 날짜의 기록을 체크 | "아직 오지 않은 날은 체크할 수 없어요" |
-| `DRUG_NOT_FOUND` | 422 | 직접 입력에서 `drugs`에 없는 `drug_id`를 보냄 | "약을 다시 검색해서 골라 주세요" |
+| `DRUG_NOT_FOUND` | 422 | 직접 입력(4장)·OCR 확정(6장)에서 `drugs`에 없는 `drug_id`를 보냄 | "약을 다시 검색해서 골라 주세요" |
 | `PRESCRIPTION_ALREADY_ENDED` | 422 | 시작일과 총 일수로 계산한 종료일이 오늘보다 이전 | "이미 복용이 끝난 처방이에요. 시작일을 확인해 주세요" |
 
 `REJOIN_RESTRICTED`는 1-1 형식에 날짜 하나를 더해서 내려줍니다.
@@ -1053,7 +1053,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `condition_label` | `format_condition_label()`. 회차 하나의 문구: `아침 식후 30분`, `저녁 식전 30분`, `취침 전`, 확인 필요면 `복용 조건 확인 필요`(`timing_unknown`) 또는 `식후 30분 · 끼니 확인 필요`(`meal_unknown`). 식전·식후 0분이면 분을 빼고 `아침 식후`로 씁니다 |
 | `condition_summary` | `format_condition_summary()`. 약 한 줄의 문구: `1일 3회 식후 30분`, `1일 2회 · 아침 식후 30분, 취침 전`, `필요시 (하루 최대 3회)`, `복용 조건 확인 필요`. 회차 조건이 모두 같으면 묶어서, 다르면 회차 문구를 이어서 씁니다. 식전·식후를 묶을 때 세 끼니를 다 먹는 게 아니면 끼니를 붙입니다: `1일 2회 아침·저녁 식후 30분`, `1일 1회 아침 식후 30분`(세 끼니 모두면 `1일 3회 식후 30분`) |
 | `schedule_status` | 약 단위 `ok / needs_check / null(필요시)`(4-9 12) |
-| `reason` | 회차: `condition_type`이 `NULL`이면 `timing_unknown`, 식전·식후인데 `meal`이 `NULL`이면 `meal_unknown`, 그 외 `null`. 약: 회차 하나라도 `timing_unknown`이면 `timing_unknown`, 아니면 `meal_unknown`, `ok`이면 `null`(4장 `GET /intakes`와 같음) |
+| `reason` | 회차: `condition_type`이 `NULL`이면 `timing_unknown`, 식전·식후인데 `meal`이 `NULL`이면 `meal_unknown`, 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없으면 `timing_unknown`, 그 외 `null`(필요시 회차 포함). 판단은 `dose_reason()`·`dose_schedule_status()`(`app/services/prescription_query.py`) 한 곳에서 합니다. 약: 회차 하나라도 `timing_unknown`이면 `timing_unknown`, 아니면 `meal_unknown`, `ok`이면 `null`(4장 `GET /intakes`와 같음) |
 | 복용 중 | 시작일과 상관없이 종료일이 오늘 이후인 약. 처방은 복용 중인 약이 하나라도 있으면 복용 중입니다(7-4 '복용 중인 약' 공용 함수와 같은 기준). 1차는 `prescriptions.status`를 바꾸는 작업이 없어서 목록은 날짜로 계산합니다 |
 
 **에러 코드**: 이 섹션은 조회 API만 있어서 1-1 공통 코드(`NOT_FOUND`, `VALIDATION_ERROR` 등)만 씁니다.
@@ -2583,5 +2583,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-02 | 채민 | 6장 `PATCH /scans/{scan_id}` 빈 본문 `{}`·모르는 칸만 보낸 본문 422(`fields.body`) 추가, `"drugs": null` 422(`fields.drugs`, 설아님 리뷰), `POST /scans/{scan_id}/confirm` 에러에 `DRUG_NOT_FOUND`(422) 추가 (#103) |
 | 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
 | 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
+| 2026-12-02 | 설아 | 1-1 `DRUG_NOT_FOUND` 설명에 OCR 확정(6장)도 추가하고, 코드 문구를 명세("약을 다시 검색해서 골라 주세요")에 맞춤(#149 리뷰) |
+| 2026-12-02 | 설아 | 5-0 `reason`: 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없는 회차는 `timing_unknown`(#147 리뷰, 민정님 동의). 4장 `GET /intakes`와 5장 조회가 같은 `dose_reason()`·`dose_schedule_status()`를 씀 |
 | 2026-12-02 | 채민 | 6장 `POST /scans` 비고에 처리 순서·파일 저장 위치 추가, 원본 이미지 API `Content-Type`을 jpeg·png로(PDF 페이지는 png), 3시간 지난 뒤 410 비고 추가 (#65) |
 | 2026-12-02 | 채민 | 설아님 #153 리뷰 반영: 6장 원본 이미지 API 에러에서 `DOCUMENT_NOT_READY`(409) 빼기(업로드 때 이미지를 만들어 둠), `POST /scans` 비고에 하루 20회 동시 요청 한계(1차 허용) 추가 |
