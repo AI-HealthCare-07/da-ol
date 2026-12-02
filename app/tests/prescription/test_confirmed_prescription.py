@@ -83,6 +83,7 @@ class GetConfirmedPrescriptionTest(TestCase):
             ingredient_name="암로디핀·로사르탄",
             data_fetched_at=date(2026, 11, 20),
             data_source=DrugDataSource.PERMIT,
+            is_oral=True,
         )
 
     async def test_case01_normal(self):
@@ -104,6 +105,7 @@ class GetConfirmedPrescriptionTest(TestCase):
                     "drug_name_raw": "아모잘탄정 5/50mg",
                     "ingredient_name": "암로디핀·로사르탄",
                     "has_public_data": True,
+                    "is_oral": True,
                     "dose_per_time": {"text": "1정", "min": 1.0, "max": 1.0, "unit": "정", "parsed": True},
                     "times_per_day": 1,
                     "total_days": 30,
@@ -132,6 +134,7 @@ class GetConfirmedPrescriptionTest(TestCase):
                     "drug_name_raw": "리바로정 2mg",
                     "ingredient_name": None,
                     "has_public_data": False,
+                    "is_oral": None,
                     "dose_per_time": {"text": "1정", "min": 1.0, "max": 1.0, "unit": "정", "parsed": True},
                     "times_per_day": 1,
                     "total_days": 30,
