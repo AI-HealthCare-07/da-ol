@@ -39,7 +39,7 @@ interface DraftDose {
 }
 
 // 입력 중인 약 한 장. 서버로 보내는 모양(DrugInput)과 따로 두는 이유:
-// 입력칸은 글자(예: 용량 "1.", 일수 "")라 중간 상태가 숫자가 아닐 수 있어요. 보낼 때 toInput()에서 숫자로 바꿔요.
+// 입력칸은 글자(예: 용량 "1.", 일수 "")라 중간 상태가 숫자가 아닐 수 있습니다. 보낼 때 toInput()에서 숫자로 바꿉니다.
 interface DraftDrug {
   key: number; // 약 카드를 지우거나 추가해도 React가 카드를 헷갈리지 않게 쓰는 고유 번호(배열 순서 index는 지우면 바뀜)
   drug: PickedDrug | null;
@@ -55,8 +55,8 @@ interface DraftDrug {
 const afterMeal = (meal: Meal): DraftDose => ({ timing: "after_meal", meal, offset: "30" });
 
 /** 1일 횟수에 맞춰 회차 조건 미리 채우기: 1회 아침, 2회 아침·저녁, 3회 아침·점심·저녁, 4회 + 취침 전
- *  직접 입력은 끼니를 다 정해서 보내야 '복용 조건 확인 필요'가 생기지 않아요(와이어프레임 B-1-3, 명세 4장).
- *  기본값은 가장 흔한 식후 30분이고, 회원이 회차 칸에서 바꿀 수 있어요. */
+ *  직접 입력은 끼니를 다 정해서 보내야 '복용 조건 확인 필요'가 생기지 않습니다(와이어프레임 B-1-3, 명세 4장).
+ *  기본값은 가장 흔한 식후 30분이고, 회원이 회차 칸에서 바꿀 수 있습니다. */
 function defaultDoses(times: number): DraftDose[] {
   const meals: Meal[][] = [[], ["breakfast"], ["breakfast", "dinner"], ["breakfast", "lunch", "dinner"]];
   if (times === 4) return [...meals[3].map(afterMeal), { timing: "bedtime", meal: null, offset: "" }];
@@ -82,8 +82,8 @@ function addDays(ymd: string, days: number): string {
 }
 
 /** 화면에서 먼저 막는 검사 (명세 4장 POST /prescriptions 표와 같은 규칙). 키는 칸 이름
- *  서버도 같은 검사를 하지만, 화면에서 먼저 막으면 [등록 완료]를 누르기 전에 바로 알려 줄 수 있어요.
- *  규칙을 바꿀 때는 서버(validate_drug_input)와 같이 바꿔야 해요. */
+ *  서버도 같은 검사를 하지만, 화면에서 먼저 막으면 [등록 완료]를 누르기 전에 바로 알려 줄 수 있습니다.
+ *  규칙을 바꿀 때는 서버(validate_drug_input)와 같이 바꿔야 합니다. */
 function validate(d: DraftDrug, today: string): Record<string, string> {
   const e: Record<string, string> = {};
   if (!d.drug) e.drug = "약을 골라 주세요";
@@ -107,7 +107,7 @@ function validate(d: DraftDrug, today: string): Record<string, string> {
   return e;
 }
 
-/** 입력 중인 약 → 서버 요청 모양(명세 4장). validate()를 통과한 뒤에만 불러서 drug!·times!는 비어 있지 않아요. */
+/** 입력 중인 약 → 서버 요청 모양(명세 4장). validate()를 통과한 뒤에만 불러서 drug!·times!는 비어 있지 않습니다. */
 function toInput(d: DraftDrug): DrugInput {
   const amount = Number(d.amount); // 직접 입력은 숫자 하나라 min = max
   return {
@@ -121,7 +121,7 @@ function toInput(d: DraftDrug): DrugInput {
       as_needed: d.asNeeded,
       doses: d.asNeeded
         ? []
-        : d.doses.map((x, i) => ({ // 취침 전은 끼니·분이 없어서 null로 보내야 해요(서버 검사)
+        : d.doses.map((x, i) => ({ // 취침 전은 끼니·분이 없어서 null로 보냄 (서버 검사)
             dose_no: i + 1,
             timing: x.timing,
             meal: x.timing === "bedtime" ? null : x.meal,
@@ -161,7 +161,7 @@ export default function ManualEntryPage() {
       }
     } catch {
       /* 프로필 조회가 실패해도 처방 저장은 막지 않습니다.
-         팝업은 가이드를 더 잘 만들기 위한 권유라서, 이것 때문에 약 등록이 막히면 안 돼요. */
+         팝업은 가이드를 더 잘 만들기 위한 권유라서, 이것 때문에 약 등록이 막히면 안 됩니다. */
     }
     await submit();
   };
@@ -236,8 +236,8 @@ export default function ManualEntryPage() {
         </div>
       )}
 
-      {/* 프로필 입력은 E-2 화면으로 이동하지 않고 이 화면 위에 덮어서 띄워요.
-          이동하면 지금까지 적어 둔 약(drugs 상태)이 사라지기 때문이에요. */}
+      {/* 프로필 입력은 E-2 화면으로 이동하지 않고 이 화면 위에 덮어서 띄웁니다.
+          이동하면 지금까지 적어 둔 약(drugs 상태)이 사라지기 때문입니다. */}
       {profileStep === "form" && (
         <div className="fixed inset-0 z-20 overflow-y-auto bg-cream">
           <div className="mx-auto max-w-[480px] px-5">
@@ -257,8 +257,8 @@ export default function ManualEntryPage() {
 }
 
 /** 서버 422 fields 중 이 약(drugs[i]...) 것만, 경로 앞부분을 떼고 돌려줍니다 */
-// 서버 422의 fields 키는 입력 경로예요: "drugs[0].total_days", "drugs[1].dosage.doses[0].meal"
-// 칸마다 정확히 붙이기보다 약 카드 단위로 모아서 보여 줘요(화면 검사를 통과한 뒤라 서버 에러는 드물어요).
+// 서버 422의 fields 키는 입력 경로: "drugs[0].total_days", "drugs[1].dosage.doses[0].meal"
+// 칸마다 정확히 붙이기보다 약 카드 단위로 모아서 보여 줍니다(화면 검사를 통과한 뒤라 서버 에러는 드뭅니다).
 function pickServerErrors(all: Record<string, string>, index: number): string[] {
   const prefix = `drugs[${index}]`;
   return Object.entries(all)
