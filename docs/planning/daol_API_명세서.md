@@ -247,7 +247,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | `PROFILE_ALREADY_COMPLETED` | 409 | 추가 정보를 이미 입력한 회원이 다시 호출 | `GET /users/me`를 다시 불러 홈으로 이동 |
 | `INTAKE_EDIT_EXPIRED` | 422 | 수정 가능 기간(오늘−3일 ~ 오늘)보다 이전 기록 | "3일이 지난 기록은 수정할 수 없어요" |
 | `INTAKE_FUTURE_DATE` | 422 | 내일 이후 날짜의 기록을 체크 | "아직 오지 않은 날은 체크할 수 없어요" |
-| `DRUG_NOT_FOUND` | 422 | 직접 입력에서 `drugs`에 없는 `drug_id`를 보냄 | "약을 다시 검색해서 골라 주세요" |
+| `DRUG_NOT_FOUND` | 422 | 직접 입력(4장)·OCR 확정(6장)에서 `drugs`에 없는 `drug_id`를 보냄 | "약을 다시 검색해서 골라 주세요" |
 | `PRESCRIPTION_ALREADY_ENDED` | 422 | 시작일과 총 일수로 계산한 종료일이 오늘보다 이전 | "이미 복용이 끝난 처방이에요. 시작일을 확인해 주세요" |
 
 `REJOIN_RESTRICTED`는 1-1 형식에 날짜 하나를 더해서 내려줍니다.
@@ -2578,4 +2578,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 채민 | 6-1에 `step`·`masked_lines` 저장 칸(`medical_documents`, 마이그레이션 2) 설명 추가, 확정 처리 순서 2(4장 `create_prescription()` 7단계와 맞춤)와 `DELETE /scans` 비고에 `step`·`masked_lines` 비우기 반영(REQ-NFR-004, #63) |
 | 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
 | 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
+| 2026-12-02 | 설아 | 1-1 `DRUG_NOT_FOUND` 설명에 OCR 확정(6장)도 추가하고, 코드 문구를 명세("약을 다시 검색해서 골라 주세요")에 맞춤(#149 리뷰) |
 | 2026-12-02 | 설아 | 5-0 `reason`: 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없는 회차는 `timing_unknown`(#147 리뷰, 민정님 동의). 4장 `GET /intakes`와 5장 조회가 같은 `dose_reason()`·`dose_schedule_status()`를 씀 |
