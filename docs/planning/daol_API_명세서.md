@@ -925,7 +925,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 
   ```python
   async def recalculate_schedule(
-      db: AsyncSession,
+      conn: BaseDBAsyncClient,                   # Tortoise 연결(in_transaction()), create_prescription()과 같음
       prescription_item_id: int,
       *,
       now: datetime | None = None,
@@ -938,15 +938,19 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       remaining_to_confirm: int                  # 같은 처방에서 아직 needs_check인 회차 수(6장 응답에 사용)
   ```
 - 처리 순서:
-  1. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`를 갱신합니다.
-  2. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` > now)이면서 `status = pending`인 기록을 지웁니다.
-  3. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다. 같은 회차(`dose_condition_id`)·같은 날에 이미 `taken`·`missed` 기록이 있으면 만들지 않습니다(이미 먹은 회차가 두 번 생기지 않게). `needs_check`가 남아 있으면 만들지 않습니다.
-  4. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 함수). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다.
-  5. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
+  1. 그 약의 `prescription_items` 행을 잠급니다(`select_for_update`). 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 만들어지지 않게 하기 위함입니다.
+  2. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`(weekday 행)를 갱신합니다. 행이 없으면 만듭니다.
+  3. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` ≥ now)이면서 `status = pending`인 기록을 지웁니다. 경계는 `create_prescription()`과 같이 지금 시각과 같은 회차도 포함합니다.
+  4. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다(경계는 3과 같음). 같은 회차(`dose_condition_id`)·같은 날 기록이 **상태와 상관없이** 이미 있으면 만들지 않습니다. 그래서 오늘 이미 지난 회차가 있으면 오늘은 옛 시각 기록이 그대로 남고, 내일부터 새 시각으로 만들어집니다(이미 먹은 회차·지난 회차가 두 번 생기지 않게). `needs_check`가 남아 있으면 만들지 않습니다. 기록을 만드는 규칙은 `create_prescription()` 6단계와 같은 코드를 씁니다.
+  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `judge_flower()`, 재경님). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다. `judge_flower()`가 나오면 붙입니다(12/2 담당 정리).
+  6. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
 - 비고:
   - 6장 요청대로 오늘 이후의 `pending`만 바꾸고 `taken`·`missed`와 지난 기록은 그대로 둡니다.
   - 이미 확인이 끝난 조건을 다시 고칠 때도 같은 함수를 씁니다.
   - 가이드의 `dose_times`는 7-1이 조회할 때 `dose_schedules`에서 다시 읽으므로 이 함수가 가이드를 고칠 필요는 없습니다.
+  - `dose_conditions`의 값(`condition_type`·`meal`·`offset_minutes`·`user_confirmed` 등)은 부른 API(`PATCH /dose-conditions`)가 먼저 저장합니다. 이 함수는 저장된 조건을 읽어 시간표와 복용 기록만 맞춥니다.
+  - 필요시 약은 시간표가 없어서 아무것도 바꾸지 않고 `schedule_status = "ok"`, `dose_times = {}`를 돌려줍니다.
+  - `ScheduleRecalculated`는 `app/dtos/prescription.py`, 함수는 `app/services/prescription_service.py`에 둡니다.
 
 ### 4-8. ERD 대조 결과
 
@@ -2580,3 +2584,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-02 | 채민 | 6장 `PATCH /scans/{scan_id}` 빈 본문 `{}`·모르는 칸만 보낸 본문 422(`fields.body`) 추가, `"drugs": null` 422(`fields.drugs`, 설아님 리뷰), `POST /scans/{scan_id}/confirm` 에러에 `DRUG_NOT_FOUND`(422) 추가 (#103) |
 | 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
 | 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
+| 2026-12-02 | 민정 | 4장 `recalculate_schedule()`: 인자를 `conn`(Tortoise)으로, 약 행 잠금 추가, 경계를 `≥ now`로(`create_prescription()`과 같게), 같은 회차·같은 날 기록이 상태와 상관없이 있으면 다시 만들지 않음, 꽃 재판정은 `judge_flower()` 나온 뒤, 조건 저장은 부른 API가 한다는 비고 |
