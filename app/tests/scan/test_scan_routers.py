@@ -236,6 +236,16 @@ async def test_patch_null_dose_422(scan_api, parsed):
     assert "drugs[0].dose_per_time" in body["fields"]
 
 
+async def test_patch_null_drugs_422(scan_api, parsed):
+    deps = done_deps(parsed)
+
+    response = await scan_api("PATCH", deps, {"drugs": None})
+
+    assert response.status_code == 422
+    assert response.json()["fields"] == {"drugs": "약 목록을 보내 주세요"}
+    assert deps.repo.doc.parsed_result == parsed  # 아무것도 저장하지 않음
+
+
 async def test_patch_wrong_type_422(scan_api, parsed):
     response = await scan_api("PATCH", done_deps(parsed), {"drugs": [{"line_no": "a"}]})
 

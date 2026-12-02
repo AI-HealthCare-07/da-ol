@@ -817,6 +817,9 @@ def apply_edits(
     용량을 글자로 고치면 parse_dose_text()로 다시 채우고, 복용 조건을 고르면 parsed_by=user."""
     result = {**parsed, "drugs": [dict(d) for d in parsed["drugs"]]}
     errors: dict[str, str] = {}
+    if "drugs" in req.model_fields_set and req.drugs is None:
+        # 안 바꿀 때는 drugs를 빼고 보냄. null은 프론트 버그라 422 (6장, 12/02 설아)
+        raise ScanValidationError({"drugs": "약 목록을 보내 주세요"})
     _edit_doc_fields(result, req)
 
     by_no = {d["line_no"]: d for d in result["drugs"]}
