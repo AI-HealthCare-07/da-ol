@@ -1,27 +1,49 @@
-"""POST /scans 라우터: 파일 검사 실패를 1-1 에러 형식({code, message})으로 돌려주는지 확인합니다.
+"""POST /scans 라우터: 하루 20회 → 파일 검사 → 파일 저장 → 문서 행 → 읽기 시작(202).
 
-DB를 쓰지 않아서 TestCase 없이 async 함수로 씁니다(pytest asyncio_mode=auto).
-성공했을 때 문서 저장·읽기 시작은 아직 연결 전이라 501(NOT_IMPLEMENTED)입니다.
+DB 대신 가짜 저장소(FakeRepo), 파일은 임시 폴더의 LocalFileStore를 씁니다(pytest asyncio_mode=auto).
+읽기 작업(run_scan_job)은 등록만 확인하고 실제로 돌리지 않습니다.
 """
+
+import hashlib
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.exceptions import ErrorCode
+from app.dependencies.scan import get_file_store_dep, get_scan_deps
 from app.dependencies.security import get_request_user
+from app.dtos.scan import DocType
 from app.main import app
 from app.models.users import User
+from app.services import scan_service as sp
 from app.services import scan_upload as su
+from app.services.file_store import LocalFileStore
+from app.tests.scan.fakes import make_deps
 from app.tests.scan.test_scan_upload import ENCRYPTED_PDF, image_bytes, pdf_bytes
 
 URL = "/api/v1/scans"
 
 
 @pytest.fixture(autouse=True)
-def logged_in():
+def logged_in(tmp_path, monkeypatch):
+    """로그인(User id=1)·가짜 부품·임시 폴더 저장소를 끼움. 등록된 읽기 작업은 started에 모음."""
+    deps = make_deps()
+    started = []
+
+    async def fake_job(deps_arg, scan_id):
+        started.append((deps_arg, scan_id))
+
+    monkeypatch.setattr(sp, "run_scan_job", fake_job)
     app.dependency_overrides[get_request_user] = lambda: User(id=1)
-    yield
-    app.dependency_overrides.pop(get_request_user, None)
+    app.dependency_overrides[get_scan_deps] = lambda: deps
+    app.dependency_overrides[get_file_store_dep] = lambda: LocalFileStore(tmp_path)
+    yield deps, started
+    for dep in (get_request_user, get_scan_deps, get_file_store_dep):
+        app.dependency_overrides.pop(dep, None)
+
+
+def saved_files(tmp_path) -> list[str]:
+    return sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
 
 
 async def upload(files: list[tuple[str, bytes]], doc_type: str | None = "prescription"):
@@ -39,13 +61,15 @@ async def upload(files: list[tuple[str, bytes]], doc_type: str | None = "prescri
         ([("many.pdf", pdf_bytes(su.MAX_PAGES + 1))], 422, "TOO_MANY_PAGES"),
     ],
 )
-async def test_upload_errors_use_error_format(files, status_code, code):
+async def test_upload_errors_use_error_format(files, status_code, code, logged_in, tmp_path):
+    deps, started = logged_in
     response = await upload(files)
     assert response.status_code == status_code
     body = response.json()
     assert body["code"] == code
     assert body["message"] == su.MESSAGES[ErrorCode(code)]
     assert set(body) == {"code", "message"}  # 파일 내용·이름은 응답에 넣지 않음
+    assert saved_files(tmp_path) == [] and deps.repo.created == [] and started == []  # 검사 실패면 아무것도 안 남김
 
 
 async def test_file_too_large(monkeypatch):
@@ -73,10 +97,54 @@ async def test_missing_or_wrong_fields_are_validation_error(files, doc_type, fie
     assert field in body["fields"]  # 프론트가 이 칸 아래에 문구를 띄움
 
 
-async def test_valid_upload_not_connected_yet():
-    # 검사는 통과. 문서 저장·읽기 시작은 다음 단계라 아직 501
-    response = await upload([("a.jpg", image_bytes("JPEG")), ("b.pdf", pdf_bytes(2))])
-    assert response.status_code == 501 and response.json()["code"] == "NOT_IMPLEMENTED"
+async def test_valid_upload_saves_files_and_starts_reading(logged_in, tmp_path):
+    deps, started = logged_in
+    jpg, pdf = image_bytes("JPEG"), pdf_bytes(2)
+
+    response = await upload([("a.jpg", jpg), ("b.pdf", pdf)])
+
+    assert response.status_code == 202
+    body = response.json()
+    assert body["scan_id"] == 42 and body["page_count"] == 3
+    assert (body["status"], body["step"], body["doc_type"]) == ("uploaded", "reading", "prescription")
+    assert set(body) == {"scan_id", "status", "step", "doc_type", "page_count", "image_delete_due_at"}
+
+    user_id, doc_type, pages = deps.repo.created[0]
+    assert (user_id, doc_type) == (1, DocType.PRESCRIPTION)
+    folder = pages[0].image_path.rsplit("/", 1)[0]
+    assert folder.startswith("scans/") and all(p.image_path.startswith(folder + "/") for p in pages)
+    # 사진은 원본이 곧 페이지 이미지, PDF는 원본 하나 + 페이지마다 그린 png
+    assert [(p.page_no, p.file_path.rsplit("/", 1)[1], p.image_path.rsplit("/", 1)[1]) for p in pages] == [
+        (1, "page-1.jpg", "page-1.jpg"),
+        (2, "file-1.pdf", "page-2.png"),
+        (3, "file-1.pdf", "page-3.png"),
+    ]
+    assert [p.source_page_no for p in pages] == [1, 1, 2]
+    assert [p.file_hash for p in pages] == [hashlib.sha256(jpg).hexdigest()] + [hashlib.sha256(pdf).hexdigest()] * 2
+    assert (tmp_path / pages[0].image_path).read_bytes() == jpg
+    assert (tmp_path / pages[1].file_path).read_bytes() == pdf
+    assert len(saved_files(tmp_path)) == 4  # jpg 1 + pdf 원본 1 + 그린 페이지 2
+    assert started == [(deps, 42)]  # 응답 뒤 읽기 작업 시작
+
+
+async def test_daily_limit_blocks_before_file_check(logged_in, tmp_path):
+    deps, started = logged_in
+    deps.repo.scan_count = sp.DAILY_SCAN_LIMIT
+
+    response = await upload([("a.gif", b"GIF89a....")])  # 형식이 틀려도 429가 먼저
+
+    assert response.status_code == 429
+    assert response.json() == {"code": "RATE_LIMITED", "message": "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요"}
+    assert saved_files(tmp_path) == [] and deps.repo.created == [] and started == []
+
+
+async def test_under_daily_limit_passes(logged_in):
+    deps, _ = logged_in
+    deps.repo.scan_count = sp.DAILY_SCAN_LIMIT - 1
+
+    response = await upload([("a.png", image_bytes())])
+
+    assert response.status_code == 202
 
 
 async def test_requires_login():
@@ -100,5 +168,5 @@ async def test_prepare_pages_runs_off_event_loop(monkeypatch):
 
     monkeypatch.setattr(scan_routers, "prepare_pages", spy)
     response = await upload([("a.png", image_bytes())])
-    assert response.status_code == 501  # 검사 통과(저장 연결 전)
+    assert response.status_code == 202
     assert seen == [False]  # 메인 스레드(이벤트 루프)가 아닌 곳에서 실행됨

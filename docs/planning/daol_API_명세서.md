@@ -104,7 +104,7 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 생활습관·질환 자료 근거는 `rag_document_id` (7-1 비고) |
+| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 질환 자료 근거(2차)는 `rag_document_id` (7-1 비고) |
 | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
 | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. 사용량 차감 규칙은 2차(CHAT-006) |
 
@@ -225,8 +225,8 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | 처방 저장 함수 | 민정 | `create_prescription()` 하나로 처방·약·복용 조건 저장, 기본 일과로 `dose_schedules` 계산, `intake_logs` 생성, `start_guide_generation()` 호출까지 한 번에 처리합니다. OCR 확정과 직접 입력이 모두 이 함수를 부르므로 저장 로직이 두 벌로 갈라지지 않습니다 |
 | 공공데이터 `drugs` 적재 | 유정 | RAG용 e약은요 데이터를 받을 때 `drugs` 테이블에도 함께 넣습니다. 같은 데이터를 두 번 받지 않도록 한 파이프라인으로 처리합니다 |
 | 개인정보 가리기 함수 | 채민 | `mask_text()`: OCR 결과·챗봇 질문을 저장하거나 LLM에 보내기 전에 이름·주민등록번호·환자번호·면허번호·연락처를 가립니다(NFR-004). OCR(6장)과 챗봇(7-6)이 같은 함수를 씁니다 |
-| 백엔드 배포 | 민정 | EC2 + Docker Compose (NFR-007). 서버 주소는 `https://api.daol.site`(11/23 도메인 구매): EC2에 Elastic IP를 붙이고, Nginx에 Let's Encrypt 인증서를 붙입니다(DNS `api` A 레코드는 설아). 프론트가 Vercel rewrites로 `/api/*`를 넘겨받는 구조라 CORS credentials 설정은 하지 않습니다(4-1) |
-| 프론트 배포 | 설아 | Vercel. `vercel.json` rewrites로 `/api/:path*`를 `https://api.daol.site/api/:path*`로 넘겨 같은 주소처럼 씁니다(4-1). 로컬 개발도 개발 서버 프록시로 같은 방식을 씁니다. 첫 배포 때 30MB 업로드·챗봇 SSE가 프록시를 통과하는지 테스트하고, 막히면 4-1 Plan B로 바꿉니다 |
+| 백엔드 배포 | 민정 | EC2 + Docker Compose (NFR-007). 주소는 `https://daol.site` 하나입니다(11/23 도메인 구매): EC2에 Elastic IP를 붙이고, Nginx에 Let's Encrypt 인증서를 붙입니다(DNS A 레코드는 설아). Nginx가 프론트 빌드 파일을 내보내고 `/api/`만 FastAPI로 넘겨서 화면과 API가 같은 주소이므로 CORS credentials 설정은 하지 않습니다(4-1, ARCHITECTURE D2) |
+| 프론트 배포 | 설아 | EC2의 Nginx가 빌드 파일(`npm run build` → `dist`)을 내보냅니다(모든 주소 → `index.html`). API는 같은 주소의 상대 경로 `/api/v1/...`로 부릅니다(4-1). 로컬 개발은 개발 서버 프록시(`/api` → `localhost:8000`)로 같은 구조를 씁니다. 30MB 업로드·챗봇 SSE는 Nginx 설정(`client_max_body_size 30M`, SSE 버퍼링 끄기·대기 시간)으로 챙깁니다(ARCHITECTURE D2·6장, 11/27 회의 안건 1) |
 
 ---
 
@@ -268,11 +268,11 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 
 | 항목 | 값 |
 | --- | --- |
-| 쿠키 | `refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=1209600`(14일). `Domain`은 넣지 않습니다(호스트 전용 쿠키). 브라우저는 HTTPS인 Vercel 주소와 통신하고, Vercel → EC2 구간도 `https://api.daol.site`로 HTTPS입니다(REQ-NFR-003, 11/23 도메인 구매) |
+| 쿠키 | `refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=1209600`(14일). `Domain`은 넣지 않습니다(호스트 전용 쿠키). 브라우저는 HTTPS인 `https://daol.site`(EC2 Nginx)와 통신합니다(REQ-NFR-003, 11/23 도메인 구매) |
 | 액세스 토큰 | 응답 본문 `access_token`. 프론트는 메모리에만 보관하고 localStorage에 저장하지 않습니다 |
 | 서버 저장 | `refresh_tokens.token_hash`(SHA-256), `expires_at`(14일), `revoked_at`(무효화 시각) |
-| 배포 구조 | 프론트(Vercel)가 `/api/*` 요청을 rewrites로 EC2에 넘깁니다. 브라우저에는 같은 주소로 보여서 쿠키가 퍼스트파티가 되므로 `SameSite=Lax`로 충분하고, CORS `allow_credentials`·`credentials: "include"` 설정이 필요 없습니다. 프론트는 API를 상대 경로(`/api/v1/...`)로 부릅니다. `SameSite=None` 교차 사이트 쿠키는 사파리가 기본으로 막고 크롬도 막는 쪽이라 쓰지 않습니다(설아님 제안, 11/23) |
-| 대안(Plan B) | 첫 배포 때 30MB 업로드(6장)와 챗봇 SSE(7-6)가 프록시를 통과하지 못하면 프록시를 거치지 않고 화면 `daol.site`(Vercel), 서버 `api.daol.site`(EC2 + HTTPS, 이미 준비됨)로 바로 부릅니다. 두 주소는 같은 사이트라 `SameSite=Lax`는 유지되지만 출처(origin)가 달라서 백엔드 CORS `allow_credentials=True` + 허용 Origin 명시 + 프론트 `credentials: "include"`가 다시 필요합니다. 카카오 개발자 콘솔의 Redirect URI도 새 도메인으로 바꿉니다 |
+| 배포 구조 | EC2의 Nginx가 프론트와 `/api/`를 같은 주소(`daol.site`)로 내보냅니다(ARCHITECTURE D2, 11/27 회의 안건 1). 화면과 API가 같은 주소라 쿠키가 퍼스트파티가 되므로 `SameSite=Lax`로 충분하고, CORS `allow_credentials`·`credentials: "include"` 설정이 필요 없습니다. 프론트는 API를 상대 경로(`/api/v1/...`)로 부릅니다. `SameSite=None` 교차 사이트 쿠키는 사파리가 기본으로 막고 크롬도 막는 쪽이라 쓰지 않습니다(설아님 제안, 11/23) |
+| 대안(Plan B) | 없음. Vercel 프록시가 30MB 업로드·챗봇 SSE를 통과하지 못할 걱정을 없애려고 11/27에 Nginx로 바꿨습니다. 'Vercel + rewrites'와 'Vercel·EC2 두 주소 직접 호출(CORS credentials 필요)'은 고르지 않은 안입니다(ARCHITECTURE D2) |
 
 ### [POST] /api/v1/auth/kakao
 - 설명: 카카오 인가 코드로 로그인합니다. 처음 온 카카오 계정이면 회원을 만든 뒤 로그인합니다.
@@ -985,7 +985,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | No | 확인할 것 | 이 문서의 제안 | 같이 볼 사람 |
 | --- | --- | --- | --- |
 | 1 | ✅ 첫 로그인 응답의 `is_profile_completed` | 로그인·`GET /users/me` 응답에 넣었습니다. `false`이면 추가 정보 입력 화면으로 보내고, 그 전에는 다른 API가 `PROFILE_REQUIRED`입니다. 프론트는 앱 시작 때 `GET /users/me`로 라우팅(11/23) | 설아 |
-| 2 | 리프레시 토큰 쿠키와 동시 재발급 | 동시 재발급: ✅ 프론트 single-flight(11/23). 쿠키: Vercel rewrites로 같은 주소처럼 써서 `SameSite=Lax` 퍼스트파티 쿠키, CORS credentials 불필요(4-1). 첫 배포 때 30MB 업로드·SSE 프록시 통과를 테스트하고, 막히면 Plan B(`daol.site` / `api.daol.site`) | 설아 · 민정 |
+| 2 | 리프레시 토큰 쿠키와 동시 재발급 | 동시 재발급: ✅ 프론트 single-flight(11/23). 쿠키: ✅ Nginx가 화면과 API를 같은 주소로 내보내서 `SameSite=Lax` 퍼스트파티 쿠키, CORS credentials 불필요(4-1, ARCHITECTURE D2, 11/27) | 설아 · 민정 |
 | 3 | ✅ 건강 프로필 값 | 7-6 프롬프트에 4장 응답 이름을 그대로 쓰기로 함(11/20) | 유정 |
 | 4 | ✅ '최근 3일'의 범위 | 오늘−3일 ~ 오늘(4일치)(11/23) | 설아 |
 | 5 | ✅ 지난 날짜 `pending` → `missed` 처리 | 조회·체크 때 갱신. `GET /home?date=`도 같은 함수를 씀(11/23) | 설아 |
@@ -1598,6 +1598,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - LLM 결과에서 **OCR 줄에 없는 약은 뺍니다**(12/1 결정, #102): `line_ref`가 없는 줄을 가리키거나, 가리킨 줄에 약 이름이 없거나(LLM이 OCR 오타를 고쳐 적은 경우 포함), 이름이 비어 있으면 뺍니다. 뺀 뒤 약이 하나도 없으면 `no_drug_found`입니다. 로그에는 뺀 개수만 남깁니다.
   - 약 정보 정리(LLM) 단계는 재요청·동시 호출 대기를 포함해 90초 중 남은 시간 안에서 끊고, 넘으면 `timeout`입니다.
   - `image_delete_due_at`은 업로드 시각 + 3시간입니다. 그때까지 확정하지 않으면 정리 작업이 원본 파일·페이지 이미지·인식 결과를 지우고 `expired`로 바꿉니다. 수정해도 연장되지 않습니다.
+  - 처리 순서: 하루 20회 확인(파일 검사보다 먼저) → 파일 검사 → `FileStore`에 저장 → 문서·페이지 행 만들기 → 읽기 시작. 저장 위치는 올린 묶음마다 `scans/{무작위}/` 폴더이고 `document_pages.file_path`·`image_path`에 그 경로(로컬 경로 또는 S3 키)를 넣습니다. 행을 만들다 실패하면 저장한 파일을 지웁니다(#65).
+  - 횟수 확인과 행 만들기 사이에 잠금이 없어 같은 회원이 동시에 올리면 20회를 조금 넘을 수 있어요(1차 허용, #153 설아님 리뷰).
 
 ### [GET] /api/v1/scans/{scan_id}
 - 설명: 진행 상태를 돌려줍니다. 인식이 끝났으면(`ocr_done`) 확인 화면(B-2)에 쓸 인식 결과를 함께 돌려줍니다.
@@ -1736,7 +1738,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - Request Body: 아래 두 가지 중 하나만 보냅니다. 둘을 함께 보내면 `VALIDATION_ERROR`입니다.
 
   ① 고친 값 저장 → `200`. 바꾼 칸만 보냅니다. 약 줄은 `line_no`로 가리키고, 새 줄은 `line_no` 없이, 지울 줄은 `"deleted": true`로 보냅니다.
-  - 안 바꾼 칸은 요청에서 **빼고** 보냅니다. `dose_per_time`·`dosage`에는 `null`을 보내지 않고, 오면 `VALIDATION_ERROR`(422)입니다(`fields`: `drugs[1].dose_per_time`처럼 어느 줄·칸인지). `null`은 프론트 버그라 무시하지 않고 바로 드러내기 위함입니다(11/26 설아).
+  - 안 바꾼 칸은 요청에서 **빼고** 보냅니다. `dose_per_time`·`dosage`에는 `null`을 보내지 않고, 오면 `VALIDATION_ERROR`(422)입니다(`fields`: `drugs[1].dose_per_time`처럼 어느 줄·칸인지). 약을 안 바꾸면 `drugs`를 빼고 보내고, `"drugs": null`이 오면 422(`fields.drugs`: "약 목록을 보내 주세요")입니다(12/02 설아). `null`은 프론트 버그라 무시하지 않고 바로 드러내기 위함입니다(11/26 설아).
   - 1회 용량 칸을 비우면 `"dose_per_time": { "text": "" }`로 보냅니다. 읽을 수 없는 용량과 같게 `parsed: false`, `needs_check: true`, `edited: true`가 됩니다.
   - 복용 조건을 "선택 안 함"으로 되돌리는 동작은 없습니다. 한번 고르면 다른 조건으로 바꾸기만 합니다.
   - `drug_id: null`(약 매칭 해제)과 `times_per_day: null`(필요시 약처럼 횟수 비우기)은 뜻이 있는 값이라 그대로 받습니다.
@@ -1771,7 +1773,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```json
   { "scan_id": 42, "status": "uploaded", "step": "structuring", "doc_type": "pill_envelope" }
   ```
-- 에러: `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `VALIDATION_ERROR`(422) 없는 `line_no`·없는 `drug_id`·1차에서 받지 않는 `timing`·`dose_per_time`/`dosage`에 `null` → `fields`의 칸 표시. 한 칸이라도 잘못되면 아무것도 저장하지 않음 / `DOCUMENT_NOT_READY`(409) 아직 읽는 중 → 로딩 화면 유지 / `DOCUMENT_ALREADY_CONFIRMED`(409) → 처방 상세로 이동 / `DOCUMENT_EXPIRED`(410) → B-1로 이동
+- 에러: `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `VALIDATION_ERROR`(422) 없는 `line_no`·없는 `drug_id`·1차에서 받지 않는 `timing`·`dose_per_time`/`dosage`에 `null`·`drugs`에 `null`(`fields.drugs`)·빈 본문 `{}`·모르는 칸만 보낸 본문(`fields.body`) → `fields`의 칸 표시. 한 칸이라도 잘못되면 아무것도 저장하지 않음 / `DOCUMENT_NOT_READY`(409) 아직 읽는 중 → 로딩 화면 유지 / `DOCUMENT_ALREADY_CONFIRMED`(409) → 처방 상세로 이동 / `DOCUMENT_EXPIRED`(410) → B-1로 이동
 - 비고:
   - 고친 칸은 `confidence: null`, `needs_check: false`가 됩니다. 단, 고친 용량을 표현 사전으로 읽을 수 없거나(`parsed: false`) 정·캡슐·포 0.25 미만이면 `needs_check: true`로 두어 노란색 표시를 유지합니다(읽을 수 없는 용량도 확정할 수 있지만, 빈칸으로는 확정할 수 없음(4장 확정 검사)). `dosage`를 고르면 `parsed_by: "user"`, `needs_confirm: false`가 됩니다.
   - 용량을 글자로 고치면(`{"text": "5mL"}`) 서버가 표현 사전으로 `min`·`max`·`unit`·`parsed`를 다시 채웁니다. 빈 글자(`{"text": ""}`)는 회원이 칸을 비운 것으로 보고 읽을 수 없는 용량과 같게 둡니다.
@@ -1787,12 +1789,13 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 관련 테이블: `document_pages`
 - Path / Query: Path `scan_id`(`medical_documents.id`), `page_no`(1부터)
 - Request Body: 없음
-- Response Body (200): JSON이 아닌 이미지 파일입니다. `Content-Type: image/jpeg`
-- 에러: `NOT_FOUND`(404) 없는 문서·없는 페이지·다른 회원의 문서 → 원본 칸에 "이미지를 불러올 수 없어요" / `DOCUMENT_NOT_READY`(409) 페이지 이미지를 아직 만드는 중 / `DOCUMENT_EXPIRED`(410) 만료되었거나 확정 후 삭제됨 → B-1로 이동
+- Response Body (200): JSON이 아닌 이미지 파일입니다. 사진은 올린 형식 그대로 `Content-Type: image/jpeg` 또는 `image/png`, PDF 페이지는 그린 `image/png`입니다.
+- 에러: `NOT_FOUND`(404) 없는 문서·없는 페이지·다른 회원의 문서 → 원본 칸에 "이미지를 불러올 수 없어요" / `DOCUMENT_EXPIRED`(410) 만료되었거나 확정 후 삭제됨 → B-1로 이동
 - 비고:
   - `Authorization` 헤더가 필요해서 `<img src="...">`로 바로 쓸 수 없습니다. `fetch`로 받아 `URL.createObjectURL()`로 띄워 주세요.
   - `Cache-Control: no-store`로 내려서 브라우저에 남지 않게 합니다. 확정하면 원본이 지워지므로 확정 뒤에는 이 API를 부르지 않습니다.
   - 회원 본인의 문서라 화면에는 가리지 않은 원본을 보여 줍니다. 가리기(NFR-004)는 LLM에 넘기는 글자와 로그에 적용합니다.
+  - 페이지 이미지는 업로드 때 만들어 두므로 읽는 중(`uploaded`)에도 볼 수 있습니다. 업로드 후 3시간이 지났으면 정리 작업이 돌기 전이어도 `DOCUMENT_EXPIRED`(410)입니다.
 
 ### [POST] /api/v1/scans/{scan_id}/confirm
 - 설명: 회원이 확인한 값으로 처방을 확정합니다. 필수 칸을 검사한 뒤 `create_prescription()`으로 처방·약·복용 조건을 저장하고(시간표 계산, 복용 기록 생성, 가이드 생성 시작 포함), 원본 파일을 지웁니다.
@@ -1883,7 +1886,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | `meal_unknown` | `timing`은 식전·식후인데 `meal`이 `null` | 끼니만 고르게 함 |
 
   예: "1일 2회 복용"만 적힌 약은 두 회차 모두 `timing_unknown`입니다.
-- 에러: `VALIDATION_ERROR`(422) 필수 칸 빈칸·잘못된 값 → [저장하기]를 막고 `fields`의 칸을 표시 / `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `DOCUMENT_NOT_READY`(409) 아직 읽는 중·읽기 실패 / `DOCUMENT_ALREADY_CONFIRMED`(409) 이미 확정 → `GET /scans/{scan_id}`의 `prescription_id`로 처방 상세 이동 / `DOCUMENT_EXPIRED`(410) → "파일이 삭제됐어요. 다시 올려 주세요"
+- 에러: `VALIDATION_ERROR`(422) 필수 칸 빈칸·잘못된 값 → [저장하기]를 막고 `fields`의 칸을 표시 / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색. 아무것도 저장하지 않고 원본도 그대로 / `NOT_FOUND`(404) 없는 문서·다른 회원의 문서 / `DOCUMENT_NOT_READY`(409) 아직 읽는 중·읽기 실패 / `DOCUMENT_ALREADY_CONFIRMED`(409) 이미 확정 → `GET /scans/{scan_id}`의 `prescription_id`로 처방 상세 이동 / `DOCUMENT_EXPIRED`(410) → "파일이 삭제됐어요. 다시 올려 주세요"
 
   ```json
   {
@@ -2068,8 +2071,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | 칸 | 설명 |
   | --- | --- |
   | `passed` | 틀린 곳이 하나도 없으면 `true` → `completed` |
-  | `fail_reasons[]` | `{type, drug_name, prescription_item_id, item_id, detail}`. 생활습관은 약에 속하지 않아 `drug_name`·`prescription_item_id`가 `null`. 약 단위 실패(아래 표의 `item_id`가 없는 실패)는 `item_id: null` |
-  | `item_checks` | 틀린 문장(`item_id`)마다 `"fallback"`. 가이드 생성 쪽이 7-1 비고 표대로 문장을 바꾸거나(복약) 빼고(생활습관) `check` 칸에 넣습니다 |
+  | `fail_reasons[]` | `{type, drug_name, prescription_item_id, item_id, detail}`. 생활습관 카드도 약 하나에 속하므로(7-1 `items[]`) `drug_name`·`prescription_item_id`를 채웁니다. 약 단위 실패(아래 표의 `item_id`가 없는 실패)는 `item_id: null` |
+  | `item_checks` | 틀린 문장(`item_id`)마다 `"fallback"`. 가이드 생성 쪽이 7-1 비고 표대로 문장을 바꾸거나(복약, 생활습관 금기 카드) 카드를 빼고(생활습관) `check` 칸에 넣습니다 |
 - 검사 규칙(1차, AI 문서 11-2):
 
   | 규칙 | 복약 | 생활습관 | 무엇을 | 실패 `type` |
@@ -2086,7 +2089,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 1차는 다시 쓰기가 없어서(1차 축소안) 검사는 가이드마다 한 번뿐이고, 틀린 문장에는 항상 `fallback`을 표시합니다. 그래서 `attempt_no`·`is_last_attempt` 입력은 두지 않습니다. 7-7 검증 호출에서도 두 인자를 빼 주세요 → 유정님 확인. 다시 쓰기는 2차에 `attempt_no`와 함께 추가합니다.
   - 약 단위 실패(`value_mismatch`·`text_number_mismatch`·`missing_value`·`missing_drug`)는 코드 틀 때문에 생기지 않아야 합니다. 생기면 7-7 합의대로 코드 오류로 기록하고 그 가이드를 `failed`로 처리합니다. 그래서 약 단위 대체 칸(`fallback_drug_ids`)은 두지 않습니다.
   - 문장을 무엇으로 바꾸는지는 7-1 비고 표를 따릅니다. 검증 함수는 표시만 하고 글은 바꾸지 않습니다.
-  - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 2차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(생활습관·질환 자료 근거)를 씁니다.
+  - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 2차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
   - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 검사 시간·실패 종류·프롬프트 버전(`guide_medication_v1` / `guide_lifestyle_v1`)을 서버 로그에 남깁니다.
   - 금지 표현·약 이름 목록은 `check_full()`(6-4)과 같은 규칙 파일(`verify_rules_v1`)을 씁니다.
@@ -2572,11 +2575,15 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-01 | 유정 | 채민님 #127리뷰 반영: 7-1 `공통` 금기 카드 고정 문장, 검사로 카드가 모두 빠졌을 때 문구, 7-7 생활습관 프롬프트 숫자 단위 |
 | 2026-12-01 | 유정 | 설아님 #127리뷰 반영: 7-6 `sources` 근거 설명을 약 근거(`drug_id`)와 질환 자료 근거(2차, `rag_document_id`)로 정리, 가짜 응답 API의 생활습관 예시를 7-1 카드 모양으로 |
 | 2026-12-01 | 채민 | 6장 OCR 줄에 없는 약 빼기(#102, 설아님 리뷰): `POST /scans` 비고에 빼는 조건·LLM 단계 남은 시간 제한 추가, `no_drug_found` 설명에 모두 빠진 경우 포함, 6-2 빠진 약에 뺀 줄이 알림 후보로 남음을 추가 |
+| 2026-12-01 | 설아 | 배포를 Nginx 기준으로(ARCHITECTURE D2, 11/27 회의 안건 1): 3-1 배포 두 행, 4-1 쿠키·배포 구조·Plan B 행, 열린 질문 2번. 생활습관 카드(#127)에 맞춰 1-3 `sources` 행, 5장 `verify_guide()` 출력 표 문구 수정(민정님·채민님 구역은 PR 리뷰로 확인) |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 7-1 비고에 공용 함수 이름 추가(30초 판단 `is_guide_timed_out()`, 먹는 법 문장 `build_easy_text()`) |
 | 2026-12-01 | 민정 | 4장 `create_prescription()` 7단계 문서 확정을 조건부 UPDATE로(`user_id` 같고 `ocr_done`일 때만, 아니면 `DOCUMENT_NOT_READY` 409로 전체 취소. 설아님 #131 리뷰) |
 | 2026-12-01 | 유정 | 설아님 #144리뷰 반영: 5장 `get_confirmed_prescription()` 반환에 `is_oral` 추가(5-0 표·반환 예시), 가이드 먹는 법 문장은 먹는 약만 "드세요", 그 밖에는 "사용하세요" |
 | 2026-12-01 | 채민 | 6-1에 `step`·`masked_lines` 저장 칸(`medical_documents`, 마이그레이션 2) 설명 추가, 확정 처리 순서 2(4장 `create_prescription()` 7단계와 맞춤)와 `DELETE /scans` 비고에 `step`·`masked_lines` 비우기 반영(REQ-NFR-004, #63) |
+| 2026-12-02 | 채민 | 6장 `PATCH /scans/{scan_id}` 빈 본문 `{}`·모르는 칸만 보낸 본문 422(`fields.body`) 추가, `"drugs": null` 422(`fields.drugs`, 설아님 리뷰), `POST /scans/{scan_id}/confirm` 에러에 `DRUG_NOT_FOUND`(422) 추가 (#103) |
 | 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
 | 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
 | 2026-12-02 | 설아 | 1-1 `DRUG_NOT_FOUND` 설명에 OCR 확정(6장)도 추가하고, 코드 문구를 명세("약을 다시 검색해서 골라 주세요")에 맞춤(#149 리뷰) |
 | 2026-12-02 | 설아 | 5-0 `reason`: 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없는 회차는 `timing_unknown`(#147 리뷰, 민정님 동의). 4장 `GET /intakes`와 5장 조회가 같은 `dose_reason()`·`dose_schedule_status()`를 씀 |
+| 2026-12-02 | 채민 | 6장 `POST /scans` 비고에 처리 순서·파일 저장 위치 추가, 원본 이미지 API `Content-Type`을 jpeg·png로(PDF 페이지는 png), 3시간 지난 뒤 410 비고 추가 (#65) |
+| 2026-12-02 | 채민 | 설아님 #153 리뷰 반영: 6장 원본 이미지 API 에러에서 `DOCUMENT_NOT_READY`(409) 빼기(업로드 때 이미지를 만들어 둠), `POST /scans` 비고에 하루 20회 동시 요청 한계(1차 허용) 추가 |

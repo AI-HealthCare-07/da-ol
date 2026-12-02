@@ -5,6 +5,7 @@ import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import app.services.scan_service as sp
 from app.core.exceptions import ErrorCode
@@ -135,6 +136,9 @@ class FakeRepo:
         self.missing = missing  # True면 get()이 NOT_FOUND
         self.tx_count = 0
         self.expire_after_reads = None  # n번째 get 뒤에 취소된 것처럼
+        self.scan_count = 0  # count_scans_since가 돌려줄 오늘 올린 횟수
+        self.created = []  # create_scan으로 받은 (user_id, doc_type, pages)
+        self.images = {}  # page_image: page_no → (image_path, 바이트)
 
     @asynccontextmanager
     async def transaction(self):
@@ -178,8 +182,21 @@ class FakeRepo:
     async def expire(self, scan_id, *, conn=None):
         self.doc = replace(self.doc, status=DocumentStatus.EXPIRED, parsed_result=None)
 
+    async def count_scans_since(self, user_id, since):
+        return self.scan_count
+
+    async def create_scan(self, user_id, doc_type, now, pages):
+        self.created.append((user_id, doc_type, pages))
+        self.doc = replace(
+            self.doc, user_id=user_id, doc_type=doc_type, image_delete_due_at=now + sp.IMAGE_TTL, page_count=len(pages)
+        )
+        return self.doc
+
     async def page_images(self, scan_id):
         return [(1, b"img")]
+
+    async def page_image(self, scan_id, page_no):
+        return self.images.get(page_no)
 
     async def save_masked_lines(self, scan_id, lines):
         self.lines = lines
@@ -235,3 +252,37 @@ def edit(body):
     return sp.apply_edits(
         parsed_after_job(), req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date()
     )
+
+
+def confirm_body():
+    from app.dtos.scan import ConfirmRequest
+
+    return ConfirmRequest.model_validate(
+        json.loads((Path(__file__).parent / "fixtures" / "scan_examples.json").read_text(encoding="utf-8"))[
+            "confirm_request"
+        ]
+    )
+
+
+def created(**kw):
+    """items·guide_ids까지 채운 create_prescription() 결과 (확정 응답은 이 중 네 칸만 내보냄)"""
+    from app.dtos.prescription import PrescriptionCreated
+
+    base = {
+        "prescription_id": 88,
+        "items": [],
+        "conditions_to_confirm": [
+            {
+                "condition_id": 5,
+                "prescription_item_id": 3,
+                "drug_name": "가상정5mg",
+                "dose_no": 1,
+                "reason": "timing_unknown",
+            }
+        ],
+        "intake_count": 7,
+        "first_intake_at": None,
+        "guide_ids": {"medication": 1, "lifestyle": 2},
+    }
+    base.update(kw)
+    return PrescriptionCreated.model_validate(base)
