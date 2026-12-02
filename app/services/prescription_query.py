@@ -5,7 +5,7 @@
 """
 
 from datetime import date, timedelta
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from app.core import config
 from app.dtos.prescription import (
@@ -19,6 +19,9 @@ from app.dtos.prescription import (
     PrescriptionDetailResponse,
     PrescriptionItemDetail,
     PrescriptionItemDetailResponse,
+    PrescriptionListItem,
+    PrescriptionListResponse,
+    PrescriptionSummary,
 )
 from app.dtos.users import kst_today
 from app.models.enums import DayType, DoseConditionType, DrugDataSource, GuideType, MealType, ScheduleStatus
@@ -293,6 +296,22 @@ def build_item_detail(item: PrescriptionItem, today: date) -> PrescriptionItemDe
     )
 
 
+def prescription_period(items: list[PrescriptionItemDetail], fallback: date) -> tuple[date, date]:
+    """처방 안 약들 중 가장 빠른 시작일·가장 늦은 종료일.
+
+    처방에는 약이 1개 이상 있지만(create_prescription 검사), 없을 때도 터지지 않게 fallback(등록일)을 씁니다.
+    """
+    return (
+        min((i.start_date for i in items), default=fallback),
+        max((i.end_date for i in items), default=fallback),
+    )
+
+
+def is_active_prescription(items: list[PrescriptionItemDetail], today: date) -> bool:
+    """5-0 '복용 중': 종료일이 오늘 이후인 약이 하나라도 있으면 복용 중."""
+    return any(i.end_date >= today for i in items)
+
+
 async def guide_statuses(prescription_id: int) -> GuideStatusPair:
     """복약·생활습관 가이드 상태 (7-1 값). 행이 없으면 None."""
     statuses = {g.guide_type: g.status.value for g in await Guide.filter(prescription_id=prescription_id)}
@@ -317,9 +336,7 @@ async def get_prescription_detail(
     today = today or kst_today()
     items = [build_item_detail(i, today) for i in sorted(prescription.items, key=lambda i: i.id)]
     created_at = prescription.created_at.astimezone(config.TIMEZONE)
-    # 처방에는 약이 1개 이상 있지만(create_prescription 검사), 없을 때도 터지지 않게 등록일로 둡니다
-    start_date = min((i.start_date for i in items), default=created_at.date())
-    end_date = max((i.end_date for i in items), default=created_at.date())
+    start_date, end_date = prescription_period(items, created_at.date())
 
     return PrescriptionDetailResponse(
         prescription_id=prescription.id,
@@ -330,7 +347,7 @@ async def get_prescription_detail(
         created_at=created_at,
         start_date=start_date,
         end_date=end_date,
-        is_active=any(i.end_date >= today for i in items),  # 5-0 '복용 중'
+        is_active=is_active_prescription(items, today),
         uses_default_routine=True,  # 1차는 항상 기본 일과 (USER-013은 2차)
         guide=await guide_statuses(prescription.id),
         items=items,
@@ -393,3 +410,59 @@ async def get_prescription_item_detail(
         if drug
         else None,
     )
+
+
+async def list_prescriptions(
+    user_id: int,
+    *,
+    tab: Literal["active", "ended"] = "active",
+    page: int = 1,
+    size: int = 20,
+    today: date | None = None,
+) -> PrescriptionListResponse:
+    """내 약 목록 (명세 5장 GET /prescriptions?tab=).
+
+    - 탭은 날짜로 계산합니다(5-0 '복용 중', prescriptions.status는 1차에 바뀌지 않음).
+      그래서 내 처방을 모두 읽어 파이썬에서 거르고 정렬·자릅니다. 1차는 회원당 처방 수가 적어서 괜찮고,
+      처방이 많아지면 종료일을 DB에서 계산해 거르는 쿼리로 바꿉니다.
+    - 약 카드는 처방 상세와 같은 build_item_detail()로 만들어 값이 같습니다. active 탭에도 끝난 약이 remaining_days 0으로 보입니다.
+    - 정렬: 처방일(없으면 등록일) 최근 순.
+    """
+    today = today or kst_today()
+    prescriptions = await Prescription.filter(user_id=user_id).prefetch_related(
+        "items__drug", "items__conditions__schedules"
+    )
+    guide_rows = await Guide.filter(user_id=user_id, guide_type=GuideType.MEDICATION).values(
+        "prescription_id", "status"
+    )
+    medication_status = {row["prescription_id"]: str(row["status"]) for row in guide_rows}
+
+    summaries: list[PrescriptionSummary] = []
+    for prescription in prescriptions:
+        items = [build_item_detail(i, today) for i in sorted(prescription.items, key=lambda i: i.id)]
+        if is_active_prescription(items, today) != (tab == "active"):
+            continue
+        created_at = prescription.created_at.astimezone(config.TIMEZONE)
+        start_date, end_date = prescription_period(items, created_at.date())
+        summaries.append(
+            PrescriptionSummary(
+                prescription_id=prescription.id,
+                source=prescription.source.value,
+                hospital_name=prescription.hospital_name,
+                prescribed_date=prescription.prescribed_date,
+                created_at=created_at,
+                start_date=start_date,
+                end_date=end_date,
+                drug_count=len(items),
+                needs_check_count=sum(1 for i in items if i.schedule_status == ScheduleStatus.NEEDS_CHECK.value),
+                guide_status=medication_status.get(prescription.id),
+                items=[PrescriptionListItem.model_validate(i.model_dump()) for i in items],
+            )
+        )
+
+    # 같은 날이면 나중에 등록한 것이 먼저 (등록 시각까지 같으면 id로)
+    summaries.sort(
+        key=lambda p: (p.prescribed_date or p.created_at.date(), p.created_at, p.prescription_id), reverse=True
+    )
+    start = (page - 1) * size
+    return PrescriptionListResponse(items=summaries[start : start + size], page=page, size=size, total=len(summaries))

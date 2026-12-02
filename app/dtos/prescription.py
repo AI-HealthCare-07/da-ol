@@ -263,3 +263,40 @@ class PrescriptionItemDetailResponse(PrescriptionItemDetail):
     company: str | None
     image_url: str | None
     drug_info: DrugInfo | None
+
+
+# ---- 5장 내 약 목록 GET /prescriptions?tab= ----
+class PrescriptionListItem(BaseModel):
+    """약 카드 한 장. 처방 상세의 약 한 줄(PrescriptionItemDetail)에서 이 칸만 꺼냅니다."""
+
+    prescription_item_id: int
+    drug_id: int | None
+    drug_name: str
+    ingredient_name: str | None
+    has_public_data: bool
+    condition_summary: str
+    remaining_days: int
+    is_as_needed: bool
+    schedule_status: str | None
+    reason: str | None
+
+
+class PrescriptionSummary(BaseModel):
+    prescription_id: int
+    source: str
+    hospital_name: str | None
+    prescribed_date: date | None
+    created_at: datetime
+    start_date: date
+    end_date: date
+    drug_count: int
+    needs_check_count: int
+    guide_status: str | None  # 복약 가이드 상태(7-1), 행이 없으면 null
+    items: list[PrescriptionListItem]
+
+
+class PrescriptionListResponse(BaseModel):
+    items: list[PrescriptionSummary]
+    page: int
+    size: int
+    total: int
