@@ -12,12 +12,13 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, IntakeStatus
+from app.models.enums import DrugDataSource, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
-from app.models.prescriptions import PrescriptionItem
+from app.models.prescriptions import DoseSchedule, PrescriptionItem
 from app.models.users import User
 from app.services.intake_service import IntakeDateOutOfRangeError, get_daily_intakes, get_day_summary
+from app.services.prescription_query import get_confirmed_prescription
 from app.services.prescription_service import create_prescription
 
 KST = config.TIMEZONE
@@ -106,6 +107,11 @@ class DailyIntakesTest(TestCase):
         await IntakeLog.filter(user_id=self.user.id, log_date=log_date, scheduled_time=at).update(
             status=status, taken_at=taken_at
         )
+
+    async def schedule_ids(self, prescription_id: int) -> list[int]:
+        return await DoseSchedule.filter(
+            dose_condition__prescription_item__prescription_id=prescription_id
+        ).values_list("id", flat=True)  # type: ignore[return-value]
 
     # ---- slots ----------------------------------------------------------------------
     async def test_slots_grouped_by_scheduled_time_in_order(self):
@@ -263,6 +269,36 @@ class DailyIntakesTest(TestCase):
         assert item.reason == "timing_unknown" and item.conditions is None
         assert item.condition_summary == "복용 조건 확인 필요"
         assert "conditions" not in item.model_dump(mode="json")  # 칸 자체를 내려주지 않음(명세 예시)
+
+    async def test_known_condition_with_needs_check_schedule_is_timing_unknown(self):
+        """조건(취침 전)은 아는데 시간표가 needs_check → 4장·5장 모두 timing_unknown(5-0, dose_reason 한 곳)."""
+        created = await self.create([bedtime_line("새싹캡슐")])
+        await DoseSchedule.filter(id__in=await self.schedule_ids(created.prescription_id)).update(
+            status=ScheduleStatus.NEEDS_CHECK, calculated_time=None
+        )
+
+        [item] = (await self.get(TODAY)).schedule_check_items
+        [dose] = (await get_confirmed_prescription(created.prescription_id))["drugs"][0]["doses"]
+
+        assert item.reason == "timing_unknown" and item.conditions is None
+        assert dose["schedule_status"] == "needs_check" and dose["reason"] == "timing_unknown"
+
+    async def test_missing_schedule_row_is_timing_unknown(self):
+        """시간표 행이 없으면 시각을 알 수 없으니 확인 필요(5-0). 홈에서 약이 사라지지 않고 확인 필요로 보임."""
+        created = await self.create([bedtime_line("새싹캡슐")])
+        await DoseSchedule.filter(id__in=await self.schedule_ids(created.prescription_id)).delete()
+
+        [item] = (await self.get(TODAY)).schedule_check_items
+        [dose] = (await get_confirmed_prescription(created.prescription_id))["drugs"][0]["doses"]
+
+        assert item.drug_name == "새싹캡슐" and item.reason == "timing_unknown"
+        assert dose["schedule_status"] == "needs_check" and dose["reason"] == "timing_unknown"
+
+    async def test_as_needed_is_not_schedule_check_item(self):
+        """필요시 약은 시간표가 없지만 확인 필요가 아님."""
+        await self.create([as_needed_line("햇살정")])
+
+        assert (await self.get(TODAY)).schedule_check_items == []
 
     async def test_schedule_check_items_only_today(self):
         await self.create([meal_unknown_line("물방울정")])

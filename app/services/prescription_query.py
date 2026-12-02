@@ -161,10 +161,20 @@ async def load_prescription(prescription_id: int) -> Prescription | None:
 
 
 def dose_reason(condition: DoseCondition) -> str | None:
+    """회차 reason (명세 5-0). 처방 조회(5장)와 하루치 복용 기록(4장)이 같이 씁니다. condition.schedules를 미리 읽어 두세요.
+
+    - 복용법(condition_type)을 모르면 timing_unknown, 식전·식후인데 끼니를 모르면 meal_unknown
+    - 조건은 다 아는데 시간표가 needs_check이거나 시간표 행이 없으면 timing_unknown(시각을 정하지 못함)
+    - 필요시 회차는 시간표가 없어서 None
+    """
     if condition.condition_type is None:
         return "timing_unknown"
+    if condition.condition_type == DoseConditionType.AS_NEEDED:
+        return None
     if condition.condition_type in MEAL_CONDITIONS and condition.meal is None:
         return "meal_unknown"
+    if dose_schedule_status(condition) == ScheduleStatus.NEEDS_CHECK:
+        return "timing_unknown"
     return None
 
 
@@ -173,13 +183,16 @@ def weekday_schedule(condition: DoseCondition) -> DoseSchedule | None:
     return next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
 
 
+def dose_schedule_status(condition: DoseCondition) -> ScheduleStatus:
+    """회차의 시간표 상태(1차는 weekday 한 행). 시간표 행이 없으면 시각을 알 수 없으니 needs_check."""
+    schedule = weekday_schedule(condition)
+    return schedule.status if schedule is not None else ScheduleStatus.NEEDS_CHECK
+
+
 def _build_dose(condition: DoseCondition) -> ConfirmedDose:
     schedule = weekday_schedule(condition)
     reason = dose_reason(condition)
-    if schedule is not None:
-        status = schedule.status
-    else:  # 시간표 행이 없으면 시각을 알 수 없으니 확인 필요로 봄
-        status = ScheduleStatus.NEEDS_CHECK
+    status = dose_schedule_status(condition)
     dose_time = schedule.calculated_time if schedule is not None and status == ScheduleStatus.OK else None
     return {
         "condition_id": condition.id,
