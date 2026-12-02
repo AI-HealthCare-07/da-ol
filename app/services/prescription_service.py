@@ -47,7 +47,7 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.guide_service import start_guide_generation
-from app.services.prescription_query import format_condition_label
+from app.services.prescription_query import dose_schedule_status, format_condition_label
 
 # ---------------------------------------------------------------------------
 # 규칙 값 (명세 4장 POST /prescriptions 표, create_prescription() 처리 순서 1)
@@ -434,7 +434,9 @@ async def _load_drugs(conn: BaseDBAsyncClient, body: PrescriptionIn) -> dict[int
         return {}
     found = {drug.id: drug for drug in await Drug.filter(id__in=ids).using_db(conn)}
     if ids - found.keys():
-        raise AppError(status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.DRUG_NOT_FOUND, "약을 다시 검색해 주세요")
+        raise AppError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.DRUG_NOT_FOUND, "약을 다시 검색해서 골라 주세요"
+        )
     errors = {
         f"drugs[{i}].drug_id": "먹는 약만 등록할 수 있어요"
         for i, d in enumerate(body.drugs)
@@ -726,8 +728,7 @@ async def _remaining_to_confirm(conn: BaseDBAsyncClient, prescription_id: int) -
     return sum(
         1
         for c in conditions
-        if c.condition_type != DoseConditionType.AS_NEEDED
-        and not any(s.day_type == DayType.WEEKDAY and s.status == ScheduleStatus.OK for s in c.schedules)
+        if c.condition_type != DoseConditionType.AS_NEEDED and dose_schedule_status(c) == ScheduleStatus.NEEDS_CHECK
     )
 
 
