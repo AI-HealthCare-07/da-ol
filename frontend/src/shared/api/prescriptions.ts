@@ -144,3 +144,7 @@ export interface PrescriptionItemDetail extends PrescriptionListItem {
   image_url: string | null; // 낱알 이미지. 없으면 null이고 화면은 기본 약 그림
   drug_info: DrugInfo | null; // 공공데이터에 없는 약은 통째로 null → "이 약은 안내 정보가 없어요"
 }
+
+// 다른 회원의 약이면 서버가 403이 아니라 404로 답합니다(있는지조차 알려 주지 않으려는 것, AGENTS.md 5장)
+export const getPrescriptionItem = (prescriptionItemId: number) =>
+  api<PrescriptionItemDetail>(`/prescription-items/${prescriptionItemId}`);
