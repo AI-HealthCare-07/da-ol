@@ -12,9 +12,19 @@ from tortoise.transactions import in_transaction
 from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
-from app.dtos.prescription import ManualPrescriptionRequest, ManualPrescriptionResponse, PrescriptionDetailResponse
+from app.dtos.prescription import (
+    ManualPrescriptionRequest,
+    ManualPrescriptionResponse,
+    PrescriptionDetailResponse,
+    PrescriptionItemDetailResponse,
+)
 from app.models.users import User
-from app.services.prescription_query import PrescriptionNotFoundError, get_prescription_detail
+from app.services.prescription_query import (
+    PrescriptionItemNotFoundError,
+    PrescriptionNotFoundError,
+    get_prescription_detail,
+    get_prescription_item_detail,
+)
 from app.services.prescription_service import (
     PrescriptionValidationError,
     build_manual_response,
@@ -75,7 +85,16 @@ async def get_prescription(
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
 
 
-@prescription_router.get("/prescription-items/{prescription_item_id}", status_code=status.HTTP_200_OK)
-async def get_prescription_item(prescription_item_id: int, _user: Annotated[User, Depends(get_request_user)]):
+@prescription_router.get(
+    "/prescription-items/{prescription_item_id}",
+    response_model=PrescriptionItemDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_prescription_item(
+    prescription_item_id: int, user: Annotated[User, Depends(get_request_user)]
+) -> PrescriptionItemDetailResponse:
     """약 상세: 내 복용 정보 + 공공데이터 (MED-002, OCR-005, C-2). 구현: 설아"""
-    return not_implemented()
+    try:
+        return await get_prescription_item_detail(prescription_item_id, user_id=user.id)
+    except PrescriptionItemNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "약 정보를 찾을 수 없어요") from None

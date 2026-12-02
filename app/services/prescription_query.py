@@ -13,12 +13,15 @@ from app.dtos.prescription import (
     ConfirmedDrug,
     ConfirmedPrescription,
     DoseDetail,
+    DrugInfo,
     GuideStatusPair,
+    PrescriptionBrief,
     PrescriptionDetailResponse,
     PrescriptionItemDetail,
+    PrescriptionItemDetailResponse,
 )
 from app.dtos.users import kst_today
-from app.models.enums import DayType, DoseConditionType, GuideType, MealType, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, DrugDataSource, GuideType, MealType, ScheduleStatus
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.text_rules import parse_dose_text
@@ -331,4 +334,62 @@ async def get_prescription_detail(
         uses_default_routine=True,  # 1차는 항상 기본 일과 (USER-013은 2차)
         guide=await guide_statuses(prescription.id),
         items=items,
+    )
+
+
+class PrescriptionItemNotFoundError(Exception):
+    """약(prescription_items 행)이 없거나 다른 회원의 약. API는 NOT_FOUND(404)."""
+
+    def __init__(self, prescription_item_id: int) -> None:
+        super().__init__(f"prescription item {prescription_item_id} not found")
+        self.prescription_item_id = prescription_item_id
+
+
+# 약 상세 하단 출처 문구 (명세 5장, 11/23 유정·민정)
+DRUG_SOURCE_NAMES: dict[DrugDataSource, str] = {
+    DrugDataSource.EASY_DRUG: "식품의약품안전처 의약품개요정보(e약은요)",
+    DrugDataSource.PERMIT: "식품의약품안전처 의약품 허가정보",
+}
+
+
+async def get_prescription_item_detail(
+    prescription_item_id: int, *, user_id: int, today: date | None = None
+) -> PrescriptionItemDetailResponse:
+    """약 상세 (명세 5장 GET /prescription-items/{prescription_item_id}).
+
+    처방 상세와 같은 build_item_detail()로 약 한 줄을 만들고 처방 정보·공공데이터 칸을 더합니다.
+    없거나 다른 회원의 약이면 PrescriptionItemNotFoundError.
+    """
+    item = (
+        await PrescriptionItem.get_or_none(id=prescription_item_id)
+        .select_related("prescription", "drug")
+        .prefetch_related("conditions__schedules")
+    )
+    if item is None or item.prescription.user_id != user_id:  # type: ignore[attr-defined]
+        raise PrescriptionItemNotFoundError(prescription_item_id)
+
+    detail = build_item_detail(item, today or kst_today())
+    prescription = item.prescription
+    drug = item.drug
+    return PrescriptionItemDetailResponse(
+        **detail.model_dump(),
+        prescription=PrescriptionBrief(
+            prescription_id=prescription.id,
+            hospital_name=prescription.hospital_name,
+            prescribed_date=prescription.prescribed_date,
+            created_at=prescription.created_at.astimezone(config.TIMEZONE),
+        ),
+        company=drug.company if drug else None,
+        image_url=drug.image_url if drug else None,
+        drug_info=DrugInfo(
+            efficacy=drug.efficacy,
+            usage_text=drug.usage_text,
+            precautions=drug.precautions,
+            side_effects=drug.side_effects,
+            storage_method=drug.storage_method,
+            source_name=DRUG_SOURCE_NAMES[drug.data_source],
+            data_fetched_at=drug.data_fetched_at,
+        )
+        if drug
+        else None,
     )

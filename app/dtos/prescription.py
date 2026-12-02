@@ -234,3 +234,32 @@ class PrescriptionDetailResponse(BaseModel):
     uses_default_routine: bool
     guide: GuideStatusPair
     items: list[PrescriptionItemDetail]
+
+
+# ---- 5장 약 상세 GET /prescription-items/{prescription_item_id} ----
+class PrescriptionBrief(BaseModel):
+    prescription_id: int
+    hospital_name: str | None
+    prescribed_date: date | None
+    created_at: datetime
+
+
+class DrugInfo(BaseModel):
+    """공공데이터 약 정보. 칸 이름은 drugs 컬럼 그대로, 비어 있으면 null(화면은 섹션을 숨김)."""
+
+    efficacy: str | None
+    usage_text: str | None
+    precautions: str | None
+    side_effects: str | None
+    storage_method: str | None
+    source_name: str
+    data_fetched_at: date
+
+
+class PrescriptionItemDetailResponse(PrescriptionItemDetail):
+    """처방 상세의 약 한 줄 + 처방 정보 + 공공데이터. 매칭 안 된 약은 company·image_url·drug_info가 null."""
+
+    prescription: PrescriptionBrief
+    company: str | None
+    image_url: str | None
+    drug_info: DrugInfo | None
