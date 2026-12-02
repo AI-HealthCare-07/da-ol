@@ -37,11 +37,13 @@ NOT_ORAL_NAME = re.compile(
 ORAL_NAME = re.compile(r"정$|정\(|정\d|캡슐|캅셀|시럽|현탁|과립|세립|산$|산\(|환$|환\(|드링크")
 # 이름에 있으면 성상과 상관없이 먹지 않는 약이에요(점안액이 성상 '현탁액' 때문에 먹는 약으로 들어가던 문제, 12/1)
 NOT_ORAL_NAME_SURE = re.compile(r"점안|점이|점비|주사|스프레이")
-# 용법(먹는 법)에 넣거나 주사하는 말만 있으면 먹지 않는 약 쪽으로 봐요. '정맥림프' 같은 병 이름에 걸리지 않게 '정맥 주사'·'정맥 내'로 씀
+# 용법(먹는 법)에 넣거나 주사하는 말만 있으면 먹지 않는 약으로 판단. '정맥림프' 같은 병 이름에 걸리지 않게 '정맥 주사'·'정맥 내'로 씀
 NOT_ORAL_USAGE = re.compile(
     r"점안|점이|점비|질\s?내|질에|질안|삽입|흡입|분무|정맥\s?주사|정맥\s?내|근육\s?주사|근육\s?내|피하\s?주"
 )
 ORAL_USAGE = re.compile(r"경구|복용|먹|삼켜|씹어|물과 함께|내복")
+# "먹지 마십시오"·"복용하지 말고"는 복용 금지를 의미하지만 ORAL_USAGE에서 '먹'·'복용'에 걸리므로 판단 전에 제외.
+ORAL_USAGE_NOT = re.compile(r"(먹|복용하)지\s?(마|말)")
 
 
 def load_json(path: Path):
@@ -91,7 +93,7 @@ def guess_is_oral(name: str | None, chart: str | None, usage: str | None = None)
     """
     name = (name or "").strip()
     chart = chart or ""
-    usage = usage or ""
+    usage = ORAL_USAGE_NOT.sub("", usage or "")
     if NOT_ORAL_NAME_SURE.search(name):
         return False
     if NOT_ORAL_USAGE.search(usage) and not ORAL_USAGE.search(usage):  # 넣거나 주사하는 용법만 있음

@@ -46,6 +46,9 @@ def test_guess_is_oral(name, chart, expected):
             "1. 정맥림프 기능부전과 관련된 증상의 개선",
             True,
         ),
+        # "먹지 마십시오"·"복용하지 말고"는 먹는 용법에서 제외되어 넣는 용법만 남으므로 None(회원 확인)
+        ("래피탈질정(클로트리마졸)", "백색 정제", "이 약은 질에 넣는 약이므로 먹지 마십시오. 1일 1회 질내 삽입", None),
+        ("가상질정", "백색 정제", "복용하지 말고 질 내에 삽입한다.", None),
     ],
 )
 def test_guess_is_oral_with_usage(name, chart, usage, expected):
