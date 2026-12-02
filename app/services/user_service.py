@@ -3,10 +3,11 @@
 from fastapi import status
 from tortoise.transactions import in_transaction
 
-from app.core.exceptions import AppError, ErrorCode
-from app.dtos.users import ProfileRequest
-from app.models.enums import ConsentType
-from app.models.users import User, UserConsent
+from app.core.crypto import encrypt_text
+from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
+from app.dtos.users import HealthProfileRequest, HealthProfileResponse, ProfileRequest
+from app.models.enums import ConsentType, Gender
+from app.models.users import HealthProfile, User, UserCondition, UserConsent
 
 
 class UserService:
@@ -37,3 +38,51 @@ class UserService:
                     consent_type=ConsentType(consent.consent_type),
                 )
         return user
+
+    async def get_health_profile(self, user_id: int) -> HealthProfileResponse:
+        """건강 프로필 조회(명세 4장). 입력 전이면 404가 아니라 is_registered: false."""
+        profile = await HealthProfile.get_or_none(user_id=user_id)
+        if profile is None:
+            return HealthProfileResponse(is_registered=False)
+
+        conditions = await UserCondition.filter(user_id=user_id).order_by("id")
+        return HealthProfileResponse.from_models(profile, conditions)
+
+    async def save_health_profile(self, user: User, body: HealthProfileRequest) -> HealthProfileResponse:
+        """건강 프로필 저장(명세 4장). 처음 등록과 수정에 같이 쓰고, 보낸 내용으로 전체를 바꿉니다."""
+        if user.gender != Gender.FEMALE and body.is_pregnant_or_nursing is not None:
+            raise AppError(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                ErrorCode.VALIDATION_ERROR,
+                VALIDATION_MESSAGE,
+                extra={"fields": {"is_pregnant_or_nursing": "여성 회원만 입력할 수 있어요"}},
+            )
+
+        async with in_transaction():
+            allergies = encrypt_text(body.allergies) if body.allergies else None
+            await HealthProfile.update_or_create(
+                defaults={
+                    "height_cm": body.height_cm,
+                    "weight_kg": body.weight_kg,
+                    "allergies": allergies,
+                    "is_pregnant_or_nursing": body.is_pregnant_or_nursing,
+                    "is_smoker": body.is_smoker,
+                    "drinks_per_week": body.drinks_per_week,
+                    "exercise_per_week": body.exercise_per_week,
+                },
+                user_id=user.id,
+            )
+
+            await UserCondition.filter(user_id=user.id).delete()
+            if body.conditions:
+                await UserCondition.bulk_create(
+                    [
+                        UserCondition(
+                            user_id=user.id,
+                            condition_code=c.condition_code,
+                            condition_text=encrypt_text(c.condition_text) if c.condition_text else None,
+                        )
+                        for c in body.conditions
+                    ]
+                )
+        return await self.get_health_profile(user.id)

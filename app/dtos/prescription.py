@@ -32,6 +32,7 @@ class ConfirmedDrug(TypedDict):
     drug_name_raw: str  # 처방전에 적힌 이름 그대로 (prescription_items.drug_name_raw, 항상 채움)
     ingredient_name: str | None
     has_public_data: bool
+    is_oral: bool | None  # drugs.is_oral. 매칭 안 된 약·제형을 모르는 약은 None (가이드 '드세요'/'사용하세요', 7-1)
     dose_per_time: DosePerTime
     times_per_day: int | None  # 필요시 약은 하루 최대 횟수 또는 None
     total_days: int
@@ -180,3 +181,122 @@ class ManualPrescriptionResponse(BaseModel):
     conditions_to_confirm: list[ConditionToConfirm]  # 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열
     uses_default_routine: bool = True  # 1차는 항상 기본 일과(REQ-USER-013은 2차)
     first_intake_at: datetime | None
+
+
+# ---- 5장 처방 상세 GET /prescriptions/{prescription_id} ----
+class DoseDetail(BaseModel):
+    condition_id: int
+    dose_no: int
+    timing: str | None
+    meal: str | None
+    offset_min: int | None
+    condition_label: str
+    dose_time: str | None  # "08:30", 확인 필요면 null
+    schedule_status: str
+    reason: str | None
+
+
+class PrescriptionItemDetail(BaseModel):
+    prescription_item_id: int
+    drug_id: int | None
+    drug_name: str
+    drug_name_raw: str
+    ingredient_name: str | None
+    has_public_data: bool
+    dose_per_time: DosePerTime
+    times_per_day: int | None
+    total_days: int
+    start_date: date
+    end_date: date
+    remaining_days: int
+    is_as_needed: bool
+    condition_summary: str
+    schedule_status: str | None
+    reason: str | None
+    doses: list[DoseDetail]
+
+
+class GuideStatusPair(BaseModel):
+    medication_status: str | None = None
+    lifestyle_status: str | None = None
+
+
+class PrescriptionDetailResponse(BaseModel):
+    prescription_id: int
+    source: str
+    hospital_name: str | None
+    prescribed_date: date | None
+    memo: str | None
+    created_at: datetime
+    start_date: date
+    end_date: date
+    is_active: bool
+    uses_default_routine: bool
+    guide: GuideStatusPair
+    items: list[PrescriptionItemDetail]
+
+
+# ---- 5장 약 상세 GET /prescription-items/{prescription_item_id} ----
+class PrescriptionBrief(BaseModel):
+    prescription_id: int
+    hospital_name: str | None
+    prescribed_date: date | None
+    created_at: datetime
+
+
+class DrugInfo(BaseModel):
+    """공공데이터 약 정보. 칸 이름은 drugs 컬럼 그대로, 비어 있으면 null(화면은 섹션을 숨김)."""
+
+    efficacy: str | None
+    usage_text: str | None
+    precautions: str | None
+    side_effects: str | None
+    storage_method: str | None
+    source_name: str
+    data_fetched_at: date
+
+
+class PrescriptionItemDetailResponse(PrescriptionItemDetail):
+    """처방 상세의 약 한 줄 + 처방 정보 + 공공데이터. 매칭 안 된 약은 company·image_url·drug_info가 null."""
+
+    prescription: PrescriptionBrief
+    company: str | None
+    image_url: str | None
+    drug_info: DrugInfo | None
+
+
+# ---- 5장 내 약 목록 GET /prescriptions?tab= ----
+class PrescriptionListItem(BaseModel):
+    """약 카드 한 장. 처방 상세의 약 한 줄(PrescriptionItemDetail)에서 이 칸만 꺼냅니다."""
+
+    prescription_item_id: int
+    drug_id: int | None
+    drug_name: str
+    ingredient_name: str | None
+    has_public_data: bool
+    condition_summary: str
+    remaining_days: int
+    is_as_needed: bool
+    schedule_status: str | None
+    reason: str | None
+
+
+class PrescriptionSummary(BaseModel):
+    prescription_id: int
+    source: str
+    hospital_name: str | None
+    prescribed_date: date | None
+    created_at: datetime
+    start_date: date
+    end_date: date
+    drug_count: int
+    needs_check_count: int
+    guide_status: str | None  # 복약 가이드 상태(7-1), 행이 없으면 null
+    items: list[PrescriptionListItem]
+
+
+class PrescriptionListResponse(BaseModel):
+    items: list[PrescriptionSummary]
+    page: int
+    size: int
+    total: int

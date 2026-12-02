@@ -4,19 +4,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.apis.v1.stubs import not_implemented
 from app.dependencies.security import get_request_user
-from app.dtos.users import ProfileRequest, UserMeResponse
+from app.dtos.users import HealthProfileRequest, HealthProfileResponse, ProfileRequest, UserMeResponse
 from app.models.users import User
 from app.services.user_service import UserService
 
 user_router = APIRouter(prefix="/users/me", tags=["users"])
 
 
-@user_router.get("", status_code=status.HTTP_200_OK)
-async def get_me(_user: Annotated[User, Depends(get_request_user)]):
+@user_router.get("", response_model=UserMeResponse, status_code=status.HTTP_200_OK)
+async def get_me(user: Annotated[User, Depends(get_request_user)]) -> UserMeResponse:
     """내 정보 (USER-008, E-1). 구현: 설아"""
-    return not_implemented()
+    return UserMeResponse.from_user(user)
 
 
 def get_user_service() -> UserService:
@@ -34,13 +33,19 @@ async def complete_profile(
     return UserMeResponse.from_user(updated)
 
 
-@user_router.get("/health-profile", status_code=status.HTTP_200_OK)
-async def get_health_profile(_user: Annotated[User, Depends(get_request_user)]):
+@user_router.get("/health-profile", response_model=HealthProfileResponse, status_code=status.HTTP_200_OK)
+async def get_health_profile(
+    user: Annotated[User, Depends(get_request_user)], user_service: Annotated[UserService, Depends(get_user_service)]
+) -> HealthProfileResponse:
     """건강 프로필 조회 (USER-010, E-2). 구현: 설아"""
-    return not_implemented()
+    return await user_service.get_health_profile(user.id)
 
 
-@user_router.put("/health-profile", status_code=status.HTTP_200_OK)
-async def put_health_profile(_user: Annotated[User, Depends(get_request_user)]):
+@user_router.put("/health-profile", response_model=HealthProfileResponse, status_code=status.HTTP_200_OK)
+async def put_health_profile(
+    body: HealthProfileRequest,
+    user: Annotated[User, Depends(get_request_user)],
+    user_service: Annotated[UserService, Depends(get_user_service)],
+) -> HealthProfileResponse:
     """건강 프로필 저장, 기저질환 포함 (USER-010, E-2). 구현: 설아"""
-    return not_implemented()
+    return await user_service.save_health_profile(user, body)
