@@ -53,3 +53,21 @@ def test_llm_not_connected_without_key(api_key):
     api_key("")
 
     assert isinstance(get_scan_deps().llm, NotConnected)
+
+
+def test_fill_default_meals_adapter_fills_dict_doses():
+    """scan_service는 끼니 채우기에 dict를 넘기고 민정 함수는 DoseIn을 받으므로, 어댑터가 dict와 DoseIn을 오가며 바꿔 줌"""
+    fill = scan_deps.get_fill_default_meals()
+    doses = [{"dose_no": i, "meal": None, "timing": "after_meal", "offset_min": 30} for i in (1, 2, 3)]
+
+    filled = fill(doses, 3)
+
+    assert [d["meal"] for d in filled] == ["breakfast", "lunch", "dinner"]
+    assert all(isinstance(d, dict) for d in filled)
+
+
+def test_fill_default_meals_adapter_leaves_other_cases_unchanged():
+    fill = scan_deps.get_fill_default_meals()
+    doses = [{"dose_no": i, "meal": None, "timing": "after_meal", "offset_min": 30} for i in (1, 2)]
+
+    assert fill(doses, 2) == doses

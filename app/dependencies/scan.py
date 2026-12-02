@@ -6,10 +6,12 @@ from tortoise import timezone
 
 from app.core import config
 from app.core.llm.client import build_llm_client
+from app.dtos.prescription import DoseIn
 from app.dtos.scan import DocType
 from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
 from app.services.instruction_parser import RuleInstructionParser
+from app.services.prescription_service import fill_default_meals
 from app.services.scan_service import Deps, Structurer
 from app.services.structurer import ClaudeStructurer
 
@@ -49,3 +51,14 @@ def get_scan_deps() -> Deps:
         files=NotConnected(),
         now=timezone.now,
     )
+
+
+def fill_default_meal_dicts(doses: list[dict], times_per_day: int | None) -> list[dict]:
+    """scan_service는 복용 칸을 dict로 다루고 prescription_service.fill_default_meals는 DoseIn을 받아서, 사이에서 바꿔 줌."""
+    filled = fill_default_meals([DoseIn.model_validate(d) for d in doses], times_per_day)
+    return [d.model_dump(mode="json") for d in filled]
+
+
+def get_fill_default_meals():
+    """GET /scans에서 끼니 기본값을 채우는 함수. 테스트에서 dependency_overrides로 바꿀 수 있게 의존성으로 둠."""
+    return fill_default_meal_dicts

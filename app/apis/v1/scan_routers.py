@@ -3,17 +3,20 @@
 로직은 `app/services/scan_service.py`에 있고, 여기서는 그 함수를 불러 연결합니다.
 """
 
+from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
 from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
+from app.dependencies.scan import get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
-from app.dtos.scan import DocType
+from app.dtos.scan import DocType, ScanStatusResponse
 from app.models.users import User
-from app.services.scan_service import ScanStateError
+from app.services import scan_service
+from app.services.scan_service import Deps, ScanStateError
 from app.services.scan_upload import UploadError, prepare_pages, read_uploads
 
 scan_router = APIRouter(tags=["scans"])
@@ -70,10 +73,18 @@ async def upload_scan(
     return not_implemented()
 
 
-@scan_router.get("/scans/{scan_id}", status_code=status.HTTP_200_OK)
-async def get_scan(scan_id: int, _user: Annotated[User, Depends(get_request_user)]):
+@scan_router.get("/scans/{scan_id}", status_code=status.HTTP_200_OK, response_model=ScanStatusResponse)
+async def get_scan(
+    scan_id: int,
+    user: Annotated[User, Depends(get_request_user)],
+    deps: Annotated[Deps, Depends(get_scan_deps)],
+    fill_meals: Annotated[Callable[[list[dict], int | None], list[dict]], Depends(get_fill_default_meals)],
+):
     """진행 상태 또는 인식 결과 (OCR-002·003·004, B-1·B-2)"""
-    return not_implemented()
+    try:
+        return await scan_service.get_scan(deps, scan_id, user.id, fill_default_meals=fill_meals)
+    except ScanStateError as e:
+        raise state_error(e) from None
 
 
 @scan_router.patch("/scans/{scan_id}", status_code=status.HTTP_200_OK)
@@ -95,9 +106,17 @@ async def confirm_scan(scan_id: int, _user: Annotated[User, Depends(get_request_
 
 
 @scan_router.delete("/scans/{scan_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def cancel_scan(scan_id: int, _user: Annotated[User, Depends(get_request_user)]):
+async def cancel_scan(
+    scan_id: int,
+    user: Annotated[User, Depends(get_request_user)],
+    deps: Annotated[Deps, Depends(get_scan_deps)],
+):
     """읽는 중 취소 → 작업 중단·원본 바로 삭제 (OCR-002, NFR-004, B-1·B-2)"""
-    return not_implemented()
+    try:
+        await scan_service.cancel_scan(deps, scan_id, user.id)
+    except ScanStateError as e:
+        raise state_error(e) from None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @scan_router.patch("/dose-conditions/{condition_id}", status_code=status.HTTP_200_OK)

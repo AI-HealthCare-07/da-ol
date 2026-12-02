@@ -59,3 +59,147 @@ def test_every_service_state_error_is_mapped_by_router():
         assert err.status_code in {404, 409, 410}
         seen.add(err.code)
     assert seen == set(scan_routers.SCAN_STATE_ERRORS)
+
+
+# ---------------------------------------------------------------------------
+# GET·DELETE /scans/{scan_id} 라우터 (DB 없이 가짜 부품으로)
+# ---------------------------------------------------------------------------
+NOT_FOUND = {"code": "NOT_FOUND", "message": "처방전을 찾을 수 없어요"}
+
+
+@pytest.fixture
+def scan_api():
+    """로그인(User id=7)·가짜 부품·끼니 채우기를 끼우고, deps를 받아 요청을 보내는 함수를 줌. 끝나면 override를 뺌."""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.dependencies.scan import get_fill_default_meals, get_scan_deps
+    from app.dependencies.security import get_request_user
+    from app.main import app
+    from app.models.users import User
+    from app.tests.scan.fakes import fill_meals_passthrough
+
+    async def call(method: str, deps):
+        app.dependency_overrides[get_scan_deps] = lambda: deps
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.request(method, "/api/v1/scans/42")
+
+    app.dependency_overrides[get_request_user] = lambda: User(id=7)
+    app.dependency_overrides[get_fill_default_meals] = lambda: fill_meals_passthrough
+    yield call
+    for dep in (get_request_user, get_scan_deps, get_fill_default_meals):
+        app.dependency_overrides.pop(dep, None)
+
+
+def deps_for(**doc_kw):
+    from app.tests.scan.fakes import make_deps, new_doc
+
+    return make_deps(doc=new_doc(**doc_kw))
+
+
+@pytest.mark.parametrize(
+    "doc_kw, expected_keys",
+    [
+        ({"status": "uploaded"}, {"scan_id", "status", "step", "doc_type", "image_delete_due_at"}),
+        (
+            {"status": "ocr_failed", "fail_reason": "no_text", "step": None},
+            {"scan_id", "status", "step", "doc_type", "fail_reason", "message"},
+        ),
+        (
+            {"status": "confirmed", "prescription_id": 88, "step": None},
+            {"scan_id", "status", "step", "prescription_id"},
+        ),
+        ({"status": "expired", "step": None}, {"scan_id", "status", "step"}),
+    ],
+)
+async def test_get_shape_by_status(scan_api, doc_kw, expected_keys):
+    from app.dtos.scan import DocumentStatus, FailReason
+
+    doc_kw = {**doc_kw, "status": DocumentStatus(doc_kw["status"])}
+    if "fail_reason" in doc_kw:
+        doc_kw["fail_reason"] = FailReason(doc_kw["fail_reason"])
+
+    response = await scan_api("GET", deps_for(**doc_kw))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == doc_kw["status"].value
+    assert set(body) == expected_keys
+
+
+@pytest.fixture
+def parsed():
+    """run_scan_job을 한 번 돌려 얻은 인식 결과. 이벤트 루프가 도는 async 테스트 밖(동기 픽스처)에서 만듦."""
+    from app.tests.scan.fakes import parsed_after_job
+
+    return parsed_after_job()
+
+
+async def test_get_ocr_done_has_drugs_and_pages(scan_api, parsed):
+    from app.dtos.scan import DocumentStatus
+
+    response = await scan_api("GET", deps_for(status=DocumentStatus.OCR_DONE, step=None, parsed_result=parsed))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pages"] == [{"page_no": 1}]
+    assert len(body["drugs"]) == 2
+    assert "possibly_missing" in body
+
+
+async def test_get_timeout_becomes_ocr_failed(scan_api):
+    from datetime import timedelta
+
+    from app.dtos.scan import FAIL_MESSAGES, FailReason
+    from app.tests.scan.fakes import NOW
+
+    response = await scan_api("GET", deps_for(processing_started_at=NOW - timedelta(seconds=200)))
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["status"] == "ocr_failed"
+    assert body["fail_reason"] == "timeout"
+    assert body["message"] == FAIL_MESSAGES[FailReason.TIMEOUT]
+
+
+async def test_get_other_user_404(scan_api):
+    response = await scan_api("GET", deps_for(user_id=999))
+
+    assert response.status_code == 404
+    assert response.json() == NOT_FOUND
+
+
+async def test_get_missing_doc_404(scan_api):
+    from app.tests.scan.fakes import FakeRepo
+
+    deps = deps_for()
+    deps.repo = FakeRepo(deps.repo.doc, missing=True)
+
+    response = await scan_api("GET", deps)
+
+    assert response.status_code == 404
+    assert response.json() == NOT_FOUND
+
+
+async def test_delete_twice_is_204(scan_api):
+    deps = deps_for()  # 같은 deps로 두 번: 두 번째는 이미 취소된(expired) 문서
+
+    for _ in range(2):
+        response = await scan_api("DELETE", deps)
+        assert response.status_code == 204
+        assert response.content == b""
+
+
+async def test_delete_confirmed_409(scan_api):
+    from app.dtos.scan import DocumentStatus
+
+    response = await scan_api("DELETE", deps_for(status=DocumentStatus.CONFIRMED, prescription_id=88))
+
+    assert response.status_code == 409
+    assert response.json() == {"code": "DOCUMENT_ALREADY_CONFIRMED", "message": "이미 등록된 처방이에요"}
+
+
+async def test_delete_other_user_404(scan_api):
+    response = await scan_api("DELETE", deps_for(user_id=999))
+
+    assert response.status_code == 404
+    assert response.json() == NOT_FOUND
