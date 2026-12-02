@@ -56,7 +56,8 @@ class LocalFileStore:
         self._base_dir = Path(base_dir).resolve()
 
     def _resolve_path(self, path: str) -> Path:
-        target = (self._base_dir / path).resolve()
+        clean = _validate_relative_key(path)  # OS와 상관없이 절대 경로·../를 같은 규칙으로 막음
+        target = (self._base_dir / clean).resolve()
         if not target.is_relative_to(self._base_dir):
             raise ValueError(f"허용되지 않은 파일 경로입니다: {path}")
         return target
