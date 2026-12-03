@@ -5,9 +5,11 @@ import { todayKST } from "@/shared/lib/date";
 import {
   ALLOWED_TIMINGS,
   confirmScan,
+  editScanDrugs,
   fetchPageImage,
   type ConfirmDrug,
   type DosePerTime,
+  type PossiblyMissing,
   type ScanDone,
   type ScanDose,
   type ScanDrug,
@@ -19,7 +21,8 @@ import {
 // - 후보 약은 회원이 고르기 전에는 연결하지 않아요(고르지 않으면 이름만 저장, 안내 정보 없음)
 // - 먹는 약이 아닌 줄(is_oral: false)은 회색으로 두고 저장하지 않아요
 // - [확인 및 저장] 전에는 처방도 시간표도 만들지 않아요(AGENTS 7장). 저장하면 홈으로
-// 아직 없는 것(다음 작업): 빠진 약 배너(#121), [+ 약 추가하기], 매칭 없는 약 검색, 같은 약 합치기 안내,
+// - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알려요(#121). 확정은 막지 않아요
+// 아직 없는 것(다음 작업): [+ 약 추가하기], 매칭 없는 약 검색, 같은 약 합치기 안내,
 //   저장 전 건강 프로필 팝업, 저장 뒤 남은 복용 조건 고르기(#166)
 
 type Timing = (typeof ALLOWED_TIMINGS)[number];
@@ -50,9 +53,9 @@ interface Draft {
 
 const isAllowed = (t: ScanDose["timing"]): t is Timing | null => t === null || (ALLOWED_TIMINGS as readonly string[]).includes(t);
 
-function toDraft(d: ScanDrug, i: number): Draft {
+function toDraft(d: ScanDrug): Draft {
   return {
-    key: i,
+    key: d.line_no, // 서버 줄 번호. PATCH로 새 줄이 생겨도 겹치지 않음
     src: d,
     name: d.drug_name.value,
     drugId: d.match.status === "exact" ? d.match.drug_id : null,
@@ -118,6 +121,52 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   const [hospital, setHospital] = useState(scan.hospital_name.value ?? "");
   const [prescribedDate, setPrescribedDate] = useState(scan.prescribed_date.value ?? "");
   const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map(toDraft));
+  const [missing, setMissing] = useState<PossiblyMissing[]>(scan.possibly_missing ?? []);
+  const [dismissed, setDismissed] = useState<Set<number>>(() => readDismissed(scanId));
+  const [adding, setAdding] = useState<number | null>(null); // 추가 중인 drug_id
+  const [focusKey, setFocusKey] = useState<number | null>(null); // 새로 추가한 줄의 용량 칸으로 이동
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    const el = document.getElementById(`dose-${focusKey}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.focus({ preventScroll: true });
+    setFocusKey(null);
+  }, [focusKey]);
+
+  const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
+
+  /** [이 약 추가하기]: 새 줄을 서버에 저장하고, 응답으로 목록을 다시 그려요. 화면에서 이미 고친 줄은 그대로 둬요 */
+  const addMissing = async (m: PossiblyMissing) => {
+    setAdding(m.drug_id);
+    setFormError("");
+    try {
+      const res = await editScanDrugs(scanId, [{ drug_name: m.drug_name, drug_id: m.drug_id }]);
+      const known = new Set(drugs.map((d) => d.key));
+      // 회원이 고른 약이라 후보 상태여도 그 약으로 둡니다(명세 6-2: [이 약 추가하기]에 drug_id를 미리 채움)
+      const added = res.drugs
+        .filter((d) => !known.has(d.line_no))
+        .map((d) => ({ ...toDraft(d), name: d.drug_name.value || m.drug_name, drugId: d.match.drug_id ?? m.drug_id }));
+      setDrugs((list) => [...list, ...added]);
+      setMissing(res.possibly_missing ?? []); // 같은 약을 넣었으면 응답에서 알림이 빠짐
+      if (added[0]) setFocusKey(added[0].key);
+    } catch (e) {
+      setFormError(e instanceof ApiError ? e.message : "약을 추가하지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  /** [괜찮아요]: 서버에 보내지 않고 이 화면에서만 닫아요. 새로고침해도 다시 뜨지 않게 sessionStorage에 기억 */
+  const dismissMissing = (drugId: number) => {
+    const next = new Set(dismissed).add(drugId);
+    setDismissed(next);
+    try {
+      sessionStorage.setItem(dismissKey(scanId), JSON.stringify([...next]));
+    } catch {
+      /* 저장소를 못 쓰면 이번 화면에서만 닫힘 */
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<number, string[]>>({}); // 키: Draft.key
   const [formError, setFormError] = useState("");
@@ -190,6 +239,9 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
       </section>
 
       <h2 className="mt-6 text-lg font-bold">읽은 약 {drugs.filter(saved).length}개</h2>
+      {shownMissing.map((m) => (
+        <MissingBanner key={m.drug_id} item={m} busy={adding === m.drug_id} onAdd={() => addMissing(m)} onDismiss={() => dismissMissing(m.drug_id)} />
+      ))}
       {drugs
         .filter((d) => !d.removed)
         .map((d) => (
@@ -204,6 +256,40 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
         </button>
       </div>
     </div>
+  );
+}
+
+const dismissKey = (scanId: number) => `scan:${scanId}:dismissed-missing`;
+
+function readDismissed(scanId: number): Set<number> {
+  try {
+    const raw = sessionStorage.getItem(dismissKey(scanId));
+    return new Set(raw ? (JSON.parse(raw) as number[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** 빠진 약 알림 (명세 6-2 '빠진 약', 이슈 #121) */
+function MissingBanner({ item, busy, onAdd, onDismiss }: { item: PossiblyMissing; busy: boolean; onAdd: () => void; onDismiss: () => void }) {
+  return (
+    <section className="mt-3 rounded-2xl border-[1.5px] border-sun bg-whitegold-light p-4" role="alert">
+      <p className="font-bold text-sun-ink">빠진 약이 있을 수 있어요</p>
+      <p className="mt-1 rounded-lg bg-white/70 px-3 py-2 text-[15px]">
+        원문 ({item.page_no}쪽): {item.raw_text}
+      </p>
+      <p className="mt-2 text-[15px]">
+        <b>{item.item_name}</b>(으)로 추가돼요
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onAdd} disabled={busy} className="tap rounded-xl bg-leaf py-3 font-bold text-white disabled:bg-[#cfd8c8]">
+          {busy ? "추가하는 중…" : "이 약 추가하기"}
+        </button>
+        <button type="button" onClick={onDismiss} disabled={busy} className="tap rounded-xl bg-[#efe9de] py-3 font-bold">
+          괜찮아요
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -323,7 +409,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
       {/* 1회 용량 */}
       <div className={`mt-4 ${yellow(s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text)}`}>
         <span className="mb-1 block font-bold">1회 용량</span>
-        <input className={`${base} w-full`} value={d.doseText} onChange={(e) => onChange({ doseText: e.target.value })} placeholder="예: 1정, 0.5정, 5mL" aria-label="1회 용량" />
+        <input id={`dose-${d.key}`} className={`${base} w-full`} value={d.doseText} onChange={(e) => onChange({ doseText: e.target.value })} placeholder="예: 1정, 0.5정, 5mL" aria-label="1회 용량" />
         {s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text && <Check text={s.dose_per_time.parsed ? "확인이 필요해요" : "용량을 확인해 주세요"} />}
       </div>
 
