@@ -1986,8 +1986,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | `meal` | `breakfast` / `lunch` / `dinner`. 취침 전이면 `null` |
   | `offset_min` | 식전·식후 몇 분(0~120). 취침 전이면 `null` |
 
-  합친 결과(저장된 값 + 보낸 칸)가 아래를 모두 채우면 확인이 끝나고(`needs_confirm: false`), 아니면 '확인 필요'로 남습니다.
-  - 식전·식후: `meal`, `offset_min` 모두 있음
+  합친 결과(저장된 값 + 보낸 칸)가 아래를 채우면 확인이 끝나고(`needs_confirm: false`), 아니면 '확인 필요'로 남습니다. 4장 `calculate_schedule()`이 시각을 정할 수 있는지와 같은 기준입니다.
+  - 식전·식후: `meal`이 있음. `offset_min`이 비어 있으면 끼니 시각 그대로 씁니다(4장 시간표 규칙, 원문에 분이 없을 때)
   - 취침 전: `meal`·`offset_min` 없음
 - Response Body (200):
 
@@ -2007,7 +2007,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```
   `remaining_to_confirm`은 같은 처방에서 아직 확인이 필요한 회차 수입니다. `0`이 되면 B-2·홈에서는 홈으로 이동하고, C-2에서는 약 상세를 새로고침합니다.
   홈에서 끼니만 골랐는데 `timing`도 비어 있으면 `needs_confirm: true`, `dose_time: null`로 돌아옵니다. 이때는 "식전·식후도 골라 주세요"와 함께 그 약의 약 상세(C-2)로 보내 주세요.
-- 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, 빈 Body → 해당 칸 표시
+- 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, `timing: null`(고른 조건을 다시 '모름'으로 돌릴 수 없음), 취침 전인데 `meal`·`offset_min`에 값을 보냄, '필요시' 조건(`fields.timing`), 빈 Body·모르는 칸만 보냄(`fields.body`) → 해당 칸 표시
+  - 식전·식후였던 회차를 `{"timing": "bedtime"}`만 보내 취침 전으로 바꾸면 저장된 `meal`·`offset_min`은 서버가 지웁니다.
 - 비고:
   - 1차에 고를 수 있는 조건은 직접 입력(MED-001)과 같습니다. 식간·공복·n시간 간격은 2차입니다.
   - '필요시'는 약 단위 조건이라 이 API로 바꾸지 않습니다. 1차에는 확정 전에 B-2에서 고릅니다.
@@ -2592,3 +2593,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-02 | 설아 | 5-0 `reason`: 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없는 회차는 `timing_unknown`(#147 리뷰, 민정님 동의). 4장 `GET /intakes`와 5장 조회가 같은 `dose_reason()`·`dose_schedule_status()`를 씀 |
 | 2026-12-02 | 채민 | 6장 `POST /scans` 비고에 처리 순서·파일 저장 위치 추가, 원본 이미지 API `Content-Type`을 jpeg·png로(PDF 페이지는 png), 3시간 지난 뒤 410 비고 추가 (#65) |
 | 2026-12-02 | 채민 | 설아님 #153 리뷰 반영: 6장 원본 이미지 API 에러에서 `DOCUMENT_NOT_READY`(409) 빼기(업로드 때 이미지를 만들어 둠), `POST /scans` 비고에 하루 20회 동시 요청 한계(1차 허용) 추가 |
+| 2026-12-03 | 채민 | 6장 `PATCH /dose-conditions/{condition_id}` 구현에 맞춰 에러 추가: `timing: null`, 취침 전 + `meal`·`offset_min`, '필요시' 조건, 모르는 칸만 보낸 본문(422). 취침 전으로 바꾸면 저장된 끼니·분을 지운다는 비고. 확인 완료 기준을 4장 시간표 규칙에 맞춤(식전·식후는 `offset_min`이 비어도 `meal`만 있으면 완료) |
