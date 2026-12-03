@@ -1,0 +1,228 @@
+"""GET /home?date= (명세 5장) 테스트.
+
+처방은 test_daily_intakes.py와 같은 도우미로 create_prescription()을 불러 실제와 같이 만듭니다.
+기본 일과 시각: 아침 식후 08:30 · 점심 식후 13:00 · 저녁 식후 19:00 · 취침 전 23:00.
+"""
+
+from datetime import date, datetime, time, timedelta
+from typing import Any
+
+from fastapi import BackgroundTasks
+from httpx import ASGITransport, AsyncClient
+from starlette import status
+from tortoise.contrib.test import TestCase
+from tortoise.transactions import in_transaction
+
+from app.core import config
+from app.core.jwt.tokens import AccessToken
+from app.main import app
+from app.models.enums import GuideStatus, GuideType, IntakeStatus
+from app.models.garden import DailyFlower
+from app.models.guides import Guide
+from app.models.intake import IntakeLog
+from app.models.users import User
+from app.services.home_service import get_home, slot_label, slot_status
+from app.services.prescription_service import create_prescription
+from app.tests.prescription.test_daily_intakes import (
+    NOW,
+    REGISTERED,
+    TODAY,
+    as_needed_line,
+    bedtime_line,
+    drug_line,
+)
+
+KST = config.TIMEZONE
+
+
+# ---- 칸 이름·상태 (DB 없음) ----
+def test_slot_label():
+    assert slot_label(["breakfast", "breakfast"]) == "아침"
+    assert slot_label(["bedtime"]) == "취침 전"
+    assert slot_label(["breakfast", "bedtime"]) is None  # 섞이면 시각만
+    assert slot_label(["dinner", None]) is None  # 모르는 회차가 있으면
+    assert slot_label([]) is None
+
+
+def test_slot_status():
+    assert slot_status(["taken", "taken"], "08:30", is_today=True, now_hm="10:00") == "done"
+    assert slot_status(["taken", "pending"], "13:00", is_today=True, now_hm="10:00") == "due"
+    assert slot_status(["pending"], "08:30", is_today=True, now_hm="10:00") == "late"  # 오늘 시각 지남
+    assert slot_status(["pending"], "23:00", is_today=False, now_hm="10:00") == "late"  # 지난 날짜
+    assert slot_status(["missed"], "23:00", is_today=False, now_hm="10:00") == "late"
+
+
+class HomeTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="kakao-home", nickname="홈테스터")
+
+    async def create(self, drugs: list[dict[str, Any]], **kw: Any):
+        async with in_transaction() as conn:
+            return await create_prescription(
+                conn, self.user.id, {"drugs": drugs, **kw},
+                source="ocr", background_tasks=BackgroundTasks(), now=REGISTERED,
+            )  # fmt: skip
+
+    async def home(self, log_date: date = TODAY, *, now: datetime = NOW):
+        async with in_transaction() as conn:
+            return await get_home(conn, self.user.id, log_date, now=now)
+
+    async def take(self, log_date: date, at: time):
+        await IntakeLog.filter(user_id=self.user.id, log_date=log_date, scheduled_time=at).update(
+            status=IntakeStatus.TAKEN, taken_at=datetime.combine(log_date, at, tzinfo=KST)
+        )
+
+    # ---- 오늘 ----
+    async def test_today_slots_and_next_dose(self):
+        await self.create([drug_line("다올정 10mg"), bedtime_line("새싹캡슐")])
+        await self.take(TODAY, time(8, 30))
+
+        result = await self.home()  # 11/20 10:00
+
+        assert result.date == TODAY
+        assert result.is_today is True
+        assert [(s.scheduled_time, s.slot_label, s.slot_status) for s in result.slots] == [
+            ("08:30", "아침", "done"),
+            ("13:00", "점심", "due"),
+            ("19:00", "저녁", "due"),
+            ("23:00", "취침 전", "due"),
+        ]
+        assert result.next_dose is not None
+        assert (result.next_dose.scheduled_time, result.next_dose.slot_label) == ("13:00", "점심")
+        assert (result.day_summary.done_count, result.day_summary.total_count) == (1, 4)
+        # 4장 IntakeSlot 칸은 그대로
+        assert result.slots[0].items[0].drug_name == "다올정 10mg"
+
+    async def test_late_slot_and_next_dose_skips_it(self):
+        await self.create([drug_line("다올정 10mg")])
+
+        result = await self.home(now=datetime(2026, 11, 20, 14, 0, tzinfo=KST))
+
+        assert [s.slot_status for s in result.slots] == ["late", "late", "due"]  # 08:30·13:00 지남
+        assert result.next_dose is not None and result.next_dose.scheduled_time == "19:00"
+
+    async def test_no_next_dose_when_all_done(self):
+        await self.create([drug_line("다올정 10mg", times_per_day=1, dosage={
+            "parsed_by": "rule", "as_needed": False,
+            "doses": [{"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}],
+            "cycle": {"type": "daily", "start_date": "2026-11-14"},
+        })])  # fmt: skip
+        await self.take(TODAY, time(8, 30))
+
+        result = await self.home(now=datetime(2026, 11, 20, 7, 0, tzinfo=KST))
+
+        assert result.slots[0].slot_status == "done"
+        assert result.next_dose is None
+
+    # ---- 지난 날짜 ----
+    async def test_past_day(self):
+        await self.create([drug_line("다올정 10mg")])
+        yesterday = TODAY - timedelta(days=1)
+        await self.take(yesterday, time(8, 30))
+
+        result = await self.home(yesterday)
+
+        assert result.is_today is False
+        assert result.next_dose is None
+        assert [s.slot_status for s in result.slots] == ["done", "late", "late"]
+        assert result.schedule_check_items == []
+
+    # ---- 요일 미니 약통 ----
+    async def test_week(self):
+        await self.create([drug_line("다올정 10mg"), as_needed_line("햇살정")])  # 11/14부터 하루 3칸, 필요시 약은 안 셈
+        await self.take(TODAY, time(8, 30))
+        await self.take(TODAY - timedelta(days=1), time(8, 30))
+        await self.take(TODAY - timedelta(days=1), time(13, 0))
+        await self.take(TODAY - timedelta(days=1), time(19, 0))
+        await DailyFlower.create(user=self.user, log_date=TODAY - timedelta(days=1))
+
+        result = await self.home(TODAY - timedelta(days=3))  # 선택한 날짜와 상관없이 오늘 기준 7일
+
+        assert [w.date for w in result.week] == [TODAY - timedelta(days=6 - i) for i in range(7)]
+        assert [(w.done_count, w.total_count, w.bloomed) for w in result.week[-2:]] == [(3, 3, True), (1, 3, False)]
+        assert all(w.total_count == 3 for w in result.week)
+
+    async def test_week_matches_day_summary(self):
+        await self.create([drug_line("다올정 10mg")])
+        await self.take(TODAY, time(8, 30))
+
+        result = await self.home()
+
+        today_week = result.week[-1]
+        assert (today_week.done_count, today_week.total_count) == (
+            result.day_summary.done_count,
+            result.day_summary.total_count,
+        )
+
+    # ---- 빈 상태 ----
+    async def test_empty_state(self):
+        result = await self.home()
+
+        assert result.has_active_prescription is False
+        assert result.slots == []
+        assert result.next_dose is None
+        assert all(w.total_count == 0 for w in result.week)
+
+    async def test_active_prescription(self):
+        await self.create([drug_line("다올정 10mg")])  # 11/14 ~ 11/23
+
+        assert (await self.home()).has_active_prescription is True
+        ended = await self.home(now=datetime(2026, 11, 24, 10, 0, tzinfo=KST), log_date=date(2026, 11, 24))
+        assert ended.has_active_prescription is False
+
+    # ---- 가이드 안내 ----
+    async def test_generating_guides(self):
+        created = await self.create([drug_line("다올정 10mg")], hospital_name="다올내과의원")
+
+        result = await self.home()
+
+        # 처방 저장 때 복약·생활습관 가이드 두 행이 generating으로 생기지만 처방은 한 번만
+        assert [(g.prescription_id, g.hospital_name) for g in result.generating_guides] == [
+            (created.prescription_id, "다올내과의원")
+        ]
+
+    async def test_generating_guides_skips_completed_and_stuck(self):
+        created = await self.create([drug_line("다올정 10mg")])
+        await Guide.filter(prescription_id=created.prescription_id).update(status=GuideStatus.COMPLETED)
+        assert (await self.home()).generating_guides == []
+
+        # 만드는 중인데 30초 넘게 안 바뀜 → 7-1처럼 실패로 보고 안내에서 뺌
+        await Guide.filter(prescription_id=created.prescription_id).update(
+            status=GuideStatus.GENERATING, updated_at=NOW - timedelta(seconds=31)
+        )
+        assert (await self.home()).generating_guides == []
+
+    async def test_generating_guides_keeps_prescription_if_one_guide_is_fresh(self):
+        created = await self.create([drug_line("다올정 10mg")])
+        # 복약 가이드만 31초 전으로 (생활습관 가이드는 방금 만든 그대로)
+        await Guide.filter(prescription_id=created.prescription_id, guide_type=GuideType.MEDICATION).update(
+            updated_at=NOW - timedelta(seconds=31)
+        )
+
+        result = await self.home()
+
+        assert [g.prescription_id for g in result.generating_guides] == [created.prescription_id]
+
+    # ---- API ----
+    async def get(self, params: dict[str, str]):
+        token = AccessToken.for_user(self.user)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/api/v1/home", params=params, headers={"Authorization": f"Bearer {token}"})
+
+    async def test_api_shape(self):
+        response = await self.get({})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert set(response.json()) == {
+            "date", "is_today", "is_editable", "uses_default_routine", "has_active_prescription", "week",
+            "day_summary", "flower", "next_dose", "slots", "as_needed_items", "schedule_check_items",
+            "generating_guides",
+        }  # fmt: skip
+        assert len(response.json()["week"]) == 7
+
+    async def test_api_out_of_range_is_422(self):
+        response = await self.get({"date": "2000-01-01"})
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        assert response.json()["fields"] == {"date": "오늘부터 6일 전까지만 볼 수 있어요"}

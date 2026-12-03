@@ -120,7 +120,8 @@ export default function HomePage() {
   if (error) return <p className="px-5 py-10 text-center text-ink-sub">{error}</p>;
   if (!home) return <p className="px-5 py-10 text-center text-ink-sub">불러오는 중…</p>;
 
-  if (!home.has_active_prescription || slots.length === 0) {
+  // 명세 5장: 빈 상태는 복용 중인 처방이 없을 때만. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
+  if (!home.has_active_prescription) {
     return (
       <div className="px-6 py-16 text-center">
         <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
@@ -131,6 +132,7 @@ export default function HomePage() {
     );
   }
 
+  const noSlots = slots.length === 0;
   const cur = current === DONE ? null : slots[current];
   const curDone = current !== DONE && slotDone[current];
   const d = new Date(`${home.date}T00:00:00+09:00`);
@@ -148,7 +150,9 @@ export default function HomePage() {
           {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
         </p>
         <h2 className="mt-1 text-[28px] font-bold">
-          {allDone ? (
+          {noSlots ? (
+            <span>정해진 복용 시간이 없어요</span>
+          ) : allDone ? (
             <span className="text-leaf">오늘 약을 다 먹었어요</span>
           ) : (
             <>
@@ -174,6 +178,15 @@ export default function HomePage() {
         </div>
       </section>
 
+      {noSlots ? (
+        <section className="mx-5 mt-6 rounded-2xl bg-white p-5 text-center shadow-sm">
+          <p className="text-lg font-bold">이날은 약통에 들어갈 약이 없어요</p>
+          <p className="mt-1.5 text-ink-sub">
+            복용 시작 전이거나, 필요할 때만 먹는 약만 있는 날이에요.
+          </p>
+        </section>
+      ) : (
+      <>
       <Suspense fallback={<div className="aspect-[10/9] w-full" />}>
       <PillBox3D
         slotDone={slotDone}
@@ -274,6 +287,46 @@ export default function HomePage() {
           </section>
         );
       })}
+      </>
+      )}
+
+      {/* 복용 시간 확인이 필요한 약 (오늘만, 명세 5장). 고르는 곳은 약 상세(C-2) */}
+      {home.schedule_check_items.length > 0 && (
+        <>
+          <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
+          {home.schedule_check_items.map((it) => (
+            <Link
+              key={it.prescription_item_id}
+              to={`/meds/items/${it.prescription_item_id}`}
+              className="mx-5 mb-2 flex items-center justify-between rounded-2xl bg-whitegold-light px-4 py-3"
+            >
+              <span>
+                <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
+                <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
+              </span>
+              <span className="text-ink-sub">›</span>
+            </Link>
+          ))}
+        </>
+      )}
+
+      {/* 필요할 때 복용 (1차는 목록만, 체크 없음 · 명세 4-9 6) */}
+      {home.as_needed_items.length > 0 && (
+        <>
+          <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">필요할 때 복용</h3>
+          <section className="mx-5 rounded-2xl bg-white p-3 shadow-sm">
+            {home.as_needed_items.map((it) => (
+              <p key={it.prescription_item_id} className="flex items-baseline gap-2 px-1 py-2">
+                <span className="flex-1">
+                  {it.drug_name}
+                  <small className="ml-1.5 text-[15px] text-ink-sub">{it.dose_text}</small>
+                </span>
+                <span className="text-[14px] text-ink-sub">{it.condition_summary}</span>
+              </p>
+            ))}
+          </section>
+        </>
+      )}
 
       {home.uses_default_routine && (
         <p className="mx-5 mt-4 rounded-xl bg-white px-4 py-3 text-[14px] text-ink-sub">

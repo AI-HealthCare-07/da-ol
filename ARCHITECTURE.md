@@ -96,7 +96,7 @@ flowchart LR
 
 - **정한 것**: 저장 위치를 설정 값으로 고르는 `FileStore`(저장·읽기·삭제). 로컬 개발은 폴더, 배포는 S3(운영진 가이드: 새 계정 크레딧 안에서 사용). (11/27 안건 3)
 - **왜**: 원본은 확정 즉시, 미확정이어도 3시간 뒤 지우는 임시 파일입니다(NFR-004). S3여도 원본은 공개 주소로 주지 않고 인증된 API(`GET /scans/{id}/pages/{no}/image`, `no-store`)로만 내려줍니다.
-- **정리 작업을 따로 둔 이유**: uvicorn이 프로세스 3개라 FastAPI 안에서 돌리면 같은 작업이 세 번 돕니다. 같은 이미지로 정리 작업만 도는 compose 서비스를 따로 둡니다.
+- **정리 작업을 따로 둔 이유**: uvicorn이 프로세스 3개라 FastAPI 안에서 돌리면 같은 작업이 세 번 돕니다. 같은 이미지로 정리 작업만 도는 compose 서비스를 따로 둡니다. 진입점은 `python -m app.jobs.cleanup`(compose `cleanup` 서비스, #105)이고, 실패해도 에러 종류만 남기고 다음 주기에 다시 시도합니다. 로컬 폴더 저장소는 `fastapi`와 같은 볼륨(`upload_volume`)을 씁니다.
 - **업로드 기준**: 파일 1개 10MB, 합계 30MB, 10장. 프론트가 올리기 전에 사진 크기를 줄입니다.
 - **저장 위치**: 올린 묶음마다 `scans/{무작위 32자}/` 폴더 하나(문서 번호는 행을 만든 뒤에 생겨서 폴더 이름에 안 넣음). 원본 삭제는 `document_pages`에 적힌 경로를 하나씩 지웁니다(`app/services/scan_files.py`, #65).
 
@@ -165,7 +165,7 @@ flowchart LR
 
 | 서비스 | 이유 |
 | --- | --- |
-| CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11), 다른 OCR과의 비교는 멘토님 권고 사항. **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
+| CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11). 멘토님 권고로 다른 OCR과 비교해 보니 테스트 처방 13건 칸별 정확도가 CLOVA 100%, Claude Haiku 5.5(이미지 입력) 92.7~96.6%, PaddleOCR 86.7%(실행 실패 포함 80.9%)로 CLOVA를 유지함(Haiku는 약 이름을 비슷한 글자로 바꿔 적고 신뢰도를 주지 않음, PaddleOCR은 로컬·무료지만 약 이름 오인식·약봉투 사진 실행 실패, [`docs/ocr_service_comparison.md`](docs/ocr_service_comparison.md), #68). **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
 | Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
 | OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106) |
 | 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
@@ -224,3 +224,4 @@ flowchart LR
 | 2026-11-30 | 처음 작성 (11/27 회의 안건 1~3·6, 명세 3-1·4-1, 2주차 멘토링, 레포 코드 기준) |
 | 2026-11-30 | 검수 반영: 개인정보 흐름(CLOVA·S3 원본) 명시, 암호화 '예정'으로 정정, 토큰 한계·로그인 CSRF, 사양·크레딧(운영진 가이드), D10 외부 서비스 선택 이유, D11 AWS 계정 시점·수동 배포, 6·7장 보강 |
 | 2026-11-30 | 암호화 공용 함수(`app/core/crypto.py`, AES-256-GCM)와 키 `DATA_ENCRYPTION_KEY` 반영, `parsed_result`·`masked_lines` 암호화 적용(#104) |
+| 2026-12-03 | D10 CLOVA 항목에 다른 OCR 비교 결과(CLOVA 유지) 반영(#68) |
