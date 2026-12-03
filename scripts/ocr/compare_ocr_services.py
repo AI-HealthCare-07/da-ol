@@ -40,6 +40,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import accumulate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,6 +136,20 @@ def _date_found(date: str, text: str) -> bool:
     return re.search(rf"{y}\D{{1,3}}0?{int(m)}\D{{1,3}}0?{int(d)}(?!\d)", text) is not None
 
 
+def _line_no(line_ends: list[int], pos: int) -> int:
+    return next((j for j, end in enumerate(line_ends) if end > pos), len(line_ends) - 1)
+
+
+def _line_end(line_ends: list[int], pos: int) -> int:
+    """pos가 있는 줄의 끝 위치(공백 지운 글자 기준)."""
+    return line_ends[_line_no(line_ends, pos)]
+
+
+def _next_line_end(line_ends: list[int], pos: int) -> int:
+    """pos가 있는 줄의 다음 줄 끝 위치. 다음 줄이 없으면 그 줄 끝."""
+    return line_ends[min(_line_no(line_ends, pos) + 1, len(line_ends) - 1)]
+
+
 def score_case(gold: GoldCase, lines: list[str], printed_instruction: str | None = None) -> dict[str, list[bool]]:
     """칸 이름 → [맞음 여부...] (약 칸은 약 개수만큼)."""
     joined = norm(" ".join(lines))
@@ -147,8 +162,11 @@ def score_case(gold: GoldCase, lines: list[str], printed_instruction: str | None
 
     # 약 위치는 기본 이름(첫 단어, 예: 아모잘탄정)으로 찾고, 함량(5/50mg)은 그 약 구간 안에 있으면 맞음으로 봅니다.
     # 표 칸 안에서 함량이 다음 줄로 넘어가도(아모잘탄정 | 1정 ... / 5/50mg) 글자는 맞게 읽은 것이라서요.
+    # 구간은 다음 약 이름 전까지이면서 줄 단위로도 자릅니다(아래). 문서 끝까지 보면 표 아래 다른 줄의
+    # "1정 1회 30일"까지 맞음으로 셀 수 있어서예요(#161 리뷰).
     bases = [norm(d.name.split()[0]) for d in gold.drugs]
     starts = [joined.find(b) for b in bases]
+    line_ends = list(accumulate(len(norm(line)) for line in lines))
     for i, d in enumerate(gold.drugs):
         start = starts[i]
         if start < 0:  # 이름을 못 찾으면 나머지 칸은 찾을 곳이 없어 틀림으로 셈
@@ -163,16 +181,21 @@ def score_case(gold: GoldCase, lines: list[str], printed_instruction: str | None
                     out[f].append(False)
             continue
         later = [s for s in starts[i + 1 :] if s > start]
-        window = joined[start + len(bases[i]) : min(later) if later else len(joined)]
-        out["약 이름"].append(all(norm(tok) in window for tok in d.name.split()[1:]))
-        out["1회 용량"].append(norm(d.dose) in window)
+        stop = min(later) if later else len(joined)
+        begin = start + len(bases[i])
+        # 1회 용량·1일 횟수·총 일수는 표의 같은 행이라 약 이름이 있는 줄에서만 찾고,
+        # 칸 안에서 줄이 넘어갈 수 있는 함량·복용 조건만 다음 한 줄까지 봅니다.
+        row = joined[begin : min(stop, _line_end(line_ends, start))]
+        wide = joined[begin : min(stop, _next_line_end(line_ends, start))]
+        out["약 이름"].append(all(norm(tok) in wide for tok in d.name.split()[1:]))
+        out["1회 용량"].append(norm(d.dose) in row)
         if d.times:
-            out["1일 횟수"].append(norm(d.times) in window)
-        out["총 일수"].append(norm(d.days) in window)
+            out["1일 횟수"].append(norm(d.times) in row)
+        out["총 일수"].append(norm(d.days) in row)
         if printed_instruction:
             out["복용 조건"].append(norm(printed_instruction) in joined)
         elif d.instruction:
-            out["복용 조건"].append(norm(d.instruction) in window)
+            out["복용 조건"].append(norm(d.instruction) in wide)
     return out
 
 
@@ -311,7 +334,9 @@ async def run_paddle(image: bytes) -> EngineResult:
                 use_doc_orientation_classify=False,
                 use_doc_unwarping=False,
                 use_textline_orientation=False,
-                enable_mkldnn=False,  # 3.x CPU oneDNN 경로의 NotImplementedError(ConvertPirAttribute...) 회피
+                # 3.x CPU oneDNN 경로의 NotImplementedError(ConvertPirAttribute...) 회피. 이 옵션을 켠 채 측정했고
+                # 다른 케이스는 피했지만 case11(2752px 약봉투 사진)은 여전히 같은 오류로 실패함(#161 리뷰)
+                enable_mkldnn=False,
             )
         except TypeError:  # 2.x
             _paddle = PaddleOCR(lang="korean", show_log=False)
