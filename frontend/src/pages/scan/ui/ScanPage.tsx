@@ -5,15 +5,16 @@ import { changeDocType, deleteScan, getScan, type DocType, type ScanStatus } fro
 import ScanReviewForm from "./ScanReviewForm";
 
 // /scans/:scanId 한 주소에서 상태에 따라 화면을 바꿉니다(명세 6-1).
-// - uploaded: B-1-2 읽는 중 (2초마다 조회, 업로드 후 90초가 지나면 멈추고 실패 화면)
+// - uploaded: B-1-2 읽는 중 (2초마다 조회). 90초 시간 초과는 서버가 processing_started_at 기준으로
+//   ocr_failed(timeout)로 바꿔 주므로 화면은 따로 세지 않아요(#168 채민님 리뷰).
+//   네트워크가 계속 끊길 때만 대비해, 이 화면을 연(또는 문서 종류를 다시 고른) 뒤 2분이 지나면 조회를 멈춰요.
 // - ocr_failed: B-1-2 실패 (서버 message 그대로) + [다시 찍기] / [직접 입력하기]
 // - ocr_done: B-2 인식 결과 확인
 // - confirmed: 홈으로 / expired: "파일이 삭제됐어요"
 // 새로고침해도 같은 주소에서 이어서 볼 수 있어요.
 
 const POLL_MS = 2000;
-const LIMIT_MS = 90_000;
-const THREE_HOURS = 3 * 60 * 60 * 1000;
+const SAFETY_MS = 120_000; // 서버 90초보다 넉넉하게
 const TIMEOUT_MESSAGE = "인식에 실패했어요. 잠시 후 다시 올리거나 직접 입력해 주세요";
 const STEP_TEXT = { reading: "처방전을 읽고 있어요", structuring: "약 정보를 정리하고 있어요" } as const;
 
@@ -25,8 +26,8 @@ export default function ScanPage() {
   const [notFound, setNotFound] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [busy, setBusy] = useState(false);
-  // 90초를 세기 시작한 시각. 처음엔 업로드 시각(삭제 예정 시각 - 3시간), 문서 종류를 다시 고르면 그때부터
-  const startedAt = useRef<number | null>(null);
+  // 안전장치를 세기 시작한 시각: 이 화면을 연 시각, 문서 종류를 다시 고르면 그때부터
+  const startedAt = useRef(Date.now());
   const [pollRound, setPollRound] = useState(0); // 문서 종류를 다시 고르면 조회를 다시 시작
 
   useEffect(() => {
@@ -40,14 +41,13 @@ export default function ScanPage() {
     const tick = async () => {
       try {
         const res = await getScan(scanId, ctrl.signal);
-        if (startedAt.current === null && res.image_delete_due_at) startedAt.current = Date.parse(res.image_delete_due_at) - THREE_HOURS;
         setScan(res);
         if (res.status === "confirmed") {
           void navigate("/", { replace: true });
           return;
         }
         if (res.status !== "uploaded") return;
-        if (startedAt.current !== null && Date.now() - startedAt.current > LIMIT_MS) {
+        if (Date.now() - startedAt.current > SAFETY_MS) {
           setTimedOut(true);
           return;
         }
@@ -55,6 +55,7 @@ export default function ScanPage() {
       } catch (e) {
         if (ctrl.signal.aborted) return;
         if (e instanceof ApiError && e.status === 404) setNotFound(true);
+        else if (Date.now() - startedAt.current > SAFETY_MS) setTimedOut(true);
         else timer = window.setTimeout(tick, POLL_MS); // 잠깐 끊긴 것일 수 있어 계속 조회
       }
     };
@@ -100,7 +101,7 @@ export default function ScanPage() {
     );
   }
 
-  if (!scan || (scan.status === "uploaded" && !timedOut)) {
+  if (!timedOut && (!scan || scan.status === "uploaded")) {
     const text = scan?.status === "uploaded" ? STEP_TEXT[scan.step] : STEP_TEXT.reading;
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center px-5 text-center">
@@ -116,10 +117,10 @@ export default function ScanPage() {
     );
   }
 
-  if (scan.status === "ocr_failed" || timedOut) {
-    const message = scan.status === "ocr_failed" ? scan.message : TIMEOUT_MESSAGE;
-    const canRetype = scan.status === "ocr_failed" && ["no_drug_found", "structure_error"].includes(scan.fail_reason);
-    const other: DocType = scan.doc_type === "pill_envelope" ? "prescription" : "pill_envelope";
+  if (!scan || scan.status === "ocr_failed" || timedOut) {
+    const message = scan?.status === "ocr_failed" ? scan.message : TIMEOUT_MESSAGE;
+    const canRetype = scan?.status === "ocr_failed" && ["no_drug_found", "structure_error"].includes(scan.fail_reason);
+    const other: DocType = scan?.doc_type === "pill_envelope" ? "prescription" : "pill_envelope";
     return (
       <Message title={message}>
         {canRetype && (
