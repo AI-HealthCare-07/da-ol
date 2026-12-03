@@ -565,7 +565,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   ```
 - 에러: `VALIDATION_ERROR`(422) 날짜 형식 오류 또는 조회 범위 밖 → 날짜 이동 버튼 비활성화로 미리 막습니다
 - 비고:
-  - `slots`는 `intake_logs.scheduled_time`(그날 복용 시각 스냅샷)이 같은 기록끼리 묶습니다. 30분 이내 묶음(REQ-MED-009)은 2차이며, 그때 묶는 기준만 바뀝니다.
+  - `slots`는 `intake_logs.scheduled_time`(그날 복용 시각 스냅샷)이 같은 기록끼리 묶습니다. 같은 끼니·식전/식후 30분 이내 묶음(REQ-MED-009, 12/3 회의 결정)은 홈 표시에서만 1차로 하므로 5장 `GET /home`이 이 칸을 다시 묶고, 이 API는 같은 시각끼리만 묶습니다. 병용 주의 확인 뒤 묶기는 2차입니다.
   - `drug_name`은 표시용 값입니다. `drug_id`가 있으면 `drugs.item_name`, 없으면 `prescription_items.drug_name_raw`입니다. `dose_text`는 `intake_logs.dose_text`(그날 용량 스냅샷)입니다.
   - `log_date`는 ERD상 '기상 ~ 다음 기상 전' 하루지만, 1차는 기본 일과(기상 07:00, 취침 23:00)라 KST 달력 날짜와 같습니다.
   - 지난 날짜의 `pending`은 `missed`로 바꿉니다. 스케줄러 없이 이 API와 PATCH가 불릴 때 오늘 이전 `pending`을 `missed`로 갱신합니다. 2차에 알림 스케줄러가 생기면 자정 작업으로 옮깁니다. `GET /home?date=`(5장)도 같은 함수를 씁니다(설아님 확인, 11/23)
@@ -909,7 +909,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 식전·식후인데 `offset_min`이 없으면(원문에 분이 없음) 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00). 처방에 없는 분을 정하지 않기 위해서이고, 문구도 `아침 식전`처럼 분 없이 나옵니다(5-0).
   - 1일 1·2회인데 식전·식후의 `meal`이 비어 있으면 임의로 정하지 않고 `calculated_time = NULL`, `status = needs_check`, `conditions_to_confirm`에 `meal_unknown`으로 넣습니다(REQ-MED-009, 11/20 결정).
   - 한 약에서 회차 하나라도 `needs_check`이면 그 약은 복용 기록을 만들지 않습니다(일부 회차만 체크되는 것을 막기 위함). 모두 고르면 `recalculate_schedule()`이 만듭니다.
-  - 2차: 30분 묶음, 회원 일과(`day_type`별 계산), 간격 조건, 매일이 아닌 주기, 일과로 처방 조건을 지킬 수 없을 때 처리
+  - 2차: 회원 일과(`day_type`별 계산), 간격 조건, 매일이 아닌 주기, 일과로 처방 조건을 지킬 수 없을 때 처리. 30분 묶음은 시간표 계산이 아니라 표시 규칙이라 여기서 다루지 않습니다(1차 홈 표시 묶음은 5장 `GET /home`, 병용 주의 확인 뒤 묶기는 2차).
 - 예시: 2026-11-20 18:00에 '1일 3회 식후 30분, 3일'을 등록하면 `calculated_time`은 08:30 / 13:00 / 19:00이고, 복용 기록은 11/20 19:00 1개 + 11/21 3개 + 11/22 3개 = 7개입니다.
 - 비고:
   - 시간표 계산은 DB를 쓰지 않는 순수 함수 `calculate_schedule(doses, routine)`로 분리합니다. 단위 테스트(REQ-NFR-015)와 `recalculate_schedule()`, 2차 일과 재계산(REQ-MED-011)에서 그대로 씁니다.
@@ -926,7 +926,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 
   ```python
   async def recalculate_schedule(
-      db: AsyncSession,
+      conn: BaseDBAsyncClient,                   # Tortoise 연결(in_transaction()), create_prescription()과 같음
       prescription_item_id: int,
       *,
       now: datetime | None = None,
@@ -939,15 +939,19 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       remaining_to_confirm: int                  # 같은 처방에서 아직 needs_check인 회차 수(6장 응답에 사용)
   ```
 - 처리 순서:
-  1. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`를 갱신합니다.
-  2. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` > now)이면서 `status = pending`인 기록을 지웁니다.
-  3. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다. 같은 회차(`dose_condition_id`)·같은 날에 이미 `taken`·`missed` 기록이 있으면 만들지 않습니다(이미 먹은 회차가 두 번 생기지 않게). `needs_check`가 남아 있으면 만들지 않습니다.
-  4. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 함수). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다.
-  5. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
+  1. 그 약의 `prescription_items` 행을 잠급니다(`select_for_update`). 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 만들어지지 않게 하기 위함입니다.
+  2. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`(weekday 행)를 갱신합니다. 행이 없으면 만듭니다. 갱신하기 전에, 계산된 시각이 같은 회차가 둘 이상이면 아무것도 바꾸지 않고 `PrescriptionValidationError`(`fields.timing`: "같은 복용 조건이 두 번 있어요")를 던집니다. 같은 약·같은 날·같은 시각 복용 기록은 하나만 만들 수 있어서(`intake_logs` unique)입니다. 부른 API는 이를 `VALIDATION_ERROR`(422)로 바꾸고, 트랜잭션이 조건 저장까지 함께 취소합니다(#151 리뷰). 약 행을 잠근 뒤 그 약의 회차를 모두 보고 검사하므로 동시에 고쳐도 빠지지 않습니다.
+  3. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` ≥ now)이면서 `status = pending`인 기록을 지웁니다. 경계는 `create_prescription()`과 같이 지금 시각과 같은 회차도 포함합니다.
+  4. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다(경계는 3과 같음). 같은 회차(`dose_condition_id`)·같은 날 기록이 **상태와 상관없이** 이미 있거나, 다른 회차라도 같은 날·같은 시각 기록이 이미 있으면 만들지 않습니다. 그래서 오늘 이미 지난 회차가 있으면 오늘은 옛 시각 기록이 그대로 남고, 내일부터 새 시각으로 만들어집니다(이미 먹은 회차·지난 회차가 두 번 생기지 않게). 반대로 오늘 **아직 안 먹은**(`pending`, 지금 이후) 칸을 이미 지난 시각으로 옮기면, 오늘 칸을 새 시각으로 만듭니다. 예: 13:30에 저녁(19:00)을 점심(13:00)으로 바꾸면 오늘 19:00 칸은 지우고 오늘 13:00 칸을 만들어, 점심에 먹은 것을 체크할 수 있고 오늘 회차 수도 줄지 않습니다(#151 채민님 질문). `needs_check`가 남아 있으면 만들지 않습니다. 기록을 만드는 규칙은 `create_prescription()` 6단계와 같은 코드를 씁니다.
+  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `judge_flower()`, 재경님). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다. `judge_flower()`가 나오면 붙입니다(12/2 담당 정리).
+  6. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
 - 비고:
   - 6장 요청대로 오늘 이후의 `pending`만 바꾸고 `taken`·`missed`와 지난 기록은 그대로 둡니다.
   - 이미 확인이 끝난 조건을 다시 고칠 때도 같은 함수를 씁니다.
   - 가이드의 `dose_times`는 7-1이 조회할 때 `dose_schedules`에서 다시 읽으므로 이 함수가 가이드를 고칠 필요는 없습니다.
+  - `dose_conditions`의 값(`condition_type`·`meal`·`offset_minutes`·`user_confirmed` 등)은 부른 API(`PATCH /dose-conditions`)가 먼저 저장합니다. 이 함수는 저장된 조건을 읽어 시간표와 복용 기록만 맞춥니다.
+  - 필요시 약은 시간표가 없어서 아무것도 바꾸지 않고 `schedule_status = "ok"`, `dose_times = {}`를 돌려줍니다.
+  - `ScheduleRecalculated`는 `app/dtos/prescription.py`, 함수는 `app/services/prescription_service.py`에 둡니다.
 
 ### 4-8. ERD 대조 결과
 
@@ -1087,11 +1091,11 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     ],
     "day_summary": { "log_date": "2026-11-20", "done_count": 2, "total_count": 4 },
     "flower": { "bloomed": false },
-    "next_dose": { "scheduled_time": "19:00", "slot_label": "저녁" },
+    "next_dose": { "scheduled_time": "19:00", "slot_label": "저녁 식후" },
     "slots": [
       {
         "scheduled_time": "08:30",
-        "slot_label": "아침",
+        "slot_label": "아침 식후",
         "slot_status": "done",
         "items": [
           { "intake_id": 3019, "prescription_id": 512, "prescription_item_id": 1301, "drug_name": "다올정 10mg", "dose_text": "1정", "condition_label": "아침 식후 30분", "status": "taken", "taken_at": "2026-11-20T08:41:05+09:00" }
@@ -1099,7 +1103,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       },
       {
         "scheduled_time": "13:00",
-        "slot_label": "점심",
+        "slot_label": "점심 식후",
         "slot_status": "done",
         "items": [
           { "intake_id": 3020, "prescription_id": 512, "prescription_item_id": 1301, "drug_name": "다올정 10mg", "dose_text": "1정", "condition_label": "점심 식후 30분", "status": "taken", "taken_at": "2026-11-20T13:12:40+09:00" }
@@ -1107,7 +1111,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       },
       {
         "scheduled_time": "19:00",
-        "slot_label": "저녁",
+        "slot_label": "저녁 식후",
         "slot_status": "due",
         "items": [
           { "intake_id": 3021, "prescription_id": 512, "prescription_item_id": 1301, "drug_name": "다올정 10mg", "dose_text": "1정", "condition_label": "저녁 식후 30분", "status": "pending", "taken_at": null }
@@ -1156,18 +1160,23 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```
 - 에러: `VALIDATION_ERROR`(422) 날짜 형식 오류 또는 조회 범위 밖 → 날짜 이동 버튼 비활성화로 미리 막습니다
 - 비고:
-  - `slots`, `as_needed_items`, `schedule_check_items`, `day_summary`, `flower`, `is_editable`, `uses_default_routine`은 4장 `GET /intakes?date=`와 칸 이름·값이 같습니다. 같은 서비스 함수 `get_daily_intakes()`(4장, 민정)를 불러 그대로 담고, 홈에만 필요한 값(`slot_label`, `slot_status`, `week`, `next_dose`, `has_active_prescription`, `generating_guides`)을 더합니다. 지난 날짜 `pending` → `missed` 갱신도 그 함수가 하므로, 조회 API지만 이 API가 커밋합니다(4-9 5).
+  - `as_needed_items`, `schedule_check_items`, `day_summary`, `flower`, `is_editable`, `uses_default_routine`은 4장 `GET /intakes?date=`와 칸 이름·값이 같습니다. `slots`는 칸 모양은 같지만 아래 '칸 묶기'대로 다시 묶습니다. 같은 서비스 함수 `get_daily_intakes()`(4장, 민정)를 불러 그대로 담고, 홈에만 필요한 값(`slot_label`, `slot_status`, `week`, `next_dose`, `has_active_prescription`, `generating_guides`)을 더합니다. 지난 날짜 `pending` → `missed` 갱신도 그 함수가 하므로, 조회 API지만 이 API가 커밋합니다(4-9 5).
   - 홈 화면은 이 API만 부릅니다. 칸을 체크하면 `PATCH /intakes/{intake_id}`(4장) 응답의 `day_summary`·`flower`로 화면을 바로 고치고, 끼니를 고르면(`PATCH /dose-conditions`, 6장) 이 API를 다시 부릅니다(4장 `GET /intakes` 비고와 같음).
   - `slot_status`: 원형 약통 칸 상태입니다.
 
     | 값 | 언제 | 화면 |
     | --- | --- | --- |
     | `done` | 칸 안의 기록이 모두 `taken` | 복용 완료(뚜껑 닫힘 + 체크) |
-    | `due` | 아직 다 먹지 않았고 복용 시각 전 | 먹을 차례(뚜껑 열림) |
-    | `late` | 아직 다 먹지 않았고, 오늘 복용 시각이 지났거나 지난 날짜 | 시간 지남(연한 경고색). 수정 가능 기간이면 체크할 수 있습니다 |
+    | `due` | 아직 다 먹지 않았고 칸의 마지막 회차 시각 전 | 먹을 차례(뚜껑 열림) |
+    | `late` | 아직 다 먹지 않았고, 오늘 칸의 마지막 회차 시각이 지났거나 지난 날짜 | 시간 지남(연한 경고색). 수정 가능 기간이면 체크할 수 있습니다 |
 
-  - `slot_label`: 칸 안 회차들의 조건이 모두 같은 끼니면 `아침 / 점심 / 저녁`, 모두 취침 전이면 `취침 전`, 섞이면 `null`(화면은 시각만 표시)입니다.
-  - `next_dose`: 오늘(`is_today: true`)만 채웁니다. 복용 시각이 지금 이후이고 `done`이 아닌 첫 칸입니다. 없거나 지난 날짜면 `null`입니다. 화면은 지금 시각과 비교해 "저녁까지 1시간"처럼 보여 줍니다.
+  - 칸 묶기(12/3 회의 결정, 설아): 4장 칸(같은 복용 시각)을 **같은 끼니 + 식전/식후**(취침 전은 하나)이고 칸의 첫 회차와 **30분 이내**인 것끼리 한 칸으로 묶습니다. 여러 병원 약을 먹는 고령 회원이 아침에 7:30·8:00·8:30을 따로 챙기지 않게 하려는 것입니다(REQ-MED-009 묶음 규칙 중 1차로 당긴 부분. 병용 주의 확인 뒤 묶기는 2차).
+    - 식전 약과 식후 약은 30분 이내여도, 같은 시각이어도 묶지 않습니다. 30분을 넘으면(예: 식후 2시간) 따로 칸입니다. 조건을 모르는 회차는 묶지 않고 원래 시각 칸에 둡니다.
+    - 보여 주는 칸만 묶습니다. 복용 기록(`intake_logs.scheduled_time`)과 약 줄의 `condition_label`('아침 식후 30분')은 그대로입니다.
+    - `scheduled_time`은 칸에서 가장 이른 회차 시각입니다. 같은 시각에 식전 칸과 식후 칸이 함께 있을 수 있습니다.
+    - 병용 주의(REQ-MED-007)로 띄워 먹어야 하는 조합은 2차라 아직 보지 않습니다.
+  - `slot_label`: 칸의 끼니와 식전/식후로 `아침 식전 / 아침 식후 / 점심 식전 / … / 저녁 식후`, 취침 전이면 `취침 전`, 조건을 모르면 `null`(화면은 시각만 표시)입니다.
+  - `next_dose`: 오늘(`is_today: true`)만 채웁니다. `slot_status`가 `due`인 첫 칸입니다. 없거나 지난 날짜면 `null`입니다. 화면은 지금 시각과 비교해 "저녁까지 1시간"처럼 보여 줍니다.
   - `week`: 선택한 날짜와 상관없이 항상 오늘−6일 ~ 오늘 7일입니다. 개수는 `day_summary`와 같은 규칙(필요시 약 제외)이고, `bloomed`는 `daily_flowers` 행이 있는지입니다. `total_count: 0`이면 빈 동그라미로 보여 줍니다. 날짜별 집계 한 번으로 조회합니다.
   - `schedule_check_items`는 오늘만 담고, 지난 날짜면 빈 배열입니다. 복용 중인 약만 담습니다. `timing_unknown` 카드의 [처방 상세에서 확인하기]는 그 약의 약 상세(C-2, `GET /prescription-items/{prescription_item_id}`)로 보내고, 거기서 회차마다 `PATCH /dose-conditions`(6장)로 고칩니다(4-9 23).
   - `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다.
@@ -1442,7 +1451,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | 원본 이미지 API는 인증 헤더가 필요해서 `<img src>`로 바로 쓸 수 없습니다. `fetch`로 받아 blob URL로 띄워 주세요 | 설아 |
 | ✅ 업로드는 한 번에 10장, OCR 호출은 회원당 하루 20회입니다(4장 4-9 #19, CLOVA OCR의 PDF 1회 10페이지와도 맞음) | 민정 |
 | ✅ 복용 기록은 확정 시각 이후 회차부터 만듭니다. 복용 시작일이 과거여도 지난 회차는 만들지 않고, 종료일(시작일 + 총 일수)은 그대로 둡니다(4장 4-9 #7) | 민정 |
-| ✅ `dose_conditions` 한 행 = 약 한 줄의 회차 하나이고, ID 이름은 `condition_id`입니다. 조건을 바꾼 뒤 재계산은 4장 `recalculate_schedule(db, prescription_item_id)`를 부릅니다(4장 4-9 #9·#11) | 민정 |
+| ✅ `dose_conditions` 한 행 = 약 한 줄의 회차 하나이고, ID 이름은 `condition_id`입니다. 조건을 바꾼 뒤 재계산은 4장 `recalculate_schedule(conn, prescription_item_id)`를 부릅니다(4장 4-9 #9·#11) | 민정 |
 | 1차 시간표가 계산하지 않는 조건(식간·공복·n시간 간격, 매일이 아닌 주기)은 인식은 하되 `needs_confirm: true`로 보내고, 확정 때는 1차 허용 값만 받습니다(6-2) | 민정 · 설아 |
 | 공공데이터에 없는 약(`drug_id: null`)도 이름 그대로 저장할 수 있게 했습니다. 이 약의 가이드는 "이 약은 안내 정보가 없어요"로 나갑니다 | 민정 · 유정 |
 | ✅ `verify_guide()`를 7장에 맞췄습니다(11/20 유정님과 합의): 칸 이름 `prescription_item_id`·`guide_id`, `kind="lifestyle"`이면 금지 표현만 검사, `user_conditions` 입력, `fallback_drug_ids` 없음(약 단위 실패는 코드 오류 → `failed`), 문장 바꾸기는 7-1 비고 표를 따름 | 유정 |
@@ -1949,7 +1958,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 비고:
   - 자동완성이라 1번 목록 규칙(`page`·`size`·`total`)을 쓰지 않습니다(1번 '목록' 규칙의 예외로 적힘).
   - 검색 전에 공백·괄호를 지우고 단위 표기를 맞춰 비교합니다(예: "가상정 5mg"·"가상정5mg"·"가상정5밀리그램"은 같음). 공공데이터 품목명은 "mg"를 "밀리그램"(또는 "밀리그람")으로 적는 경우가 많기 때문입니다.
-  - 정렬: 정확 일치(`exact`) → 앞부분 일치(`prefix`) → 이름 유사도(`similar`, pg_trgm) 순입니다. 유사도 기준은 0.3에서 시작해 가상 처방전 테스트 후 조정합니다.
+  - 정렬: 정확 일치(`exact`) → 앞부분 일치(`prefix`) → 이름 유사도(`similar`, pg_trgm) 순입니다. 유사도 기준은 **0.35**입니다(`SIMILARITY_THRESHOLD`, 12/1 회의 확정, #124).
+    - 근거(테스트 처방 13건 + 오인식 변형·가상 약, 식약처 전체 데이터, `scripts/measure_drug_matching.py`, #143): 정상 이름 30/30 모두 1순위 정답, OCR 오인식 변형 11/15 복구, 없는 약 4종 오탐 0/4, `match()` 약 0.76초.
+    - 0.30은 오인식 1건(`무코스다정`, 0.33)을 더 잡지만 없는 약 `다올비타플러스정`에 다른 혈압약(`로자타플러스정` 등, 0.31)이 후보로 붙어 뺐습니다. 0.25 이하는 `%` 연산자의 GIN 인덱스를 못 타서 검색이 약 4.5배 느려 뺐습니다. 놓친 약은 확인 화면 [약 검색]으로 찾습니다.
   - 결과가 없으면 `{"items": []}`를 돌려줍니다. 화면에는 "검색 결과가 없어요. 약 이름 그대로 저장할 수도 있어요"를 띄웁니다.
   - OCR 약품 매칭은 HTTP를 거치지 않고 같은 검색 함수를 서버 안에서 부릅니다. 정확 일치가 1개면 `exact`, 아니면 기준 이상 상위 3개를 `candidates`, 없으면 `none`입니다.
   - 먹는 약 거르기: `GET /drugs`(직접 입력, B-2 [약 검색]·[다른 약 검색])는 먹는 약이 아닌 약(`is_oral = false`)을 뺍니다. 그래서 연고·점안액 같은 약은 검색에 나오지 않습니다. 제형을 모르는 약(`is_oral = null`)은 남깁니다(4장 확정 검사도 `false`만 거절). OCR 약품 매칭은 거르지 않습니다. 확인 화면이 `is_oral: false`인 약을 회색으로 보여 줘야 하기 때문입니다.
@@ -1983,8 +1994,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | `meal` | `breakfast` / `lunch` / `dinner`. 취침 전이면 `null` |
   | `offset_min` | 식전·식후 몇 분(0~120). 취침 전이면 `null` |
 
-  합친 결과(저장된 값 + 보낸 칸)가 아래를 모두 채우면 확인이 끝나고(`needs_confirm: false`), 아니면 '확인 필요'로 남습니다.
-  - 식전·식후: `meal`, `offset_min` 모두 있음
+  합친 결과(저장된 값 + 보낸 칸)가 아래를 채우면 확인이 끝나고(`needs_confirm: false`), 아니면 '확인 필요'로 남습니다. 4장 `calculate_schedule()`이 시각을 정할 수 있는지와 같은 기준입니다.
+  - 식전·식후: `meal`이 있음. `offset_min`이 비어 있으면 끼니 시각 그대로 씁니다(4장 시간표 규칙, 원문에 분이 없을 때)
   - 취침 전: `meal`·`offset_min` 없음
 - Response Body (200):
 
@@ -2004,12 +2015,14 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```
   `remaining_to_confirm`은 같은 처방에서 아직 확인이 필요한 회차 수입니다. `0`이 되면 B-2·홈에서는 홈으로 이동하고, C-2에서는 약 상세를 새로고침합니다.
   홈에서 끼니만 골랐는데 `timing`도 비어 있으면 `needs_confirm: true`, `dose_time: null`로 돌아옵니다. 이때는 "식전·식후도 골라 주세요"와 함께 그 약의 약 상세(C-2)로 보내 주세요.
-- 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, 빈 Body → 해당 칸 표시
+- 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, `timing: null`(고른 조건을 다시 '모름'으로 돌릴 수 없음), 취침 전인데 `meal`·`offset_min`에 값을 보냄, '필요시' 조건(`fields.timing`), 같은 약의 다른 회차와 계산된 시각이 같음(`fields.timing` "같은 복용 조건이 두 번 있어요". 저장 전에 먼저 검사하고, 두 회차를 동시에 고른 경우는 약 행 잠금 뒤 `recalculate_schedule()`이 같은 422로 막음), 빈 Body·모르는 칸만 보냄(`fields.body`) → 해당 칸 표시
+  - 같은 시각 회차는 복용 기록을 하나만 만들 수 있어서 막습니다. 1차에서 아침↔저녁처럼 두 회차의 끼니를 바꾸려면 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿉니다(#166 리뷰).
+  - 식전·식후였던 회차를 `{"timing": "bedtime"}`만 보내 취침 전으로 바꾸면 저장된 `meal`·`offset_min`은 서버가 지웁니다.
 - 비고:
   - 1차에 고를 수 있는 조건은 직접 입력(MED-001)과 같습니다. 식간·공복·n시간 간격은 2차입니다.
   - '필요시'는 약 단위 조건이라 이 API로 바꾸지 않습니다. 1차에는 확정 전에 B-2에서 고릅니다.
   - 이미 확인이 끝난 조건도 다시 고칠 수 있습니다.
-  - 저장 후 4장 `recalculate_schedule(db, prescription_item_id)`를 부르고, 조건 변경과 함께 이 API가 커밋합니다. 지금 이후의 `pending` 기록만 바꾸고 `taken`·`missed`는 그대로 둡니다. 응답의 `dose_time`·`remaining_to_confirm`은 이 함수가 돌려준 값입니다.
+  - 저장 후 4장 `recalculate_schedule(conn, prescription_item_id)`를 부르고, 조건 변경과 함께 이 API가 커밋합니다. 지금 이후의 `pending` 기록만 바꾸고 `taken`·`missed`는 그대로 둡니다. 응답의 `dose_time`·`remaining_to_confirm`은 이 함수가 돌려준 값입니다.
   - 같은 약의 다른 회차가 아직 확인 필요면 `dose_time`은 계산되지만 복용 기록은 아직 만들지 않습니다(4장 규칙). 마지막 회차를 고르면 그때 만들어집니다.
   - 1일 2회처럼 회차가 여러 개면 회차마다 따로 부릅니다. 화면에서 "아침·저녁" 버튼 하나로 보여 줘도 프론트가 회차별로 호출합니다.
   - `dose_time`은 그 함수가 계산한 값을 그대로 돌려줍니다. 가이드는 조회할 때 시간표 값으로 시각을 채우므로(7-1) 따로 맞출 필요가 없습니다.
@@ -2590,10 +2603,20 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-02 | 채민 | 6장 `PATCH /scans/{scan_id}` 빈 본문 `{}`·모르는 칸만 보낸 본문 422(`fields.body`) 추가, `"drugs": null` 422(`fields.drugs`, 설아님 리뷰), `POST /scans/{scan_id}/confirm` 에러에 `DRUG_NOT_FOUND`(422) 추가 (#103) |
 | 2026-12-02 | 민정 | 4장 `GET /intakes` 비고: `get_daily_intakes()` 인자를 `conn`(Tortoise)으로, 반환 `DailyIntakes`·응답 모양 위치(`app/dtos/intake.py`) |
 | 2026-12-02 | 민정 | 설아님 #147 리뷰 반영: 4장 `GET /intakes` 비고에 필요시 약은 복용 기간(시작일 ~ 종료일) 안인 날만 `as_needed_items`에 보여준다는 기준 추가 |
+| 2026-12-02 | 민정 | 4장 `recalculate_schedule()`: 인자를 `conn`(Tortoise)으로, 약 행 잠금 추가, 경계를 `≥ now`로(`create_prescription()`과 같게), 같은 회차·같은 날 기록이 상태와 상관없이 있으면 다시 만들지 않음, 꽃 재판정은 `judge_flower()` 나온 뒤, 조건 저장은 부른 API가 한다는 비고 |
 | 2026-12-02 | 설아 | 1-1 `DRUG_NOT_FOUND` 설명에 OCR 확정(6장)도 추가하고, 코드 문구를 명세("약을 다시 검색해서 골라 주세요")에 맞춤(#149 리뷰) |
 | 2026-12-02 | 설아 | 5-0 `reason`: 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없는 회차는 `timing_unknown`(#147 리뷰, 민정님 동의). 4장 `GET /intakes`와 5장 조회가 같은 `dose_reason()`·`dose_schedule_status()`를 씀 |
 | 2026-12-02 | 채민 | 6장 `POST /scans` 비고에 처리 순서·파일 저장 위치 추가, 원본 이미지 API `Content-Type`을 jpeg·png로(PDF 페이지는 png), 3시간 지난 뒤 410 비고 추가 (#65) |
 | 2026-12-02 | 채민 | 설아님 #153 리뷰 반영: 6장 원본 이미지 API 에러에서 `DOCUMENT_NOT_READY`(409) 빼기(업로드 때 이미지를 만들어 둠), `POST /scans` 비고에 하루 20회 동시 요청 한계(1차 허용) 추가 |
 | 2026-12-02 | 설아 | 백엔드 배포를 민정님에서 재경님으로 변경 (11/27 회의록 안건 1 반영) |
 | 2026-12-03 | 채민 | 6-2 확인 표시 규칙: 정·캡슐·포 1회 용량이 4 초과(예: `10정`)여도 `needs_check: true`(OCR·고친 용량, #159 리뷰 결정, #163) |
+<<<<<<< HEAD
 | 2026-12-03 | 유정 | 7-1 복약 `fallback` 표 원문을 `build_drug_sources()` 결과로 변경, `symptom` 묶음 규칙 추가, 7-7 처리 순서 3에 복약 원문 고르기 규칙(`see_doctor_source`·3,000자·칸별 3·3·2개) 반영(설아님 #171리뷰) |
+=======
+| 2026-12-03 | 설아 | 5장 `GET /home` 칸 묶기: 같은 끼니 + 식전/식후, 30분 이내 회차를 한 칸으로, `slot_label`을 `아침 식후`처럼(REQ-MED-009 묶음 규칙을 홈 표시에 먼저 적용, 12/3 회의 결정 대기). 4장 `GET /intakes`는 그대로 |
+| 2026-12-03 | 민정 | 4장 `recalculate_schedule()`: 계산된 시각이 같은 회차가 둘이면 아무것도 바꾸기 전에 `timing` 422, 다른 회차가 같은 날·같은 시각 기록을 이미 가졌으면 만들지 않음. 오늘 안 먹은 칸을 이미 지난 시각으로 옮기면 오늘 칸을 새 시각으로 만듦(#151 채민님 질문). 6장 `PATCH /dose-conditions` 비고·4-9의 인자 이름을 `conn`으로 (#151 설아님 리뷰) |
+| 2026-12-03 | 채민 | 6장 `PATCH /dose-conditions/{condition_id}` 구현에 맞춰 에러 추가: `timing: null`, 취침 전 + `meal`·`offset_min`, '필요시' 조건, 모르는 칸만 보낸 본문(422). 취침 전으로 바꾸면 저장된 끼니·분을 지운다는 비고. 확인 완료 기준을 4장 시간표 규칙에 맞춤(식전·식후는 `offset_min`이 비어도 `meal`만 있으면 완료). 같은 약에서 계산된 시각이 같은 회차 422(#166 리뷰) |
+| 2026-12-03 | 채민 | 6장 `GET /drugs` 비고: 약 검색 유사도 기준을 0.3 → 0.35로 확정하고 매칭률 측정 근거 추가(12/1 회의 안건 6, #143, #124) |
+| 2026-12-03 | 설아 | 5장 `GET /home` 칸 묶기 확정: 12/3 회의에서 REQ-MED-009 중 '같은 끼니·식전/식후 30분 이내 묶음'만 1차로 당기기로 결정(안건 3, #169). '회의 결정 대기' 표시 지움, 병용 주의 확인 뒤 묶기는 2차 |
+| 2026-12-03 | 설아 | 4장 `GET /intakes` 비고·시간표 계산 2차 목록: 30분 묶음은 홈 표시에서만 1차(5장 `GET /home`)이고 이 API는 같은 시각끼리 묶는다고 고침, 시간표 계산 2차 목록에서 30분 묶음 뺌 (12/3 회의 안건 3, #169) |
+>>>>>>> 24034f41e560301d19c857ce40334177b47b42b1

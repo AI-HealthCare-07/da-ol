@@ -6,7 +6,7 @@ OCR 약품 매칭(match)과 직접 입력 약 검색(GET /drugs → search)이 �
 1. 검색어를 normalize_drug_name()으로 정규화합니다(공백·괄호 제거, 단위 표기 맞추기).
 2. drugs.item_name_norm과 비교해 정확 일치(exact) → 앞부분 일치(prefix) → 이름 유사도(similar, pg_trgm) 순으로 정렬합니다.
    같은 단계 안에서는 유사도가 높은 순, 같으면 이름이 짧은 순입니다.
-3. 유사도 기준은 SIMILARITY_THRESHOLD(지금 0.3, 가상 처방전 매칭률 측정 후 조정)입니다.
+3. 유사도 기준은 SIMILARITY_THRESHOLD(0.35, 테스트 처방 매칭률 측정 후 12/1 회의에서 확정, #124)입니다.
 
 인덱스: item_name_norm에 pg_trgm GIN 인덱스가 있어서(init 마이그레이션) `%` 연산자와 `LIKE '앞부분%'`가 인덱스를 탑니다.
 `%`는 DB 설정 pg_trgm.similarity_threshold(기본 0.3) 이상만 고르므로, 기준을 0.3보다 낮추면 `%` 없이
@@ -24,7 +24,7 @@ from app.dtos.scan import DrugCandidate, DrugMatch, MatchStatus
 from app.models.drugs import Drug
 from app.services.text_rules import normalize_drug_name
 
-SIMILARITY_THRESHOLD = 0.3  # 명세 6장 출발점. 테스트 처방 13건 매칭률을 보고 조정
+SIMILARITY_THRESHOLD = 0.35  # 명세 6장. 0.3은 없는 약에 다른 약이 붙는 오탐이 있어 0.35로 확정(12/1 회의, #124)
 TRGM_DEFAULT_THRESHOLD = 0.3  # pg_trgm.similarity_threshold 기본값 (`%` 연산자의 기준)
 MATCH_CANDIDATES = 3  # OCR 매칭 후보 수 (DrugMatch.candidates 최대 3개)
 

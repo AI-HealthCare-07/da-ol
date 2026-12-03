@@ -201,7 +201,7 @@ export default function HomePage() {
       <div className="flex flex-wrap justify-center gap-2 px-4">
         {slots.map((s, k) => (
           <button
-            key={s.scheduled_time}
+            key={`${s.scheduled_time}-${k}`} // 식전·식후 칸은 시각이 같을 수 있음
             onClick={() => goTo(k)}
             className={`tap rounded-full border-[1.5px] px-4 text-[15px] ${
               slotDone[k] ? "border-[#cfe0c5] bg-leaf-soft text-leaf" : "border-line bg-white"
@@ -252,7 +252,7 @@ export default function HomePage() {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
         return (
-          <section key={s.scheduled_time} className="mx-5 mb-3 rounded-2xl bg-white p-3 shadow-sm">
+          <section key={`${s.scheduled_time}-${k}`} className="mx-5 mb-3 rounded-2xl bg-white p-3 shadow-sm">
             <p className="mx-1 mb-2 flex items-baseline gap-1 text-[15px] text-ink-sub">
               <b className="text-base text-ink">{slotName(s)}</b> {s.scheduled_time}
               <span className={`ml-auto text-sm font-bold ${n === s.items.length ? "text-leaf" : "text-sun-ink"}`}>

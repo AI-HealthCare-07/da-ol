@@ -12,6 +12,7 @@ from typing import Any, Literal
 from fastapi import BackgroundTasks, status
 from pydantic import ValidationError
 from tortoise.backends.base.client import BaseDBAsyncClient
+from tortoise.expressions import Q
 
 from app.core import config
 from app.core.exceptions import AppError, ErrorCode, field_key, field_message
@@ -26,6 +27,7 @@ from app.dtos.prescription import (
     ManualSchedule,
     PrescriptionCreated,
     PrescriptionIn,
+    ScheduleRecalculated,
 )
 from app.models.documents import MedicalDocument
 from app.models.drugs import Drug
@@ -45,7 +47,7 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.guide_service import start_guide_generation
-from app.services.prescription_query import format_condition_label
+from app.services.prescription_query import dose_schedule_status, format_condition_label
 
 # ---------------------------------------------------------------------------
 # 규칙 값 (명세 4장 POST /prescriptions 표, create_prescription() 처리 순서 1)
@@ -561,25 +563,208 @@ async def _save_drug(
         return created, [], to_confirm
 
     # 6. intake_logs — 시작일~종료일 매일 × 회차, 등록 시각 이후 회차만(6장 합의)
+    timed = [(condition.id, slot.calculated_time) for condition, slot in saved if slot.calculated_time is not None]
+    logs = build_intake_logs(
+        user_id=user_id, prescription_item_id=item.id, dose_text=dose_text,
+        start_date=start_date, total_days=drug.total_days, slots=timed, now_kst=now_kst,
+    )  # fmt: skip
+    return created, logs, []
+
+
+def build_intake_logs(
+    *,
+    user_id: int,
+    prescription_item_id: int,
+    dose_text: str,
+    start_date: date,
+    total_days: int,
+    slots: list[tuple[int, time]],
+    now_kst: datetime,
+    skip: set[tuple[int, date]] | None = None,
+    skip_times: set[tuple[date, time]] | None = None,
+) -> list[IntakeLog]:
+    """시작일~종료일 매일 × 회차(condition_id, 시각)의 pending 기록을 만듭니다(저장은 부른 쪽).
+
+    지금 시각 이전 회차는 빼고, 같은 시각은 포함합니다. `skip`에 있는 (condition_id, 날짜)는 만들지 않습니다.
+    `skip_times`에 있는 (날짜, 시각)도 만들지 않습니다(다른 회차 기록이 그 시각을 이미 차지함, intake_logs unique).
+    create_prescription()과 recalculate_schedule()이 같이 씁니다.
+    """
     logs = []
-    for day in range(drug.total_days):
+    for day in range(total_days):
         log_date = start_date + timedelta(days=day)
-        for condition, slot in saved:
-            assert slot.calculated_time is not None
-            if datetime.combine(log_date, slot.calculated_time, tzinfo=config.TIMEZONE) < now_kst:
+        for condition_id, at in slots:
+            if datetime.combine(log_date, at, tzinfo=config.TIMEZONE) < now_kst:
+                continue
+            if skip and (condition_id, log_date) in skip:
+                continue
+            if skip_times and (log_date, at) in skip_times:
                 continue
             logs.append(
                 IntakeLog(
                     user_id=user_id,
-                    prescription_item_id=item.id,
-                    dose_condition_id=condition.id,
+                    prescription_item_id=prescription_item_id,
+                    dose_condition_id=condition_id,
                     log_date=log_date,
-                    scheduled_time=slot.calculated_time,
+                    scheduled_time=at,
                     dose_text=dose_text,
                     status=IntakeStatus.PENDING,
                 )
             )
-    return created, logs, []
+    return logs
+
+
+# ---------------------------------------------------------------------------
+# 3-1. 조건 변경 뒤 재계산 (명세 4장 [내부] recalculate_schedule())
+# ---------------------------------------------------------------------------
+async def recalculate_schedule(
+    conn: BaseDBAsyncClient,
+    prescription_item_id: int,
+    *,
+    now: datetime | None = None,
+) -> ScheduleRecalculated:
+    """한 약의 복용 조건이 바뀐 뒤 시간표(dose_schedules)와 앞으로의 복용 기록(intake_logs)을 다시 만듭니다.
+
+    - 조건 값은 부른 API(PATCH /dose-conditions, 채민)가 먼저 저장합니다. 이 함수는 저장된 조건을 읽기만 합니다.
+    - 지금 이후 pending만 지우고 다시 만듭니다. taken·missed와 지난 기록은 그대로 둡니다.
+    - 같은 회차·같은 날 기록이 상태와 상관없이 이미 있으면 다시 만들지 않습니다(오늘은 옛 시각, 내일부터 새 시각).
+      같은 날·같은 시각 기록이 다른 회차로 이미 있어도 만들지 않습니다.
+    - 오늘 아직 안 먹은(pending) 칸을 이미 지난 시각으로 옮기면 오늘 칸을 새 시각으로 만듭니다(체크할 수 있게).
+    - 계산된 시각이 같은 회차가 둘 이상이면 `PrescriptionValidationError`(`timing`)를 던집니다. 아무것도 바꾸기 전에
+      검사하므로, 부른 API의 트랜잭션이 조건 저장까지 함께 취소합니다(422).
+    - 커밋하지 않습니다. 부른 API가 조건 변경과 함께 커밋합니다.
+    """
+    now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    # 1. 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 생기지 않게 약 행을 잠금
+    item = await PrescriptionItem.filter(id=prescription_item_id).using_db(conn).select_for_update().get()
+    prescription_id: int = item.prescription_id  # type: ignore[attr-defined]
+    conditions = await (
+        DoseCondition.filter(prescription_item_id=item.id)
+        .using_db(conn)
+        .order_by("slot_no")
+        .prefetch_related("schedules")
+    )
+    timed = [c for c in conditions if c.condition_type != DoseConditionType.AS_NEEDED]
+    if not timed:  # 필요시 약은 시간표가 없음
+        return ScheduleRecalculated(
+            prescription_item_id=item.id,
+            schedule_status="ok",
+            dose_times={},
+            remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
+        )
+
+    # 2. 시간표(weekday 한 행) 갱신
+    doses = [
+        DoseIn(
+            dose_no=c.slot_no,
+            timing=c.condition_type.value if c.condition_type else None,
+            meal=c.meal.value if c.meal else None,
+            offset_min=c.offset_minutes,
+        )
+        for c in timed
+    ]
+    slots = {s.dose_no: s for s in calculate_schedule(doses)}
+    # 같은 시각 회차가 둘이면 복용 기록이 겹침(intake_logs unique). 시간표를 고치기 전에 막음(#151 리뷰)
+    known = [slots[c.slot_no].calculated_time for c in timed if slots[c.slot_no].calculated_time is not None]
+    if len(known) != len(set(known)):
+        raise PrescriptionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
+    times: dict[int, time | None] = {}
+    for condition in timed:
+        slot = slots[condition.slot_no]
+        calculated_time = slot.calculated_time
+        schedule_status = ScheduleStatus.NEEDS_CHECK if slot.reason else ScheduleStatus.OK
+        schedule = next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
+        if schedule is None:
+            await DoseSchedule.create(
+                dose_condition_id=condition.id, day_type=DayType.WEEKDAY,
+                calculated_time=calculated_time, status=schedule_status, using_db=conn,
+            )  # fmt: skip
+        else:
+            await (
+                DoseSchedule.filter(id=schedule.id)
+                .using_db(conn)
+                .update(calculated_time=calculated_time, status=schedule_status)
+            )
+        times[condition.id] = calculated_time
+
+    # 3. 지금 이후 pending 지우기(경계는 create_prescription()과 같이 지금 시각 포함)
+    today = now_kst.date()
+    # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
+    moved_today = set(
+        await IntakeLog.filter(
+            prescription_item_id=item.id, log_date=today,
+            scheduled_time__gte=now_kst.time(), status=IntakeStatus.PENDING,
+        ).using_db(conn).values_list("dose_condition_id", flat=True)
+    )  # fmt: skip
+    await (
+        IntakeLog.filter(
+            Q(log_date__gt=today) | Q(log_date=today, scheduled_time__gte=now_kst.time()),
+            prescription_item_id=item.id,
+            status=IntakeStatus.PENDING,
+        )
+        .using_db(conn)
+        .delete()
+    )
+
+    # 4. 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
+    all_ok = all(at is not None for at in times.values())
+    if all_ok:
+        existing = await (
+            IntakeLog.filter(prescription_item_id=item.id, log_date__gte=today)
+            .using_db(conn)
+            .values_list("dose_condition_id", "log_date", "scheduled_time")
+        )
+        prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
+        skip = {(cid, day) for cid, day, _ in existing}
+        skip_times = {(day, at) for _, day, at in existing}
+        logs = build_intake_logs(
+            user_id=prescription.user_id,  # type: ignore[attr-defined]
+            prescription_item_id=item.id,
+            dose_text=item.dose_text,
+            start_date=item.start_date,
+            total_days=item.total_days,
+            slots=[(cid, at) for cid, at in times.items() if at is not None],
+            now_kst=now_kst,
+            skip=skip,
+            skip_times=skip_times,
+        )
+        # 오늘 칸을 옮긴 회차는 새 시각이 지금보다 앞이어도 오늘 칸을 만듦(체크할 수 있게, 오늘 회차 수 유지)
+        moved = [(cid, at) for cid, at in times.items() if cid in moved_today and at is not None]
+        logs += build_intake_logs(
+            user_id=prescription.user_id,  # type: ignore[attr-defined]
+            prescription_item_id=item.id,
+            dose_text=item.dose_text,
+            start_date=today,
+            total_days=1,
+            slots=[(cid, at) for cid, at in moved if datetime.combine(today, at, tzinfo=config.TIMEZONE) < now_kst],
+            now_kst=datetime.combine(today, time.min, tzinfo=config.TIMEZONE),
+            skip=skip,
+            skip_times=skip_times,
+        )
+        if logs:
+            await IntakeLog.bulk_create(logs, using_db=conn)
+
+    # 5. 오늘 꽃 다시 판정: judge_flower()(재경님, 12/4)가 나오면 여기서 부릅니다(명세 4장).
+
+    return ScheduleRecalculated(
+        prescription_item_id=item.id,
+        schedule_status="ok" if all_ok else "needs_check",
+        dose_times={cid: at.strftime("%H:%M") if at else None for cid, at in times.items()},
+        remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
+    )
+
+
+async def _remaining_to_confirm(conn: BaseDBAsyncClient, prescription_id: int) -> int:
+    """같은 처방에서 시간표가 needs_check이거나 시간표 행이 없는 회차 수(필요시 회차 제외)."""
+    conditions = await (
+        DoseCondition.filter(prescription_item__prescription_id=prescription_id)
+        .using_db(conn)
+        .prefetch_related("schedules")
+    )
+    return sum(
+        1
+        for c in conditions
+        if c.condition_type != DoseConditionType.AS_NEEDED and dose_schedule_status(c) == ScheduleStatus.NEEDS_CHECK
+    )
 
 
 def _log_datetime(log: IntakeLog) -> datetime:

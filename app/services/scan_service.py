@@ -231,7 +231,7 @@ class Structurer(Protocol):
 
 class DrugCatalog(Protocol):
     async def match(self, drug_name: str) -> tuple[DrugMatch, bool | None]:
-        """GET /drugs와 같은 검색 함수(item_name_norm 기준 exact → prefix → pg_trgm ≥ 0.3).
+        """GET /drugs와 같은 검색 함수(item_name_norm 기준 exact → prefix → pg_trgm ≥ 0.35).
         검색어도 normalize_drug_name()으로 정규화. DrugMatch와 is_oral을 돌려줌."""
 
     async def get_many(self, drug_ids: list[int]) -> dict[int, tuple[str, bool | None]]:
