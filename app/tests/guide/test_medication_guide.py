@@ -79,6 +79,17 @@ def test_see_doctor_source_only_lines_with_stop_or_doctor():
     assert "어지러움" not in see_doctor and "속쓰림" not in see_doctor
 
 
+def test_consult_line_needs_symptom_word():
+    # '상의' 줄은 증상 문구(나타나·생기·증상)가 같은 줄에 있을 때만 병원 갈 증상 원문으로 사용
+    d = drug(
+        1,
+        source=DrugDataSource.EASY_DRUG,
+        precautions="임부 또는 수유부는 의사 또는 약사와 상의하십시오.",
+        side_effects="발진이 나타나면 의사 또는 약사와 상의하십시오.",
+    )
+    assert build_drug_sources(d).see_doctor == "발진이 나타나면 의사 또는 약사와 상의하십시오."
+
+
 def test_no_see_doctor_source_empties_llm_see_doctor_if():
     # 병원 갈 증상 원문이 없으면 LLM이 써도 빈 목록
     d = drug(

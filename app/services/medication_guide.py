@@ -39,8 +39,11 @@ SOURCE_LABELS = {
 # 허가정보 주의사항 중 부작용 원문으로 사용할 문단
 SIDE_EFFECT_SECTION = re.compile(r"이상반응|부작용")
 
-# 병원 갈 증상 원문으로 사용할 줄 (복용 중지·즉시 진료·상의 문구 포함, #171리뷰 결정)
-SEE_DOCTOR_LINE = re.compile(r"중지|즉시|의사와 상의|의사 또는 약사와 상의")
+# 병원 갈 증상 원문으로 사용할 줄 (복용 중지·즉시 진료 문구 포함, #171 리뷰 결정)
+SEE_DOCTOR_LINE = re.compile(r"중지|즉시")
+# '상의' 줄은 증상 문구가 같은 줄에 있을 때만 사용 (임부·수유부 상의 줄 제외, #171 재리뷰 결정)
+CONSULT_LINE = re.compile(r"의사와 상의|의사 또는 약사와 상의")
+SYMPTOM_WORD = re.compile(r"나타나|생기|증상")
 
 # 주의사항 원문에서 제외할 문단 (과량투여 처치·보관·시험 결과처럼 복용자가 지킬 내용이 아닌 문단).
 # 생활습관 규칙(SKIP_SECTION)과 달리 '기타' 문단은 유지 ("기타 이 약의 복용 시 주의할 사항"에 주의 내용 포함).
@@ -103,13 +106,20 @@ def _split_sections(text: str) -> list[tuple[str | None, list[str]]]:
     return sections
 
 
+def _is_see_doctor_line(line: str) -> bool:
+    """병원 갈 증상 원문으로 사용할 줄이면 True. '중지'·'즉시' 줄, 또는 증상 문구가 있는 '상의' 줄입니다."""
+    if SEE_DOCTOR_LINE.search(line):
+        return True
+    return bool(CONSULT_LINE.search(line) and SYMPTOM_WORD.search(line))
+
+
 def build_drug_sources(drug: MedicationDrug) -> DrugSources:
     """주의사항·부작용·병원 갈 증상 원문.
 
     - e약은요: precautions와 side_effects를 그대로 씁니다.
     - 허가정보: side_effects 칸이 비어 있고 부작용이 주의사항 안 '이상반응' 문단에 있어서 문단으로 나눕니다.
       주의사항은 이상반응·과량투여·보관·약동학 같은 문단을 뺀 나머지(CAUTION_SKIP_SECTION)입니다.
-    - 병원 갈 증상: 위 두 원문에서 SEE_DOCTOR_LINE에 맞는 줄만 모읍니다.
+    - 병원 갈 증상: 위 두 원문에서 _is_see_doctor_line()에 맞는 줄만 모읍니다.
     """
     precautions = drug.precautions or ""
     if drug.data_source != DrugDataSource.PERMIT:
@@ -122,7 +132,7 @@ def build_drug_sources(drug: MedicationDrug) -> DrugSources:
                 side.extend(lines)
             elif not (title and CAUTION_SKIP_SECTION.search(title)):
                 cautions.extend(lines)
-    see_doctor = [line for line in cautions + side if SEE_DOCTOR_LINE.search(line)]
+    see_doctor = [line for line in cautions + side if _is_see_doctor_line(line)]
     return DrugSources(_cut("\n".join(cautions)), _cut("\n".join(side)), _cut("\n".join(see_doctor)))
 
 
