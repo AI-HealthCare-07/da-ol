@@ -1,0 +1,432 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
+import { ApiError } from "@/shared/api/client";
+import { todayKST } from "@/shared/lib/date";
+import {
+  ALLOWED_TIMINGS,
+  confirmScan,
+  fetchPageImage,
+  type ConfirmDrug,
+  type DosePerTime,
+  type ScanDone,
+  type ScanDose,
+  type ScanDrug,
+  type ScanMeal,
+} from "../api/scan";
+
+// B-2 인식 결과 확인 (REQ-OCR-004·005, MED-008·009, 명세 6장, 와이어프레임 B-2)
+// - 원본 이미지와 인식 결과를 같이 보여 주고, needs_check 칸은 노란색 + "확인이 필요해요"
+// - 후보 약은 회원이 고르기 전에는 연결하지 않아요(고르지 않으면 이름만 저장, 안내 정보 없음)
+// - 먹는 약이 아닌 줄(is_oral: false)은 회색으로 두고 저장하지 않아요
+// - [확인 및 저장] 전에는 처방도 시간표도 만들지 않아요(AGENTS 7장). 저장하면 홈으로
+// 아직 없는 것(다음 작업): 빠진 약 배너(#121), [+ 약 추가하기], 매칭 없는 약 검색, 같은 약 합치기 안내,
+//   저장 전 건강 프로필 팝업, 저장 뒤 남은 복용 조건 고르기(#166)
+
+type Timing = (typeof ALLOWED_TIMINGS)[number];
+const MEALS: { value: ScanMeal; label: string }[] = [
+  { value: "breakfast", label: "아침" },
+  { value: "lunch", label: "점심" },
+  { value: "dinner", label: "저녁" },
+];
+const TIMINGS: { value: Timing; label: string }[] = [
+  { value: "after_meal", label: "식후" },
+  { value: "before_meal", label: "식전" },
+  { value: "bedtime", label: "취침 전" },
+];
+
+interface Draft {
+  key: number;
+  src: ScanDrug;
+  name: string;
+  drugId: number | null;
+  doseText: string;
+  times: number | null;
+  days: string;
+  asNeeded: boolean;
+  doses: ScanDose[];
+  startDate: string;
+  removed: boolean;
+}
+
+const isAllowed = (t: ScanDose["timing"]): t is Timing | null => t === null || (ALLOWED_TIMINGS as readonly string[]).includes(t);
+
+function toDraft(d: ScanDrug, i: number): Draft {
+  return {
+    key: i,
+    src: d,
+    name: d.drug_name.value,
+    drugId: d.match.status === "exact" ? d.match.drug_id : null,
+    doseText: d.dose_per_time.text,
+    times: d.times_per_day.value,
+    days: d.total_days.value == null ? "" : String(d.total_days.value),
+    asNeeded: d.dosage.as_needed,
+    doses: d.dosage.doses,
+    startDate: d.dosage.cycle.start_date || todayKST(),
+    removed: false,
+  };
+}
+
+/** 횟수를 바꾸면 회차 수를 맞춥니다(서버 검사: 회차 수 = 1일 횟수). 늘어난 회차는 비워 두고 고르게 해요 */
+function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
+  if (!times) return [];
+  return Array.from({ length: times }, (_, i) => doses[i] ?? { dose_no: i + 1, meal: null, timing: null, offset_min: null }).map((d, i) => ({ ...d, dose_no: i + 1 }));
+}
+
+const nonOral = (d: Draft) => d.src.is_oral === false;
+const saved = (d: Draft) => !d.removed && !nonOral(d);
+
+function validate(d: Draft): string[] {
+  const e: string[] = [];
+  if (!d.name.trim()) e.push("약 이름을 입력해 주세요");
+  if (!d.doseText.trim()) e.push("용량을 입력해 주세요");
+  if (d.times !== null && !(d.times >= 1 && d.times <= 4)) e.push("하루 복용 횟수는 1~4회로 골라 주세요");
+  if (!d.asNeeded && d.times === null) e.push("하루 몇 번 먹는지 골라 주세요");
+  const days = Number(d.days);
+  if (!/^\d+$/.test(d.days) || days < 1 || days > 365) e.push("총 복용 일수를 1~365일로 입력해 주세요");
+  if (!d.asNeeded && d.doses.some((x) => !isAllowed(x.timing))) e.push("복용 조건을 골라 주세요");
+  return e;
+}
+
+function toConfirm(d: Draft): ConfirmDrug {
+  const orig = d.src.dose_per_time;
+  // 용량 글자를 고치면 숫자는 서버가 다시 읽으므로 글자만 보냅니다(ERD에는 dose_text만 저장)
+  const dose: DosePerTime =
+    d.doseText === orig.text
+      ? { text: orig.text, min: orig.min, max: orig.max, unit: orig.unit, parsed: orig.parsed }
+      : { text: d.doseText.trim(), min: null, max: null, unit: null, parsed: false };
+  const touched = d.doses !== d.src.dosage.doses || d.asNeeded !== d.src.dosage.as_needed;
+  return {
+    line_no: d.src.line_no,
+    drug_id: d.drugId,
+    drug_name: d.name.trim(),
+    raw_text: d.src.raw_text,
+    dose_per_time: dose,
+    times_per_day: d.times,
+    total_days: Number(d.days),
+    instruction_text: d.src.instruction_text,
+    dosage: {
+      parsed_by: touched ? "user" : d.src.dosage.parsed_by,
+      as_needed: d.asNeeded,
+      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: x.offset_min })),
+      cycle: { type: "daily", start_date: d.startDate },
+    },
+  };
+}
+
+export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan: ScanDone }) {
+  const navigate = useNavigate();
+  const [hospital, setHospital] = useState(scan.hospital_name.value ?? "");
+  const [prescribedDate, setPrescribedDate] = useState(scan.prescribed_date.value ?? "");
+  const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map(toDraft));
+  const [saving, setSaving] = useState(false);
+  const [serverErrors, setServerErrors] = useState<Record<number, string[]>>({}); // 키: Draft.key
+  const [formError, setFormError] = useState("");
+
+  const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+
+  const toSave = drugs.filter(saved);
+  const errors = Object.fromEntries(drugs.map((d) => [d.key, saved(d) ? validate(d) : []]));
+  const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
+  const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
+  const canSave = !saving && !blockReason;
+
+  const submit = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setServerErrors({});
+    setFormError("");
+    try {
+      await confirmScan(scanId, {
+        hospital_name: hospital.trim() || null,
+        prescribed_date: prescribedDate || null,
+        drugs: toSave.map(toConfirm),
+      });
+      void navigate("/", { replace: true }); // 홈에서 약통 칸 + "가이드를 만들고 있어요"
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "DOCUMENT_ALREADY_CONFIRMED") {
+        void navigate("/meds", { replace: true });
+        return;
+      }
+      if (e instanceof ApiError && e.code === "DOCUMENT_EXPIRED") {
+        window.location.reload(); // 같은 주소에서 다시 조회하면 "파일이 삭제됐어요" 화면
+        return;
+      }
+      if (e instanceof ApiError && e.fields) {
+        // drugs[i].칸 → 보낸 순서(i)를 화면의 약으로 되돌립니다
+        const byKey: Record<number, string[]> = {};
+        const rest: string[] = [];
+        for (const [path, msg] of Object.entries(e.fields)) {
+          const m = /^drugs\[(\d+)\]/.exec(path);
+          const target = m ? toSave[Number(m[1])] : undefined;
+          if (target) (byKey[target.key] ??= []).push(msg);
+          else rest.push(msg);
+        }
+        setServerErrors(byKey);
+        setFormError(rest.join(" / ") || e.message);
+      } else setFormError(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+
+  return (
+    <div className="px-5 pt-2 pb-36">
+      <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} />
+
+      {/* 기본 정보 */}
+      <section className="mt-5 grid grid-cols-2 gap-3">
+        <label className={scan.hospital_name.needs_check ? "rounded-xl bg-whitegold-light p-2" : ""}>
+          <span className="mb-1 block font-bold">병원(약국)명</span>
+          <input className={field} value={hospital} onChange={(e) => setHospital(e.target.value)} />
+          {scan.hospital_name.needs_check && <Check />}
+        </label>
+        <label className={scan.prescribed_date.needs_check ? "rounded-xl bg-whitegold-light p-2" : ""}>
+          <span className="mb-1 block font-bold">처방(조제)일</span>
+          <input className={field} type="date" value={prescribedDate} onChange={(e) => setPrescribedDate(e.target.value)} />
+          {scan.prescribed_date.needs_check && <Check />}
+        </label>
+      </section>
+
+      <h2 className="mt-6 text-lg font-bold">읽은 약 {drugs.filter(saved).length}개</h2>
+      {drugs
+        .filter((d) => !d.removed)
+        .map((d) => (
+          <DrugCard key={d.key} draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
+        ))}
+
+      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+        {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
+        {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
+        <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
+          {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Check({ text = "확인이 필요해요" }: { text?: string }) {
+  return <p className="mt-1 text-[14px] font-bold text-sun-ink">{text}</p>;
+}
+
+/** 원본 페이지. 인증 헤더가 필요해서 blob URL로 띄우고, 바뀌거나 나가면 URL을 풀어 줍니다 */
+function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
+  const [open, setOpen] = useState(true);
+  const [index, setIndex] = useState(0);
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const pageNo = pages[index];
+
+  useEffect(() => {
+    if (!open || pageNo === undefined) return;
+    const ctrl = new AbortController();
+    let url: string | null = null;
+    setSrc(null);
+    setFailed(false);
+    fetchPageImage(scanId, pageNo, ctrl.signal)
+      .then((u) => {
+        url = u;
+        setSrc(u);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setFailed(true);
+      });
+    return () => {
+      ctrl.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [scanId, pageNo, open]);
+
+  return (
+    <section className="rounded-2xl bg-white p-3 shadow-sm">
+      <button type="button" className="tap flex w-full items-center justify-between font-bold" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span>올린 원본 {pages.length > 1 && `(${index + 1}/${pages.length})`}</span>
+        <span className="text-ink-sub">{open ? "접기 ▲" : "펼치기 ▼"}</span>
+      </button>
+      {open && (
+        <div className="mt-2">
+          <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-[#f3efe7]">
+            {src ? <img src={src} alt={`${pageNo}쪽 원본`} className="max-h-[50vh] w-full object-contain" /> : <p className="text-ink-sub">{failed ? "이미지를 불러올 수 없어요" : "불러오는 중…"}</p>}
+          </div>
+          {pages.length > 1 && (
+            <div className="mt-2 flex justify-between">
+              <button type="button" className="tap px-3 disabled:opacity-30" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+                ‹ 이전
+              </button>
+              <button type="button" className="tap px-3 disabled:opacity-30" disabled={index === pages.length - 1} onClick={() => setIndex((i) => i + 1)}>
+                다음 ›
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string[]; onChange: (p: Partial<Draft>) => void }) {
+  const s = d.src;
+  const base = "tap rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+  const chip = (on: boolean) => `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  const yellow = (on: boolean) => (on ? "rounded-xl bg-whitegold-light p-2 -mx-2" : "");
+  const setDose = (i: number, patch: Partial<ScanDose>) => onChange({ doses: d.doses.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+
+  if (nonOral(d)) {
+    return (
+      <section className="mt-4 rounded-2xl bg-[#efefef] p-4 text-ink-sub">
+        <p className="font-bold">{d.name}</p>
+        {s.raw_text && <p className="mt-1 text-[14px]">원문: {s.raw_text}</p>}
+        <p className="mt-2 text-[15px]">먹는 약이 아니라 등록되지 않아요</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+      {/* 원문 줄 */}
+      {s.raw_text && (
+        <p className="rounded-lg bg-[#f6f3ed] px-3 py-2 text-[14px] text-ink-sub">
+          원문{s.page_no ? ` (${s.page_no}쪽)` : ""}: {s.raw_text}
+        </p>
+      )}
+
+      {/* 약 이름·매칭 */}
+      <div className={`mt-3 ${yellow(s.drug_name.needs_check)}`}>
+        <div className="flex items-center justify-between">
+          <span className="font-bold">약 이름</span>
+          <button type="button" onClick={() => onChange({ removed: true })} className="tap text-[15px] text-ink-sub underline">
+            삭제
+          </button>
+        </div>
+        <input className={`${base} mt-1 w-full`} value={d.name} onChange={(e) => onChange({ name: e.target.value })} aria-label="약 이름" />
+        {s.drug_name.needs_check && <Check />}
+      </div>
+      {s.is_oral === null && <p className="mt-2 text-[15px] font-bold text-sun-ink">먹는 약이 맞나요? 아니면 삭제해 주세요</p>}
+      {s.match.status === "candidates" && (
+        <div className="mt-3 rounded-xl border-[1.5px] border-sun bg-whitegold-light p-3">
+          <p className="font-bold">비슷한 약이 있어요. 맞는 약을 골라 주세요</p>
+          <div className="mt-2 grid gap-2">
+            {s.match.candidates.map((c) => (
+              <button key={c.drug_id} type="button" className={`${chip(d.drugId === c.drug_id)} py-2 text-left`} aria-pressed={d.drugId === c.drug_id} onClick={() => onChange({ drugId: d.drugId === c.drug_id ? null : c.drug_id })}>
+                {c.item_name}
+                {c.company && <span className="text-[14px] font-normal text-ink-sub"> · {c.company}</span>}
+              </button>
+            ))}
+          </div>
+          {d.drugId === null && <p className="mt-2 text-[14px] text-ink-sub">고르지 않으면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>}
+        </div>
+      )}
+      {s.match.status === "none" && <p className="mt-2 text-[15px] text-sun-ink">등록되지 않은 약품이에요. 이 약은 안내 정보가 없습니다</p>}
+
+      {/* 1회 용량 */}
+      <div className={`mt-4 ${yellow(s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text)}`}>
+        <span className="mb-1 block font-bold">1회 용량</span>
+        <input className={`${base} w-full`} value={d.doseText} onChange={(e) => onChange({ doseText: e.target.value })} placeholder="예: 1정, 0.5정, 5mL" aria-label="1회 용량" />
+        {s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text && <Check text={s.dose_per_time.parsed ? "확인이 필요해요" : "용량을 확인해 주세요"} />}
+      </div>
+
+      {/* 필요시 */}
+      <label className="mt-4 flex items-center justify-between">
+        <span className="font-bold">필요할 때만 먹는 약이에요</span>
+        <input
+          type="checkbox"
+          className="h-6 w-6 accent-[var(--color-leaf)]"
+          checked={d.asNeeded}
+          onChange={(e) => onChange({ asNeeded: e.target.checked, doses: e.target.checked ? [] : resizeDoses(s.dosage.doses, d.times) })}
+        />
+      </label>
+
+      {/* 1일 횟수 */}
+      <div className={`mt-4 ${yellow(s.times_per_day.needs_check && d.times === s.times_per_day.value)}`}>
+        <span className="mb-1 block font-bold">{d.asNeeded ? "하루 최대 횟수" : "1일 복용 횟수"}</span>
+        <div className="grid grid-cols-4 gap-2">
+          {[1, 2, 3, 4].map((n) => (
+            <button key={n} type="button" className={chip(d.times === n)} aria-pressed={d.times === n} onClick={() => onChange({ times: n, doses: d.asNeeded ? [] : resizeDoses(d.doses, n) })}>
+              {n}회
+            </button>
+          ))}
+        </div>
+        {s.times_per_day.needs_check && d.times === s.times_per_day.value && <Check />}
+      </div>
+
+      {/* 복용 조건: 원문 문구 옆에 바뀐 조건 */}
+      {!d.asNeeded && d.doses.length > 0 && (
+        <div className={`mt-4 ${yellow(s.dosage.needs_confirm && d.doses === s.dosage.doses)}`}>
+          <span className="mb-1 block font-bold">
+            복용 조건
+            {s.instruction_text && <span className="ml-2 text-[15px] font-normal text-ink-sub">원문 '{s.instruction_text}'</span>}
+          </span>
+          {s.dosage.needs_confirm && d.doses === s.dosage.doses && <Check text="복용 조건을 확인해 주세요" />}
+          {d.doses.map((dose, i) => (
+            <div key={i} className="mt-2 rounded-xl border border-line bg-white p-3">
+              <p className="mb-2 text-[15px] text-ink-sub">
+                {i + 1}회차
+                {dose.timing === null && " · 식전·식후·취침 전을 골라 주세요"}
+                {dose.timing !== null && dose.timing !== "bedtime" && dose.meal === null && " · 끼니를 골라 주세요"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {TIMINGS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    className={chip(dose.timing === t.value)}
+                    aria-pressed={dose.timing === t.value}
+                    onClick={() => setDose(i, t.value === "bedtime" ? { timing: t.value, meal: null, offset_min: null } : { timing: t.value, offset_min: dose.offset_min ?? 30 })}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {dose.timing !== "bedtime" && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {MEALS.map((m) => (
+                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
+                      {m.label}
+                    </button>
+                  ))}
+                  <input
+                    className={`${base} w-20 flex-none text-center`}
+                    inputMode="numeric"
+                    value={dose.offset_min ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/\D/g, "");
+                      setDose(i, { offset_min: v === "" ? null : Math.min(120, Number(v)) });
+                    }}
+                    aria-label={`${i + 1}회차 몇 분`}
+                  />
+                  <span>분</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 기간 */}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <label>
+          <span className="mb-1 block font-bold">복용 시작일</span>
+          <input className={`${base} w-full`} type="date" value={d.startDate} onChange={(e) => onChange({ startDate: e.target.value })} />
+        </label>
+        <label className={yellow(s.total_days.needs_check && d.days === String(s.total_days.value ?? ""))}>
+          <span className="mb-1 block font-bold">총 복용 일수</span>
+          <div className="flex items-center gap-2">
+            <input className={`${base} w-full min-w-0 text-center`} inputMode="numeric" value={d.days} onChange={(e) => onChange({ days: e.target.value.trim() })} placeholder="예: 30" />
+            <span>일</span>
+          </div>
+          {s.total_days.needs_check && d.days === String(s.total_days.value ?? "") && <Check />}
+        </label>
+      </div>
+
+      {errors.length > 0 && (
+        <ul className="mt-3 rounded-xl bg-[#fbeee8] p-3 text-[15px] text-[#c0502a]">
+          {errors.map((m, i) => (
+            <li key={i}>{m}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

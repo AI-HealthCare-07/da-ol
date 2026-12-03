@@ -1,0 +1,162 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { ApiError } from "@/shared/api/client";
+import { changeDocType, deleteScan, getScan, type DocType, type ScanStatus } from "../api/scan";
+import ScanReviewForm from "./ScanReviewForm";
+
+// /scans/:scanId 한 주소에서 상태에 따라 화면을 바꿉니다(명세 6-1).
+// - uploaded: B-1-2 읽는 중 (2초마다 조회, 업로드 후 90초가 지나면 멈추고 실패 화면)
+// - ocr_failed: B-1-2 실패 (서버 message 그대로) + [다시 찍기] / [직접 입력하기]
+// - ocr_done: B-2 인식 결과 확인
+// - confirmed: 홈으로 / expired: "파일이 삭제됐어요"
+// 새로고침해도 같은 주소에서 이어서 볼 수 있어요.
+
+const POLL_MS = 2000;
+const LIMIT_MS = 90_000;
+const THREE_HOURS = 3 * 60 * 60 * 1000;
+const TIMEOUT_MESSAGE = "인식에 실패했어요. 잠시 후 다시 올리거나 직접 입력해 주세요";
+const STEP_TEXT = { reading: "처방전을 읽고 있어요", structuring: "약 정보를 정리하고 있어요" } as const;
+
+export default function ScanPage() {
+  const { scanId: param } = useParams();
+  const scanId = Number(param);
+  const navigate = useNavigate();
+  const [scan, setScan] = useState<ScanStatus | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // 90초를 세기 시작한 시각. 처음엔 업로드 시각(삭제 예정 시각 - 3시간), 문서 종류를 다시 고르면 그때부터
+  const startedAt = useRef<number | null>(null);
+  const [pollRound, setPollRound] = useState(0); // 문서 종류를 다시 고르면 조회를 다시 시작
+
+  useEffect(() => {
+    if (!Number.isInteger(scanId)) {
+      setNotFound(true);
+      return;
+    }
+    const ctrl = new AbortController();
+    let timer: number | undefined;
+
+    const tick = async () => {
+      try {
+        const res = await getScan(scanId, ctrl.signal);
+        if (startedAt.current === null && res.image_delete_due_at) startedAt.current = Date.parse(res.image_delete_due_at) - THREE_HOURS;
+        setScan(res);
+        if (res.status === "confirmed") {
+          void navigate("/", { replace: true });
+          return;
+        }
+        if (res.status !== "uploaded") return;
+        if (startedAt.current !== null && Date.now() - startedAt.current > LIMIT_MS) {
+          setTimedOut(true);
+          return;
+        }
+        timer = window.setTimeout(tick, POLL_MS);
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        if (e instanceof ApiError && e.status === 404) setNotFound(true);
+        else timer = window.setTimeout(tick, POLL_MS); // 잠깐 끊긴 것일 수 있어 계속 조회
+      }
+    };
+    void tick();
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
+  }, [scanId, pollRound, navigate]);
+
+  const cancel = async () => {
+    setBusy(true);
+    try {
+      await deleteScan(scanId);
+    } catch {
+      /* 이미 지워졌어도 업로드 화면으로 */
+    }
+    void navigate("/register", { replace: true });
+  };
+
+  const retryAs = async (docType: DocType) => {
+    setBusy(true);
+    try {
+      await changeDocType(scanId, docType);
+      startedAt.current = Date.now();
+      setTimedOut(false);
+      setScan(null);
+      setPollRound((n) => n + 1);
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : "다시 시도해 주세요");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (notFound) {
+    return (
+      <Message title="처방전을 찾을 수 없어요">
+        <Link to="/register" replace className="tap block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+          다시 올리기
+        </Link>
+      </Message>
+    );
+  }
+
+  if (!scan || (scan.status === "uploaded" && !timedOut)) {
+    const text = scan?.status === "uploaded" ? STEP_TEXT[scan.step] : STEP_TEXT.reading;
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center px-5 text-center">
+        <div className="h-14 w-14 animate-spin rounded-full border-4 border-leaf-soft border-t-leaf" aria-hidden />
+        <p className="mt-6 text-xl font-bold" aria-live="polite">
+          {text}…
+        </p>
+        <p className="mt-2 text-ink-sub">보통 1분 안에 끝나요</p>
+        <button onClick={cancel} disabled={busy} className="tap mt-10 rounded-xl bg-[#efe9de] px-8 py-3 text-lg font-bold">
+          취소
+        </button>
+      </div>
+    );
+  }
+
+  if (scan.status === "ocr_failed" || timedOut) {
+    const message = scan.status === "ocr_failed" ? scan.message : TIMEOUT_MESSAGE;
+    const canRetype = scan.status === "ocr_failed" && ["no_drug_found", "structure_error"].includes(scan.fail_reason);
+    const other: DocType = scan.doc_type === "pill_envelope" ? "prescription" : "pill_envelope";
+    return (
+      <Message title={message}>
+        {canRetype && (
+          <button onClick={() => retryAs(other)} disabled={busy} className="tap w-full rounded-2xl border-[1.5px] border-leaf bg-white py-4 text-lg font-bold text-leaf">
+            {other === "pill_envelope" ? "약봉투" : "처방전"}(으)로 다시 읽기
+          </button>
+        )}
+        <Link to="/register" replace className="tap block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+          다시 찍기
+        </Link>
+        <Link to="/register/manual" replace className="tap block rounded-2xl bg-[#efe9de] py-4 text-center text-lg font-bold">
+          직접 입력하기
+        </Link>
+      </Message>
+    );
+  }
+
+  if (scan.status === "expired") {
+    return (
+      <Message title="파일이 삭제됐어요. 다시 올려 주세요">
+        <Link to="/register" replace className="tap block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+          다시 올리기
+        </Link>
+      </Message>
+    );
+  }
+
+  if (scan.status === "ocr_done") return <ScanReviewForm scanId={scanId} scan={scan} />;
+
+  return null; // confirmed: 위에서 홈으로 이동
+}
+
+function Message({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="px-5 pt-16 text-center">
+      <p className="text-xl leading-relaxed font-bold">{title}</p>
+      <div className="mt-10 grid gap-3">{children}</div>
+    </div>
+  );
+}
