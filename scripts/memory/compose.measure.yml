@@ -1,0 +1,17 @@
+# 메모리 측정용 compose 덮어쓰기 (#66, 결과: docs/memory_measurement.md)
+# 배포와 같게 --reload 없이 uvicorn 프로세스 3개로, 소스 마운트 없이 이미지 그대로 띄웁니다.
+#
+#   docker build -f app/Dockerfile -t daol-measure:app .
+#   MEASURE_ENC_KEY=<임시 키> docker compose -p daol -f docker-compose.yml -f scripts/memory/compose.measure.yml up -d --no-deps fastapi
+services:
+  fastapi:
+    container_name: fastapi-measure
+    image: daol-measure:app
+    build: !reset null
+    environment:
+      DATA_ENCRYPTION_KEY: ${MEASURE_ENC_KEY}  # .env에 키가 없을 때만. 측정용 로컬 DB에만 쓰는 임시 키
+    command: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 3
+    volumes: !reset []
+    depends_on: !override
+      db:
+        condition: service_healthy

@@ -771,7 +771,7 @@ def _edit_match(drug: dict, drug_id: int | None, drug_lookup: dict[int, tuple[st
 def _edit_dose(drug: dict, text: str) -> None:
     """용량을 글자로 고침. 빈 글자("")는 회원이 칸을 비운 것 → 읽을 수 없는 용량과 같게 처리."""
     dose = parse_dose_text(text)
-    # 명세서 6-2 예외: 고친 칸은 needs_check=False가 원칙이지만, 읽을 수 없거나 0.25 미만인 용량은 계속 표시
+    # 명세서 6-2 예외: 고친 칸은 needs_check=False가 원칙이지만, 읽을 수 없거나 정·캡슐·포 0.25 미만·4 초과인 용량은 계속 표시
     drug["dose_per_time"] = {
         **dose,
         "confidence": None,

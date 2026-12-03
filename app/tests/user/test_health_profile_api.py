@@ -15,7 +15,7 @@ URL = "/api/v1/users/me/health-profile"
 
 
 def health_body(**overrides: Any) -> dict[str, Any]:
-    """명세 4장 예시 그대로. 테스트마다 바꿀 칸만 넘겨요. 예: health_body(height_cm=170.0)"""
+    """명세 4장 예시 그대로. 테스트마다 바꿀 칸만 넘깁니다. 예: health_body(height_cm=170.0)"""
     body: dict[str, Any] = {
         "height_cm": 162.5,
         "weight_kg": 58.0,
@@ -36,7 +36,7 @@ def health_body(**overrides: Any) -> dict[str, Any]:
 class TestHealthProfile(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        # 준비: 테스트마다 새 회원을 만들어요 (테스트가 끝나면 DB는 자동으로 되돌아가요)
+        # 준비: 테스트마다 새 회원을 만듦 (테스트가 끝나면 DB는 자동으로 되돌아감)
         self.user = await User.create(kakao_id="3001", nickname="건강이a1b2", gender=Gender.FEMALE)
 
     async def get(self, user: User | None = None):
@@ -80,18 +80,18 @@ class TestHealthProfile(TestCase):
         saved = response.json()
         assert saved["is_registered"] is True
         assert saved["height_cm"] == 162.5
-        assert saved["allergies"] == "페니실린, 땅콩"  # DB에는 암호문이지만, 응답은 원래 글자여야 해요
+        assert saved["allergies"] == "페니실린, 땅콩"  # DB에는 암호문이지만, 응답은 원래 글자
         assert saved["conditions"] == [
             {"condition_code": "hypertension", "condition_text": None},
             {"condition_code": "other", "condition_text": "갑상선 질환"},
         ]
         assert saved["updated_at"].endswith("+09:00")
 
-        # 실행 2 + 확인 2: 다시 조회하면 저장 응답과 똑같아야 해요
+        # 실행 2 + 확인 2: 다시 조회하면 저장 응답과 똑같아야 함
         fetched = (await self.get()).json()
         assert fetched == saved
 
-    # ---- 422: 검사 실패하면 아무것도 저장되지 않아야 해요 ----
+    # ---- 422: 검사 실패하면 아무것도 저장되지 않아야 함 ----
     async def test_male_cannot_set_pregnant(self):
         male = await User.create(kakao_id="3002", nickname="건강이c3d4", gender=Gender.MALE)
 
@@ -131,12 +131,12 @@ class TestHealthProfile(TestCase):
         await self.put(health_body())
         response = await self.put(health_body(conditions=[{"condition_code": "diabetes"}]))
 
-        # 확인 1: 응답에는 당뇨 하나만 남아야 해요
+        # 확인 1: 응답에는 당뇨 하나만 남아야 함
         assert response.status_code == status.HTTP_200_OK
         assert response.json()["conditions"] == [
             {"condition_code": "diabetes", "condition_text": None},
         ]
-        # 확인 2: DB에도 한 줄만 남아야 해요 (지우고 다시 넣기가 제대로 됐는지)
+        # 확인 2: DB에도 한 줄만 남아야 함 (지우고 다시 넣기가 제대로 됐는지)
         assert await UserCondition.filter(user_id=self.user.id).count() == 1
 
     # ---- 암호화 ----
@@ -145,7 +145,7 @@ class TestHealthProfile(TestCase):
 
         profile = await HealthProfile.get(user_id=self.user.id)
         assert profile.allergies.startswith("v1:")  # 암호문 표시
-        assert "페니실린" not in profile.allergies  # 원래 글자가 그대로 들어 있으면 안 돼요
+        assert "페니실린" not in profile.allergies  # 원래 글자가 그대로 들어 있으면 안 됨
 
         condition = await UserCondition.get(user_id=self.user.id, condition_code="other")
         assert condition.condition_text.startswith("v1:")

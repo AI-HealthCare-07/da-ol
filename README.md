@@ -171,6 +171,9 @@ uv run uvicorn app.main:app --reload
 
 # AI Worker
 uv run python -m ai_worker.main
+
+# 정리 작업 (10분마다 3시간 지난 처방전 원본 삭제. compose에서는 cleanup 서비스)
+uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
 
 ---

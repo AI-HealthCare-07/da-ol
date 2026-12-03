@@ -106,7 +106,7 @@ async def record(case: int, structurer: ClaudeStructurer) -> None:
 
 async def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cases", type=int, nargs="+", default=[4, 7, 10, 11, 12])
+    parser.add_argument("--cases", type=int, nargs="+", default=list(range(1, 14)))
     args = parser.parse_args()
 
     await Tortoise.init(config=TORTOISE_ORM)
