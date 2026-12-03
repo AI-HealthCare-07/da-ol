@@ -110,25 +110,30 @@ def parse_dose_text(text: str) -> DosePerTime:
     }
 
 
-# 정·캡슐·포를 이보다 적게 먹는 처방은 드물어서, 이 아래면 OCR이 숫자를 잘못 읽었을 수 있다고 봄
+# 정·캡슐·포를 0.25보다 적게, 4보다 많이 한 번에 먹는 처방은 드물어서, 이 범위 밖이면
+# OCR이 숫자를 잘못 읽었거나 처방에 잘못 적혔을 수 있다고 봄(4 초과는 12/3 #159 리뷰 결정, #163)
 SUSPICIOUS_DOSE_UNITS = {"정", "캡슐", "포"}
 SUSPICIOUS_DOSE_BELOW = 0.25
+SUSPICIOUS_DOSE_ABOVE = 4
 
 
 def is_suspicious_dose(dose: DosePerTime) -> bool:
-    """정·캡슐·포인데 1회 용량이 0.25 미만이면 True (needs_check를 켜서 확인을 요청).
+    """정·캡슐·포인데 1회 용량이 0.25 미만이거나 4 초과면 True (needs_check를 켜서 확인을 요청).
+
+    범위(`1~5정`)는 작은 쪽이 0.25 미만이거나 큰 쪽이 4 초과면 True입니다.
 
     >>> is_suspicious_dose(parse_dose_text("0.1정"))
     True
-    >>> is_suspicious_dose(parse_dose_text("1/4정"))
-    False
+    >>> is_suspicious_dose(parse_dose_text("10정"))
+    True
+    >>> is_suspicious_dose(parse_dose_text("1/4정")), is_suspicious_dose(parse_dose_text("4정"))
+    (False, False)
     """
-    return bool(
-        dose["parsed"]
-        and dose["unit"] in SUSPICIOUS_DOSE_UNITS
-        and dose["min"] is not None
-        and dose["min"] < SUSPICIOUS_DOSE_BELOW
-    )
+    if not dose["parsed"] or dose["unit"] not in SUSPICIOUS_DOSE_UNITS:
+        return False
+    too_small = dose["min"] is not None and dose["min"] < SUSPICIOUS_DOSE_BELOW
+    too_large = dose["max"] is not None and dose["max"] > SUSPICIOUS_DOSE_ABOVE
+    return too_small or too_large
 
 
 # ---------------------------------------------------------------------------

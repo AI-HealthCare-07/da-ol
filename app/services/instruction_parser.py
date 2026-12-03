@@ -5,6 +5,8 @@
 원칙
 - 1차는 사전(규칙)만 씁니다. 결과는 항상 parsed_by=rule이고, LLM 해석은 2차입니다.
 - 비교 전에 공백을 모두 지웁니다. OCR이 좁은 칸에서 글자를 쪼개도('식 후 30 분') 같은 표현으로 읽습니다.
+- 약봉투 안내 줄의 머리말·체크 표시(`복약안내`, `Dose Instructions`, `☑`)는 지우고 읽습니다(#163).
+  Claude가 안내 줄을 통째로 넘기든 줄여서 넘기든 같은 결과가 나오게 하려고 프롬프트가 아니라 사전에서 막습니다.
 - 끼니가 적혀 있지 않으면 meal=None으로 둡니다. 기본 끼니는 fill_default_meals()(4장, 민정)가 채웁니다.
 - 아래 경우는 needs_confirm=True ("복용 조건을 확인해 주세요"):
   · 사전에 없는 글자가 남음(일부만 읽은 경우도 포함)
@@ -23,7 +25,7 @@ from datetime import date
 
 from app.dtos.scan import Cycle, CycleType, Dosage, Dose, Meal, ParsedBy, Timing
 
-INSTRUCTION_DICT_VERSION = "instruction_dict_v1"
+INSTRUCTION_DICT_VERSION = "instruction_dict_v2"  # v2: 약봉투 안내 줄 머리말 무시(#163)
 
 # ---------------------------------------------------------------------------
 # 사전 (공백을 지운 글자 기준). 테스트하면서 늘립니다.
@@ -41,6 +43,10 @@ _SYNONYMS: list[tuple[str, str]] = [
     ("취침시", "취침전"),
     ("빈속", "공복"),
 ]
+
+# 뜻이 없어서 지우고 읽는 글자: 약봉투 안내 줄 머리말과 체크 표시(Case 11, #163).
+# 빈 칸(☐)은 '그 끼니엔 안 먹음'일 수 있어 지우지 않고 모르는 글자로 둡니다(확인 요청).
+_IGNORED_RE = re.compile(r"복약안내|doseinstructions?|☑", re.IGNORECASE)
 
 _MEAL_WORDS: dict[str, Meal] = {
     "아침": Meal.BREAKFAST,
@@ -69,7 +75,7 @@ _MEAL_RE = "|".join(_MEAL_WORDS)
 _TIMING_RE = "|".join(sorted(_TIMING_WORDS, key=len, reverse=True))
 # 끼니(여러 개 가능) + 시점 + 분/즉시. 예: 아침·저녁식후30분, 매식전30분, 취침전
 _CLAUSE_RE = re.compile(
-    rf"(?P<meals>(?:{_MEAL_RE})(?:[·,./및와과]?(?:{_MEAL_RE}))*)?"
+    rf"(?:(?P<meals>(?:{_MEAL_RE})(?:[·,./및와과]?(?:{_MEAL_RE}))*)/?)?"  # 약봉투: '아침 점심 저녁 / 식사 후'
     rf"매?(?P<timing>{_TIMING_RE})"
     r"(?:(?P<min>\d{1,3})분(?:후|전|이내|뒤)?|(?P<now>즉시|직후|바로))?"
 )
@@ -83,8 +89,9 @@ _FILLER_RE = re.compile(r"복용|투여|투약|드세요|드십시오|하세요|
 
 
 def normalize_instruction(text: str) -> str:
-    """전각 문자를 맞추고 공백을 모두 지운 뒤 같은 뜻의 표기를 기준 표기로 바꿉니다."""
+    """전각 문자를 맞추고 공백을 모두 지운 뒤, 무시할 글자를 지우고 같은 뜻의 표기를 기준 표기로 바꿉니다."""
     s = "".join(unicodedata.normalize("NFKC", text).split())
+    s = _IGNORED_RE.sub("", s)
     for old, new in _SYNONYMS:
         s = s.replace(old, new)
     return s
