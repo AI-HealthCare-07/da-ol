@@ -15,7 +15,7 @@ from app.models.enums import DoseConditionType, IntakeStatus, MealType, Schedule
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import User
-from app.services.prescription_service import create_prescription, recalculate_schedule
+from app.services.prescription_service import PrescriptionValidationError, create_prescription, recalculate_schedule
 
 KST = config.TIMEZONE
 REGISTERED = datetime(2026, 11, 20, 7, 0, tzinfo=KST)  # 11/20 아침 등록
@@ -42,6 +42,8 @@ def line(name: str, doses: list[dict[str, Any]], *, total_days: int = 3, as_need
 BEDTIME = {"dose_no": 1, "meal": None, "timing": "bedtime", "offset_min": None}
 MEAL_UNKNOWN_1 = {"dose_no": 1, "meal": None, "timing": "after_meal", "offset_min": 30}
 MEAL_UNKNOWN_2 = {"dose_no": 2, "meal": None, "timing": "after_meal", "offset_min": 30}
+BREAKFAST_1 = {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}
+DINNER_2 = {"dose_no": 2, "meal": "dinner", "timing": "after_meal", "offset_min": 30}
 
 
 class RecalculateScheduleTest(TestCase):
@@ -194,6 +196,60 @@ class RecalculateScheduleTest(TestCase):
 
         assert result.schedule_status == "needs_check" and result.dose_times == {condition.id: None}
         assert await self.logs(item) == [(date(2026, 11, 20), time(23, 0), IntakeStatus.PENDING)]
+
+    async def test_moved_pending_today_goes_to_new_time_even_if_passed(self):
+        """오늘 아직 안 먹은 회차를 이미 지난 시각으로 옮겨도 오늘 칸을 새 시각으로 만듦(#151 채민님 질문).
+
+        13:30에 '오늘 점심에 먹었고 저녁엔 안 먹음, 앞으로 점심'으로 바꾼 경우: 오늘 19:00 칸은 지우고
+        오늘 13:00 칸을 만들어 체크할 수 있게 함. 오늘 회차 수도 그대로.
+        """
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        _, second = await self.conditions(item)
+        await DoseCondition.filter(id=second.id).update(meal=MealType.LUNCH)  # 저녁(19:00) → 점심(13:00)
+
+        await self.recalc(item, now=datetime(2026, 11, 21, 13, 30, tzinfo=KST))
+
+        p = IntakeStatus.PENDING
+        assert [entry for entry in await self.logs(item) if entry[0] >= date(2026, 11, 21)] == [
+            (date(2026, 11, 21), time(8, 30), p),  # 이미 지난 아침은 그대로
+            (date(2026, 11, 21), time(13, 0), p),  # 19:00 → 13:00 (지났어도 오늘 칸 유지)
+            (date(2026, 11, 22), time(8, 30), p),
+            (date(2026, 11, 22), time(13, 0), p),
+        ]
+
+    # ---- 같은 시각 회차 (#151 설아님 리뷰) ---------------------------------------------------
+    async def test_same_time_twice_is_422_and_changes_nothing(self):
+        """같은 약의 두 회차가 같은 시각이 되면 intake_logs unique와 부딪히므로 422로 막고 아무것도 바꾸지 않음."""
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        before_logs = await self.logs(item)
+        _, second = await self.conditions(item)
+        await DoseCondition.filter(id=second.id).update(meal=MealType.BREAKFAST)  # 저녁 → 아침 (둘 다 08:30)
+
+        with self.assertRaises(PrescriptionValidationError) as caught:
+            await self.recalc(item)
+
+        assert caught.exception.fields == {"timing": "같은 복용 조건이 두 번 있어요"}
+        schedules = await DoseSchedule.filter(dose_condition__prescription_item_id=item.id).order_by("id")
+        assert [s.calculated_time for s in schedules] == [time(8, 30), time(19, 0)]  # 시간표 그대로
+        assert await self.logs(item) == before_logs  # 복용 기록 그대로
+
+    async def test_skips_time_taken_by_other_dose_same_day(self):
+        """다른 회차가 같은 날·같은 시각 기록을 이미 갖고 있으면 만들지 않음(설아님 재현 순서)."""
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        first, second = await self.conditions(item)
+        now = datetime(2026, 11, 21, 7, 0, tzinfo=KST)  # 등록 다음 날 07:00
+        await IntakeLog.filter(
+            prescription_item_id=item.id, log_date=date(2026, 11, 21), scheduled_time=time(19, 0)
+        ).update(status=IntakeStatus.TAKEN)  # 저녁 회차를 미리 먹음
+        await DoseCondition.filter(id=second.id).update(meal=MealType.LUNCH)  # 저녁 → 점심
+        await self.recalc(item, now=now)
+        await DoseCondition.filter(id=first.id).update(meal=MealType.DINNER)  # 아침 → 저녁
+
+        result = await self.recalc(item, now=now)  # 고치기 전: 오늘 19:00이 겹쳐 IntegrityError(500)
+
+        assert result.schedule_status == "ok"
+        today = [entry for entry in await self.logs(item) if entry[0] == date(2026, 11, 21)]
+        assert today == [(date(2026, 11, 21), time(19, 0), IntakeStatus.TAKEN)]
 
     # ---- 그 밖 ------------------------------------------------------------------------
     async def test_other_items_are_untouched(self):
