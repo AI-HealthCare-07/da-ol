@@ -1,7 +1,7 @@
 """인식 결과 확인 표시 규칙 (명세서 6-2).
 
 - 먹는 약이 아닌 줄(is_oral: false)은 확정 때 빠지므로 복용 조건 확인(needs_confirm)을 요구하지 않음
-- 정·캡슐·포인데 1회 용량이 0.25 미만이면 OCR이 숫자를 잘못 읽었을 수 있어 needs_check를 켬
+- 정·캡슐·포인데 1회 용량이 0.25 미만이거나 4 초과면 OCR이 숫자를 잘못 읽었을 수 있어 needs_check를 켬
 """
 
 import pytest
@@ -63,7 +63,7 @@ def test_edit_to_non_oral_and_back_updates_needs_confirm():
 
 
 # ---------------------------------------------------------------------------
-# 정·캡슐·포 0.25 미만 → needs_check: true
+# 정·캡슐·포 0.25 미만 또는 4 초과 → needs_check: true
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "text, suspicious",
@@ -72,7 +72,14 @@ def test_edit_to_non_oral_and_back_updates_needs_confirm():
         ("0.2캡슐", True),
         ("0.1포", True),
         ("1/8정", True),
-        ("0.1~1정", True),  # 범위면 작은 쪽 기준
+        ("0.1~1정", True),  # 범위면 작은 쪽이 0.25 미만이거나
+        ("10정", True),  # Case 09 함정 3 (#163)
+        ("5캡슐", True),
+        ("4.5포", True),
+        ("2~6정", True),  # 큰 쪽이 4 초과면 True
+        ("4정", False),  # 4는 경계값이라 정상
+        ("2~4정", False),
+        ("10mL", False),  # 정·캡슐·포가 아님
         ("1/4정", False),  # 0.25는 경계값이라 정상
         ("0.5정", False),
         ("1정", False),
@@ -90,9 +97,22 @@ def test_small_ocr_dose_needs_check():
     assert scan_drug(dose_text="1/2정").dose_per_time.needs_check is False
 
 
+def test_large_ocr_dose_needs_check():
+    # Case 09: 처방전에 10정이 적혀 있으면 글자는 그대로 두고 확인 표시만 켬
+    dose = scan_drug(dose_text="10정").dose_per_time
+    assert dose.text == "10정"
+    assert dose.needs_check is True
+
+
 def test_small_edited_dose_needs_check():
     # 회원이 고친 용량도 0.25 미만이면 노란색 유지(확정은 막지 않음)
     r = apply({"drugs": [{"line_no": 1, "dose_per_time": {"text": "0.1정"}}]}, parsed_after_job())
     assert r["drugs"][0]["dose_per_time"]["needs_check"] is True
     r = apply({"drugs": [{"line_no": 1, "dose_per_time": {"text": "1/2정"}}]}, parsed_after_job())
     assert r["drugs"][0]["dose_per_time"]["needs_check"] is False
+
+
+def test_large_edited_dose_needs_check():
+    # 회원이 고친 용량도 4 초과면 노란색 유지(확정은 막지 않음)
+    r = apply({"drugs": [{"line_no": 1, "dose_per_time": {"text": "10정"}}]}, parsed_after_job())
+    assert r["drugs"][0]["dose_per_time"]["needs_check"] is True

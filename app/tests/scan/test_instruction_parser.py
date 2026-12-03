@@ -124,3 +124,30 @@ def test_normalize_removes_spaces_and_synonyms():
 
 def test_same_input_same_output():
     assert parse("아침·저녁 식후 30분", 2) == parse("아침·저녁 식후 30분", 2)
+
+
+# ---------------------------------------------------------------------------
+# 약봉투 안내 줄 머리말·체크 표시 무시 (Case 11, #163)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "text",
+    [
+        "복약안내 (Dose Instructions) 아침 ☑ 점심 ☑ 저녁 / 식사 후 30분 복용",  # 시도 2-1: 줄 전체
+        "복약안내 아침 점심 저녁 / 식사 후 30분 복용",
+        "아침 ☑ 점심 ☑ 저녁 식후 30분",
+        "dose instructions 아침·점심·저녁 식후 30분",
+    ],
+)
+def test_envelope_header_ignored(text):
+    d = parse(text, 3)
+    assert d.needs_confirm is False, text
+    assert shape(d) == [(B, AFTER, 30), (L, AFTER, 30), (D, AFTER, 30)]
+
+
+def test_empty_checkbox_still_needs_confirm():
+    # 빈 칸(☐)은 '그 끼니엔 안 먹음'일 수 있어 지우지 않음 → 모르는 글자로 확인 요청
+    assert parse("아침 ☑ 점심 ☐ 저녁 ☑ / 식사 후 30분 복용", 3).needs_confirm is True
+
+
+def test_normalize_removes_envelope_header():
+    assert normalize_instruction("복약안내 (Dose Instructions) 아침 ☑ 저녁") == "()아침저녁"
