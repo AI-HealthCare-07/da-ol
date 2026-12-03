@@ -9,7 +9,7 @@ import {
 
 // 건강 프로필 입력 폼 (REQ-USER-010, 와이어프레임 E-2, 명세 4장 PUT /users/me/health-profile)
 // E-2 화면과 처방 저장 전 팝업(B-1-3, B-2)이 같이 써서 features/user에 둡니다.
-// 모든 칸은 선택이라 비워도 저장할 수 있어요. 저장하면 전체 교체됩니다.
+// 모든 칸은 선택이라 비워도 저장할 수 있습니다. 저장하면 전체 교체됩니다.
 
 const CONDITIONS: { code: Exclude<ConditionCode, "other">; label: string }[] = [
   { code: "hypertension", label: "고혈압" },
@@ -31,7 +31,8 @@ interface Props {
 
 const numText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
-/** 소수 1자리까지의 숫자, 범위 확인. 비어 있으면 null */
+/** 소수 1자리까지의 숫자, 범위 확인. 비어 있으면 null
+ *  범위·자릿수는 서버 DTO(HealthProfileRequest: 키 50~250, 몸무게 10~300, 소수 1자리)와 같습니다. */
 function parseMeasure(text: string, min: number, max: number): { value: number | null; error: string } {
   const t = text.trim();
   if (!t) return { value: null, error: "" };
@@ -50,6 +51,8 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
   const [others, setOthers] = useState<string[]>(
     (initial?.conditions ?? []).filter((c) => c.condition_code === "other").map((c) => c.condition_text ?? ""),
   );
+  // "없음" 칩: 기저질환을 안 고른 것과 "없다고 답한 것"을 화면에서 구분하려고 둡니다.
+  // 서버로는 둘 다 빈 배열(conditions: [])로 보냅니다. 저장된 적이 있고 질환이 0개면 "없음"이 켜진 채로 열립니다.
   const [noneChecked, setNoneChecked] = useState(!!initial?.is_registered && (initial?.conditions.length ?? 0) === 0);
   const [allergies, setAllergies] = useState(initial?.allergies ?? "");
   const [pregnant, setPregnant] = useState<boolean | null>(initial?.is_pregnant_or_nursing ?? null);
@@ -89,7 +92,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
         ...others.map((text) => ({ condition_code: "other" as const, condition_text: text.trim() })),
       ],
       allergies: allergies.trim() || null,
-      is_pregnant_or_nursing: isFemale ? pregnant : null,
+      is_pregnant_or_nursing: isFemale ? pregnant : null, // 여성 회원이 아니면 값을 보내면 서버가 422로 막음
       is_smoker: smoker,
       drinks_per_week: drinks,
       exercise_per_week: exercise,
@@ -97,7 +100,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     setSaving(true);
     setServerErrors({});
     try {
-      onSaved(await saveHealthProfile(body));
+      onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보냄 (빈 칸은 null)
     } catch (e) {
       if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
       else alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
