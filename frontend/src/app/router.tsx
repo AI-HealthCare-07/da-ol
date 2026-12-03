@@ -37,7 +37,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true } }, // B-1-1
           { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true } }, // B-1-3
-          { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인" } }, // B-1-2 읽는 중·실패, B-2
+          { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
           { path: "/meds/items/:itemId", element: <Placeholder code="C-2" title="약 상세" />, handle: { title: "약 상세" } },
           { path: "/guides/:prescriptionId", element: <Placeholder code="D-2" title="가이드" />, handle: { title: "가이드" } },
