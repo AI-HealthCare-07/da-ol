@@ -19,6 +19,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
   const [error, setError] = useState("");
 
   const query = q.trim();
+  // 공백을 뺀 2자부터 검색 (서버 검사와 같은 기준). 한 글자는 결과가 너무 많고 유사도도 의미가 없습니다.
   const tooShort = query.replace(/\s/g, "").length < 2;
 
   useEffect(() => {
@@ -27,6 +28,8 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
       setError("");
       return;
     }
+    // 300ms 디바운스 (명세 6장). 글자를 칠 때마다 부르지 않고 입력이 멈추면 검색합니다.
+    // AbortController: 새 글자를 치면 이전 요청을 취소합니다. 늦게 도착한 옛 결과가 새 결과를 덮어쓰지 않게 하려는 것입니다.
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -35,13 +38,14 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
         setItems(res.items);
         setError("");
       } catch (e) {
-        if (ctrl.signal.aborted) return;
+        if (ctrl.signal.aborted) return; // 우리가 취소한 요청이라 에러로 보여 주지 않음
         setItems(null);
         setError(e instanceof ApiError ? e.message : "검색하지 못했어요. 다시 시도해 주세요");
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
     }, 300);
+    // 정리 함수: 다음 입력으로 이 effect가 다시 돌기 전에(또는 화면을 떠날 때) 예약·요청을 모두 취소
     return () => {
       clearTimeout(timer);
       ctrl.abort();
