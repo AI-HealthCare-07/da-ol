@@ -30,12 +30,12 @@ export const mockHome: HomeResponse = {
   ],
   day_summary: { log_date: "2026-11-20", done_count: 2, total_count: 8 },
   flower: { bloomed: false },
-  next_dose: { scheduled_time: "19:00", slot_label: "저녁" },
+  next_dose: { scheduled_time: "19:00", slot_label: "저녁 식후" },
   slots: [
-    { scheduled_time: "08:30", slot_label: "아침", slot_status: "done", items: [item("다올정 10mg", "1정", "아침 식후 30분", true)] },
+    { scheduled_time: "08:30", slot_label: "아침 식후", slot_status: "done", items: [item("다올정 10mg", "1정", "아침 식후 30분", true)] },
     {
       scheduled_time: "13:00",
-      slot_label: "점심",
+      slot_label: "점심 식후",
       slot_status: "late",
       items: [
         item("다올정 10mg", "1정", "점심 식후 30분", true),
@@ -45,7 +45,7 @@ export const mockHome: HomeResponse = {
         item("바람정 100mg", "0.5정", "점심 식후 30분", false),
       ],
     },
-    { scheduled_time: "19:00", slot_label: "저녁", slot_status: "due", items: [item("다올정 10mg", "1정", "저녁 식후 30분", false)] },
+    { scheduled_time: "19:00", slot_label: "저녁 식후", slot_status: "due", items: [item("다올정 10mg", "1정", "저녁 식후 30분", false)] },
     { scheduled_time: "23:00", slot_label: "취침 전", slot_status: "due", items: [item("새싹캡슐", "1캡슐", "취침 전", false)] },
   ],
   as_needed_items: [],

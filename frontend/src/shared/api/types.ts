@@ -37,7 +37,7 @@ export interface HomeSlotItem {
 
 export interface HomeSlot {
   scheduled_time: string; // "08:30"
-  slot_label: string | null; // 아침 / 점심 / 저녁 / 취침 전 / null(섞임)
+  slot_label: string | null; // 아침 식전 / 아침 식후 / … / 취침 전 / null(조건 모름). 같은 끼니·식전/식후 30분 이내는 한 칸
   slot_status: SlotStatus;
   items: HomeSlotItem[];
 }

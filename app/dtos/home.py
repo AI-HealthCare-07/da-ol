@@ -1,7 +1,8 @@
 """홈 응답 모양 (명세 5장 GET /home?date=). 담당: 설아
 
-`slots`·`as_needed_items`·`schedule_check_items`·`day_summary`·`flower`·`is_editable`·`uses_default_routine`은
+`as_needed_items`·`schedule_check_items`·`day_summary`·`flower`·`is_editable`·`uses_default_routine`은
 4장 `GET /intakes`(민정님 app/dtos/intake.py)와 칸 이름·값이 같고, 홈에만 필요한 값을 더합니다.
+`slots`는 칸 모양은 같지만, 같은 끼니·식전/식후이고 30분 이내인 회차를 한 칸으로 다시 묶습니다(REQ-MED-009 묶음 규칙).
 """
 
 import datetime as dt
@@ -15,9 +16,9 @@ SlotStatus = Literal["done", "due", "late"]
 
 
 class HomeSlot(IntakeSlot):
-    """원형 약통 칸 하나 = 4장 IntakeSlot + 칸 이름·상태."""
+    """약통 칸 하나 = 4장 IntakeSlot을 같은 끼니·식전/식후, 30분 이내로 다시 묶은 것 + 칸 이름·상태(home_service.group_slots)."""
 
-    slot_label: str | None  # 아침 / 점심 / 저녁 / 취침 전, 섞이면 null(화면은 시각만)
+    slot_label: str | None  # 아침 식전 / 아침 식후 / … / 취침 전, 모르면 null(화면은 시각만)
     slot_status: SlotStatus  # done 모두 먹음 / due 먹을 차례 / late 시간 지남
 
 

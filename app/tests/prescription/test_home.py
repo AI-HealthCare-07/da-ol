@@ -15,13 +15,14 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.jwt.tokens import AccessToken
+from app.dtos.intake import IntakeItem, IntakeSlot
 from app.main import app
 from app.models.enums import GuideStatus, GuideType, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.users import User
-from app.services.home_service import get_home, slot_label, slot_status
+from app.services.home_service import get_home, group_slots, slot_label, slot_status
 from app.services.prescription_service import create_prescription
 from app.tests.prescription.test_daily_intakes import (
     NOW,
@@ -37,11 +38,51 @@ KST = config.TIMEZONE
 
 # ---- 칸 이름·상태 (DB 없음) ----
 def test_slot_label():
-    assert slot_label(["breakfast", "breakfast"]) == "아침"
+    assert slot_label(["breakfast:after_meal", "breakfast:after_meal"]) == "아침 식후"
+    assert slot_label(["dinner:before_meal"]) == "저녁 식전"
     assert slot_label(["bedtime"]) == "취침 전"
-    assert slot_label(["breakfast", "bedtime"]) is None  # 섞이면 시각만
-    assert slot_label(["dinner", None]) is None  # 모르는 회차가 있으면
+    assert slot_label(["breakfast:after_meal", "bedtime"]) is None  # 섞이면 시각만
+    assert slot_label(["dinner:after_meal", None]) is None  # 모르는 회차가 있으면
     assert slot_label([]) is None
+
+
+def _item(intake_id: int) -> IntakeItem:
+    return IntakeItem(
+        intake_id=intake_id, prescription_id=1, prescription_item_id=intake_id, drug_name=f"약{intake_id}",
+        dose_text="1정", condition_label="", status="pending", taken_at=None,
+    )  # fmt: skip
+
+
+def _groups(slots: dict[str, list[int]], kinds: dict[int, str | None]) -> list[tuple[str, str, list[int]]]:
+    result = group_slots(
+        [IntakeSlot(scheduled_time=t, items=[_item(i) for i in ids]) for t, ids in slots.items()], kinds
+    )
+    return [(g.first, g.last, [i.intake_id for i in g.items]) for g in result]
+
+
+def test_group_slots_merges_same_meal_timing_within_30_minutes():
+    """시드 계정 아침처럼 07:30 식전 / 08:00 식후 / 08:30 식후 30분 → 식전 한 칸, 식후 한 칸 (REQ-MED-009)"""
+    kinds = {1: "breakfast:before_meal", 2: "breakfast:after_meal", 3: "breakfast:after_meal", 4: "dinner:after_meal"}
+    assert _groups({"07:30": [1], "08:00": [2], "08:30": [3], "19:00": [4]}, kinds) == [
+        ("07:30", "07:30", [1]),  # 식전은 30분 안이어도 식후와 묶지 않음
+        ("08:00", "08:30", [2, 3]),
+        ("19:00", "19:00", [4]),
+    ]
+
+
+def test_group_slots_splits_over_30_minutes_and_unknown():
+    kinds = {1: "breakfast:after_meal", 2: "breakfast:after_meal", 3: None, 4: None}
+    assert _groups({"08:00": [1], "10:00": [2], "12:00": [3], "12:30": [4]}, kinds) == [
+        ("08:00", "08:00", [1]),
+        ("10:00", "10:00", [2]),  # 식후 2시간은 따로
+        ("12:00", "12:00", [3]),  # 조건을 모르는 회차는 묶지 않음
+        ("12:30", "12:30", [4]),
+    ]
+
+
+def test_group_slots_same_time_different_timing_stay_apart():
+    kinds = {1: "breakfast:before_meal", 2: "breakfast:after_meal"}
+    assert _groups({"08:00": [1, 2]}, kinds) == [("08:00", "08:00", [1]), ("08:00", "08:00", [2])]
 
 
 def test_slot_status():
@@ -83,13 +124,13 @@ class HomeTest(TestCase):
         assert result.date == TODAY
         assert result.is_today is True
         assert [(s.scheduled_time, s.slot_label, s.slot_status) for s in result.slots] == [
-            ("08:30", "아침", "done"),
-            ("13:00", "점심", "due"),
-            ("19:00", "저녁", "due"),
+            ("08:30", "아침 식후", "done"),
+            ("13:00", "점심 식후", "due"),
+            ("19:00", "저녁 식후", "due"),
             ("23:00", "취침 전", "due"),
         ]
         assert result.next_dose is not None
-        assert (result.next_dose.scheduled_time, result.next_dose.slot_label) == ("13:00", "점심")
+        assert (result.next_dose.scheduled_time, result.next_dose.slot_label) == ("13:00", "점심 식후")
         assert (result.day_summary.done_count, result.day_summary.total_count) == (1, 4)
         # 4장 IntakeSlot 칸은 그대로
         assert result.slots[0].items[0].drug_name == "다올정 10mg"
