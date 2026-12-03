@@ -35,7 +35,10 @@ export default function ProfileSetupPage() {
   const nameError = name && (trimmed.length < 1 || trimmed.length > 20) ? "이름은 1~20자로 적어 주세요" : "";
   let birthError = "";
   if (birth) {
-    if (!isValidDate(birth) || birth < "1900-01-01" || birth > today) birthError = "생년월일을 다시 확인해 주세요";
+    // 서버 문구와 같게 나눕니다(명세 4장 birth_date 사유).
+    if (!isValidDate(birth)) birthError = "생년월일을 다시 확인해 주세요";
+    else if (birth < "1900-01-01") birthError = "1900년 1월 1일 이후 날짜를 입력해 주세요";
+    else if (birth > today) birthError = "미래 날짜는 입력할 수 없어요";
     else if (ageOn(birth, today) < 14) birthError = "만 14세 이상만 가입할 수 있어요";
   }
   const allAgreed = CONSENTS.every((c) => agreed[c.type]);
