@@ -107,6 +107,7 @@ cd frontend && npm run dev            # 프론트 (VITE_USE_MOCK=true면 백엔�
 
 ### 레포·보안
 - `main`·`dev`에 직접 push하지 않습니다. 브랜치는 최신 `dev`에서 `feat/`·`fix/`·`docs/`, `refactor/` 등으로 땁니다. 이슈가 있으면 `이슈번호-이름`(예: `docs/73-sdlc-files`), 이슈 없이 바로 PR이면 `이름`만 씁니다. PR을 위해 이슈를 새로 만들지 않습니다.
+- 커밋·푸시 전에 최신 `dev`를 받아(`git pull origin dev`) 충돌을 정리합니다. `dev`와 충돌 난 PR은 CI가 돌지 않아 리뷰 알림도 가지 않습니다. 머지 안 된 다른 PR 위에 브랜치를 땄으면 PR 본문 맨 위에 `#번호 위에 올린 PR`이라고 적습니다.
 - API 키·비밀번호·`.env` 파일, 실제 처방전 이미지 같은 개인정보는 커밋하지 않습니다.
 - `.env` 파일(`envs/.local.env`, `envs/.prod.env`, `frontend/.env.local` 등)은 읽거나 출력·검색하지 않습니다. 필요한 키 이름은 `envs/example.*.env`, `frontend/.env.example`을 보고, 값이 필요하면 사람에게 요청합니다. (Claude Code는 `.claude/settings.json`에서도 막아 둠. 이 설정은 레포 폴더(`da-ol`)에서 Claude Code를 열었을 때만 적용되니, Claude Code는 꼭 레포 폴더에서 열어 주세요)
 - 다른 사람 담당 섹션(명세서의 `담당 START~END` 밖)이나 다른 사람 담당 코드는 고치지 않고, 의견으로 남깁니다.
