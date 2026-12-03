@@ -121,7 +121,7 @@ uv run python scripts/ocr/measure_field_accuracy.py --replay ../daol_ocr_runs/ac
 | 실제 사진 조건(기울어짐·그림자·구김)에서 다시 측정 | 남음 | 테스트 처방을 인쇄해 찍은 사진으로 같은 스크립트 실행 |
 | Case 11 같은 안내 줄 처리(4-1) | 결정(12/3, #159 리뷰) → #163 | 프롬프트가 아니라 **표현 사전**에서 `복약안내`·`Dose Instructions`·`☑`를 무시합니다. 같은 입력에도 Claude 응답이 매번 달라 프롬프트로는 고정이 안 되고, 사전에서 막으면 줄 전체가 오든(2-1) 줄여 오든(2-2) 같은 결과가 나옵니다. 프롬프트 v1을 그대로 두어 이번 측정과 비교하기도 쉽습니다. 반영 후 `--replay`로 다시 채점해 3장에 시도 4로 기록 |
 | 큰 용량 확인 표시(4-2) | 결정(12/3, #159 리뷰) → #163 | 정·캡슐·포 1회 용량이 **4 초과**면 `is_suspicious_dose`가 확인 표시를 켭니다. 확인 표시는 회원이 한 번 더 누르는 정도라, 놓쳐서 생기는 위험보다 부담이 작습니다 |
-| 다른 OCR 서비스와 비교 | 진행 중 | #68 (CLOVA vs Claude 멀티모달 vs PaddleOCR) |
+| 다른 OCR 서비스와 비교 | 완료 → [`docs/ocr_service_comparison.md`](ocr_service_comparison.md) | #68 (CLOVA vs Claude 멀티모달 vs PaddleOCR). CLOVA 유지 |
 
 ## 6. 같이 바뀐 파일
 
