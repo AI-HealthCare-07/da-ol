@@ -1087,11 +1087,11 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     ],
     "day_summary": { "log_date": "2026-11-20", "done_count": 2, "total_count": 4 },
     "flower": { "bloomed": false },
-    "next_dose": { "scheduled_time": "19:00", "slot_label": "저녁" },
+    "next_dose": { "scheduled_time": "19:00", "slot_label": "저녁 식후" },
     "slots": [
       {
         "scheduled_time": "08:30",
-        "slot_label": "아침",
+        "slot_label": "아침 식후",
         "slot_status": "done",
         "items": [
           { "intake_id": 3019, "prescription_id": 512, "prescription_item_id": 1301, "drug_name": "다올정 10mg", "dose_text": "1정", "condition_label": "아침 식후 30분", "status": "taken", "taken_at": "2026-11-20T08:41:05+09:00" }
@@ -1099,7 +1099,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       },
       {
         "scheduled_time": "13:00",
-        "slot_label": "점심",
+        "slot_label": "점심 식후",
         "slot_status": "done",
         "items": [
           { "intake_id": 3020, "prescription_id": 512, "prescription_item_id": 1301, "drug_name": "다올정 10mg", "dose_text": "1정", "condition_label": "점심 식후 30분", "status": "taken", "taken_at": "2026-11-20T13:12:40+09:00" }
@@ -1107,7 +1107,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       },
       {
         "scheduled_time": "19:00",
-        "slot_label": "저녁",
+        "slot_label": "저녁 식후",
         "slot_status": "due",
         "items": [
           { "intake_id": 3021, "prescription_id": 512, "prescription_item_id": 1301, "drug_name": "다올정 10mg", "dose_text": "1정", "condition_label": "저녁 식후 30분", "status": "pending", "taken_at": null }
@@ -1156,18 +1156,23 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```
 - 에러: `VALIDATION_ERROR`(422) 날짜 형식 오류 또는 조회 범위 밖 → 날짜 이동 버튼 비활성화로 미리 막습니다
 - 비고:
-  - `slots`, `as_needed_items`, `schedule_check_items`, `day_summary`, `flower`, `is_editable`, `uses_default_routine`은 4장 `GET /intakes?date=`와 칸 이름·값이 같습니다. 같은 서비스 함수 `get_daily_intakes()`(4장, 민정)를 불러 그대로 담고, 홈에만 필요한 값(`slot_label`, `slot_status`, `week`, `next_dose`, `has_active_prescription`, `generating_guides`)을 더합니다. 지난 날짜 `pending` → `missed` 갱신도 그 함수가 하므로, 조회 API지만 이 API가 커밋합니다(4-9 5).
+  - `as_needed_items`, `schedule_check_items`, `day_summary`, `flower`, `is_editable`, `uses_default_routine`은 4장 `GET /intakes?date=`와 칸 이름·값이 같습니다. `slots`는 칸 모양은 같지만 아래 '칸 묶기'대로 다시 묶습니다. 같은 서비스 함수 `get_daily_intakes()`(4장, 민정)를 불러 그대로 담고, 홈에만 필요한 값(`slot_label`, `slot_status`, `week`, `next_dose`, `has_active_prescription`, `generating_guides`)을 더합니다. 지난 날짜 `pending` → `missed` 갱신도 그 함수가 하므로, 조회 API지만 이 API가 커밋합니다(4-9 5).
   - 홈 화면은 이 API만 부릅니다. 칸을 체크하면 `PATCH /intakes/{intake_id}`(4장) 응답의 `day_summary`·`flower`로 화면을 바로 고치고, 끼니를 고르면(`PATCH /dose-conditions`, 6장) 이 API를 다시 부릅니다(4장 `GET /intakes` 비고와 같음).
   - `slot_status`: 원형 약통 칸 상태입니다.
 
     | 값 | 언제 | 화면 |
     | --- | --- | --- |
     | `done` | 칸 안의 기록이 모두 `taken` | 복용 완료(뚜껑 닫힘 + 체크) |
-    | `due` | 아직 다 먹지 않았고 복용 시각 전 | 먹을 차례(뚜껑 열림) |
-    | `late` | 아직 다 먹지 않았고, 오늘 복용 시각이 지났거나 지난 날짜 | 시간 지남(연한 경고색). 수정 가능 기간이면 체크할 수 있습니다 |
+    | `due` | 아직 다 먹지 않았고 칸의 마지막 회차 시각 전 | 먹을 차례(뚜껑 열림) |
+    | `late` | 아직 다 먹지 않았고, 오늘 칸의 마지막 회차 시각이 지났거나 지난 날짜 | 시간 지남(연한 경고색). 수정 가능 기간이면 체크할 수 있습니다 |
 
-  - `slot_label`: 칸 안 회차들의 조건이 모두 같은 끼니면 `아침 / 점심 / 저녁`, 모두 취침 전이면 `취침 전`, 섞이면 `null`(화면은 시각만 표시)입니다.
-  - `next_dose`: 오늘(`is_today: true`)만 채웁니다. 복용 시각이 지금 이후이고 `done`이 아닌 첫 칸입니다. 없거나 지난 날짜면 `null`입니다. 화면은 지금 시각과 비교해 "저녁까지 1시간"처럼 보여 줍니다.
+  - 칸 묶기(12/3 설아, 회의 결정 대기): 4장 칸(같은 복용 시각)을 **같은 끼니 + 식전/식후**(취침 전은 하나)이고 칸의 첫 회차와 **30분 이내**인 것끼리 한 칸으로 묶습니다. 여러 병원 약을 먹는 고령 회원이 아침에 7:30·8:00·8:30을 따로 챙기지 않게 하려는 것입니다(REQ-MED-009 묶음 규칙).
+    - 식전 약과 식후 약은 30분 이내여도, 같은 시각이어도 묶지 않습니다. 30분을 넘으면(예: 식후 2시간) 따로 칸입니다. 조건을 모르는 회차는 묶지 않고 원래 시각 칸에 둡니다.
+    - 보여 주는 칸만 묶습니다. 복용 기록(`intake_logs.scheduled_time`)과 약 줄의 `condition_label`('아침 식후 30분')은 그대로입니다.
+    - `scheduled_time`은 칸에서 가장 이른 회차 시각입니다. 같은 시각에 식전 칸과 식후 칸이 함께 있을 수 있습니다.
+    - 병용 주의(REQ-MED-007)로 띄워 먹어야 하는 조합은 2차라 아직 보지 않습니다.
+  - `slot_label`: 칸의 끼니와 식전/식후로 `아침 식전 / 아침 식후 / 점심 식전 / … / 저녁 식후`, 취침 전이면 `취침 전`, 조건을 모르면 `null`(화면은 시각만 표시)입니다.
+  - `next_dose`: 오늘(`is_today: true`)만 채웁니다. `slot_status`가 `due`인 첫 칸입니다. 없거나 지난 날짜면 `null`입니다. 화면은 지금 시각과 비교해 "저녁까지 1시간"처럼 보여 줍니다.
   - `week`: 선택한 날짜와 상관없이 항상 오늘−6일 ~ 오늘 7일입니다. 개수는 `day_summary`와 같은 규칙(필요시 약 제외)이고, `bloomed`는 `daily_flowers` 행이 있는지입니다. `total_count: 0`이면 빈 동그라미로 보여 줍니다. 날짜별 집계 한 번으로 조회합니다.
   - `schedule_check_items`는 오늘만 담고, 지난 날짜면 빈 배열입니다. 복용 중인 약만 담습니다. `timing_unknown` 카드의 [처방 상세에서 확인하기]는 그 약의 약 상세(C-2, `GET /prescription-items/{prescription_item_id}`)로 보내고, 거기서 회차마다 `PATCH /dose-conditions`(6장)로 고칩니다(4-9 23).
   - `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다.
@@ -2590,3 +2595,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-02 | 채민 | 설아님 #153 리뷰 반영: 6장 원본 이미지 API 에러에서 `DOCUMENT_NOT_READY`(409) 빼기(업로드 때 이미지를 만들어 둠), `POST /scans` 비고에 하루 20회 동시 요청 한계(1차 허용) 추가 |
 | 2026-12-02 | 설아 | 백엔드 배포를 민정님에서 재경님으로 변경 (11/27 회의록 안건 1 반영) |
 | 2026-12-03 | 채민 | 6-2 확인 표시 규칙: 정·캡슐·포 1회 용량이 4 초과(예: `10정`)여도 `needs_check: true`(OCR·고친 용량, #159 리뷰 결정, #163) |
+| 2026-12-03 | 설아 | 5장 `GET /home` 칸 묶기: 같은 끼니 + 식전/식후, 30분 이내 회차를 한 칸으로, `slot_label`을 `아침 식후`처럼(REQ-MED-009 묶음 규칙을 홈 표시에 먼저 적용, 12/3 회의 결정 대기). 4장 `GET /intakes`는 그대로 |
