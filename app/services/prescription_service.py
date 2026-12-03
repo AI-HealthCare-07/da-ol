@@ -46,7 +46,9 @@ from app.models.enums import (
 )
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.models.users import User
 from app.services.guide_service import start_guide_generation
+from app.services.intake_service import judge_flower
 from app.services.prescription_query import dose_schedule_status, format_condition_label
 
 # ---------------------------------------------------------------------------
@@ -380,9 +382,12 @@ async def create_prescription(
         logs.extend(item_logs)
         to_confirm.extend(item_to_confirm)
 
-    # 6. intake_logs
+    # 6. intake_logs (오늘 회차가 새로 생기면 이미 핀 꽃을 다시 판정)
     if logs:
         await IntakeLog.bulk_create(logs, using_db=conn)
+        if any(log.log_date == now_kst.date() for log in logs):
+            await User.filter(id=user_id).using_db(conn).select_for_update().get()
+            await judge_flower(conn, user_id, now_kst.date())
 
     # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
     #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
@@ -706,6 +711,8 @@ async def recalculate_schedule(
     )
 
     # 4. 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
+    prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
+    user_id: int = prescription.user_id  # type: ignore[attr-defined]
     all_ok = all(at is not None for at in times.values())
     if all_ok:
         existing = await (
@@ -713,11 +720,10 @@ async def recalculate_schedule(
             .using_db(conn)
             .values_list("dose_condition_id", "log_date", "scheduled_time")
         )
-        prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
         skip = {(cid, day) for cid, day, _ in existing}
         skip_times = {(day, at) for _, day, at in existing}
         logs = build_intake_logs(
-            user_id=prescription.user_id,  # type: ignore[attr-defined]
+            user_id=user_id,
             prescription_item_id=item.id,
             dose_text=item.dose_text,
             start_date=item.start_date,
@@ -730,7 +736,7 @@ async def recalculate_schedule(
         # 오늘 칸을 옮긴 회차는 새 시각이 지금보다 앞이어도 오늘 칸을 만듦(체크할 수 있게, 오늘 회차 수 유지)
         moved = [(cid, at) for cid, at in times.items() if cid in moved_today and at is not None]
         logs += build_intake_logs(
-            user_id=prescription.user_id,  # type: ignore[attr-defined]
+            user_id=user_id,
             prescription_item_id=item.id,
             dose_text=item.dose_text,
             start_date=today,
@@ -743,7 +749,9 @@ async def recalculate_schedule(
         if logs:
             await IntakeLog.bulk_create(logs, using_db=conn)
 
-    # 5. 오늘 꽃 다시 판정: judge_flower()(재경님, 12/4)가 나오면 여기서 부릅니다(명세 4장).
+    # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
+    await User.filter(id=user_id).using_db(conn).select_for_update().get()
+    await judge_flower(conn, user_id, today)
 
     return ScheduleRecalculated(
         prescription_item_id=item.id,
