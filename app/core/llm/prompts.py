@@ -38,6 +38,7 @@ PARSE_DOCUMENT_V1 = PromptRef(PromptKind.PARSE_DOCUMENT, "v1")
 GUIDE_MEDICATION_V1 = PromptRef(PromptKind.GUIDE_MEDICATION, "v1")
 GUIDE_LIFESTYLE_V1 = PromptRef(PromptKind.GUIDE_LIFESTYLE, "v1")
 
+_ids: dict[PromptRef, int] = {}
 
 def load_prompt_text(ref: PromptRef, prompt_dir: Path = PROMPT_DIR) -> str:
     return (prompt_dir / f"{ref.name}.md").read_text(encoding="utf-8")
