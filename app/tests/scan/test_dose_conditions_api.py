@@ -20,7 +20,7 @@ from app.models.enums import DoseConditionType, IntakeStatus, MealType, ParsedBy
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
-from app.services.dose_condition_service import update_dose_condition
+from app.services.dose_condition_service import DoseConditionValidationError, update_dose_condition
 from app.services.prescription_service import create_prescription
 
 KST = config.TIMEZONE
@@ -205,6 +205,16 @@ class TestPatchDoseConditionApi(DoseConditionTestBase):
             assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT, body
             assert key in response.json()["fields"], body
 
+    async def test_same_time_as_other_dose_is_422(self):
+        [item] = await self.create([line("두번약", [meal_unknown(1), meal_unknown(2)])])
+        first, second = await self.conditions(item)
+        await self.patch(first.id, {"meal": "breakfast"})
+
+        response = await self.patch(second.id, {"meal": "breakfast"})
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        assert response.json()["fields"] == {"timing": "같은 복용 조건이 두 번 있어요"}
+
     async def test_as_needed_condition_is_422(self):
         """'필요시'는 약 단위 조건이라 이 API로 바꾸지 않음(6장 비고)."""
         [item] = await self.create([line("필요시약", [], as_needed=True)])
@@ -229,6 +239,33 @@ class TestUpdateDoseConditionService(DoseConditionTestBase):
     async def logs(self, item: PrescriptionItem) -> list[tuple[date, time]]:
         rows = await IntakeLog.filter(prescription_item_id=item.id).order_by("log_date", "scheduled_time")
         return [(r.log_date, r.scheduled_time) for r in rows if r.status == IntakeStatus.PENDING]
+
+    async def test_same_time_as_other_dose_is_rejected(self):
+        """같은 약에서 시각이 같은 회차가 생기면 복용 기록을 하나만 만들 수 있어 422로 막음(#166 리뷰)."""
+        [item] = await self.create([line("두번약", [meal_unknown(1), meal_unknown(2)])])
+        first, second = await self.conditions(item)
+        await self.update(first.id, {"meal": "breakfast"})
+
+        with self.assertRaises(DoseConditionValidationError) as caught:
+            await self.update(second.id, {"meal": "breakfast"})
+
+        assert caught.exception.fields == {"timing": "같은 복용 조건이 두 번 있어요"}
+        assert (await DoseCondition.get(id=second.id)).meal is None  # 저장하지 않음
+
+    async def test_swapping_meals_needs_a_free_meal_first(self):
+        """아침↔저녁 바꾸기는 1차에는 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿈(#166 리뷰)."""
+        [item] = await self.create([line("두번약", [meal_unknown(1), meal_unknown(2)])])
+        first, second = await self.conditions(item)
+        await self.update(first.id, {"meal": "breakfast"})
+        await self.update(second.id, {"meal": "dinner"})
+
+        with self.assertRaises(DoseConditionValidationError):
+            await self.update(first.id, {"meal": "dinner"})
+        await self.update(first.id, {"meal": "lunch"})
+        await self.update(second.id, {"meal": "breakfast"})
+        result = await self.update(first.id, {"meal": "dinner"})
+
+        assert result.dose_time == "19:00" and result.remaining_to_confirm == 0
 
     async def test_logs_made_only_after_last_dose_is_picked(self):
         [item] = await self.create([line("두번약", [meal_unknown(1), meal_unknown(2)])])

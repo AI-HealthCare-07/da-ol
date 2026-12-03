@@ -4,8 +4,9 @@
 4장 recalculate_schedule()로 그 약의 시간표와 앞으로의 복용 기록을 다시 만듭니다. 커밋은 이 함수가 합니다.
 """
 
-from datetime import datetime
+from datetime import datetime, time
 
+from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.transactions import in_transaction
 
 from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest
@@ -70,6 +71,10 @@ async def update_dose_condition(
         [slot] = calculate_schedule(
             [DoseIn(dose_no=condition.slot_no, timing=timing, meal=meal, offset_min=offset_min)]
         )
+        # 같은 약의 다른 회차와 시각이 같으면 복용 기록을 하나만 만들 수 있어 막음(#166 리뷰).
+        # 아침↔저녁 바꾸기는 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿈
+        if slot.calculated_time is not None and slot.calculated_time in await _other_dose_times(conn, condition):
+            raise DoseConditionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
         condition.condition_type = DoseConditionType(timing) if timing else None
         condition.meal = MealType(meal) if meal else None
         condition.offset_minutes = offset_min
@@ -95,6 +100,21 @@ async def update_dose_condition(
         dose_time=dose_time,
         remaining_to_confirm=result.remaining_to_confirm,
     )
+
+
+async def _other_dose_times(conn: BaseDBAsyncClient, condition: DoseCondition) -> set[time]:
+    """같은 약의 다른 회차(필요시 제외)를 시간표 규칙으로 계산한 시각들. 시각을 정하지 못한 회차는 빠짐."""
+    others = await (
+        DoseCondition.filter(prescription_item_id=condition.prescription_item_id)  # type: ignore[attr-defined]
+        .exclude(id=condition.id)
+        .using_db(conn)
+    )
+    doses = [
+        DoseIn(dose_no=c.slot_no, timing=_value(c.condition_type), meal=_value(c.meal), offset_min=c.offset_minutes)
+        for c in others
+        if c.condition_type != DoseConditionType.AS_NEEDED
+    ]
+    return {s.calculated_time for s in calculate_schedule(doses) if s.calculated_time is not None}
 
 
 def _value(enum_value: DoseConditionType | MealType | None) -> str | None:
