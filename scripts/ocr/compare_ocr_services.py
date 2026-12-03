@@ -15,8 +15,9 @@
 
 실행 (저장소 루트에서, .env에 CLOVA_OCR_URL·CLOVA_OCR_SECRET·ANTHROPIC_API_KEY)
   uv run --group app python scripts/ocr/compare_ocr_services.py --engines clova haiku
-  uv run --group app --with paddleocr --with paddlepaddle python scripts/ocr/compare_ocr_services.py \
-      --engines paddle --out <위 실행과 같은 폴더>
+  # paddle은 케이스마다 새 프로세스로(한 프로세스에서 13건을 돌리면 case11~13이 실패, run_paddle 주석)
+  for n in $(seq 1 13); do uv run --group app --with paddleocr --with paddlepaddle \
+      python scripts/ocr/compare_ocr_services.py --engines paddle --cases $n --out <위 실행과 같은 폴더>; done
   uv run --group app python scripts/ocr/compare_ocr_services.py --score-only --out <폴더>   # 다시 채점만
 
   --with로 받은 패키지는 임시 환경에만 설치돼서 uv.lock은 바뀌지 않아요.
@@ -334,8 +335,9 @@ async def run_paddle(image: bytes) -> EngineResult:
                 use_doc_orientation_classify=False,
                 use_doc_unwarping=False,
                 use_textline_orientation=False,
-                # 3.x CPU oneDNN 경로의 NotImplementedError(ConvertPirAttribute...) 회피. 이 옵션을 켠 채 측정했고
-                # 다른 케이스는 피했지만 case11(2752px 약봉투 사진)은 여전히 같은 오류로 실패함(#161 리뷰)
+                # 3.x CPU oneDNN 경로의 NotImplementedError(ConvertPirAttribute...) 회피. 이 옵션을 켠 채 측정했어요.
+                # 13건을 한 프로세스에서 돌리면 case11~13이 같은 오류로 실패하고, 케이스마다 새 프로세스로 돌리면
+                # case11(2752px 약봉투 사진)만 실패함(#161 리뷰). 그래서 paddle은 케이스마다 따로 실행(맨 위 설명)
                 enable_mkldnn=False,
             )
         except TypeError:  # 2.x

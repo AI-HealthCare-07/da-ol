@@ -69,7 +69,7 @@
 | Haiku | case07 `다이아벡스정` → `다이아백스정` (1회차) | 약 이름 오인식 |
 | Haiku | case01·02 표 칸 안 줄바꿈을 그대로 따라 `30분`이 다른 줄로 떨어짐(1·3회차) | 줄 배치 |
 | Haiku | case07 제목을 `处方笺`(중국어)로 적고 병원명이 빠짐(2회차) | 없는 글자 생성 |
-| PaddleOCR | case06 `쎄레브렉스캡슐` → `세레브렉스캡슬`, case07 `다이아벡스정` → `다이아벨스정` (약 이름 오인식) · 복용 조건 11칸은 대부분 표 칸 안 줄바꿈 순서가 뒤섞임(`분 아침식후30`, 줄 묶기는 스크립트의 높이 기준 규칙이라 일부는 채점 한계) · case11 약봉투 사진(2752px)은 PaddlePaddle 3.x CPU 오류(`NotImplementedError: ConvertPirAttribute2RuntimeAttribute`)로 3번 모두 실행 실패. 이 오류를 피하려고 `enable_mkldnn=False`를 켠 채 측정했고, 다른 케이스는 피했지만 case11은 여전히 실패함 | |
+| PaddleOCR | case06 `쎄레브렉스캡슐` → `세레브렉스캡슬`, case07 `다이아벡스정` → `다이아벨스정` (약 이름 오인식) · 복용 조건 11칸은 대부분 표 칸 안 줄바꿈 순서가 뒤섞임(`분 아침식후30`, 줄 묶기는 스크립트의 높이 기준 규칙이라 일부는 채점 한계) · case11 약봉투 사진(2752px)은 PaddlePaddle 3.x CPU 오류(`NotImplementedError: ConvertPirAttribute2RuntimeAttribute`)로 3번 모두 실행 실패. 이 오류를 피하려고 `enable_mkldnn=False`를 켠 채 측정함. 13건을 한 프로세스에서 돌리면 case11~13이 실패하고, 케이스마다 새 프로세스로 돌리면 case11만 실패함(문서 숫자는 이 기준, 6장) | |
 | CLOVA | 없음 | |
 
 ## 5. 한계
@@ -86,4 +86,8 @@ uv run --group app python scripts/ocr/compare_ocr_services.py --engines clova ha
 uv run --group app python scripts/ocr/compare_ocr_services.py --score-only --out ../daol_ocr_runs/<폴더>
 ```
 
-PaddleOCR은 스크립트 맨 위 설명대로 `--with paddleocr --with paddlepaddle`로 실행합니다(uv.lock 안 바뀜). 윈도우에서 DLL이 막히면 Docker 리눅스 컨테이너에서 실행합니다.
+PaddleOCR은 `--with paddleocr --with paddlepaddle`로 임시 설치해 실행합니다(uv.lock 안 바뀜). **케이스마다 새 프로세스로** 돌려야 4장 숫자가 나옵니다(13건을 한 번에 돌리면 case11~13이 실패). 윈도우에서 DLL이 막히면 Docker 리눅스 컨테이너에서 실행합니다.
+
+```bash
+for n in $(seq 1 13); do uv run --group app --with paddleocr --with paddlepaddle python scripts/ocr/compare_ocr_services.py --engines paddle --cases $n --out ../daol_ocr_runs/<폴더>; done
+```
