@@ -134,6 +134,15 @@ class PrescriptionCreated(BaseModel):
     guide_ids: dict[str, int]  # {"medication": guide_id, "lifestyle": guide_id} (7-7)
 
 
+class ScheduleRecalculated(BaseModel):
+    """recalculate_schedule() 반환 (명세 4장). PATCH /dose-conditions(6장) 응답에 씁니다."""
+
+    prescription_item_id: int
+    schedule_status: Literal["ok", "needs_check"]
+    dose_times: dict[int, str | None]  # condition_id → "08:30" (needs_check면 None)
+    remaining_to_confirm: int  # 같은 처방에서 아직 확인이 필요한 회차 수
+
+
 # ── POST /prescriptions 요청·응답 (명세 4장, 직접 입력) ──
 # 요청은 PrescriptionIn에서 OCR에서만 생기는 칸(line_no, raw_text, instruction_text)을 뺀 모양입니다. 보내도 무시됩니다.
 
