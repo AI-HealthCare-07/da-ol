@@ -26,3 +26,30 @@ from scripts.drugs.build_drug_rows import guess_is_oral
 )
 def test_guess_is_oral(name, chart, expected):
     assert guess_is_oral(name, chart) is expected
+
+
+@pytest.mark.parametrize(
+    ("name", "chart", "usage", "expected"),
+    [
+        # 이름에 점안이 있으면 성상이 '현탁액'이어도 먹는 약이 아님
+        ("오큐메토론점안액0.1%(플루오로메톨론)", "엷은 유백색의 수성 현탁액", "1회 1-2방울 1일 2-4회 점안한다.", False),
+        # 용법이 주사뿐이면 먹는 약이 아님 (성상 '가루'는 먹는 표현이지만 용법이 먼저)
+        ("크라포란주사0.5그람(세포탁심나트륨)", "무취의 황백색 결정성가루.", "정맥 또는 근육주사 한다.", False),
+        # 질에 넣는 정제는 이름이 먹는 약 같아서 None(회원 확인)
+        ("래피탈질정(클로트리마졸)", "백색-담백색의 정제", "1일 1회 100 mg을 취침시에 질내 깊숙이 삽입한다.", None),
+        # 이름에 '질정'이 들어가도 먹는 약이면 그대로 True
+        ("대원염산도네페질정5mg(도네페질염산염)", "흰색의 원형 필름코팅정", "1일 1회 5 mg씩 취침전 투여한다.", True),
+        # '정맥림프' 같은 병 이름은 주사 용법으로 보지 않음
+        (
+            "엔테론정150밀리그램(포도씨건조엑스)",
+            "황색의 원형 장용성 필름코팅정",
+            "1. 정맥림프 기능부전과 관련된 증상의 개선",
+            True,
+        ),
+        # "먹지 마십시오"·"복용하지 말고"는 먹는 용법에서 제외되어 넣는 용법만 남으므로 None(회원 확인)
+        ("래피탈질정(클로트리마졸)", "백색 정제", "이 약은 질에 넣는 약이므로 먹지 마십시오. 1일 1회 질내 삽입", None),
+        ("가상질정", "백색 정제", "복용하지 말고 질 내에 삽입한다.", None),
+    ],
+)
+def test_guess_is_oral_with_usage(name, chart, usage, expected):
+    assert guess_is_oral(name, chart, usage) is expected

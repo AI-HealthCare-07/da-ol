@@ -1,0 +1,7 @@
+{
+  "case": 8,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"다올가정의학과\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l4\",\"drug_name\":\"다올비타플러스 정\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"아침 식후 30분\"},{\"line_ref\":\"p1-l5\",\"drug_name\":\"알마겔정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":14,\"instruction_text\":\"식후 30분\"}]}"
+}

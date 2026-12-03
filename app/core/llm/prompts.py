@@ -35,6 +35,7 @@ class PromptRef:
 
 
 PARSE_DOCUMENT_V1 = PromptRef(PromptKind.PARSE_DOCUMENT, "v1")
+GUIDE_LIFESTYLE_V1 = PromptRef(PromptKind.GUIDE_LIFESTYLE, "v1")
 
 _ids: dict[PromptRef, int] = {}
 
