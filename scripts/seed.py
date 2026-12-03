@@ -360,7 +360,6 @@ async def _seed_confirmed_case(
     today_kst: date,
 ) -> tuple[int, int, int, int]:
     """확정 처방 1건과 하위 약품·조건·일정·복약 로그를 적재한다."""
-
     prescription = await Prescription.create(
         user=user,
         document=doc,

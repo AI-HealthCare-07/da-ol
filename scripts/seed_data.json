@@ -594,6 +594,42 @@
           ]
         }
       ]
+    },
+    {
+      "case_no": 13,
+      "category": "선택 3 (비경구약 is_oral=false 거절 테스트용 — 처방 미확정)",
+      "doc_type": "prescription",
+      "seed_action": "ocr_done_non_oral_rejection_test",
+      "hospital_name": "현풍밝은안과피부과",
+      "prescribed_date": "2026-11-24",
+      "items": [
+        {
+          "item_seq": "SEED_1025",
+          "drug_name_raw": "히알유니점안액 0.15%",
+          "source_text": "히알유니점안액 0.15% 1방울 4회 14일 양안 점안",
+          "instruction_text": "양안 점안",
+          "dose_text": "1방울",
+          "dose_amount": "1.000",
+          "dose_unit": "방울",
+          "times_per_day": 4,
+          "total_days": 14,
+          "is_oral": false,
+          "conditions": []
+        },
+        {
+          "item_seq": "SEED_1026",
+          "drug_name_raw": "에스로반연고",
+          "source_text": "에스로반연고 적당량 2회 7일 환부 도포",
+          "instruction_text": "환부 도포",
+          "dose_text": "적당량",
+          "dose_amount": null,
+          "dose_unit": "적당량",
+          "times_per_day": 2,
+          "total_days": 7,
+          "is_oral": false,
+          "conditions": []
+        }
+      ]
     }
   ]
 }
