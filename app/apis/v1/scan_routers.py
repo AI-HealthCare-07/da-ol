@@ -229,5 +229,8 @@ async def update_dose_condition(
         return await dose_condition_service.update_dose_condition(condition_id, user.id, body)
     except DoseConditionValidationError as e:
         raise validation_error(e.fields) from None
+    except PrescriptionValidationError as e:
+        # 동시에 고른 두 회차가 같은 시각이면 약 행 잠금 뒤 recalculate_schedule()이 막음(#166 리뷰)
+        raise validation_error(e.fields) from None
     except DoseConditionNotFoundError:
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "복용 조건을 찾을 수 없어요") from None

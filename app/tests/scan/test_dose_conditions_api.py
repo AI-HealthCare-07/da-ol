@@ -5,6 +5,7 @@
 
 from datetime import date, datetime, time
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
@@ -21,7 +22,7 @@ from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
 from app.services.dose_condition_service import DoseConditionValidationError, update_dose_condition
-from app.services.prescription_service import create_prescription
+from app.services.prescription_service import PrescriptionValidationError, create_prescription
 
 KST = config.TIMEZONE
 URL = "/api/v1/dose-conditions"
@@ -214,6 +215,20 @@ class TestPatchDoseConditionApi(DoseConditionTestBase):
 
         assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
         assert response.json()["fields"] == {"timing": "같은 복용 조건이 두 번 있어요"}
+
+    async def test_same_time_found_by_recalculate_is_422(self):
+        """두 회차를 거의 동시에 같은 시각으로 고르면 앞쪽 검사를 둘 다 통과하고, 약 행 잠금 뒤
+        recalculate_schedule()이 막음 → 500이 아니라 422, 조건 저장도 되돌림(#166 리뷰)."""
+        [item] = await self.create([line("두번약", [meal_unknown(1), meal_unknown(2)])])
+        first, _ = await self.conditions(item)
+        duplicate = PrescriptionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
+
+        with patch("app.services.dose_condition_service.recalculate_schedule", AsyncMock(side_effect=duplicate)):
+            response = await self.patch(first.id, {"meal": "breakfast"})
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        assert response.json()["fields"] == {"timing": "같은 복용 조건이 두 번 있어요"}
+        assert (await DoseCondition.get(id=first.id)).meal is None
 
     async def test_as_needed_condition_is_422(self):
         """'필요시'는 약 단위 조건이라 이 API로 바꾸지 않음(6장 비고)."""
