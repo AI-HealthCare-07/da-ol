@@ -11,10 +11,10 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.scan import get_create_prescription, get_file_store_dep, get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
+from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest
 from app.dtos.prescription import PrescriptionCreated
 from app.dtos.scan import (
     ConfirmRequest,
@@ -29,7 +29,8 @@ from app.dtos.scan import (
 )
 from app.models.users import User
 from app.repositories.scan_repository import kst_day_start
-from app.services import scan_service
+from app.services import dose_condition_service, scan_service
+from app.services.dose_condition_service import DoseConditionNotFoundError, DoseConditionValidationError
 from app.services.file_store import FileStore
 from app.services.prescription_service import PrescriptionValidationError
 from app.services.scan_files import NewScan, start_scan
@@ -215,7 +216,21 @@ async def cancel_scan(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@scan_router.patch("/dose-conditions/{condition_id}", status_code=status.HTTP_200_OK)
-async def update_dose_condition(condition_id: int, _user: Annotated[User, Depends(get_request_user)]):
-    """'복용 조건 확인 필요' 항목을 회원이 고름 (MED-008, B-2)"""
-    return not_implemented()
+@scan_router.patch(
+    "/dose-conditions/{condition_id}", status_code=status.HTTP_200_OK, response_model=DoseConditionUpdated
+)
+async def update_dose_condition(
+    condition_id: int,
+    body: DoseConditionUpdateRequest,
+    user: Annotated[User, Depends(get_request_user)],
+):
+    """'복용 조건 확인 필요' 회차를 회원이 고름 → 시간표·복용 기록 재계산 (MED-008, B-2·A-2·C-2)"""
+    try:
+        return await dose_condition_service.update_dose_condition(condition_id, user.id, body)
+    except DoseConditionValidationError as e:
+        raise validation_error(e.fields) from None
+    except PrescriptionValidationError as e:
+        # 동시에 고른 두 회차가 같은 시각이면 약 행 잠금 뒤 recalculate_schedule()이 막음(#166 리뷰)
+        raise validation_error(e.fields) from None
+    except DoseConditionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "복용 조건을 찾을 수 없어요") from None
