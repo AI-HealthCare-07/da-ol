@@ -86,3 +86,10 @@ class DailyIntakes(BaseModel):
     schedule_check_items: list[ScheduleCheckItem]  # 지난 날짜면 빈 배열
     day_summary: DaySummary
     flower: Flower
+
+
+class FlowerJudged(BaseModel):
+    """judge_flower() 반환 (명세 4장). PATCH /intakes 응답의 flower 칸 모양과 같습니다."""
+
+    bloomed: bool
+    just_bloomed: bool

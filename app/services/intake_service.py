@@ -17,6 +17,7 @@ from app.dtos.intake import (
     DailyIntakes,
     DaySummary,
     Flower,
+    FlowerJudged,
     IntakeItem,
     IntakeSlot,
     ScheduleCheckItem,
@@ -216,3 +217,14 @@ async def get_day_summary(conn: BaseDBAsyncClient, user_id: int, log_date: date)
         done_count=await logs.filter(status=IntakeStatus.TAKEN).count(),
         total_count=await logs.count(),
     )
+
+
+async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> FlowerJudged:
+    """그날 복용 기록을 보고 daily_flowers를 피우거나 지웁니다(명세 4장, 담당: 재경).
+
+    - 대상 기록(is_as_needed=False) 0건이거나 미복용이 있으면 행 삭제 후 bloomed=False.
+    - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
+    - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
+    """
+    # TODO: 실제 판정 로직은 바로 다음 커밋에서 채웁니다 (Draft PR 선공유용 틀)
+    return FlowerJudged(bloomed=False, just_bloomed=False)
