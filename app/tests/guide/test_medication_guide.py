@@ -8,6 +8,7 @@ import pytest
 from app.models.enums import DrugDataSource
 from app.services import medication_guide
 from app.services.medication_guide import (
+    DrugSources,
     MedicationDrug,
     MedicationFormatError,
     build_content,
@@ -47,7 +48,8 @@ def drug(no, *, public=True, source=DrugDataSource.PERMIT, precautions=PERMIT_TE
 
 
 def test_permit_sources_split_side_effects_and_skip_sections():
-    caution, side = build_drug_sources(drug(1))
+    sources = build_drug_sources(drug(1))
+    caution, side = sources.caution, sources.side_effect
     assert "어지러움" in caution and "간장애" in caution
     assert "속쓰림" in side and "발진" in side
     assert "속쓰림" not in caution  # 이상반응 문단은 부작용으로만 분류
@@ -61,14 +63,37 @@ def test_easy_drug_sources_used_as_is():
         precautions="임부는 상의하십시오.",
         side_effects="발진이 나타나면 상의하십시오.",
     )
-    assert build_drug_sources(d) == ("임부는 상의하십시오.", "발진이 나타나면 상의하십시오.")
+    assert build_drug_sources(d) == DrugSources("임부는 상의하십시오.", "발진이 나타나면 상의하십시오.", "")
 
 
 def test_long_source_is_cut_by_line(monkeypatch):
     monkeypatch.setattr(medication_guide, "MAX_SOURCE_CHARS", 30)
     d = drug(1, source=DrugDataSource.EASY_DRUG, precautions="가" * 20 + "\n" + "나" * 20)
-    caution, _ = build_drug_sources(d)
-    assert caution == "가" * 20  # 최대 길이를 넘는 둘째 줄은 통째로 제외
+    assert build_drug_sources(d).caution == "가" * 20  # 최대 길이를 넘는 둘째 줄은 통째로 제외
+
+
+def test_see_doctor_source_only_lines_with_stop_or_doctor():
+    # 이상반응 문단의 '투여를 중지할 것' 줄만 병원 갈 증상 원문으로 사용
+    see_doctor = build_drug_sources(drug(1)).see_doctor
+    assert "발진" in see_doctor
+    assert "어지러움" not in see_doctor and "속쓰림" not in see_doctor
+
+
+def test_no_see_doctor_source_empties_llm_see_doctor_if():
+    # 병원 갈 증상 원문이 없으면 LLM이 써도 빈 목록
+    d = drug(
+        1,
+        source=DrugDataSource.EASY_DRUG,
+        precautions="임부는 상의하십시오.",
+        side_effects="발진이 나타날 수 있습니다.",
+    )
+    llm = {
+        "drugs": [
+            {"drug_no": "d1", "cautions": [], "side_effects": [], "see_doctor_if": ["발진이 나면 병원에 가세요."]}
+        ]
+    }
+    content = build_content([d], json.dumps(llm, ensure_ascii=False))
+    assert content["drugs"][0]["see_doctor_if"] == []
 
 
 def test_user_content_skips_drug_without_public_data():

@@ -1,6 +1,6 @@
 """복약 가이드 만들기 (API 명세서 7-1 medication, 7-7 처리 순서 3~4). 담당: AI B 유정
 
-- build_drug_sources(drug): 약의 공공데이터에서 LLM에 보낼 주의사항·부작용 원문을 고릅니다.
+- build_drug_sources(drug): 약의 공공데이터에서 LLM에 보낼 주의사항·부작용·병원 갈 증상 원문을 고릅니다.
 - MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v1과 함께 보내 설명 칸을 받습니다.
 - build_content(drugs, llm_text): LLM 응답(JSON 글자)을 7-1 medication.content 모양으로 만듭니다. 모양이 틀리면 MedicationFormatError.
 
@@ -39,6 +39,9 @@ SOURCE_LABELS = {
 # 허가정보 주의사항 중 부작용 원문으로 사용할 문단
 SIDE_EFFECT_SECTION = re.compile(r"이상반응|부작용")
 
+# 병원 갈 증상 원문으로 사용할 줄 (복용 중지·즉시 진료·상의 문구 포함, #171리뷰 결정)
+SEE_DOCTOR_LINE = re.compile(r"중지|즉시|의사와 상의|의사 또는 약사와 상의")
+
 # 주의사항 원문에서 제외할 문단 (과량투여 처치·보관·시험 결과처럼 복용자가 지킬 내용이 아닌 문단).
 # 생활습관 규칙(SKIP_SECTION)과 달리 '기타' 문단은 유지 ("기타 이 약의 복용 시 주의할 사항"에 주의 내용 포함).
 CAUTION_SKIP_SECTION = re.compile(r"이상반응|부작용|과량|보관|저장|임상검사|임상시험|약동학|약리|독성|동등성")
@@ -56,6 +59,15 @@ class MedicationDrug:
     data_fetched_at: date | None = None
     precautions: str | None = None
     side_effects: str | None = None
+
+
+@dataclass(frozen=True)
+class DrugSources:
+    """약 하나에서 LLM에 보낼 원문 3가지."""
+
+    caution: str
+    side_effect: str
+    see_doctor: str
 
 
 class MedicationFormatError(Exception):
@@ -91,24 +103,27 @@ def _split_sections(text: str) -> list[tuple[str | None, list[str]]]:
     return sections
 
 
-def build_drug_sources(drug: MedicationDrug) -> tuple[str, str]:
-    """(주의사항 원문, 부작용 원문).
+def build_drug_sources(drug: MedicationDrug) -> DrugSources:
+    """주의사항·부작용·병원 갈 증상 원문.
 
     - e약은요: precautions와 side_effects를 그대로 씁니다.
     - 허가정보: side_effects 칸이 비어 있고 부작용이 주의사항 안 '이상반응' 문단에 있어서 문단으로 나눕니다.
       주의사항은 이상반응·과량투여·보관·약동학 같은 문단을 뺀 나머지(CAUTION_SKIP_SECTION)입니다.
+    - 병원 갈 증상: 위 두 원문에서 SEE_DOCTOR_LINE에 맞는 줄만 모읍니다.
     """
     precautions = drug.precautions or ""
     if drug.data_source != DrugDataSource.PERMIT:
-        return _cut(precautions), _cut(drug.side_effects or "")
-    cautions: list[str] = []
-    side: list[str] = []
-    for title, lines in _split_sections(precautions):
-        if title and SIDE_EFFECT_SECTION.search(title):
-            side.extend(lines)
-        elif not (title and CAUTION_SKIP_SECTION.search(title)):
-            cautions.extend(lines)
-    return _cut("\n".join(cautions)), _cut("\n".join(side))
+        cautions = precautions.splitlines()
+        side = (drug.side_effects or "").splitlines()
+    else:
+        cautions, side = [], []
+        for title, lines in _split_sections(precautions):
+            if title and SIDE_EFFECT_SECTION.search(title):
+                side.extend(lines)
+            elif not (title and CAUTION_SKIP_SECTION.search(title)):
+                cautions.extend(lines)
+    see_doctor = [line for line in cautions + side if SEE_DOCTOR_LINE.search(line)]
+    return DrugSources(_cut("\n".join(cautions)), _cut("\n".join(side)), _cut("\n".join(see_doctor)))
 
 
 def _drug_no(index: int) -> str:
@@ -120,13 +135,14 @@ def build_user_content(drugs: list[MedicationDrug]) -> str:
     for index, drug in enumerate(drugs):
         if not drug.has_public_data:
             continue
-        caution_source, side_effect_source = build_drug_sources(drug)
+        sources = build_drug_sources(drug)
         drug_list.append(
             {
                 "drug_no": _drug_no(index),
                 "drug_name": drug.drug_name,
-                "caution_source": caution_source,
-                "side_effect_source": side_effect_source,
+                "caution_source": sources.caution,
+                "side_effect_source": sources.side_effect,
+                "see_doctor_source": sources.see_doctor,
             }
         )
     return "약 목록\n" + json.dumps(drug_list, ensure_ascii=False, indent=1)
@@ -211,7 +227,9 @@ def build_content(drugs: list[MedicationDrug], llm_text: str | None) -> dict[str
                     "check": None,
                 }
             )
-        for k, text in enumerate(row["see_doctor_if"][: MAX_ITEMS["see_doctor_if"]], start=1):
+        # 병원 갈 증상 원문이 없으면 LLM 응답과 무관하게 빈 목록 처리 (#171 리뷰)
+        see_doctor = row["see_doctor_if"] if build_drug_sources(drug).see_doctor else []
+        for k, text in enumerate(see_doctor[: MAX_ITEMS["see_doctor_if"]], start=1):
             entry["see_doctor_if"].append({"item_id": f"{no}-h{k}", "text": text, "sources": [source], "check": None})
         # 실제 문장에 사용한 근거만 출처에 포함 (GUIDE-003)
         if entry["cautions"] or entry["side_effects"] or entry["see_doctor_if"]:
