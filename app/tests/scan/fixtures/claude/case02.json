@@ -1,0 +1,7 @@
+{
+  "case": 2,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"현풍연합내과\",\"prescribed_date\":\"2026-11-20\",\"drugs\":[{\"line_ref\":\"p1-l5\",\"drug_name\":\"자누메트정 50/500mg\",\"dose_text\":\"1정\",\"times_per_day\":2,\"total_days\":30,\"instruction_text\":\"아침·저녁 식후 30분\"},{\"line_ref\":\"p1-l6\",\"drug_name\":\"알마겔정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":14,\"instruction_text\":\"식후 30분\"}]}"
+}

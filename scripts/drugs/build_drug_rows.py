@@ -35,6 +35,15 @@ NOT_ORAL_NAME = re.compile(
     r"|스프레이|에어로솔|에어로졸|가글|겔\d|겔\(|겔$"
 )
 ORAL_NAME = re.compile(r"정$|정\(|정\d|캡슐|캅셀|시럽|현탁|과립|세립|산$|산\(|환$|환\(|드링크")
+# 이름에 있으면 성상과 상관없이 먹지 않는 약이에요(점안액이 성상 '현탁액' 때문에 먹는 약으로 들어가던 문제, 12/1)
+NOT_ORAL_NAME_SURE = re.compile(r"점안|점이|점비|주사|스프레이")
+# 용법(먹는 법)에 넣거나 주사하는 말만 있으면 먹지 않는 약으로 판단. '정맥림프' 같은 병 이름에 걸리지 않게 '정맥 주사'·'정맥 내'로 씀
+NOT_ORAL_USAGE = re.compile(
+    r"점안|점이|점비|질\s?내|질에|질안|삽입|흡입|분무|정맥\s?주사|정맥\s?내|근육\s?주사|근육\s?내|피하\s?주"
+)
+ORAL_USAGE = re.compile(r"경구|복용|먹|삼켜|씹어|물과 함께|내복")
+# "먹지 마십시오"·"복용하지 말고"는 복용 금지를 의미하지만 ORAL_USAGE에서 '먹'·'복용'에 걸리므로 판단 전에 제외.
+ORAL_USAGE_NOT = re.compile(r"(먹|복용하)지\s?(마|말)")
 
 
 def load_json(path: Path):
@@ -76,13 +85,19 @@ def clean_ingredients(raw: str | None) -> str | None:
     return ", ".join(names) or None
 
 
-def guess_is_oral(name: str | None, chart: str | None) -> bool | None:
+def guess_is_oral(name: str | None, chart: str | None, usage: str | None = None) -> bool | None:
     """먹는 약이면 True, 아니면 False, 모르면 None(회원 확인).
 
     False면 확인 화면에서 등록이 거절되므로(6-2), 헷갈리면 False 대신 None으로 둡니다.
+    이름(점안·주사 등) → 용법(질 내 삽입·주사 등) → 성상(CHART) → 이름 순서로 확인합니다.
     """
     name = (name or "").strip()
     chart = chart or ""
+    usage = ORAL_USAGE_NOT.sub("", usage or "")
+    if NOT_ORAL_NAME_SURE.search(name):
+        return False
+    if NOT_ORAL_USAGE.search(usage) and not ORAL_USAGE.search(usage):  # 넣거나 주사하는 용법만 있음
+        return None if ORAL_NAME.search(name) else False
     not_oral_form = NOT_ORAL_FORM.search(chart)
     oral_form = ORAL_FORM.search(chart)
     if not_oral_form and oral_form:  # 성상에 두 쪽 표현 다 있음 (예: '시럽이 든 앰플제')
@@ -134,7 +149,7 @@ def build_row(detail: dict, easy: dict | None, image_url: str | None, fetched_da
         "item_name": (detail.get("ITEM_NAME") or "").strip(),
         "ingredient_name": clean_ingredients(detail.get("MAIN_ITEM_INGR")),
         "company": text_or_none(detail.get("ENTP_NAME")),
-        "is_oral": guess_is_oral(detail.get("ITEM_NAME"), detail.get("CHART")),
+        "is_oral": None,  # 용법(usage_text)을 고른 뒤 아래에서 정합니다.
         "is_otc": {"일반의약품": True, "전문의약품": False}.get(detail.get("ETC_OTC_CODE")),
         "data_fetched_at": fetched_date,
     }
@@ -160,6 +175,7 @@ def build_row(detail: dict, easy: dict | None, image_url: str | None, fetched_da
             data_source="permit",
             source_updated_at=to_date(detail.get("CHANGE_DATE")),
         )
+    row["is_oral"] = guess_is_oral(detail.get("ITEM_NAME"), detail.get("CHART"), row["usage_text"])
     return row
 
 

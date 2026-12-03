@@ -58,6 +58,7 @@ services:
     volumes:
       - ./app:/app/app  # 로컬의 app 디렉토리를 컨테이너의 /app/app에 마운트(수정사항 즉시 반영)
       - static_volume:/app/templates
+      - upload_volume:/app/uploads  # 처방전 원본(LOCAL_UPLOAD_DIR=uploads). 정리 작업(cleanup)과 같은 볼륨
     restart: always
     ports:
       - "8000:8000"
@@ -68,6 +69,28 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # 3-1. 정리 작업 (10분마다 3시간 지난 미확정 처방전 만료·원본 삭제, #105)
+  # uvicorn 프로세스마다 돌면 세 번 실행되므로 같은 이미지로 이 작업만 따로 띄웁니다(ARCHITECTURE D4).
+  cleanup:
+    container_name: cleanup
+    image: ${DOCKER_USER}/${DOCKER_REPOSITORY}:app-${APP_VERSION}  # fastapi와 같은 이미지
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: uv run --no-sync python -m app.jobs.cleanup
+    volumes:
+      - ./app:/app/app
+      - upload_volume:/app/uploads  # fastapi가 저장한 원본을 지워야 하므로 같은 볼륨
+    restart: always
+    networks:
+      - ws
+    depends_on:
+      db:
+        condition: service_healthy
+      fastapi:
+        condition: service_started  # 같은 이미지를 fastapi가 먼저 빌드
 
   # 4. AI Worker (Model 학습 및 추론)
   ai-worker:
@@ -110,6 +133,7 @@ services:
 volumes:
   postgres_data:
   static_volume:
+  upload_volume:
 
 networks:
   ws:

@@ -1,0 +1,7 @@
+{
+  "case": 5,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"구지속편한내과\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l5\",\"drug_name\":\"란스톤엘에프디티정 30mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":14,\"instruction_text\":\"아침 식전 30분\"},{\"line_ref\":\"p1-l6\",\"drug_name\":\"모사프리드정 5mg\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":14,\"instruction_text\":\"식전 30분\"},{\"line_ref\":\"p1-l7\",\"drug_name\":\"하루날디정 0.2mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":14,\"instruction_text\":\"취침 전\"}]}"
+}

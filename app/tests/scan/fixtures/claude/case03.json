@@ -1,0 +1,7 @@
+{
+  "case": 3,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"달성가정의학과\",\"prescribed_date\":\"2026-11-20\",\"drugs\":[{\"line_ref\":\"p1-l4\",\"drug_name\":\"넥시움정 20mg\",\"dose_text\":\"1정\",\"times_per_day\":2,\"total_days\":14,\"instruction_text\":\"1일 2회 복용\"},{\"line_ref\":\"p1-l5\",\"drug_name\":\"무코스타정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":14,\"instruction_text\":\"식후 30분\"}]}"
+}
