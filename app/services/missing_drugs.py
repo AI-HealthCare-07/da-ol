@@ -46,6 +46,10 @@ _DRUG_WORD_RE = re.compile(
     r"(?P<strength>[\d.,/]+(?:mg|g|mL|ml|mcg|%|밀리그램|그램|밀리그람)?)?"
     r"(?:\(.*)?$"
 )
+# 제형 없이 끊긴 이름 앞부분(한글 2자 이상으로 시작, 한글·숫자만)과 제형만 있는 뒤 단어('정', '서방정').
+# 두 단어가 이렇게 나뉘었을 때만 붙여 봅니다('진료 예정'처럼 제형 아닌 단어는 붙이지 않음)
+_NAME_PART_RE = re.compile(r"^[가-힣]{2,}[가-힣\d]*$")
+_FORM_ONLY_RE = re.compile(rf"^(?:서방|장용|필름코팅)?(?:{_FORM_RE})(?:[\d.,/]+(?:mg|mcg|%))?(?:\(.*)?$")
 # 같은 줄의 용량·횟수·일수 단어
 _COUNT_WORD_RE = re.compile(r"^(?:\d+(?:[./]\d+)?(?:정|캡슐|포|mL|ml|cc|g|방울|회|일|T|C)|적당량)$", re.IGNORECASE)
 # 이름 바로 뒤에 떨어져 오는 함량 단어(5mg, 5/50mg, 0.15%). mL·g는 1회 용량(시럽 20mL 등)과 헷갈려 뺌
@@ -64,15 +68,21 @@ def _drug_name_in(line: OcrLine) -> str | None:
     """줄에서 약 이름을 찾습니다. 같은 줄에 용량·횟수·일수 단어가 없으면 약 줄로 보지 않습니다."""
     words = [w.text for w in line.words]
     for i, word in enumerate(words):
+        span = 1
         m = _DRUG_WORD_RE.match(word)
+        if not m and i + 1 < len(words) and _NAME_PART_RE.match(word) and _FORM_ONLY_RE.match(words[i + 1]):
+            # OCR이 이름을 띄어 읽은 경우('다올비타플러스 정', '타이레놀8시간이알 서방정', #67)
+            m = _DRUG_WORD_RE.match(word + words[i + 1])
+            span = 2
         if not m:
             continue
-        others = words[:i] + words[i + 1 :]
+        others = words[:i] + words[i + span :]
         if not any(_COUNT_WORD_RE.match(w) for w in others):
             continue
-        name = word
-        if not m.group("strength") and i + 1 < len(words) and _STRENGTH_WORD_RE.match(words[i + 1]):
-            name = f"{word} {words[i + 1]}"
+        name = " ".join(words[i : i + span])
+        nxt = i + span
+        if not m.group("strength") and nxt < len(words) and _STRENGTH_WORD_RE.match(words[nxt]):
+            name = f"{name} {words[nxt]}"
         return name
     return None
 
