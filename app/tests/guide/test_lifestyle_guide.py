@@ -67,6 +67,20 @@ def test_contraindication_card_comes_first_in_same_topic():
     assert [(c["drug_name"], c["is_contraindication"]) for c in cards] == [("가상정2", True), ("가상정1", False)]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("임부는 이 약을 복용하지 마십시오.", True),
+        ("임부는 이 약을 먹지 마십시오.", True),
+        ("임부는 이 약을 먹은 후 운전하지 마십시오.", False),
+    ],
+)
+def test_contraindication_from_easy_drug_sentence(text, expected):
+    # e약은요는 문단 제목이 없어서 문장으로 금기 판단
+    cards = build_cards([drug(1, text, DrugDataSource.EASY_DRUG)], ["임신·수유", "공통"])
+    assert cards[0]["is_contraindication"] is expected
+
+
 def test_no_lines_no_cards():
     assert build_cards([drug(1, "1. 일반적 주의\n1) 정해진 용법을 지킬 것.")], TOPICS) == []
 
@@ -112,10 +126,20 @@ def test_apply_llm_text_and_content():
     "llm_text",
     [
         "JSON이 아님",
-        # LLM이 특정카드(l2) 누락
+        # LLM이 특정 카드(l2) 누락
         json.dumps({"items": [{"item_id": "l1", "text": "-", "my_situation": None}]}),
-        # LLM이 없는 카드(l2) 임의 생성
+        # LLM이 없는 카드(l9) 임의 생성
         json.dumps({"items": [{"item_id": "l9", "text": "-", "my_situation": None}]}),
+        # LLM이 같은 카드(l1)를 두 번 작성
+        json.dumps(
+            {
+                "items": [
+                    {"item_id": "l1", "text": "-", "my_situation": None},
+                    {"item_id": "l1", "text": "-", "my_situation": None},
+                    {"item_id": "l2", "text": "-", "my_situation": None},
+                ]
+            }
+        ),
     ],
 )
 def test_apply_llm_text_rejects_wrong_shape(llm_text):

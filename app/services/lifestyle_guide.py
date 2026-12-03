@@ -29,11 +29,11 @@ SOURCE_LABELS = {
     DrugDataSource.PERMIT: "의약품 제품 허가정보",
 }
 
-# 금기 줄: 허가정보 '투여하지 말 것' 문단이거나, e약은요 "복용하지 마십시오" 같은 문장 (명세 7-1 is_contraindication)
+# 금기 줄: 허가정보 '투여하지 말 것' 문단이거나, e약은요 "복용하지·먹지 마십시오" 같은 문장 (명세 7-1 is_contraindication)
 CONTRA_SECTION = re.compile(r"투여하지\s?말")
-CONTRA_TEXT = re.compile(r"(복용|투여|사용)하지\s?(마|말)")
+CONTRA_TEXT = re.compile(r"(복용하|투여하|사용하|먹)지\s?(마|말)")
 
-# LLM에 알려 줄 회원 상황. 숫자는 넣지 않습니다(검사애서 '회' 같은 단위의 앞 숫자를 제외시킴).
+# LLM에 알려 줄 회원 상황. 약 용량·횟수 숫자는 넣지 않습니다(검사에서 '회' 같은 단위의 앞 숫자를 제외시킴).
 TOPIC_SITUATIONS = {
     "음주": "술을 마신다고 입력함",
     "흡연": "담배를 피운다고 입력함",
@@ -144,10 +144,11 @@ def lifestyle_schema() -> dict:
 def apply_llm_text(cards: list[dict[str, Any]], llm_text: str) -> None:
     """LLM이 쓴 text·my_situation을 카드에 붙입니다. 공통 카드의 my_situation은 LLM 값과 상관없이 None."""
     try:
-        written = {row["item_id"]: row for row in json.loads(llm_text)["items"]}
+        rows = json.loads(llm_text)["items"]
+        written = {row["item_id"]: row for row in rows}
     except (ValueError, KeyError, TypeError) as e:
         raise LifestyleFormatError(type(e).__name__) from None
-    if set(written) != {c["item_id"] for c in cards}:
+    if len(rows) != len(cards) or set(written) != {c["item_id"] for c in cards}:
         raise LifestyleFormatError("item_id mismatch")
     for card in cards:
         row = written[card["item_id"]]
