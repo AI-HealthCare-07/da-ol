@@ -7,6 +7,7 @@ import { KakaoCallbackPage, LoginPage } from "@/pages/login";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
 import { MedItemPage, MedsPage } from "@/pages/meds";
+import { ScanPage, ScanUploadPage } from "@/pages/scan";
 import Placeholder from "@/shared/ui/Placeholder";
 
 // 화면 번호는 와이어프레임(docs/planning/daol_wireframe.md) 기준
@@ -35,9 +36,9 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 탭 없음
         children: [
-          { path: "/register", element: <Placeholder code="B-1" title="처방 등록" />, handle: { title: "처방 등록", hideChat: true } },
+          { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true } }, // B-1-1
           { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true } }, // B-1-3
-          { path: "/scans/:scanId", element: <Placeholder code="B-2" title="인식 결과 확인" />, handle: { title: "인식 결과 확인" } },
+          { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
           { path: "/meds/items/:itemId", element: <MedItemPage />, handle: { title: "약 상세" } },  // C-2
           { path: "/guides/:prescriptionId", element: <Placeholder code="D-2" title="가이드" />, handle: { title: "가이드" } },
