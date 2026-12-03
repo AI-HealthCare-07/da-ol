@@ -226,5 +226,16 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) ->
     - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
     - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
     """
-    # TODO: 실제 판정 로직은 바로 다음 커밋에서 채웁니다 (Draft PR 선공유용 틀)
-    return FlowerJudged(bloomed=False, just_bloomed=False)
+    statuses = await (
+        IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
+        .using_db(conn)
+        .values_list("status", flat=True)
+    )
+    if not statuses or any(status != IntakeStatus.TAKEN for status in statuses):
+        await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).delete()
+        return FlowerJudged(bloomed=False, just_bloomed=False)
+
+    exists = await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).exists()
+    if not exists:
+        await DailyFlower.create(user_id=user_id, log_date=log_date, using_db=conn)
+    return FlowerJudged(bloomed=True, just_bloomed=not exists)
