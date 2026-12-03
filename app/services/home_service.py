@@ -12,7 +12,7 @@ from tortoise.functions import Count
 
 from app.core import config
 from app.dtos.home import GeneratingGuide, HomeResponse, HomeSlot, NextDose, SlotStatus, WeekDay
-from app.dtos.intake import IntakeSlot
+from app.dtos.intake import IntakeItem, IntakeSlot
 from app.models.enums import DoseConditionType, GuideStatus, IntakeStatus, MealType
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
@@ -29,6 +29,11 @@ SLOT_LABELS: dict[str, str] = {
     BEDTIME: "취침 전",
 }
 MEAL_TIMINGS = {DoseConditionType.BEFORE_MEAL.value, DoseConditionType.AFTER_MEAL.value}
+TIMING_LABELS: dict[str, str] = {
+    DoseConditionType.BEFORE_MEAL.value: "식전",
+    DoseConditionType.AFTER_MEAL.value: "식후",
+}
+GROUP_MINUTES = 30  # 같은 끼니·식전/식후 회차를 한 칸으로 묶는 간격 (REQ-MED-009 묶음 규칙)
 
 
 async def get_home(
@@ -46,7 +51,8 @@ async def get_home(
 
     is_today = log_date == today
     kinds = await _slot_kinds(conn, user_id, log_date)
-    slots = [_home_slot(slot, kinds, is_today=is_today, now_hm=now.strftime("%H:%M")) for slot in daily.slots]
+    now_hm = now.strftime("%H:%M")
+    slots = [_home_slot(group, is_today=is_today, now_hm=now_hm) for group in group_slots(daily.slots, kinds)]
 
     return HomeResponse(
         date=log_date,
@@ -67,10 +73,62 @@ async def get_home(
 
 # ---- 칸 이름·상태 -----------------------------------------------------------------
 def slot_label(kinds: list[str | None]) -> str | None:
-    """칸 안 회차가 모두 같은 끼니면 아침·점심·저녁, 모두 취침 전이면 '취침 전', 섞이거나 모르면 None."""
-    if kinds and None not in kinds and len(set(kinds)) == 1:
-        return SLOT_LABELS[kinds[0]]  # type: ignore[index]
-    return None
+    """칸 안 회차가 모두 같은 끼니·식전/식후면 '아침 식후'처럼, 모두 취침 전이면 '취침 전', 섞이거나 모르면 None."""
+    if not kinds or None in kinds or len(set(kinds)) != 1:
+        return None
+    kind = kinds[0]
+    if kind == BEDTIME:
+        return SLOT_LABELS[BEDTIME]
+    meal, timing = kind.split(":")  # type: ignore[union-attr]
+    return f"{SLOT_LABELS[meal]} {TIMING_LABELS[timing]}"
+
+
+class SlotGroup:
+    """홈 약통 칸 하나로 묶인 회차들. 복용 기록 시각은 그대로 두고 보여 주는 칸만 묶습니다."""
+
+    def __init__(self, kind: str | None, first: str) -> None:
+        self.kind = kind
+        self.first = first  # 칸 시각(가장 이른 회차)
+        self.last = first  # '시간 지남' 기준(가장 늦은 회차)
+        self.items: list[IntakeItem] = []
+
+
+def _minutes(hm: str) -> int:
+    h, m = hm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def group_slots(slots: list[IntakeSlot], kinds: dict[int, str | None]) -> list[SlotGroup]:
+    """같은 끼니·식전/식후(취침 전은 하나)이고 칸의 첫 회차와 30분 이내인 회차를 한 칸으로 묶습니다.
+
+    - 고령 회원이 아침에 7:30·8:00·8:30을 따로 챙기지 않게, 같이 먹을 수 있는 약을 한 칸에 모읍니다(REQ-MED-009 묶음 규칙).
+    - 식전 약과 식후 약은 30분 이내여도 묶지 않습니다(식전 약은 효과 때문에 식전으로 처방됨). 30분을 넘으면 따로 칸.
+    - 끼니나 조건을 모르는 회차(kind None)는 묶지 않고 원래 시각 칸에 둡니다.
+    - 병용 주의(REQ-MED-007)는 2차라 아직 보지 않습니다.
+    """
+    groups: list[SlotGroup] = []
+    for slot in sorted(slots, key=lambda s: s.scheduled_time):
+        for item in slot.items:
+            kind = kinds.get(item.intake_id)
+            target = next(
+                (
+                    g
+                    for g in groups
+                    if g.kind == kind
+                    and (
+                        g.first == slot.scheduled_time
+                        if kind is None
+                        else _minutes(slot.scheduled_time) - _minutes(g.first) <= GROUP_MINUTES
+                    )
+                ),
+                None,
+            )
+            if target is None:
+                target = SlotGroup(kind, slot.scheduled_time)
+                groups.append(target)
+            target.last = slot.scheduled_time
+            target.items.append(item)
+    return sorted(groups, key=lambda g: g.first)
 
 
 def slot_status(statuses: list[str], scheduled_time: str, *, is_today: bool, now_hm: str) -> SlotStatus:
@@ -83,7 +141,7 @@ def slot_status(statuses: list[str], scheduled_time: str, *, is_today: bool, now
 
 
 async def _slot_kinds(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> dict[int, str | None]:
-    """{intake_id: 'breakfast' / 'lunch' / 'dinner' / 'bedtime' / None}. 칸 이름을 정하려고 회차 조건을 읽습니다."""
+    """{intake_id: 'breakfast:after_meal' 같은 '끼니:식전/식후' / 'bedtime' / None}. 칸을 묶고 이름을 정하려고 회차 조건을 읽습니다."""
     rows = await (
         IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
         .using_db(conn)
@@ -96,7 +154,7 @@ async def _slot_kinds(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> 
         if timing == DoseConditionType.BEDTIME.value:
             kinds[row["id"]] = BEDTIME
         elif timing in MEAL_TIMINGS and meal in SLOT_LABELS:
-            kinds[row["id"]] = meal
+            kinds[row["id"]] = f"{meal}:{timing}"
         else:
             kinds[row["id"]] = None
     return kinds
@@ -109,17 +167,18 @@ def _value(v: object) -> str | None:
     return str(getattr(v, "value", v))
 
 
-def _home_slot(slot: IntakeSlot, kinds: dict[int, str | None], *, is_today: bool, now_hm: str) -> HomeSlot:
+def _home_slot(group: SlotGroup, *, is_today: bool, now_hm: str) -> HomeSlot:
     return HomeSlot(
-        **slot.model_dump(),
-        slot_label=slot_label([kinds.get(i.intake_id) for i in slot.items]),
-        slot_status=slot_status([i.status for i in slot.items], slot.scheduled_time, is_today=is_today, now_hm=now_hm),
+        scheduled_time=group.first,
+        items=group.items,
+        slot_label=slot_label([group.kind]),
+        slot_status=slot_status([i.status for i in group.items], group.last, is_today=is_today, now_hm=now_hm),
     )
 
 
 def _next_dose(slots: list[HomeSlot], now_hm: str) -> NextDose | None:
     for slot in slots:  # 이미 시각 순
-        if slot.scheduled_time > now_hm and slot.slot_status != "done":
+        if slot.slot_status == "due":  # 오늘이고 칸의 마지막 회차 전, 다 먹지 않음
             return NextDose(scheduled_time=slot.scheduled_time, slot_label=slot.slot_label)
     return None
 
