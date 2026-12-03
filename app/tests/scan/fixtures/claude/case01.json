@@ -1,0 +1,7 @@
+{
+  "case": 1,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"다올내과의원\",\"prescribed_date\":\"2026-11-20\",\"drugs\":[{\"line_ref\":\"p1-l4\",\"drug_name\":\"아모잘탄정 5/50mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"아침 식후 30 분\"},{\"line_ref\":\"p1-l5\",\"drug_name\":\"리바로정 2mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"저녁 식후 30 분\"}]}"
+}
