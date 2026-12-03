@@ -576,7 +576,7 @@
             { "slot_no": 1, "condition_type": "after_meal", "meal": "breakfast", "offset_minutes": 30, "time_basis": "prescription", "calculated_time": "08:30:00", "status": "ok" }
           ]
         },
-       {
+        {
           "item_seq": "SEED_1006",
           "drug_name_raw": "무코스타정",
           "source_text": "무코스타정 1정 3회 30일 식후 30분",
