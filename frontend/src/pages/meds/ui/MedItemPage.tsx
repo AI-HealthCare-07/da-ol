@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { type SyntheticEvent, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient } from "@/shared/lib/drug";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
+import ScrollTopButton from "./ScrollTopButton";
 
 // C-2 약 상세 (REQ-MED-002, 명세 5장 GET /prescription-items/{prescription_item_id})
 
@@ -15,6 +16,20 @@ const INFO_SECTIONS = [
   ["side_effects", "주요 부작용"],
   ["storage_method", "보관법"],
 ] as const;
+
+const HEADER_HEIGHT = 56; // 상단 헤더(h-14). 펼친 섹션 제목 줄이 이 아래에 붙음
+
+/**
+ * 섹션을 접었을 때 제목 줄이 화면 위로 밀려나 있으면 제목이 보이는 곳으로 스크롤을 돌려줘요.
+ * 긴 원문 중간에서 접으면 화면이 아래쪽에 남아 방금 접은 곳을 잃어버리기 때문이에요.
+ * onToggle은 열고 닫힌 "뒤"에 불려서 open이 false면 방금 접은 것
+ */
+function keepSummaryInView(e: SyntheticEvent<HTMLDetailsElement>) {
+    const details = e.currentTarget;
+    if (details.open) return;
+    const top = details.getBoundingClientRect().top; // 화면 맨 위에서 섹션까지 거리(위로 밀려 있으면 음수)
+    if (top < HEADER_HEIGHT) window.scrollTo({ top: window.scrollY + top - HEADER_HEIGHT - 8, behavior: "smooth" });
+}
 
 export default function MedItemPage() {
     // 주소 /meds/items/62 → itemId = "62" (글자). 훅(use...)은 컴포넌트 맨 위에서만 부를 수 있어서 여기서 꺼내 둠
@@ -84,10 +99,15 @@ export default function MedItemPage() {
                             // <details>/<summary>: HTML 기본 접기·펼치기. useState 없이 summary를 누르면 열리고 닫힘
                             // summary에 flex를 주면 브라우저 기본 ▶ 표시가 사라져서 ▾를 직접 그림.
                             // group: 자식이 부모(details) 상태를 따라가게 하는 표시. 열리면(open) group-open:rotate-180으로 ▾를 뒤집음
-                            <details key={key} className="group mt-2 border-t border-line pt-2">
-                                <summary className="tap flex cursor-pointer items-center justify-between font-bold">
+                            // 펼치면 제목 줄이 sticky로 헤더(top-14) 바로 아래에 붙어 따라와서, 긴 원문 중간에서도 바로 접을 수 있음.
+                            // sticky는 부모(details) 안에서만 붙어 있어서 그 섹션을 다 내려가면 자연스럽게 같이 올라감. bg-white는 아래 글자가 비치지 않게
+                            <details key={key} className="group mt-2 border-t border-line pt-2" onToggle={keepSummaryInView}>
+                                <summary className="tap flex cursor-pointer items-center justify-between bg-white font-bold group-open:sticky group-open:top-14 group-open:z-[5]">
                                     {label}
-                                    <span aria-hidden className="text-ink-sub transition-transform group-open:rotate-180">▾</span> {/* aria-hidden: 화면 읽기 프로그램이 기호를 읽지 않게 */}
+                                    <span className="flex items-center gap-1 text-[14px] font-normal text-ink-sub">
+                                        <span className="hidden group-open:inline">접기</span> {/* 펼쳤을 때만 '접기' 글자 */}
+                                        <span aria-hidden className="text-base transition-transform group-open:rotate-180">▾</span> {/* aria-hidden: 화면 읽기 프로그램이 기호를 읽지 않게 */}
+                                    </span>
                                 </summary>
                                 <p className="mt-1 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
                             </details>
@@ -101,6 +121,8 @@ export default function MedItemPage() {
             ) : (
                 <p className="mt-5 rounded-2xl bg-white p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
             )}
+
+            <ScrollTopButton />
         </div>
     );
 }
