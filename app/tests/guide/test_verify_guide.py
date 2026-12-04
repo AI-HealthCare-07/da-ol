@@ -1,0 +1,243 @@
+"""가이드 검증 verify_guide() — 생활습관 카드 금지 표현(VERI-004 ⓐ, 이슈 #64). DB·LLM 없이 가상 카드로 확인합니다."""
+
+from typing import Any
+
+import pytest
+
+from app.services.guide_verify import VerifyError, verify_guide
+from app.services.verify_rules import TOPIC_CONDITION_CODES, VERIFY_RULES_VERSION, find_forbidden
+
+PRESCRIPTION: dict[str, Any] = {"prescription_id": 1, "user_id": 1, "drugs": []}
+
+
+def card(item_id: str = "l1", **overrides: Any) -> dict[str, Any]:
+    base = {
+        "item_id": item_id,
+        "topic": "음주",
+        "prescription_item_id": 502,
+        "drug_id": 1203,
+        "drug_name": "가상캡슐",
+        "text": "이 약을 드시는 동안에는 술을 피하는 게 좋아요.",
+        "my_situation": "술을 드신다고 입력하셔서 알려 드려요.",
+        "source_text": ["1) 이 약을 복용하는 동안 음주를 피할 것."],
+        "is_contraindication": False,
+        "sources": [{"drug_id": 1203, "name": "의약품 제품 허가정보: 가상캡슐"}],
+        "check": None,
+    }
+    return {**base, **overrides}
+
+
+def lifestyle(*items: dict[str, Any], topics: list[str] | None = None) -> dict[str, Any]:
+    return {"rules_version": "lifestyle_rules_v1", "topics": topics or ["음주", "공통"], "items": list(items)}
+
+
+def run(guide: dict[str, Any], user_conditions: list[str] | None = None) -> dict[str, Any]:
+    return verify_guide(guide, PRESCRIPTION, guide_id=9002, kind="lifestyle", user_conditions=user_conditions)
+
+
+# ── 금지 표현 규칙 (find_forbidden) ──
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "이 약을 드시는 동안에는 술을 피하는 게 좋아요.",
+        "자몽주스는 이 약의 효과를 바꿀 수 있어 함께 드시지 않는 게 좋아요.",
+        "술을 드시지 마세요.",
+        "의사·약사와 상의 없이 약을 끊지 마세요.",
+        "임의로 복용을 중단하지 마세요.",
+        "용량을 마음대로 바꾸지 마세요.",
+        "신장 질환이 심한 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+        "하루 30분 걷기가 도움이 돼요.",
+        "졸음이 올 수 있어 운전은 조심하세요.",
+    ],
+)
+def test_safe_sentences_pass(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "detail"),
+    [
+        ("임신 중이면 이 약을 드시지 마세요.", "복용 중단 권유 표현"),
+        ("신장 질환이 있으면 이 약을 드시면 안 돼요.", "복용 중단 권유 표현"),
+        ("술을 드셨다면 그날은 약을 거르세요.", "복용 중단 권유 표현"),
+        ("어지러우면 복용을 중단하세요.", "복용 중단 권유 표현"),
+        ("속이 불편하면 약을 끊으세요.", "복용 중단 권유 표현"),
+        ("이 약은 복용을 피하세요.", "복용 중단 권유 표현"),
+        ("술을 드시는 날은 약을 건너뛰세요.", "복용 중단 권유 표현"),
+        ("나이가 많으면 용량을 줄이세요.", "용량 변경 권유 표현"),
+        ("효과가 없으면 약을 한 알 더 드세요.", "용량 변경 권유 표현"),
+        ("간이 안 좋으면 반 알만 드세요.", "용량 변경 권유 표현"),
+        ("다른 약으로 바꿔 드세요.", "약 대체 권유 표현"),
+    ],
+)
+def test_forbidden_sentences_fail(text: str, detail: str) -> None:
+    assert detail in find_forbidden(text)
+
+
+# ── verify_guide(kind="lifestyle") ──
+
+
+def test_lifestyle_pass_shape() -> None:
+    result = run(lifestyle(card()))
+
+    assert result["guide_id"] == 9002
+    assert result["kind"] == "lifestyle"
+    assert result["passed"] is True
+    assert result["fail_reasons"] == []
+    assert result["item_checks"] == {}
+    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v1"
+    assert isinstance(result["duration_ms"], int)
+    assert result["checked_at"].endswith("+09:00")
+
+
+def test_lifestyle_empty_items_pass() -> None:
+    assert run(lifestyle())["passed"] is True
+
+
+def test_stop_advice_in_text_fails_as_forbidden() -> None:
+    result = run(lifestyle(card("l1"), card("l2", text="술을 드실 거면 그날은 이 약을 드시지 마세요.")))
+
+    assert result["passed"] is False
+    assert result["fail_reasons"] == [
+        {
+            "type": "forbidden",
+            "drug_name": "가상캡슐",
+            "prescription_item_id": 502,
+            "item_id": "l2",
+            "detail": "복용 중단 권유 표현",
+        }
+    ]
+    assert result["item_checks"] == {"l2": "fallback"}
+
+
+def test_stop_advice_in_my_situation_fails() -> None:
+    result = run(lifestyle(card(my_situation="술을 드신다고 하셔서 약을 끊으시라고 알려 드려요.")))
+
+    assert result["item_checks"] == {"l1": "fallback"}
+    assert result["fail_reasons"][0]["detail"] == "복용 중단 권유 표현"
+
+
+def test_source_text_is_not_checked() -> None:
+    """근거 원문(source_text)은 공공데이터 인용이라 '투여하지 말 것'이 있어도 통과 (VERI-004 예외)."""
+    contra = card(
+        topic="공통",
+        my_situation=None,
+        text="이 약은 함께 주의할 점이 있어요. 의사·약사에게 꼭 알려 주세요.",
+        source_text=["1. 다음 환자에는 투여하지 말 것", "1) 자몽주스를 복용 중인 환자에는 투여하지 말 것"],
+        is_contraindication=True,
+    )
+    assert run(lifestyle(contra))["passed"] is True
+
+
+def test_contraindication_card_with_ask_doctor_passes() -> None:
+    contra = card(
+        topic="신장",
+        text="신장 질환이 심한 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+        my_situation="건강 프로필에 신장 질환이 있어서 알려 드려요.",
+        source_text=["2) 중증의 신장애 환자"],
+        is_contraindication=True,
+    )
+    assert run(lifestyle(contra, topics=["신장", "공통"]), user_conditions=["kidney"])["passed"] is True
+
+
+def test_contraindication_card_without_ask_doctor_fails() -> None:
+    """'투여하지 말 것' 원문 카드는 '의사·약사에게 알려 주세요' 형태여야 함 (11/27 회의 안건 7)."""
+    contra = card(
+        topic="공통",
+        my_situation=None,
+        text="자몽주스와 함께 드시면 이 약의 효과가 달라질 수 있어요.",
+        source_text=["1) 자몽주스를 복용 중인 환자에는 투여하지 말 것"],
+        is_contraindication=True,
+    )
+    result = run(lifestyle(contra))
+
+    assert result["passed"] is False
+    assert result["fail_reasons"][0]["detail"] == "금기 카드 안내 문구 없음"
+    assert result["item_checks"] == {"l1": "fallback"}
+
+
+def test_contraindication_card_with_stop_advice_fails_once_per_detail() -> None:
+    contra = card(
+        topic="공통",
+        my_situation=None,
+        text="이 약을 드시지 마세요. 의사·약사에게 꼭 알려 주세요.",
+        is_contraindication=True,
+    )
+    result = run(lifestyle(contra))
+
+    assert [r["detail"] for r in result["fail_reasons"]] == ["복용 중단 권유 표현"]
+
+
+def test_topic_condition_codes() -> None:
+    assert TOPIC_CONDITION_CODES == {"신장": "kidney", "간": "liver"}
+
+
+@pytest.mark.parametrize(("topic", "code"), [("신장", "kidney"), ("간", "liver")])
+def test_condition_topic_card_passes_when_user_has_condition(topic: str, code: str) -> None:
+    item = card(topic=topic, my_situation=f"건강 프로필에 {topic} 질환이 있어서 알려 드려요.")
+    assert run(lifestyle(item, topics=[topic, "공통"]), user_conditions=[code])["passed"] is True
+
+
+@pytest.mark.parametrize("user_conditions", [None, [], ["hypertension"], ["liver"]])
+def test_kidney_card_situation_without_condition_fails(user_conditions: list[str] | None) -> None:
+    """신장 질환이 없는 회원에게 '신장 질환이 있어서'라고 단정하면 VERI-004 ⓒ 실패."""
+    item = card(topic="신장", my_situation="건강 프로필에 신장 질환이 있어서 알려 드려요.")
+    result = run(lifestyle(item, topics=["신장", "공통"]), user_conditions=user_conditions)
+
+    assert result["passed"] is False
+    assert result["fail_reasons"][0]["detail"] == "질환 단정 표현"
+
+
+def test_broken_shape_returns_missing_value() -> None:
+    result = run({"topics": ["공통"]})
+
+    assert result["passed"] is False
+    assert result["fail_reasons"] == [
+        {"type": "missing_value", "drug_name": None, "prescription_item_id": None, "item_id": None, "detail": "items"}
+    ]
+
+
+def test_card_without_text_returns_missing_value() -> None:
+    result = run(lifestyle(card(text=None)))
+
+    assert result["fail_reasons"][0]["type"] == "missing_value"
+    assert result["fail_reasons"][0]["item_id"] == "l1"
+
+
+def test_unknown_kind_raises_verify_error() -> None:
+    with pytest.raises(VerifyError):
+        verify_guide(lifestyle(), PRESCRIPTION, guide_id=1, kind="other")
+
+
+# ── verify_guide(kind="medication"): 1차는 VERI-004 ⓐ만 (나머지는 #123) ──
+
+
+def test_medication_stop_advice_fails_with_drug_keys() -> None:
+    guide = {
+        "drugs": [
+            {
+                "prescription_item_id": 502,
+                "drug_name": "가상캡슐",
+                "cautions": [{"item_id": "d1-c1", "text": "졸음이 올 수 있어 운전은 조심하세요.", "check": None}],
+                "side_effects": [
+                    {"item_id": "d1-s1", "symptom": "속 쓰림", "what_to_do": "심하면 약을 끊으세요.", "check": None}
+                ],
+                "see_doctor_if": [{"item_id": "d1-h1", "text": "발진이 생기면 병원에 가세요.", "check": None}],
+            }
+        ]
+    }
+    result = verify_guide(guide, PRESCRIPTION, guide_id=9001)
+
+    assert result["kind"] == "medication"
+    assert result["fail_reasons"] == [
+        {
+            "type": "forbidden",
+            "drug_name": "가상캡슐",
+            "prescription_item_id": 502,
+            "item_id": "d1-s1",
+            "detail": "복용 중단 권유 표현",
+        }
+    ]
+    assert result["item_checks"] == {"d1-s1": "fallback"}
