@@ -333,3 +333,74 @@ def test_dose_number_in_guide_but_not_easy_text() -> None:
     entry = guide_drug(1, AMLO, cautions=["하루 2회 이상 드시지 않게 해 주세요."], with_how_to_take=True)
     result = run(medication(entry, guide_drug(2, ATOR)))
     assert reasons(result) == [("forbidden", "d1-c1", "약 용량·횟수 숫자")]
+
+
+# ── #180 리뷰 반영 ──
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "고령자는 몸의 기능이 떨어져 있어서 이상 반응이 나타나면 양을 줄이는 등 주의가 필요해요.",  # 생활습관 case01 l3
+        "양을 늘려 드세요.",
+        "어지러우면 감량해 보세요.",
+    ],
+)
+def test_dose_amount_change_fails(text: str) -> None:
+    assert "용량 변경 권유 표현" in find_forbidden(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["짠 음식의 양을 줄여 보세요.", "술 양을 줄여 주세요.", "운동량을 늘려 보세요.", "체중 감량을 목표로 해 보세요."],
+)
+def test_food_amount_change_passes(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("선택적 COX-2 저해제 등 소염진통제를 드시는 분은 알려 주세요.", ["저해제", "소염진통제"]),
+        ("이뇨제를 함께 드시면", ["이뇨제"]),
+        ("홍삼이나 비타민제를 드시면", ["홍삼", "비타민"]),
+    ],
+)
+def test_drug_class_names_fail(text: str, found: list[str]) -> None:
+    assert find_unknown_drugs(text, allowed_drug_names(prescription()["drugs"])) == found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "비타민 K가 많은 채소를 갑자기 많이 드시지 마세요.",  # 음식 성분
+        "실린더처럼 생긴 통에 넣어 두세요.",  # 성분 끝말 '실린' 뒤에 조사가 아닌 한글
+    ],
+)
+def test_not_drug_names_pass(text: str) -> None:
+    assert find_unknown_drugs(text, allowed_drug_names(prescription()["drugs"])) == []
+
+
+def test_warfarin_with_vitamin_k_finds_only_warfarin() -> None:
+    text = "와파린을 드시는 분은 비타민 K가 많은 채소를 갑자기 많이 드시지 마세요."
+    assert find_unknown_drugs(text, allowed_drug_names(prescription()["drugs"])) == ["와파린"]
+    rx = prescription(confirmed_drug(504, "가상와파린정", drug_id=1304, ingredient="와파린나트륨"))
+    assert find_unknown_drugs(text, allowed_drug_names(rx["drugs"])) == []
+
+
+def test_drug_class_in_prescription_allowed() -> None:
+    rx = prescription(confirmed_drug(505, "가상소염진통제정", drug_id=1305, ingredient=None))
+    assert find_unknown_drugs("소염진통제를 드시는 동안", allowed_drug_names(rx["drugs"])) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "술은 간에 부담을 줄 수 있으니 줄이는 게 좋아요.",
+        "혈압이 높아질 수 있으니 짠 음식은 피하세요.",
+        "신장 기능이 떨어질 수 있어서 물을 충분히 드세요.",
+    ],
+)
+def test_condition_possibility_sentences_pass(text: str) -> None:
+    """'~할 수 있으니'는 가능성 안내라 질환 단정이 아님 (#180 유정님 리뷰)."""
+    assert find_condition_assertions(text, set()) == []

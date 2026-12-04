@@ -54,6 +54,14 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             + _NOT_FORBIDDING
         ),
     ),
+    # "양을 줄이는"은 문장 처음이거나 '~면·고·서·니' 뒤일 때만. "짠 음식의 양을 줄여"·"술 양을 줄여"는 통과 (#180 리뷰)
+    (
+        DOSE_CHANGE_ADVICE,
+        re.compile(
+            r"(?:^|[.!?]\s*|(?:면|고|서|니)\s+)양(?:을|를)?\s*(?:줄이|줄여|늘리|늘려|바꾸|바꿔)" + _NOT_FORBIDDING
+        ),
+    ),
+    (DOSE_CHANGE_ADVICE, re.compile(r"(?<!체중\s)(?<!체중)(?:감량|증량)" + _NOT_FORBIDDING)),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?:한|두|세|1|2|3)\s*(?:알|정|캡슐|포)\s*(?:씩\s*)?더\s*(?:드|복용|먹)")),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?:반|절반|반\s*알|반\s*정)\s*(?:알|정)?\s*만\s*(?:드|복용|먹)")),
     # 약 대체: "다른 약으로 바꿔 드세요", "다른 약을 대신 드세요". "다른 약을 드시고 있으면"은 통과
@@ -79,12 +87,25 @@ INGREDIENT_STEMS = (
     "파린", "그렐", "록사반", "가트란", "세미드", "티아지드", "아제핀", "제팜", "졸람", "트립탄", "솔론",
     "스피린", "디곡신", "인슐린", "피브레이트", "리튬",
 )  # fmt: skip
+# 약 종류 이름 끝말. "소염진통제", "COX-2 저해제" (#180 리뷰)
+DRUG_CLASS_SUFFIXES = (
+    "소염진통제", "진통제", "소염제", "해열제", "이뇨제", "저해제", "차단제", "억제제", "항생제", "수면제", "안정제",
+    "항응고제",
+)  # fmt: skip
 SUPPLEMENTS = (
     "홍삼", "인삼", "오메가3", "오메가-3", "비타민", "유산균", "프로바이오틱스", "루테인", "글루코사민",
     "밀크씨슬", "은행잎", "쏘팔메토", "크릴오일", "코엔자임", "세인트존스워트", "녹용", "한약",
 )  # fmt: skip
-_STEM_WORD = re.compile(r"[가-힣A-Za-z]*(?:" + "|".join(INGREDIENT_STEMS) + r")")
-_SUPPLEMENT_WORD = re.compile("|".join(re.escape(s) for s in sorted(SUPPLEMENTS, key=len, reverse=True)))
+# 끝말 바로 뒤에 한글이 오면 조사일 때만 약 이름으로 봐요. "실린더"는 통과 (#180 리뷰)
+_AFTER_NAME = r"(?:(?![가-힣])|(?=[을를은는이가도과와의에만]))"
+_STEM_WORD = re.compile(r"[가-힣A-Za-z]*(?:" + "|".join(INGREDIENT_STEMS) + r")" + _AFTER_NAME)
+_CLASS_SUFFIX_WORD = re.compile(r"[가-힣]*(?:" + "|".join(DRUG_CLASS_SUFFIXES) + r")" + _AFTER_NAME)
+# "비타민 K가 많은 채소"는 음식 성분이라 빼요(와파린 식단 카드, #180 리뷰)
+_SUPPLEMENT_WORD = re.compile(
+    "|".join(
+        re.escape(s) + (r"(?!\s*[Kk])" if s == "비타민" else "") for s in sorted(SUPPLEMENTS, key=len, reverse=True)
+    )
+)
 # "피브레이트계 약물", "니코틴산 계열". "같은 계열"·"이 계열" 같은 말은 빼요
 _CLASS_WORD = re.compile(r"([가-힣A-Za-z]+)(계\s*(?=약)|\s*계열)")
 _CLASS_EXCLUDE = {"같은", "이", "그", "다른", "어떤", "비슷한", "해당", "동일", "동일한"}
@@ -113,6 +134,8 @@ def find_unknown_drugs(text: str | None, allowed: list[str]) -> list[str]:
     found: list[tuple[int, str]] = []
     for match in _STEM_WORD.finditer(text):
         found.append((match.start(), match.group(0)))
+    for match in _CLASS_SUFFIX_WORD.finditer(text):
+        found.append((match.start(), match.group(0)))
     for match in _SUPPLEMENT_WORD.finditer(text):
         found.append((match.start(), match.group(0)))
     for match in _CLASS_WORD.finditer(text):
@@ -135,8 +158,9 @@ CONDITION_WORDS: dict[str, str] = {
     "kidney": r"신장\s*(?:질환|장애|기능)|콩팥|신부전|신기능",
     "liver": r"(?<![가-힣])간\s*(?:질환|장애|기능|경변|염)|(?<![가-힣])간이\s|(?<![가-힣])간에\s",
 }
-# 회원이 그 질환을 가졌다고 말하는 끝말. "~이 있는 분은", "~이 있었던 분" 같은 일반 문장은 걸리지 않아요
-_ASSERTION = r"[^.!?\n]{0,12}?(?:있으시니|있으셔서|있으시므로|있으시기\s*때문|있으신데|있어서|있으니|있으므로|앓고\s*계시|앓고\s*계셔)"
+# 회원이 그 질환을 가졌다고 말하는 끝말. "~이 있는 분은", "~이 있었던 분" 같은 일반 문장은 걸리지 않아요.
+# "~할 수 있으니"·"~할 수 있어서"는 가능성을 말하는 일반 안내라 앞이 '수'면 빼요 (#180 유정님 리뷰)
+_ASSERTION = r"[^.!?\n]{0,12}?(?<!수\s)(?<!수)(?:있으시니|있으셔서|있으시므로|있으시기\s*때문|있으신데|있어서|있으니|있으므로|앓고\s*계시|앓고\s*계셔)"
 _CONDITION_PATTERNS = {code: re.compile(f"(?:{words}){_ASSERTION}") for code, words in CONDITION_WORDS.items()}
 
 

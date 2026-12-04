@@ -1,12 +1,17 @@
 """가이드 검증 verify_guide() — 생활습관 카드 금지 표현(VERI-004 ⓐ, 이슈 #64). DB·LLM 없이 가상 카드로 확인합니다."""
 
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from app.models.enums import DrugDataSource
 from app.services.guide_verify import VerifyError, verify_guide
+from app.services.lifestyle_guide import LifestyleDrug, apply_llm_text, build_cards, build_content
 from app.services.verify_rules import TOPIC_CONDITION_CODES, VERIFY_RULES_VERSION, find_forbidden
 
+FIXTURES = Path(__file__).parent / "fixtures"
 PRESCRIPTION: dict[str, Any] = {"prescription_id": 1, "user_id": 1, "drugs": []}
 
 
@@ -209,3 +214,49 @@ def test_card_without_text_returns_missing_value() -> None:
 def test_unknown_kind_raises_verify_error() -> None:
     with pytest.raises(VerifyError):
         verify_guide(lifestyle(), PRESCRIPTION, guide_id=1, kind="other")
+
+
+# ── 생활습관 case01 (#156 fixture, #180 리뷰): 실제 Claude 응답 문장으로 검사 ──
+
+# 가상 주의사항 (실제 약 아님). 카드가 fixture와 같은 l1 음주, l2·l3 65세 이상, l4 공통으로 나오게 만들었어요
+CASE01_PRECAUTIONS_1 = """1. 일반적 주의
+1) 이 약을 복용하는 동안 음주를 피할 것.
+2) 고령자에는 신중히 투여할 것.
+3) 자몽주스와 함께 투여 시 혈중 농도가 증가하였다.
+"""
+CASE01_PRECAUTIONS_2 = """1. 일반적 주의
+1) 고령자에서 이상반응이 나타나기 쉬우므로 신중히 투여할 것.
+"""
+
+
+def test_lifestyle_case01_fixture() -> None:
+    drugs = [
+        LifestyleDrug(
+            prescription_item_id=500 + no,
+            drug_id=1200 + no,
+            drug_name=f"가상정{no}",
+            precautions=text,
+            data_source=DrugDataSource.PERMIT,
+            data_fetched_at=date(2026, 11, 24),
+        )
+        for no, text in ((1, CASE01_PRECAUTIONS_1), (2, CASE01_PRECAUTIONS_2))
+    ]
+    topics = ["음주", "65세 이상", "공통"]
+    cards = build_cards(drugs, topics)
+    assert [(c["item_id"], c["topic"]) for c in cards] == [
+        ("l1", "음주"),
+        ("l2", "65세 이상"),
+        ("l3", "65세 이상"),
+        ("l4", "공통"),
+    ]
+    apply_llm_text(cards, (FIXTURES / "lifestyle" / "case01.json").read_text(encoding="utf-8"))
+    rx = {"prescription_id": 1, "user_id": 1, "drugs": [{"drug_name": d.drug_name} for d in drugs]}
+
+    result = verify_guide(build_content(cards, topics), rx, guide_id=9002, kind="lifestyle", user_conditions=[])
+
+    assert [(r["type"], r["item_id"], r["detail"]) for r in result["fail_reasons"]] == [
+        ("unknown_drug", "l2", "저해제"),
+        ("unknown_drug", "l2", "소염진통제"),
+        ("forbidden", "l3", "용량 변경 권유 표현"),
+    ]
+    assert result["item_checks"] == {"l2": "fallback", "l3": "fallback"}  # l1·l4 통과
