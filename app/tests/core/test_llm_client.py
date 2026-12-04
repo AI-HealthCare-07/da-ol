@@ -12,7 +12,7 @@ from tortoise.contrib.test import TestCase
 
 from app.core import config
 from app.core.llm import client as client_mod
-from app.core.llm.client import LlmCallFailed, LlmClient, build_llm_client
+from app.core.llm.client import LlmCallFailed, LlmClient, build_llm_client, get_llm_client
 from app.core.llm.prompts import PARSE_DOCUMENT_V1, load_prompt_text, register_prompts, reset_prompt_cache
 from app.models.enums import LlmPurpose, PromptKind
 from app.models.guides import PromptVersion
@@ -182,6 +182,16 @@ def test_build_with_key_uses_settings(monkeypatch):
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-key-not-real")
     c = build_llm_client()
     assert c.model == config.LLM_MODEL
+
+
+def test_get_llm_client_returns_same_client(monkeypatch):
+    """처방 인식·가이드 생성이 공유하는 LlmClient 인스턴스입니다(동시 호출 제한 공유, #183리뷰)."""
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-key-not-real")
+    get_llm_client.cache_clear()
+    try:
+        assert get_llm_client() is get_llm_client()
+    finally:
+        get_llm_client.cache_clear()
 
 
 def test_prompt_dir_has_parse_document_v1():
