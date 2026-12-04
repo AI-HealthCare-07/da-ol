@@ -16,6 +16,23 @@ from app.services import intake_service
 from app.services.prescription_service import create_prescription, recalculate_schedule
 
 
+class _SlowBulkCreate:
+    """기록을 넣기 직전에 잠깐 멈춰, 두 요청이 반드시 겹치게 만든다(교착 재현용)."""
+
+    def __enter__(self):
+        self._orig = IntakeLog.bulk_create
+
+        async def slow(*args, **kwargs):
+            await asyncio.sleep(0.5)
+            return await self._orig(*args, **kwargs)
+
+        IntakeLog.bulk_create = slow  # type: ignore[method-assign]
+        return self
+
+    def __exit__(self, *exc):
+        IntakeLog.bulk_create = self._orig  # type: ignore[method-assign]
+
+
 def _drug_payload(
     *,
     start_date: str,
@@ -140,10 +157,12 @@ class TestPrescriptionConcurrency(TruncationTestCase):
                 await recalculate_schedule(conn, item.id, now=eight_pm)
 
         async def run_check():
+            await asyncio.sleep(0.1)
             async with in_transaction() as conn:
                 await intake_service.update_intake(conn, user.id, log.id, "taken", now=eight_pm)
 
-        results = await asyncio.gather(run_recalc(), run_check(), return_exceptions=True)
+        with _SlowBulkCreate():
+            results = await asyncio.gather(run_recalc(), run_check(), return_exceptions=True)
         for res in results:
             assert res is None or isinstance(res, intake_service.IntakeNotFoundError)
 
@@ -165,5 +184,6 @@ class TestPrescriptionConcurrency(TruncationTestCase):
                     now=now,
                 )
 
-        results = await asyncio.gather(save(), save(), return_exceptions=True)
+        with _SlowBulkCreate():
+            results = await asyncio.gather(save(), save(), return_exceptions=True)
         assert results == [None, None]

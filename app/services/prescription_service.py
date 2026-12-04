@@ -332,12 +332,12 @@ async def create_prescription(
     now: datetime | None = None,
 ) -> PrescriptionCreated:
     """처방 저장 → 시간표 계산 → 복용 기록 생성 → (OCR이면) 문서 확정 → 가이드 행 생성을
-        부른 쪽의 트랜잭션(`conn`)에서 처리합니다.
+    부른 쪽의 트랜잭션(`conn`)에서 처리합니다.
 
     - 커밋하지 않습니다. 부른 API가 `async with in_transaction() as conn:` 블록으로 커밋합니다(4-9 #22).
     - 입력이 틀리면 `PrescriptionValidationError`, 없는 약이면 `AppError(DRUG_NOT_FOUND)`,
-          직접 입력인데 종료일이 지났으면 `AppError(PRESCRIPTION_ALREADY_ENDED)`,
-          `medical_document_id`가 내 `ocr_done` 문서가 아니면 `AppError(DOCUMENT_NOT_READY)`(409)를 던집니다.
+      직접 입력인데 종료일이 지났으면 `AppError(PRESCRIPTION_ALREADY_ENDED)`,
+      `medical_document_id`가 내 `ocr_done` 문서가 아니면 `AppError(DOCUMENT_NOT_READY)`(409)를 던집니다.
     - 가이드 생성 작업은 `background_tasks`에 등록되어 응답을 보낸 뒤(커밋 뒤) 실행됩니다(7-7).
     """
     manual = source == PrescriptionSource.MANUAL.value
@@ -633,10 +633,10 @@ async def recalculate_schedule(
     - 조건 값은 부른 API(PATCH /dose-conditions, 채민)가 먼저 저장합니다. 이 함수는 저장된 조건을 읽기만 합니다.
     - 지금 이후 pending만 지우고 다시 만듭니다. taken·missed와 지난 기록은 그대로 둡니다.
     - 같은 회차·같은 날 기록이 상태와 상관없이 이미 있으면 다시 만들지 않습니다(오늘은 옛 시각, 내일부터 새 시각).
-          같은 날·같은 시각 기록이 다른 회차로 이미 있어도 만들지 않습니다.
+      같은 날·같은 시각 기록이 다른 회차로 이미 있어도 만들지 않습니다.
     - 오늘 아직 안 먹은(pending) 칸을 이미 지난 시각으로 옮기면 오늘 칸을 새 시각으로 만듭니다(체크할 수 있게).
     - 계산된 시각이 같은 회차가 둘 이상이면 `PrescriptionValidationError`(`timing`)를 던집니다. 아무것도 바꾸기 전에
-          검사하므로, 부른 API의 트랜잭션이 조건 저장까지 함께 취소합니다(422).
+      검사하므로, 부른 API의 트랜잭션이 조건 저장까지 함께 취소합니다(422).
     - 커밋하지 않습니다. 부른 API가 조건 변경과 함께 커밋합니다.
     """
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
