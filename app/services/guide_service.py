@@ -16,7 +16,7 @@ from fastapi import BackgroundTasks
 from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
-from app.core.llm.client import build_llm_client
+from app.core.llm.client import get_llm_client
 from app.dtos.prescription import ConfirmedDrug
 from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
@@ -62,8 +62,8 @@ async def start_guide_generation(
 
 @lru_cache(maxsize=1)
 def _medication_writer() -> MedicationWriter:
-    """복약 가이드 작성기를 앱 전체에서 하나만 만듭니다(동시 호출 제한, ARCHITECTURE D7). 키가 없으면 ValueError."""
-    return MedicationWriter(build_llm_client())
+    """복약 가이드 작성기를 앱 전체에서 하나만 생성합니다. LlmClient는 처방 인식과 동일한 인스턴스를 사용합니다(ARCHITECTURE D7). API 키가 없으면 `ValueError`를 발생시킵니다."""
+    return MedicationWriter(get_llm_client())
 
 
 async def _change_status(guide_id: int, before: GuideStatus, after: GuideStatus, **values: Any) -> bool:

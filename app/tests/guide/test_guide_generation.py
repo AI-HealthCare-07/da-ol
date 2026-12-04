@@ -1,20 +1,23 @@
-"""가이드 생성 시작·실행(app/services/guide_service.py) 테스트. 테스트 DB를 씁니다."""
+"""가이드 생성 시작·실행(app/services/guide_service.py) 테스트. 테스트 DB를 사용합니다."""
 
+import asyncio
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 
 from fastapi import BackgroundTasks
 from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
-from app.core.llm.client import LlmCallFailed
+from app.core.llm.client import LlmCallFailed, get_llm_client
 from app.models.drugs import Drug
 from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
-from app.services.guide_service import run_guide_generation, start_guide_generation
+from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
+from app.services.prescription_query import PrescriptionNotFoundError
 from app.tests.prescription import test_confirmed_prescription as seed
 
 # 가짜 LLM 응답 (Case 01 두 약 중 첫 약 d1만 공공데이터와 일치)
@@ -24,14 +27,17 @@ LLM_TEXT = json.dumps(
 
 
 class FakeWriter:
-    """MedicationWriter 대신 씁니다. 받은 약 목록을 drugs에 남기고, 준비한 응답(또는 예외)을 돌려줍니다."""
+    """`MedicationWriter`의 테스트용 대역으로 전달받은 약 목록을 `drugs`에 기록하고, 준비한 응답을 반환하거나 예외를 발생시킵니다.
+    delay: 응답 지연 재현을 위한 대기 시간(초 단위)"""
 
-    def __init__(self, result: str | Exception):
+    def __init__(self, result: str | Exception, delay: float = 0):
         self.result = result
+        self.delay = delay
         self.drugs: list = []
 
     async def write(self, drugs, *, user_id):
         self.drugs = drugs
+        await asyncio.sleep(self.delay)
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
@@ -160,3 +166,37 @@ class MedicationGenerationTest(TestCase):
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.FAILED
+
+    async def test_timeout_marks_failed(self):
+        # 30초(GUIDE_TIMEOUT) 안에 가이드 생성 미완료 시 failed 처리 (테스트에서는 0.1초 적용)
+        with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT, delay=1))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
+
+    async def test_missing_prescription_marks_failed(self):
+        # 처방 없음 → failed 처리 (처방 삭제 시 가이드 행도 `CASCADE`로 삭제되므로 조회 함수에서 PrescriptionNotFoundError를 발생시키는 방식으로 대체)
+        not_found = AsyncMock(side_effect=PrescriptionNotFoundError(0))
+        with patch("app.services.prescription_query.get_confirmed_prescription", not_found):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
+
+    async def test_no_api_key_marks_failed(self):
+        # writer 미전달 + Claude API 키 미설정 상태에서도 failed 처리
+        _medication_writer.cache_clear()
+        get_llm_client.cache_clear()
+        try:
+            with patch.object(config, "ANTHROPIC_API_KEY", ""):
+                await run_guide_generation(self.guide_id)
+        finally:
+            _medication_writer.cache_clear()
+            get_llm_client.cache_clear()
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
