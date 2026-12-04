@@ -887,12 +887,12 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       reason: Literal["meal_unknown", "timing_unknown"]
   ```
 - 처리 순서(한 트랜잭션):
-  1. 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
+  1. 먼저 회원 행을 잠급니다(`select_for_update`, 다른 행을 넣기 전 외래 키 공유 잠금과의 교착 방지). 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
   2. `prescriptions` 저장(`status = active`)
   3. `prescription_items` 저장
   4. `dose_conditions` 회차별 저장
   5. 시간표 계산 → `dose_schedules` 저장. 1차는 `day_type = weekday` 한 행만 만들고 매일 같은 시각을 씁니다(ERD). 필요시 회차는 행을 만들지 않습니다.
-  6. `intake_logs` 생성: 시작일부터 종료일까지 매일 × `status = ok`인 회차, **등록 시각 이후 회차만**(등록 시각과 같은 시각의 회차는 포함. 6장 합의: 시작일이 과거여도 지난 회차는 만들지 않고 종료일은 그대로). `user_id`, `prescription_item_id`, `dose_condition_id`, `log_date`, `scheduled_time`(= `calculated_time`), `dose_text`(스냅샷), `status = pending`
+  6. `intake_logs` 생성: 시작일부터 종료일까지 매일 × `status = ok`인 회차, **등록 시각 이후 회차만**(등록 시각과 같은 시각의 회차는 포함. 6장 합의: 시작일이 과거여도 지난 회차는 만들지 않고 종료일은 그대로). `user_id`, `prescription_item_id`, `dose_condition_id`, `log_date`, `scheduled_time`(= `calculated_time`), `dose_text`(스냅샷), `status = pending`. 오늘(`now`의 KST 날짜) 기록이 새로 생기면 `[내부] judge_flower()`로 오늘 꽃을 다시 판정합니다(핀 꽃이 져야 함).
   7. OCR이면 `medical_documents.status = confirmed`, `confirmed_at = now`, `parsed_result`·`masked_lines`·`step = NULL`로 바꿉니다(확정 뒤에는 확인 화면용 값이 필요 없음). 이 함수 혼자서도 안전하도록 **`user_id`가 같고 `status = ocr_done`인 문서만** 바꾸는 조건부 UPDATE이고, 바뀐 행이 없으면(다른 회원의 문서·이미 확정·만료) `DOCUMENT_NOT_READY`(409)를 던져 처방 저장까지 모두 취소합니다. `confirm_scan()`이 먼저 문서를 잠그고 확인하므로 보통은 여기서 걸리지 않습니다(12/01 설아님 #131 리뷰). 6장 처리 순서 ③(문서 상태 `confirmed`)은 여기서 처리됩니다. `medical_documents`에는 `prescription_id` 칸이 없으므로, `GET /scans/{scan_id}`의 `prescription_id`는 `prescriptions.document_id`로 찾습니다.
   8. `start_guide_generation(conn, prescription_id, background_tasks)`(7-7)를 부릅니다. 같은 트랜잭션에서 `guides` 2행을 `generating`으로 만들고 생성 작업을 `background_tasks`에 등록합니다. 반환값 `{"medication": guide_id, "lifestyle": guide_id}`를 `guide_ids`에 담습니다.
   9. flush 후 반환합니다. **커밋은 부른 API가 합니다.** 등록된 가이드 작업은 응답을 보낸 뒤(커밋 뒤) 실행됩니다.
@@ -942,11 +942,11 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       remaining_to_confirm: int                  # 같은 처방에서 아직 needs_check인 회차 수(6장 응답에 사용)
   ```
 - 처리 순서:
-  1. 그 약의 `prescription_items` 행을 잠급니다(`select_for_update`). 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 만들어지지 않게 하기 위함입니다.
+  1. 먼저 회원 행을 잠그고(`select_for_update`, `PATCH /intakes`와 같은 잠금 순서로 교착 방지), 그 약의 `prescription_items` 행을 잠급니다(`select_for_update`). 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 만들어지지 않게 하기 위함입니다.
   2. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`(weekday 행)를 갱신합니다. 행이 없으면 만듭니다. 갱신하기 전에, 계산된 시각이 같은 회차가 둘 이상이면 아무것도 바꾸지 않고 `PrescriptionValidationError`(`fields.timing`: "같은 복용 조건이 두 번 있어요")를 던집니다. 같은 약·같은 날·같은 시각 복용 기록은 하나만 만들 수 있어서(`intake_logs` unique)입니다. 부른 API는 이를 `VALIDATION_ERROR`(422)로 바꾸고, 트랜잭션이 조건 저장까지 함께 취소합니다(#151 리뷰). 약 행을 잠근 뒤 그 약의 회차를 모두 보고 검사하므로 동시에 고쳐도 빠지지 않습니다.
   3. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` ≥ now)이면서 `status = pending`인 기록을 지웁니다. 경계는 `create_prescription()`과 같이 지금 시각과 같은 회차도 포함합니다.
   4. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다(경계는 3과 같음). 같은 회차(`dose_condition_id`)·같은 날 기록이 **상태와 상관없이** 이미 있거나, 다른 회차라도 같은 날·같은 시각 기록이 이미 있으면 만들지 않습니다. 그래서 오늘 이미 지난 회차가 있으면 오늘은 옛 시각 기록이 그대로 남고, 내일부터 새 시각으로 만들어집니다(이미 먹은 회차·지난 회차가 두 번 생기지 않게). 반대로 오늘 **아직 안 먹은**(`pending`, 지금 이후) 칸을 이미 지난 시각으로 옮기면, 오늘 칸을 새 시각으로 만듭니다. 예: 13:30에 저녁(19:00)을 점심(13:00)으로 바꾸면 오늘 19:00 칸은 지우고 오늘 13:00 칸을 만들어, 점심에 먹은 것을 체크할 수 있고 오늘 회차 수도 줄지 않습니다(#151 채민님 질문). `needs_check`가 남아 있으면 만들지 않습니다. 기록을 만드는 규칙은 `create_prescription()` 6단계와 같은 코드를 씁니다.
-  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `[내부] judge_flower()`). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다. 이 자리 연결은 **담당: 재경**(12/3 회의 안건 4, 12/4까지. 못 하면 설아)입니다.
+  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `[내부] judge_flower()`). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다.
   6. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
 - 비고:
   - 6장 요청대로 오늘 이후의 `pending`만 바꾸고 `taken`·`missed`와 지난 기록은 그대로 둡니다.
@@ -960,7 +960,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 담당: 재경 (함수·테스트 #172. 이 항목은 4장에서 부르는 곳이 많아 민정 구역에 둡니다)
 - 설명: 그날 복용 기록을 보고 꽃(`daily_flowers`)을 피우거나 지웁니다.
 - 관련 요구사항: REQ-MED-017, REQ-MED-018, REQ-MED-019
-- 부르는 곳: `PATCH /intakes`(민정), `recalculate_schedule()` 5단계(연결 담당: 재경), `create_prescription()`(오늘 회차가 늘면 핀 꽃이 져야 함, 연결 여부 재경님 확인 중)
+- 부르는 곳: `PATCH /intakes`(민정), `recalculate_schedule()` 5단계, `create_prescription()` 6단계(오늘 기록이 생기면 부름)
 - 관련 테이블: `intake_logs`(읽기), `daily_flowers`
 - 시그니처:
 
@@ -981,7 +981,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   3. 모두 `taken`이면 행이 없을 때만 만들고 `bloomed: true`. 새로 만들었을 때만 `just_bloomed: true`.
   4. 커밋하지 않습니다. 부른 쪽이 함께 커밋합니다.
 - 비고:
-  - 부르는 쪽이 회원 행을 먼저 잠근 뒤 부릅니다(`PATCH /intakes` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하기 위함입니다.
+  - 부르는 쪽이 다른 행보다 먼저 회원 행을 잠근 뒤 부릅니다(`PATCH /intakes`·`create_prescription()`·`recalculate_schedule()` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하고, 잠금 순서 차이로 인한 교착을 막기 위함입니다.
   - 함수는 `app/services/intake_service.py`, `FlowerJudged`는 `app/dtos/intake.py`에 둡니다.
 
 ### 4-8. ERD 대조 결과
@@ -2653,3 +2653,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-04 | 유정 | 7-7 처리 순서 3 `see_doctor_source`: `의사와 상의`·`의사 또는 약사와 상의` 줄은 같은 줄에 `나타나`·`생기`·`증상`이 있을 때만 포함(임부·수유부 상의 줄 제외, 설아님 #171재리뷰) |
 | 2026-12-04 | 유정 | 7-7 처리 순서 3 `see_doctor_source`: `의사와 상의`·`의사 또는 약사와 상의` 줄은 같은 줄에 `나타나`·`생기`·`증상`이 있을 때만 포함(임부·수유부 상의 줄 제외, 설아님 #171재리뷰) |
 | 2026-12-04 | 채민 | 6장 `verify_guide()` VERI-001: 가이드에 `how_to_take`가 없으면 건너뜀(7-1 조회 때 채움, #171 리뷰·12/3 회의 안건 5, #123) |
+| 2026-12-04 | 재경 | 4장 `create_prescription()` 6단계·`recalculate_schedule()` 5단계에 `[내부] judge_flower()` 연결 반영 및 회원 행 선잠금 규칙 명시 |
