@@ -6,10 +6,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from tortoise.transactions import in_transaction
 
-from app.apis.v1.stubs import not_implemented
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
-from app.dtos.intake import DailyIntakes
+from app.dtos.intake import DailyIntakes, IntakeUpdated, IntakeUpdateRequest
 from app.dtos.users import kst_today
 from app.models.users import User
 from app.services import intake_service
@@ -38,7 +37,23 @@ async def get_daily_intakes(
         ) from None
 
 
-@intake_router.patch("/{intake_id}", status_code=status.HTTP_200_OK)
-async def update_intake(intake_id: int, _user: Annotated[User, Depends(get_request_user)]):
-    """복용 체크·취소 + 꽃 결과 (MED-005·017, A-2)"""
-    return not_implemented()
+@intake_router.patch("/{intake_id}", response_model=IntakeUpdated, status_code=status.HTTP_200_OK)
+async def update_intake(
+    intake_id: int,
+    body: IntakeUpdateRequest,
+    user: Annotated[User, Depends(get_request_user)],
+) -> IntakeUpdated:
+    """복용 체크·취소 + 꽃 결과 (MED-005·017, A-2). 구현: 민정, 꽃 판정: judge_flower()(재경님)"""
+    try:
+        async with in_transaction() as conn:
+            return await intake_service.update_intake(conn, user.id, intake_id, body.status)
+    except intake_service.IntakeNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "복용 기록을 찾을 수 없어요") from None
+    except intake_service.IntakeEditExpiredError:
+        raise AppError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.INTAKE_EDIT_EXPIRED, "3일이 지난 기록은 수정할 수 없어요"
+        ) from None
+    except intake_service.IntakeFutureDateError:
+        raise AppError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorCode.INTAKE_FUTURE_DATE, "아직 오지 않은 날은 체크할 수 없어요"
+        ) from None
