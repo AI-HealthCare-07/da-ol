@@ -2550,6 +2550,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 비고:
   - 1차 실행 방식: `start_guide_generation(db, prescription_id, background_tasks)`로 인자를 받아 FastAPI `BackgroundTasks`로 돌립니다(민정님 질문 ①안). `asyncio.create_task()`(②안)는 트랜잭션 커밋 전에 작업이 시작돼 가이드 행을 못 읽을 수 있어서 쓰지 않습니다. 그래서 `create_prescription()`도 `background_tasks`를 받아 자기 `db` 세션과 함께 넘겨 주세요(OCR 확정·직접 입력 두 API 모두). 가이드 행은 넘겨받은 `db`로 만듭니다. `start_guide_generation()`은 커밋하지 않고, 커밋은 `create_prescription()`을 부른 API(`POST /prescriptions`, `POST /scans/{scan_id}/confirm`)가 합니다(4장과 같음). 2차에 `ai_worker`로 옮길 때 같은 `run_guide_generation(guide_id)`를 그대로 부릅니다(백엔드 전달사항 2-3).
   - `run_guide_generation()`은 백그라운드에서 **DB 세션을 새로 열어서** 씁니다. 요청 핸들러의 세션은 응답 후 닫히기 때문입니다.
+  - 1차 연결 순서(12/03 회의 안건 5): 복약 가이드를 먼저 연결합니다. 생활습관 가이드는 연결 전까지 `failed`로 처리합니다.
+  `verify_guide()` PR#180 연결 전까지 5번 검사를 생략하고 `verifying`을 거친 뒤 바로 `completed`로 저장합니다. 명세 7-1 조회는 아직 가짜 응답이라 화면에는 표시되지 않습니다.
   - 1회 용량의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `get_confirmed_prescription()`(설아)이 `dose_text`를 표현 사전(채민)으로 읽어 만듭니다. 직접 입력은 `min = max`입니다(✅ 5장 `get_confirmed_prescription()` 반영)
   - LLM을 부를 때마다 `llm_call_logs`에 목적·모델·토큰·응답 시간·성공 여부·프롬프트 버전을 남깁니다. 질문·답변 본문과 개인정보는 남기지 않습니다(NFR-004·006).
   - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v1`, `guide_lifestyle_v1`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
@@ -2654,3 +2656,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-04 | 유정 | 7-7 처리 순서 3 `see_doctor_source`: `의사와 상의`·`의사 또는 약사와 상의` 줄은 같은 줄에 `나타나`·`생기`·`증상`이 있을 때만 포함(임부·수유부 상의 줄 제외, 설아님 #171재리뷰) |
 | 2026-12-04 | 채민 | 6장 `verify_guide()` VERI-001: 가이드에 `how_to_take`가 없으면 건너뜀(7-1 조회 때 채움, #171 리뷰·12/3 회의 안건 5, #123) |
 | 2026-12-04 | 재경 | 4장 `create_prescription()` 6단계·`recalculate_schedule()` 5단계에 `[내부] judge_flower()` 연결 반영 및 회원 행 선잠금 규칙 명시 |
+| 2026-12-04 | 채민 | 6장 `verify_guide()` VERI-001: 가이드에 `how_to_take`가 없으면 건너뜀(7-1 조회 때 채움, #171 리뷰·12/3 회의 안건 5, #123) |
+| 2026-12-04 | 유정 | 7-7 비고에 1차 연결 순서 추가: 복약 가이드 우선 연결(생활습관 가이드 연결까지 `failed` 처리), `verify_guide()` 전에는 검증 생략 후 `completed` 처리(12/03 회의 안건 5) |
