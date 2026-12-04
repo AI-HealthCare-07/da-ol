@@ -9,6 +9,8 @@ export interface PillBoxState {
   slotDone: boolean[]; // 칸마다 다 먹었는지
   current: number; // 창 아래 칸. slotDone.length 이면 빈 판
   rotate: "advance" | "nearest"; // advance = 다음 칸으로 한 방향 회전, nearest = 가까운 쪽으로
+  bloomed: boolean; // 그날 꽃이 피었는지 (서버 flower.bloomed)
+  animateBloom: boolean; // 피어나는 애니메이션을 보일지. false면 핀 꽃을 바로 보여 줌 (방금 핀 just_bloomed일 때만 true)
 }
 
 export interface PillBoxScene {
@@ -25,6 +27,7 @@ const R_CELL = R - 0.02;
 const WALL = 0.08;
 const FLOOR_H = 0.14, BASE_H = 0.6, LID_H = 0.2, GAP = 0.03;
 const FRONT = -Math.PI / 2;
+const FLOWER_FULL = 0.95; // 다 핀 꽃 크기
 
 const clay = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0 });
 
@@ -211,7 +214,13 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   plant.add(flower);
 
   // ---- 상태 ----
-  let state: PillBoxState = { slotDone: Array(slotCount).fill(false), current: 0, rotate: "nearest" };
+  let state: PillBoxState = {
+    slotDone: Array(slotCount).fill(false),
+    current: 0,
+    rotate: "nearest",
+    bloomed: false,
+    animateBloom: false,
+  };
   let shown = 0; // 지금 창 아래에 있는 칸
   let rotTarget = 0;
   let first = true;
@@ -232,6 +241,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
         rotTarget = t;
       }
     }
+    if (next.bloomed && !next.animateBloom) flower.scale.setScalar(FLOWER_FULL); // 이미 핀 꽃은 애니메이션 없이
     shown = next.current;
     state = next;
   }
@@ -258,7 +268,6 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   const t0 = performance.now();
   const tick = () => {
     const t = (performance.now() - t0) / 1000;
-    const allDone = state.slotDone.every(Boolean);
     base.rotation.y += (rotTarget - base.rotation.y) * 0.08;
     pills.forEach((h, k) => {
       const target = state.slotDone[k] ? 0.001 : 1;
@@ -266,7 +275,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       h.scale.setScalar(s);
       h.position.y = FLOOR_H + 0.19 + (1 - s) * 0.4; // 사라질 때 살짝 떠오름
     });
-    const fs = flower.scale.x + ((allDone ? 0.95 : 0.001) - flower.scale.x) * 0.1;
+    const fs = flower.scale.x + ((state.bloomed ? FLOWER_FULL : 0.001) - flower.scale.x) * 0.1;
     flower.scale.setScalar(fs);
     flower.rotation.y = t * 0.4;
     sprout.rotation.z = Math.sin(t * 1.5) * 0.04;

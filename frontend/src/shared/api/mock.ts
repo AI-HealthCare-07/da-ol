@@ -1,4 +1,5 @@
-import type { HomeResponse, HomeSlotItem } from "./types";
+import { ApiError } from "./client";
+import type { HomeResponse, HomeSlotItem, IntakePatchResponse } from "./types";
 
 // 홈 3D 시안(v16)과 같은 예시: 아침·점심·저녁 다올정, 점심에 4개 더, 취침 전 새싹캡슐
 let nextId = 3000;
@@ -52,3 +53,39 @@ export const mockHome: HomeResponse = {
   schedule_check_items: [],
   generating_guides: [],
 };
+
+// ---- 가짜 모드 상태: 체크한 내용을 새로고침 전까지 기억합니다 ----
+let mockState: HomeResponse = structuredClone(mockHome);
+
+export function mockGetHome(): Promise<HomeResponse> {
+  return Promise.resolve(structuredClone(mockState));
+}
+
+// PATCH /intakes/{intake_id} 흉내 (명세 4장): 같은 상태를 다시 보내면 그대로, 그날 기록이 모두 taken이면 꽃이 핌
+export function mockPatchIntake(intakeId: number, status: "taken" | "pending"): Promise<IntakePatchResponse> {
+  const next = structuredClone(mockState);
+  const items = next.slots.flatMap((s) => s.items);
+  const target = items.find((i) => i.intake_id === intakeId);
+  if (!target) return Promise.reject(new ApiError(404, { code: "NOT_FOUND", message: "복용 기록을 찾을 수 없어요" }));
+
+  if (target.status !== status) {
+    target.status = status; // 가짜 데이터는 오늘이라 취소하면 pending
+    target.taken_at = status === "taken" ? new Date().toISOString() : null;
+  }
+  const done = items.filter((i) => i.status === "taken").length;
+  const bloomed = items.length > 0 && done === items.length;
+  const justBloomed = bloomed && !next.flower.bloomed;
+
+  next.day_summary = { log_date: next.date, done_count: done, total_count: items.length };
+  next.flower = { bloomed };
+  next.week = next.week.map((w) => (w.date === next.date ? { ...w, done_count: done, total_count: items.length, bloomed } : w));
+  mockState = next;
+
+  return Promise.resolve({
+    intake_id: target.intake_id,
+    status: target.status,
+    taken_at: target.taken_at,
+    day_summary: next.day_summary,
+    flower: { bloomed, just_bloomed: justBloomed },
+  });
+}

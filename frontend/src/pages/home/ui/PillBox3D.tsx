@@ -7,7 +7,7 @@ interface Props extends PillBoxState {
 }
 
 // 3D 약통. 화면 읽기 기능은 3D를 읽지 못하므로 label과 아래 목록이 같은 정보를 줍니다.
-export default function PillBox3D({ slotDone, current, rotate, onPress, label }: Props) {
+export default function PillBox3D({ slotDone, current, rotate, bloomed, animateBloom, onPress, label }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PillBoxScene | null>(null);
   const slotCount = slotDone.length;
@@ -23,8 +23,8 @@ export default function PillBox3D({ slotDone, current, rotate, onPress, label }:
   }, [slotCount]);
 
   useEffect(() => {
-    sceneRef.current?.setState({ slotDone, current, rotate });
-  }, [slotDone, current, rotate, slotCount]);
+    sceneRef.current?.setState({ slotDone, current, rotate, bloomed, animateBloom });
+  }, [slotDone, current, rotate, bloomed, animateBloom, slotCount]);
 
   useEffect(() => {
     sceneRef.current?.onPress(onPress);
