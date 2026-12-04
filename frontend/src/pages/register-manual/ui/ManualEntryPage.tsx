@@ -28,8 +28,8 @@ const MEALS: { value: Meal; label: string }[] = [
   { value: "dinner", label: "저녁" },
 ];
 const TIMINGS: { value: DoseTiming; label: string }[] = [
-  { value: "after_meal", label: "식후" },
   { value: "before_meal", label: "식전" },
+  { value: "after_meal", label: "식후" },
   { value: "bedtime", label: "취침 전" },
 ];
 
