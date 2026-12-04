@@ -618,7 +618,10 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 꽃: 그날(`log_date`) 회원의 `intake_logs` 중 `is_as_needed = false`인 기록이 모두 `taken`이면 `daily_flowers` 행을 만들고 `just_bloomed: true`, 하나라도 풀리면 그날 행을 지우고 `bloomed: false`입니다.
   - 지난 날짜 수정으로 완료돼도 꽃은 심습니다. 포인트 미지급 규칙(REQ-MED-017 예외)은 포인트가 생기는 3차에 붙입니다.
   - `intake_logs` 갱신과 `daily_flowers` 생성·삭제는 한 트랜잭션으로 처리합니다. ERD의 `daily_flowers (user_id, log_date)` unique 덕분에 동시에 눌러도 꽃이 두 개 생기지 않습니다.
-  - `taken_at`은 서버 시각입니다.
+  - `taken_at`은 서버 시각입니다. 같은 상태를 다시 보내면 처음 체크한 시각을 그대로 둡니다.
+  - 처음에 회원 행을 잠급니다(`select_for_update`). 마지막 두 칸을 거의 동시에 체크하면 두 요청이 서로의 `taken`을 못 보고 둘 다 꽃을 안 피울 수 있어서, 같은 회원의 체크를 한 줄로 처리합니다(#172 리뷰).
+  - 꽃은 아래 `[내부] judge_flower()`(재경님), `day_summary`는 `get_day_summary()`로 채웁니다. 둘 다 필요시 약 기록은 뺍니다. 1차는 필요시 약 체크 기록을 만들지 않습니다(2차).
+  - 구현: `app/services/intake_service.py`의 `update_intake()`, 요청·응답 모양은 `app/dtos/intake.py`의 `IntakeUpdateRequest`·`IntakeUpdated`.
 
 ### [POST] /api/v1/prescriptions
 - 설명: OCR 없이 약을 검색해 처방을 직접 등록합니다. 저장은 `create_prescription()`을 불러 OCR 확정과 같은 경로로 처리합니다.
@@ -943,7 +946,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   2. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`(weekday 행)를 갱신합니다. 행이 없으면 만듭니다. 갱신하기 전에, 계산된 시각이 같은 회차가 둘 이상이면 아무것도 바꾸지 않고 `PrescriptionValidationError`(`fields.timing`: "같은 복용 조건이 두 번 있어요")를 던집니다. 같은 약·같은 날·같은 시각 복용 기록은 하나만 만들 수 있어서(`intake_logs` unique)입니다. 부른 API는 이를 `VALIDATION_ERROR`(422)로 바꾸고, 트랜잭션이 조건 저장까지 함께 취소합니다(#151 리뷰). 약 행을 잠근 뒤 그 약의 회차를 모두 보고 검사하므로 동시에 고쳐도 빠지지 않습니다.
   3. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` ≥ now)이면서 `status = pending`인 기록을 지웁니다. 경계는 `create_prescription()`과 같이 지금 시각과 같은 회차도 포함합니다.
   4. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다(경계는 3과 같음). 같은 회차(`dose_condition_id`)·같은 날 기록이 **상태와 상관없이** 이미 있거나, 다른 회차라도 같은 날·같은 시각 기록이 이미 있으면 만들지 않습니다. 그래서 오늘 이미 지난 회차가 있으면 오늘은 옛 시각 기록이 그대로 남고, 내일부터 새 시각으로 만들어집니다(이미 먹은 회차·지난 회차가 두 번 생기지 않게). 반대로 오늘 **아직 안 먹은**(`pending`, 지금 이후) 칸을 이미 지난 시각으로 옮기면, 오늘 칸을 새 시각으로 만듭니다. 예: 13:30에 저녁(19:00)을 점심(13:00)으로 바꾸면 오늘 19:00 칸은 지우고 오늘 13:00 칸을 만들어, 점심에 먹은 것을 체크할 수 있고 오늘 회차 수도 줄지 않습니다(#151 채민님 질문). `needs_check`가 남아 있으면 만들지 않습니다. 기록을 만드는 규칙은 `create_prescription()` 6단계와 같은 코드를 씁니다.
-  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `judge_flower()`, 재경님). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다. `judge_flower()`가 나오면 붙입니다(12/2 담당 정리).
+  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `[내부] judge_flower()`). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다. 이 자리 연결은 **담당: 재경**(12/3 회의 안건 4, 12/4까지. 못 하면 설아)입니다.
   6. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
 - 비고:
   - 6장 요청대로 오늘 이후의 `pending`만 바꾸고 `taken`·`missed`와 지난 기록은 그대로 둡니다.
@@ -952,6 +955,34 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `dose_conditions`의 값(`condition_type`·`meal`·`offset_minutes`·`user_confirmed` 등)은 부른 API(`PATCH /dose-conditions`)가 먼저 저장합니다. 이 함수는 저장된 조건을 읽어 시간표와 복용 기록만 맞춥니다.
   - 필요시 약은 시간표가 없어서 아무것도 바꾸지 않고 `schedule_status = "ok"`, `dose_times = {}`를 돌려줍니다.
   - `ScheduleRecalculated`는 `app/dtos/prescription.py`, 함수는 `app/services/prescription_service.py`에 둡니다.
+
+### [내부] judge_flower()
+- 담당: 재경 (함수·테스트 #172. 이 항목은 4장에서 부르는 곳이 많아 민정 구역에 둡니다)
+- 설명: 그날 복용 기록을 보고 꽃(`daily_flowers`)을 피우거나 지웁니다.
+- 관련 요구사항: REQ-MED-017, REQ-MED-018, REQ-MED-019
+- 부르는 곳: `PATCH /intakes`(민정), `recalculate_schedule()` 5단계(연결 담당: 재경), `create_prescription()`(오늘 회차가 늘면 핀 꽃이 져야 함, 연결 여부 재경님 확인 중)
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`
+- 시그니처:
+
+  ```python
+  async def judge_flower(
+      conn: BaseDBAsyncClient,   # 부른 쪽 트랜잭션
+      user_id: int,
+      log_date: date,
+  ) -> FlowerJudged: ...
+
+  class FlowerJudged(BaseModel):   # PATCH /intakes 응답의 flower 칸과 같은 모양
+      bloomed: bool
+      just_bloomed: bool           # 이번 호출로 새로 피었을 때만 true
+  ```
+- 처리 순서:
+  1. 그날 회원의 `intake_logs` 중 `is_as_needed = false`인 기록의 상태를 읽습니다.
+  2. 기록이 0건이거나 하나라도 `taken`이 아니면 그날 `daily_flowers` 행을 지우고 `bloomed: false`, `just_bloomed: false`.
+  3. 모두 `taken`이면 행이 없을 때만 만들고 `bloomed: true`. 새로 만들었을 때만 `just_bloomed: true`.
+  4. 커밋하지 않습니다. 부른 쪽이 함께 커밋합니다.
+- 비고:
+  - 부르는 쪽이 회원 행을 먼저 잠근 뒤 부릅니다(`PATCH /intakes` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하기 위함입니다.
+  - 함수는 `app/services/intake_service.py`, `FlowerJudged`는 `app/dtos/intake.py`에 둡니다.
 
 ### 4-8. ERD 대조 결과
 
@@ -2618,4 +2649,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-03 | 채민 | 6장 `GET /drugs` 비고: 약 검색 유사도 기준을 0.3 → 0.35로 확정하고 매칭률 측정 근거 추가(12/1 회의 안건 6, #143, #124) |
 | 2026-12-03 | 설아 | 5장 `GET /home` 칸 묶기 확정: 12/3 회의에서 REQ-MED-009 중 '같은 끼니·식전/식후 30분 이내 묶음'만 1차로 당기기로 결정(안건 3, #169). '회의 결정 대기' 표시 지움, 병용 주의 확인 뒤 묶기는 2차 |
 | 2026-12-03 | 설아 | 4장 `GET /intakes` 비고·시간표 계산 2차 목록: 30분 묶음은 홈 표시에서만 1차(5장 `GET /home`)이고 이 API는 같은 시각끼리 묶는다고 고침, 시간표 계산 2차 목록에서 30분 묶음 뺌 (12/3 회의 안건 3, #169) |
+| 2026-12-03 | 민정 | 4장 `PATCH /intakes` 구현에 맞춰 비고 추가(회원 행 잠금, 같은 상태면 처음 체크 시각 유지, 1차는 필요시 체크 기록 없음, 구현 위치). `[내부] judge_flower()` 항목 추가(담당: 재경, #172), `recalculate_schedule()` 5단계 연결 담당을 재경으로 표기(12/3 회의 안건 4) |
 |2026-12-04 | 유정 | 7-7 처리 순서 3 `see_doctor_source`: `의사와 상의`·`의사 또는 약사와 상의` 줄은 같은 줄에 `나타나`·`생기`·`증상`이 있을 때만 포함(임부·수유부 상의 줄 제외, 설아님 #171재리뷰) |
