@@ -1,12 +1,13 @@
 """GET /intakes?date= (명세 4장). 하루치 조회 규칙 자체는 test_daily_intakes.py에서 봅니다."""
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
 from starlette import status
-from tortoise.contrib.test import TestCase
+from tortoise.contrib.test import TestCase, TruncationTestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
@@ -130,14 +131,14 @@ class TestPatchIntakeApi(TestCase):
         log = await IntakeLog.filter(user_id=self.user.id, log_date=self.today).first()
         assert log is not None
 
-        # TODO 1: self.patch로 log.id에 {"status": "taken"} 보내기
+        # 1. log.id에 {"status": "taken"} 보내기
         response = await self.patch(log.id, {"status": "taken"})
-        # TODO 2: 응답 확인 (200, status가 "taken", taken_at이 "+09:00"으로 끝남)
+        # 2. 응답 확인 (200, status가 "taken", taken_at이 "+09:00"으로 끝남)
         assert response.status_code == 200  # 성공했는지
         body = response.json()  # 답장 내용을 꺼냄
         assert body["status"] == "taken"  # "먹음"으로 바뀌었다고 답했는지
         assert body["taken_at"].endswith("+09:00")  # 먹은 시각이 한국 시간으로 왔는지
-        # TODO 3: DB에서 다시 읽어서 status가 taken인지 확인
+        # 3. DB에서 다시 읽어서 status가 taken인지 확인
         saved = await IntakeLog.get(id=log.id)
         assert saved.status == IntakeStatus.TAKEN
 
@@ -304,3 +305,28 @@ class TestPatchIntakeApi(TestCase):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.patch(f"{URL}/1", json={"status": "taken"})
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+class TestPatchIntakeConcurrency(TruncationTestCase):
+    """실제 연결 두 개로 동시 체크를 재현. TestCase는 연결 하나로 묶여서 재현이 안 됨(#177 설아님 리뷰)."""
+
+    create_rx = TestGetDailyIntakesApi.create_rx
+
+    async def test_last_two_checks_at_once_bloom(self):
+        """마지막 두 칸을 동시에 체크해도 서로의 taken을 보고 꽃이 핀다(회원 행 잠금)."""
+        self.user = await User.create(kakao_id="4199", nickname="동시체크")
+        self.today = kst_today()
+        await self.create_rx([
+            {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},
+            {"dose_no": 2, "meal": None, "timing": "bedtime", "offset_min": None},
+        ])  # fmt: skip
+        logs = await IntakeLog.filter(user_id=self.user.id, log_date=self.today)
+
+        async def check(log_id: int):
+            async with in_transaction() as conn:
+                return await intake_service.update_intake(conn, self.user.id, log_id, "taken")
+
+        results = await asyncio.gather(*(check(log.id) for log in logs))
+
+        assert await DailyFlower.filter(user_id=self.user.id, log_date=self.today).count() == 1
+        assert sorted(r.flower.just_bloomed for r in results) == [False, True]
