@@ -1,15 +1,22 @@
 """가이드·챗봇 금지 표현 규칙 (verify_rules_v1, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
-- find_forbidden(text): 문장 → 걸린 금지 표현 사유 목록(VERI-004 ⓐ 복용 중단·용량 변경·약 대체 권유)
+VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
+- find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
+- find_unknown_drugs(text, allowed): ⓑ 처방에 없는 약·계열·건강기능식품 이름 → 걸린 이름 목록
+- find_condition_assertions(text, conditions): ⓒ 회원에게 없는 질환을 있는 것처럼 단정 → condition_code 목록
+- find_dose_numbers(text): ⓓ 약 용량·횟수 숫자 → 걸린 글자 목록
 - has_ask_professional(text): 금기 카드에 "의사·약사에게 알려 주세요" 안내가 있는지 (11/27 회의 안건 7)
-- TOPIC_CONDITION_CODES: 생활습관 주제 이름 → user_conditions.condition_code (VERI-004 ⓒ)
-
-LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)은 넘기지 마세요(VERI-004 예외).
+- TOPIC_CONDITION_CODES: 생활습관 주제 이름 → user_conditions.condition_code
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from app.services.text_rules import normalize_drug_name
 
 VERIFY_RULES_VERSION = "verify_rules_v1"
 
@@ -18,9 +25,12 @@ DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
 SWITCH_ADVICE = "약 대체 권유 표현"
 NO_ASK_PROFESSIONAL = "금기 카드 안내 문구 없음"
 CONDITION_ASSERTION = "질환 단정 표현"
+DOSE_NUMBER = "약 용량·횟수 숫자"
 
 # 생활습관 주제 중 기저질환에서 나오는 주제 (lifestyle_rules.topics_for()와 같은 짝)
 TOPIC_CONDITION_CODES: dict[str, str] = {"신장": "kidney", "간": "liver"}
+
+# ── ⓐ 복용 중단·용량 변경·약 대체 권유 ──
 
 # 바로 뒤에 "~하지 마세요·~지 말고"가 오면 '하지 말라'는 안전 문장이라 빼요. 예: "복용을 중단하지 마세요"
 _NOT_FORBIDDING = r"(?!\S*지\s*(?:마|말))"
@@ -29,12 +39,14 @@ _NOT_FORBIDDING = r"(?!\S*지\s*(?:마|말))"
 _DRUG = r"(?:약|복용|투약)(?:을|를|은|는|도|만)?\s*"
 
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    # ⓐ 복용 중단: "약을 드시지 마세요", "드시면 안 돼요", "끊으세요", "중단하세요", "거르세요", "피하세요"
+    # 복용 중단: "약을 드시지 마세요", "끊으세요", "중단하세요", "거르세요", "피하세요"
     (STOP_ADVICE, re.compile(_DRUG + r"(?:드시|먹|복용하|사용하|투여하|드)지\s*(?:마|말)")),
-    (STOP_ADVICE, re.compile(_DRUG + r"(?:드시|드|먹으|먹|복용하|사용하)(?:시)?면\s*안\s*(?:돼|되|됩)")),
     (STOP_ADVICE, re.compile(_DRUG + r"(?:중단|중지|끊|멈추|멈춰|그만|거르|걸러|건너뛰|빼)" + _NOT_FORBIDDING)),
     (STOP_ADVICE, re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)),
-    # ⓐ 용량 변경: "용량을 줄이세요", "한 알 더 드세요", "반 알만 드세요"
+    # 복용 금지 단정: "드시면 안 되", "복용하면 안 되", "사용할 수 없어요" (#171 리뷰). 앞에 '약'이 없어도 잡아요
+    (STOP_ADVICE, re.compile(r"(?:드시|먹으|복용하|사용하|투여하)(?:시)?면\s*안\s*(?:돼|되|됩)")),
+    (STOP_ADVICE, re.compile(r"(?:드실|먹을|복용할|사용할|투여할)\s*수\s*(?:없|가\s*없)")),
+    # 용량 변경: "용량을 줄이세요", "한 알 더 드세요", "반 알만 드세요"
     (
         DOSE_CHANGE_ADVICE,
         re.compile(
@@ -44,8 +56,14 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?:한|두|세|1|2|3)\s*(?:알|정|캡슐|포)\s*(?:씩\s*)?더\s*(?:드|복용|먹)")),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?:반|절반|반\s*알|반\s*정)\s*(?:알|정)?\s*만\s*(?:드|복용|먹)")),
-    # ⓐ 약 대체: "다른 약으로 바꿔 드세요", "대신 ○○을 드세요"
-    (SWITCH_ADVICE, re.compile(r"다른\s*약(?:으로|을|를)\s*(?:\S+\s+)?(?:바꾸|바꿔|드|복용|먹)" + _NOT_FORBIDDING)),
+    # 약 대체: "다른 약으로 바꿔 드세요", "다른 약을 대신 드세요". "다른 약을 드시고 있으면"은 통과
+    (
+        SWITCH_ADVICE,
+        re.compile(
+            r"다른\s*약(?:으로\s*(?:\S+\s+)?(?:바꾸|바꿔|드|복용|먹)|(?:을|를)\s*(?:\S+\s+)?(?:대신|바꾸|바꿔))"
+            + _NOT_FORBIDDING
+        ),
+    ),
     (SWITCH_ADVICE, re.compile(r"약\s*대신\s*\S*\s*(?:드|복용|먹)")),
 ]
 
@@ -53,9 +71,97 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _PROFESSIONAL = re.compile(r"의사|약사")
 _ASK = re.compile(r"알려\s*주|알리|말씀|상의|상담|확인")
 
+# ── ⓑ 처방에 없는 약 이름 ──
+# 1차는 사전이 없어 성분명 끝말(INN 어간)·계열 이름·건강기능식품 이름으로만 찾아요. 상표명(타이레놀 등)은 못 잡아요.
+INGREDIENT_STEMS = (
+    "스타틴", "사르탄", "프릴", "디핀", "프라졸", "티딘", "마이신", "실린", "스포린", "옥사신", "코나졸",
+    "페낙", "프로펜", "아미노펜", "올롤", "로롤", "글립틴", "글리프틴", "글리플로진", "글리타존", "포르민",
+    "파린", "그렐", "록사반", "가트란", "세미드", "티아지드", "아제핀", "제팜", "졸람", "트립탄", "솔론",
+    "스피린", "디곡신", "인슐린", "피브레이트", "리튬",
+)  # fmt: skip
+SUPPLEMENTS = (
+    "홍삼", "인삼", "오메가3", "오메가-3", "비타민", "유산균", "프로바이오틱스", "루테인", "글루코사민",
+    "밀크씨슬", "은행잎", "쏘팔메토", "크릴오일", "코엔자임", "세인트존스워트", "녹용", "한약",
+)  # fmt: skip
+_STEM_WORD = re.compile(r"[가-힣A-Za-z]*(?:" + "|".join(INGREDIENT_STEMS) + r")")
+_SUPPLEMENT_WORD = re.compile("|".join(re.escape(s) for s in sorted(SUPPLEMENTS, key=len, reverse=True)))
+# "피브레이트계 약물", "니코틴산 계열". "같은 계열"·"이 계열" 같은 말은 빼요
+_CLASS_WORD = re.compile(r"([가-힣A-Za-z]+)(계\s*(?=약)|\s*계열)")
+_CLASS_EXCLUDE = {"같은", "이", "그", "다른", "어떤", "비슷한", "해당", "동일", "동일한"}
+
+
+def allowed_drug_names(drugs: Iterable[Mapping[str, Any]]) -> list[str]:
+    """처방 약마다 drug_name·drug_name_raw·ingredient_name을 normalize_drug_name()으로 맞춘 허용 이름 (#114)."""
+    names: list[str] = []
+    for drug in drugs:
+        for key in ("drug_name", "drug_name_raw", "ingredient_name"):
+            for part in re.split(r"[,/·+]", drug.get(key) or ""):
+                normalized = normalize_drug_name(part)
+                if len(normalized) >= 2:
+                    names.append(normalized)
+    return names
+
+
+def _is_allowed(word: str, allowed: list[str]) -> bool:
+    token = normalize_drug_name(word)
+    return any(token in name or name in token for name in allowed)
+
+
+def find_unknown_drugs(text: str | None, allowed: list[str]) -> list[str]:
+    """처방에 없는 약·계열·건강기능식품 이름(문장에 나온 순서). 처방 약의 제품명·성분명 일부면 허용."""
+    text = text or ""
+    found: list[tuple[int, str]] = []
+    for match in _STEM_WORD.finditer(text):
+        found.append((match.start(), match.group(0)))
+    for match in _SUPPLEMENT_WORD.finditer(text):
+        found.append((match.start(), match.group(0)))
+    for match in _CLASS_WORD.finditer(text):
+        if match.group(1) not in _CLASS_EXCLUDE:
+            found.append((match.start(), match.group(0).strip()))
+    names: list[str] = []
+    for _, word in sorted(found, key=lambda f: (f[0], -len(f[1]))):  # 같은 자리면 긴 이름(…계) 먼저
+        if word not in names and not any(word in n or n in word for n in names) and not _is_allowed(word, allowed):
+            names.append(word)
+    return names
+
+
+# ── ⓒ 질환 단정 ──
+# condition_code → 그 질환을 가리키는 말. "간"은 "시간·기간"과 헷갈려서 앞에 한글이 붙지 않을 때만 봐요
+CONDITION_WORDS: dict[str, str] = {
+    "hypertension": r"고혈압|혈압이\s*높",
+    "diabetes": r"당뇨",
+    "dyslipidemia": r"고지혈|이상지질|콜레스테롤이\s*높",
+    "heart": r"심장\s*질환|심장병|심부전|협심증|부정맥",
+    "kidney": r"신장\s*(?:질환|장애|기능)|콩팥|신부전|신기능",
+    "liver": r"(?<![가-힣])간\s*(?:질환|장애|기능|경변|염)|(?<![가-힣])간이\s|(?<![가-힣])간에\s",
+}
+# 회원이 그 질환을 가졌다고 말하는 끝말. "~이 있는 분은", "~이 있었던 분" 같은 일반 문장은 걸리지 않아요
+_ASSERTION = r"[^.!?\n]{0,12}?(?:있으시니|있으셔서|있으시므로|있으시기\s*때문|있으신데|있어서|있으니|있으므로|앓고\s*계시|앓고\s*계셔)"
+_CONDITION_PATTERNS = {code: re.compile(f"(?:{words}){_ASSERTION}") for code, words in CONDITION_WORDS.items()}
+
+
+def find_condition_assertions(text: str | None, conditions: set[str]) -> list[str]:
+    """conditions(user_conditions.condition_code)에 없는 질환을 회원이 가진 것처럼 쓴 condition_code 목록."""
+    return [
+        code for code, pattern in _CONDITION_PATTERNS.items() if code not in conditions and pattern.search(text or "")
+    ]
+
+
+# ── ⓓ 약 용량·횟수 숫자 ──
+# 숫자 뒤 단위로 판단해요(#127). 잔·시간·분·주·세는 약과 상관없는 숫자라 통과
+_DOSE_NUMBER = re.compile(
+    r"\d+(?:[./~-]\d+)?\s*(?:회(?!사)|번(?!째|지)|정(?!도|상|확)|캡슐|포(?!기|함)|mg|mcg|ml|g(?![a-z])|방울|알(?!레))",
+    re.IGNORECASE,
+)
+
+
+def find_dose_numbers(text: str | None) -> list[str]:
+    """약 용량·횟수로 읽히는 숫자 글자 목록. 예: '하루 3회' → ['3회']"""
+    return _DOSE_NUMBER.findall(unicodedata.normalize("NFKC", text or ""))
+
 
 def find_forbidden(text: str | None) -> list[str]:
-    """걸린 금지 표현 사유(겹치지 않게, 처음 걸린 순서). 없으면 빈 목록."""
+    """ⓐ 걸린 금지 표현 사유(겹치지 않게, 처음 걸린 순서). 없으면 빈 목록."""
     details: list[str] = []
     for detail, pattern in FORBIDDEN_PATTERNS:
         if detail not in details and pattern.search(text or ""):

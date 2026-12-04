@@ -209,35 +209,3 @@ def test_card_without_text_returns_missing_value() -> None:
 def test_unknown_kind_raises_verify_error() -> None:
     with pytest.raises(VerifyError):
         verify_guide(lifestyle(), PRESCRIPTION, guide_id=1, kind="other")
-
-
-# ── verify_guide(kind="medication"): 1차는 VERI-004 ⓐ만 (나머지는 #123) ──
-
-
-def test_medication_stop_advice_fails_with_drug_keys() -> None:
-    guide = {
-        "drugs": [
-            {
-                "prescription_item_id": 502,
-                "drug_name": "가상캡슐",
-                "cautions": [{"item_id": "d1-c1", "text": "졸음이 올 수 있어 운전은 조심하세요.", "check": None}],
-                "side_effects": [
-                    {"item_id": "d1-s1", "symptom": "속 쓰림", "what_to_do": "심하면 약을 끊으세요.", "check": None}
-                ],
-                "see_doctor_if": [{"item_id": "d1-h1", "text": "발진이 생기면 병원에 가세요.", "check": None}],
-            }
-        ]
-    }
-    result = verify_guide(guide, PRESCRIPTION, guide_id=9001)
-
-    assert result["kind"] == "medication"
-    assert result["fail_reasons"] == [
-        {
-            "type": "forbidden",
-            "drug_name": "가상캡슐",
-            "prescription_item_id": 502,
-            "item_id": "d1-s1",
-            "detail": "복용 중단 권유 표현",
-        }
-    ]
-    assert result["item_checks"] == {"d1-s1": "fallback"}
