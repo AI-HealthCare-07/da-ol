@@ -315,7 +315,7 @@ export default function HomePage() {
                 <button
                   key={it.intake_id}
                   onClick={() => toggleItem(k, it.intake_id)}
-                  disabled={!editable}
+                  disabled={!editable || saving}
                   className={`mt-1.5 flex min-h-[52px] w-full items-center gap-3 rounded-xl px-3 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
