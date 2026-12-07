@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Check, HowToTake, MedicationDrug, MedicationGuide as Guide } from "../api/guide";
+import Fold, { FOLD_OVER } from "./Fold";
 import GuideFailed from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
 
@@ -41,18 +42,18 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
       </section>
       {drug.has_public_data ? (
         <>
-          <ItemSection title="주의할 점" items={drug.cautions} render={(c) => c.text} />
+          <ItemSection title="주의할 점" items={drug.cautions} render={(c) => <ItemText text={c.text} check={c.check} />} />
           <ItemSection
             title="부작용·대처"
             items={drug.side_effects}
             render={(s) => (
               <>
-                <span className="font-bold">{s.symptom}</span>
+                {s.check === "fallback" ? <ItemText text={s.symptom} check={s.check} /> : <span className="font-bold">{s.symptom}</span>}
                 <span className="block text-ink-sub">{s.what_to_do}</span>
               </>
             )}
           />
-          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} render={(h) => h.text} />
+          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} render={(h) => <ItemText text={h.text} check={h.check} />} />
         </>
       ) : (
         <p className="mt-3 rounded-xl bg-[#faf6ee] px-4 py-3 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
@@ -75,6 +76,20 @@ function HowToTakeText({ how }: { how: HowToTake }) {
       </p>
       <p className="mt-1.5 text-[15px] leading-7">{how.easy_text}</p>
     </div>
+  );
+}
+
+/**
+ * 검증에 걸려 공공데이터 원문으로 바뀐 문장(check: fallback)은 여러 줄이고 최대 3000자라(#189 apply_fallbacks)
+ * 줄바꿈을 살리고, 길면 접어 둡니다. LLM이 쓴 문장은 그대로 보여 줘요.
+ */
+function ItemText({ text, check }: { text: string; check: Check }) {
+  if (check !== "fallback") return <>{text}</>;
+  if (text.length <= FOLD_OVER) return <span className="whitespace-pre-line">{text}</span>;
+  return (
+    <Fold inList summary={<span className="text-[15px] font-bold">공공데이터 원문 보기</span>}>
+      {text}
+    </Fold>
   );
 }
 

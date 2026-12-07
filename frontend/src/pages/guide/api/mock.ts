@@ -12,9 +12,10 @@ import type {
 // 문장은 백엔드 테스트 fixture(app/tests/guide/fixtures/*/case01.json)와
 // 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서만 옮겼어요.
 // 검증에 걸린 항목(d1-c1, d1-c2, d2-c2, d2-c3)은 공공데이터 원문으로 바뀌므로 가상 문장으로 대신합니다.
+// 백엔드 apply_fallbacks()(#189)는 걸린 항목마다 그 약의 주의사항 원문 전체(여러 줄, 최대 3000자)를 똑같이 넣어서 여기서도 길게 둡니다.
 
 const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다.";
-const FALLBACK_TEXT = "가상 주의사항 원문이에요.";
+const FALLBACK_TEXT = Array.from({ length: 8 }, (_, i) => `${i + 1}) 가상 주의사항 원문 ${i + 1}번째 줄이에요. 실제로는 공공데이터 원문이 들어가요.`).join("\n");
 const KEEP_WHAT_TO_DO = "증상이 계속되면 의사·약사에게 알려 주세요.";
 
 const eDrugSource = (no: number): Source => ({ drug_id: 1200 + no, name: `의약품개요정보(e약은요): 가상정${no}` });
