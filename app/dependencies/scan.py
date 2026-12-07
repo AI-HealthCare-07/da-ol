@@ -7,7 +7,7 @@ from fastapi import Depends
 from tortoise import timezone
 
 from app.core import config
-from app.core.llm.client import build_llm_client
+from app.core.llm.client import get_llm_client
 from app.dtos.prescription import DoseIn
 from app.dtos.scan import DocType
 from app.repositories.drug_repository import DrugRepository
@@ -43,7 +43,7 @@ def _structurer() -> Structurer:
     """LLM 정리기는 앱 전체에서 하나만 만듭니다. 요청마다 만들면 LlmClient의 동시 호출 제한(Semaphore)이 사라져요."""
     if not config.ANTHROPIC_API_KEY:
         return NotConnected()  # 키가 없으면 문서 종류 다시 고르기는 structure_error로 끝남
-    return ClaudeStructurer(build_llm_client())
+    return ClaudeStructurer(get_llm_client())
 
 
 @lru_cache(maxsize=1)

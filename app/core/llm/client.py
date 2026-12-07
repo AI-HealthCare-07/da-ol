@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import lru_cache
 from typing import Any
 
 import anthropic
@@ -153,3 +154,11 @@ def build_llm_client() -> LlmClient:
         max_retries=config.LLM_SDK_MAX_RETRIES,
     )
     return LlmClient(api, model=config.LLM_MODEL, max_concurrency=config.LLM_MAX_CONCURRENCY)
+
+
+@lru_cache(maxsize=1)
+def get_llm_client() -> LlmClient:
+    """앱 전체에서 공유하는 LlmClient 인스턴스. 처방 인식과 가이드 생성이 동시 호출 제한(`LLM_MAX_CONCURRENCY`)을 함께 사용합니다.
+    API 키가 없으면 `ValueError`를 발생시킵니다. 예외 발생 시에는 캐시에 저장되지 않으므로, 키 설정 후 재호출하면 새로 생성합니다.
+    """
+    return build_llm_client()
