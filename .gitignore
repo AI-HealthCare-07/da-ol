@@ -24,3 +24,6 @@ node_modules
 .vercel
 # 로컬 FileStore 저장 폴더 (처방전 원본·페이지 이미지, 개인정보)
 uploads/
+
+# Claude Code 개인 설정 (local scope 플러그인 등)
+.claude/settings.local.json
