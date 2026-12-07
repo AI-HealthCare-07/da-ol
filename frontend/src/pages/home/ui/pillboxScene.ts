@@ -244,6 +244,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     if (next.bloomed && !next.animateBloom) flower.scale.setScalar(FLOWER_FULL); // 이미 핀 꽃은 애니메이션 없이
     shown = next.current;
     state = next;
+    moving = true; // 가만히 있던 중이면 다음 프레임부터 바로 매 프레임 그리기
   }
 
   let pressCb: () => void = () => {};
@@ -263,26 +264,45 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   ro.observe(container);
   resize();
 
-  // ---- 그리기 (화면에 안 보이면 멈춤) ----
+  // ---- 그리기 ----
+  // 회전·약 사라짐·꽃 피기가 진행 중이면 매 프레임, 가만히 있을 때(새싹 흔들림·꽃 회전만)는 초당 30번.
+  // 약통이 화면 밖이면 멈춤. 다른 탭에서는 브라우저가 requestAnimationFrame을 멈춤 (#76 측정)
+  const IDLE_FRAME_MS = 1000 / 30;
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
   let raf = 0;
+  let last = 0;
+  let moving = true;
   const t0 = performance.now();
-  const tick = () => {
-    const t = (performance.now() - t0) / 1000;
+  const tick = (now: number) => {
+    raf = requestAnimationFrame(tick);
+    if (!moving && now - last < IDLE_FRAME_MS - 1) return; // 60Hz 화면이면 한 프레임 건너뜀
+    last = now;
+    const t = (now - t0) / 1000;
     base.rotation.y += (rotTarget - base.rotation.y) * 0.08;
+    moving = !near(base.rotation.y, rotTarget);
     pills.forEach((h, k) => {
       const target = state.slotDone[k] ? 0.001 : 1;
       const s = h.scale.x + (target - h.scale.x) * 0.18;
       h.scale.setScalar(s);
       h.position.y = FLOOR_H + 0.19 + (1 - s) * 0.4; // 사라질 때 살짝 떠오름
+      if (!near(s, target)) moving = true;
     });
-    const fs = flower.scale.x + ((state.bloomed ? FLOWER_FULL : 0.001) - flower.scale.x) * 0.1;
+    const flowerTarget = state.bloomed ? FLOWER_FULL : 0.001;
+    const fs = flower.scale.x + (flowerTarget - flower.scale.x) * 0.1;
     flower.scale.setScalar(fs);
+    if (!near(fs, flowerTarget)) moving = true;
     flower.rotation.y = t * 0.4;
     sprout.rotation.z = Math.sin(t * 1.5) * 0.04;
     renderer.render(scene, camera);
-    raf = requestAnimationFrame(tick);
   };
-  raf = requestAnimationFrame(tick);
+  const io = new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !raf) raf = requestAnimationFrame(tick);
+    if (!e.isIntersecting) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+  });
+  io.observe(renderer.domElement);
 
   return {
     setState,
@@ -291,12 +311,13 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     },
     dispose: () => {
       cancelAnimationFrame(raf);
+      io.disconnect();
       ro.disconnect();
       renderer.domElement.removeEventListener("click", onClick);
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
       // dispose()만으로는 WebGL 컨텍스트가 바로 풀리지 않아, 홈↔다른 탭을 16번쯤 오가면
-      // 크롬이 "Too many active WebGL contexts"로 가장 오래된 컨텍스트를 끊어요(#76 측정). 직접 반납합니다.
+      // 크롬이 "Too many active WebGL contexts"로 가장 오래된 컨텍스트를 끊음(#76 측정). 직접 반납합니다.
       renderer.forceContextLoss();
       renderer.domElement.remove();
     },
