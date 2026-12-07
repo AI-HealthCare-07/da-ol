@@ -81,6 +81,13 @@ function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
 const nonOral = (d: Draft) => d.src.is_oral === false;
 const saved = (d: Draft) => !d.removed && !nonOral(d);
 
+/** 회원이 고친 식전·식후 회차만 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
+ *  손대지 않은 회차는 받은 값 그대로: '식후 2시간'처럼 서버가 일부러 비워 둔 분을 30으로 바꾸지 않게 합니다(#192 리뷰). */
+function offsetToSend(x: ScanDose, original: ScanDose | undefined): number | null {
+  if (x === original) return x.offset_min;
+  return x.timing === "before_meal" || x.timing === "after_meal" ? (x.offset_min ?? 30) : x.offset_min;
+}
+
 function validate(d: Draft): string[] {
   const e: string[] = [];
   if (!d.name.trim()) e.push("약 이름을 입력해 주세요");
@@ -90,14 +97,10 @@ function validate(d: Draft): string[] {
   const days = Number(d.days);
   if (!/^\d+$/.test(d.days) || days < 1 || days > 365) e.push("총 복용 일수를 1~365일로 입력해 주세요");
   if (!d.asNeeded && d.doses.some((x) => !isAllowed(x.timing))) e.push("복용 조건을 골라 주세요");
+  // 손대지 않은 식전·식후 회차에 분이 비어 있으면('식후 2시간' 등 서버가 일부러 비워 둠) 저장 전에 막음(직접 입력과 같은 문구)
+  if (!d.asNeeded && d.doses.some((x) => (x.timing === "before_meal" || x.timing === "after_meal") && offsetToSend(x, d.src.dosage.doses[x.dose_no - 1]) === null))
+    e.push("몇 분인지 입력해 주세요");
   return e;
-}
-
-/** 회원이 고친 식전·식후 회차만 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
- *  손대지 않은 회차는 받은 값 그대로: '식후 2시간'처럼 서버가 일부러 비워 둔 분을 30으로 바꾸지 않게 합니다(#192 리뷰). */
-function offsetToSend(x: ScanDose, original: ScanDose | undefined): number | null {
-  if (x === original) return x.offset_min;
-  return x.timing === "before_meal" || x.timing === "after_meal" ? (x.offset_min ?? 30) : x.offset_min;
 }
 
 function toConfirm(d: Draft): ConfirmDrug {
