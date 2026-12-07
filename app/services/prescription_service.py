@@ -135,8 +135,17 @@ def _check_name(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
         errors.add("drug_name", "약 이름을 입력해 주세요")
     elif len(name) > limit:
         errors.add("drug_name", f"약 이름은 {limit}자까지 입력할 수 있어요")
-    elif any(word in name for word in NOT_ORAL_NAME_SURE):  # drug_id가 없는 줄(이름만 저장)도 막으려고 이름으로 봄
+    elif has_sure_non_oral_word(name):  # drug_id가 없는 줄(이름만 저장)도 막으려고 이름으로 봄
         errors.add("drug_name", "먹는 약만 등록할 수 있어요")
+
+
+def has_sure_non_oral_word(name: str) -> bool:
+    """이름에 먹는 약이 아닌 게 확실한 말이 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡히게 공백을 빼고 봅니다(#188 리뷰).
+
+    처방 인식(OCR 매칭 결과의 is_oral)에서도 같은 규칙으로 쓸 수 있게 함수로 둡니다.
+    """
+    compact = "".join(name.split())
+    return any(word in compact for word in NOT_ORAL_NAME_SURE)
 
 
 def _check_dose_amount(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
