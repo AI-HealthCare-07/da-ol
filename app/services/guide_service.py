@@ -164,5 +164,9 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
 
     if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
-    status, checked = _verify_medication(guide_id, content, prescription, drugs)
+    try:
+        status, checked = _verify_medication(guide_id, content, prescription, drugs)
+    except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
+        logger.error("guide verify step failed: guide_id%s error=%s", guide_id, type(e).__name__)
+        status, checked = GuideStatus.FAILED, None
     await _change_status(guide_id, GuideStatus.VERIFYING, status, content=checked)

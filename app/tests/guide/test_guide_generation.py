@@ -242,3 +242,16 @@ class MedicationGenerationTest(TestCase):
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.FAILED
         assert guide.content is None
+
+    async def test_fallback_error_marks_failed(self):
+        # 문장 대체 중 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
+        result = {"fail_reasons": [{"type": "forbidden", "item_id": "d1-c1"}], "item_checks": {"d1-c1": "fallback"}}
+        with (
+            patch("app.services.guide_service.verify_guide", return_value=result),
+            patch("app.services.guide_service.apply_fallbacks", side_effect=ValueError("boom")),
+        ):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
