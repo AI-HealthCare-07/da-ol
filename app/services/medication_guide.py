@@ -3,6 +3,7 @@
 - build_drug_sources(drug): 약의 공공데이터에서 LLM에 보낼 주의사항·부작용·병원 갈 증상 원문을 고릅니다.
 - MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v1과 함께 보내 설명 칸을 받습니다.
 - build_content(drugs, llm_text): LLM 응답(JSON 글자)을 7-1 medication.content 모양으로 만듭니다. 모양이 틀리면 MedicationFormatError.
+- apply_fallbacks(content, drugs, item_checks): verify_guide()가 틀렸다고 표시한 문장을 7-1 비고 표대로 바꿉니다.
 
 how_to_take(용량·횟수·복용 시각·easy_text)는 저장하지 않고 7-1 조회 때 get_confirmed_prescription() 값으로 채웁니다(명세 7-1 비고).
 검증(verify_guide, 채민)과 guides 행 저장은 run_guide_generation()에서 합니다(12/04).
@@ -29,6 +30,10 @@ MAX_SOURCE_CHARS = 3000
 
 # 칸별 최대 항목 수 (프롬프트 기준 적용). 초과 출력 시 앞에서부터 제한된 개수만 반영.
 MAX_ITEMS = {"cautions": 3, "side_effects": 3, "see_doctor_if": 2}
+
+# 검사에서 틀린 문장을 바꿀 고정 문구 (명세 7-1 비고 표)
+FALLBACK_TEXT = "이 부분은 의사·약사에게 확인해 주세요"
+FALLBACK_WHAT_TO_DO = "증상이 계속되면 의사·약사에게 알려 주세요"
 
 # 출처 이름 앞부분 (명세 7-1 예시 "의약품개요정보(e약은요): 가상캡슐")
 SOURCE_LABELS = {
@@ -245,6 +250,43 @@ def build_content(drugs: list[MedicationDrug], llm_text: str | None) -> dict[str
         if entry["cautions"] or entry["side_effects"] or entry["see_doctor_if"]:
             sources.setdefault(drug.drug_id, {**source, "data_fetched_at": drug.data_fetched_at.isoformat()})  # type: ignore[arg-type,union-attr]
     return {"drugs": content_drugs, "sources": list(sources.values())}
+
+
+def _replace_first(
+    items: list[dict[str, Any]], item_checks: dict[str, str], fallback: dict[str, str]
+) -> list[dict[str, Any]]:
+    """필드 내 검증에 걸린 항목 중 첫 번째 항목만 대체 문장으로 바꾸고, 이후 걸린 항목은 제거합니다."""
+    kept = []
+    replaced = False
+    for item in items:
+        if item["item_id"] not in item_checks:
+            kept.append(item)
+        elif not replaced:
+            kept.append({**item, **fallback, "check": "fallback"})
+            replaced = True
+    return kept
+
+
+def apply_fallbacks(
+    content: dict[str, Any], drugs: list[MedicationDrug], item_checks: dict[str, str]
+) -> dict[str, Any]:
+    """`verify_guide()` 검증을 통과하지 못한 항목(`item_checks`)을 명세 7-1 비고 표 기준에 따라 대체하고, `check` 값을 `"fallback"`으로 갱신합니다.
+
+    - `cautions`: 주의사항 원문 / `side_effects`: 부작용 원문 + 고정 대처 문구 / `see_doctor_if`: 고정 문구
+    - 원문이 비어 있는 경우 기본 고정 문구를 적용합니다. 원문 데이터는 LLM 호출 시 전달한 것과 동일한 `build_drug_sources()` 반환값을 사용합니다.
+    - 한 약의 같은 칸에서 여러 항목이 걸리면 처음 항목만 바꾸고 나머지는 뺍니다. 바꾼 문장에 원문 전체가 들어가 있어서, 같은 글이 반복되지 않게 하기 위함입니다.
+    - `content`는 `build_content()`가 `drugs` 순서대로 생성한 결과이므로, 두 목록을 동일 순서로 매핑해 처리합니다.
+    """
+    for drug, entry in zip(drugs, content["drugs"], strict=True):
+        sources = build_drug_sources(drug)
+        entry["cautions"] = _replace_first(entry["cautions"], item_checks, {"text": sources.caution or FALLBACK_TEXT})
+        entry["side_effects"] = _replace_first(
+            entry["side_effects"],
+            item_checks,
+            {"symptom": sources.side_effect or FALLBACK_TEXT, "what_to_do": FALLBACK_WHAT_TO_DO},
+        )
+        entry["see_doctor_if"] = _replace_first(entry["see_doctor_if"], item_checks, {"text": FALLBACK_TEXT})
+    return content
 
 
 class MedicationWriter:
