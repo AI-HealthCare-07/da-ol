@@ -9,18 +9,22 @@ const LABEL: Record<MockState, string> = { completed: "완성", in_progress: "�
 export default function MockStateSwitch({ current }: { current: MockState | undefined }) {
   const [, setSearchParams] = useSearchParams();
   return (
-    <div>
-      {MOCK_STATES.map((s) => (
-        <button
-          key={s}
-          type="button"
-          className="tap"
-          aria-pressed={(current ?? "completed") === s}
-          onClick={() => setSearchParams({ mock_state: s }, { replace: true })}
-        >
-          {LABEL[s]}
-        </button>
-      ))}
+    <div className="mb-3 flex items-center gap-2 rounded-xl border border-dashed border-line p-2 text-[14px]">
+      <span className="text-ink-sub">개발용</span>
+      {MOCK_STATES.map((s) => {
+        const on = (current ?? "completed") === s;
+        return (
+          <button
+            key={s}
+            type="button"
+            className={`tap rounded-full border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`}
+            aria-pressed={on}
+            onClick={() => setSearchParams({ mock_state: s }, { replace: true })}
+          >
+            {LABEL[s]}
+          </button>
+        );
+      })}
     </div>
   );
 }

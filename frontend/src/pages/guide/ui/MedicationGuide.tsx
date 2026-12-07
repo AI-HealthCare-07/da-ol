@@ -20,11 +20,11 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
     case "completed":
     case "completed_with_replacements":
       return (
-        <>
+        <div className="space-y-4">
           {guide.content.drugs.map((d) => (
             <DrugCard key={d.prescription_item_id} drug={d} />
           ))}
-        </>
+        </div>
       );
     case "failed":
       return <GuideFailed prescriptionId={prescriptionId} fallbackDrugs={guide.fallback?.drugs} onRetried={onRetried} />;
@@ -33,29 +33,29 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
 
 function DrugCard({ drug }: { drug: MedicationDrug }) {
   return (
-    <article>
-      <h2>{drug.drug_name}</h2>
-      <section>
-        <h3>먹는 법</h3>
+    <article className="rounded-2xl bg-white p-4 shadow-sm">
+      <h2 className="text-xl font-bold">{drug.drug_name}</h2>
+      <section className="mt-3">
+        <h3 className="font-bold">먹는 법</h3>
         <HowToTakeText how={drug.how_to_take} />
       </section>
       {drug.has_public_data ? (
         <>
-          <ItemSection title="주의할 점" items={drug.cautions} render={(c) => <p>{c.text}</p>} />
+          <ItemSection title="주의할 점" items={drug.cautions} render={(c) => c.text} />
           <ItemSection
             title="부작용·대처"
             items={drug.side_effects}
             render={(s) => (
               <>
-                <p>{s.symptom}</p>
-                <p>{s.what_to_do}</p>
+                <span className="font-bold">{s.symptom}</span>
+                <span className="block text-ink-sub">{s.what_to_do}</span>
               </>
             )}
           />
-          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} render={(h) => <p>{h.text}</p>} />
+          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} render={(h) => h.text} />
         </>
       ) : (
-        <p>이 약은 안내 정보가 없어요</p>
+        <p className="mt-3 rounded-xl bg-[#faf6ee] px-4 py-3 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
     </article>
   );
@@ -68,11 +68,13 @@ function HowToTakeText({ how }: { how: HowToTake }) {
     how.total_days !== null && `${how.total_days}일`,
   ].filter(Boolean);
   return (
-    <>
-      <p>{summary.join(" · ")}</p>
-      <p>{how.dose_times.length > 0 ? how.dose_times.join(", ") : "복용 시간 확인 필요"}</p>
-      <p>{how.easy_text}</p>
-    </>
+    <div className="mt-1.5 rounded-xl bg-[#faf6ee] px-4 py-3">
+      <p className="font-bold">{summary.join(" · ")}</p>
+      <p className={`text-[15px] ${how.dose_times.length > 0 ? "text-ink-sub" : "text-sun-ink"}`}>
+        {how.dose_times.length > 0 ? how.dose_times.join(" · ") : "복용 시간 확인 필요"}
+      </p>
+      <p className="mt-1.5 text-[15px] leading-7">{how.easy_text}</p>
+    </div>
   );
 }
 
@@ -88,17 +90,21 @@ function ItemSection<T extends { item_id: string; check: Check }>({
 }) {
   if (items.length === 0) return null;
   return (
-    <section>
-      <h3>{title}</h3>
-      <ul>
+    <section className="mt-4 border-t border-line pt-3">
+      <h3 className="font-bold">{title}</h3>
+      <ul className="mt-1.5 space-y-2.5">
         {items.map((item) => (
-          <li key={item.item_id}>
-            {render(item)}
-            {item.check === "fallback" && (
-              <p>
-                <strong>확인이 필요해요</strong> 이 부분은 의사·약사에게 확인해 주세요
-              </p>
-            )}
+          <li key={item.item_id} className="flex gap-2 text-[15px] leading-7">
+            <span aria-hidden className="text-ink-sub">•</span>
+            <div>
+              {render(item)}
+              {item.check === "fallback" && (
+                <p className="mt-1 text-[14px] text-sun-ink">
+                  <strong className="mr-1.5 rounded-full bg-whitegold-light px-2 py-0.5">확인이 필요해요</strong>
+                  이 부분은 의사·약사에게 확인해 주세요
+                </p>
+              )}
+            </div>
           </li>
         ))}
       </ul>

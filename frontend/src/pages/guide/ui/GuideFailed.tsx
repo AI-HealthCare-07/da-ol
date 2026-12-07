@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import { retryGuides, type FallbackDrug } from "../api/guide";
+import Fold from "./Fold";
 
 // D-2 실패 화면: 공공데이터 기본 약 정보(복약 가이드만) + 지연 안내 + [다시 시도] (명세 7-1 비고, 7-2, REQ-GUIDE-007)
 // 409 GUIDE_NOT_FAILED는 이미 다시 만드는 중이거나 완성된 것이라 7-1을 다시 불러 현재 상태를 보여 줘요.
@@ -37,37 +38,44 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
   };
 
   return (
-    <div>
+    <div className="space-y-4">
+      <section className="rounded-2xl bg-white p-5 text-center shadow-sm">
+        <p className="text-lg font-bold">가이드 생성이 지연되고 있어요</p>
+        <p className="mt-1 text-ink-sub">잠시 후 다시 시도해 주세요</p>
+        <button
+          type="button"
+          className="tap mt-4 w-full rounded-xl bg-leaf py-3.5 text-lg font-bold text-white"
+          onClick={retry}
+          disabled={sending}
+        >
+          {sending ? "요청하는 중..." : "다시 시도"}
+        </button>
+        {error && (
+          <p role="alert" className="mt-2 text-[15px] text-sun-ink">
+            {error}
+          </p>
+        )}
+      </section>
       {fallbackDrugs.map((d) => (
-        <section key={d.prescription_item_id}>
-          <h2>{d.drug_name}</h2>
-          <dl>
-            {FIELDS.map(({ key, label }) =>
-              d[key] ? (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {d[key].length > FOLD_OVER ? (
-                      <details>
-                        <summary className="tap">펼쳐 보기</summary>
-                        {d[key]}
-                      </details>
-                    ) : (
-                      d[key]
-                    )}
-                  </dd>
-                </div>
-              ) : null,
-            )}
-          </dl>
-          {d.data_fetched_at && <p>기준일 {d.data_fetched_at}</p>}
+        <section key={d.prescription_item_id} className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="text-xl font-bold">{d.drug_name}</h2>
+          {FIELDS.map(({ key, label }) => {
+            const text = d[key];
+            if (!text) return null;
+            return text.length > FOLD_OVER ? (
+              <Fold key={key} summary={<span className="font-bold">{label}</span>}>
+                {text}
+              </Fold>
+            ) : (
+              <div key={key} className="mt-2 border-t border-line pt-2">
+                <h3 className="font-bold">{label}</h3>
+                <p className="mt-1 text-[15px] leading-7 text-ink-sub">{text}</p>
+              </div>
+            );
+          })}
+          {d.data_fetched_at && <p className="mt-4 text-[13px] text-ink-sub">공공데이터 · {d.data_fetched_at} 기준</p>}
         </section>
       ))}
-      <p>가이드 생성이 지연되고 있어요. 잠시 후 다시 시도해 주세요</p>
-      <button type="button" className="tap" onClick={retry} disabled={sending}>
-        다시 시도
-      </button>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

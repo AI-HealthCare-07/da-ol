@@ -72,19 +72,27 @@ export default function GuidePage() {
   const restartPolling = () => setPollRound((n) => n + 1);
 
   return (
-    <div>
+    <div className="px-5 pt-2">
       {import.meta.env.DEV && <MockStateSwitch current={mockState} />}
       {!data ? (
-        <p>불러오는 중...</p>
+        <p className="py-10 text-center text-ink-sub">불러오는 중...</p>
       ) : (
         <>
           {data.used_default_profile === true && <ProfileBanner />}
-          <div>
+          <div className="mb-4 grid grid-cols-2 gap-2">
             {([
               { value: "medication", label: "복약 가이드" },
               { value: "lifestyle", label: "생활습관 가이드" },
             ] as const).map((t) => (
-              <button key={t.value} type="button" className="tap" aria-pressed={tab === t.value} onClick={() => setTab(t.value)}>
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={tab === t.value}
+                onClick={() => setTab(t.value)}
+                className={`tap rounded-xl border-[1.5px] ${
+                  tab === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
+                }`}
+              >
                 {t.label}
               </button>
             ))}
@@ -97,7 +105,7 @@ export default function GuidePage() {
           <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
         </>
       )}
-      <Link to="/chat" className="tap">
+      <Link to="/chat" className="tap mt-6 flex w-full items-center justify-center rounded-xl border-[1.5px] border-leaf bg-white text-lg font-bold text-leaf">
         챗봇에게 더 물어보기
       </Link>
     </div>

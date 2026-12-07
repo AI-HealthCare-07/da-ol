@@ -1,4 +1,5 @@
 import type { Done, LifestyleContent, LifestyleGuide as Guide, LifestyleItem } from "../api/guide";
+import Fold from "./Fold";
 import GuideFailed from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
 
@@ -25,21 +26,25 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
     case "completed":
     case "completed_with_replacements": {
       const { topics, items } = guide.content;
-      if (items.length === 0) return <p>{EMPTY_TEXT[guide.status]}</p>;
+      if (items.length === 0) {
+        return <p className="rounded-2xl bg-white p-5 text-center text-ink-sub shadow-sm">{EMPTY_TEXT[guide.status]}</p>;
+      }
       const groups = topics
         .map((topic) => ({ topic, items: items.filter((i) => i.topic === topic) }))
         .filter((g) => g.items.length > 0);
       return (
-        <>
+        <div className="space-y-5">
           {groups.map((g) => (
             <section key={g.topic}>
-              <h2>{g.topic}</h2>
-              {g.items.map((item) => (
-                <LifestyleCard key={item.item_id} item={item} />
-              ))}
+              <h2 className="mb-2 text-lg font-bold">{g.topic}</h2>
+              <div className="space-y-3">
+                {g.items.map((item) => (
+                  <LifestyleCard key={item.item_id} item={item} />
+                ))}
+              </div>
             </section>
           ))}
-        </>
+        </div>
       );
     }
     case "failed":
@@ -49,17 +54,20 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
 
 function LifestyleCard({ item }: { item: LifestyleItem }) {
   return (
-    <article>
-      {item.is_contraindication && <strong>금기 사항</strong>}
-      <h3>{item.drug_name}</h3>
-      <p>{item.text}</p>
-      {item.my_situation && <p>{item.my_situation}</p>}
-      <details>
-        <summary className="tap">근거 보기</summary>
+    <article className="rounded-2xl bg-white p-4 shadow-sm">
+      <div className="flex items-center gap-2">
+        {item.is_contraindication && (
+          <strong className="rounded-full bg-whitegold-light px-2 py-0.5 text-[14px] text-sun-ink">금기 사항</strong>
+        )}
+        <h3 className="text-[15px] text-ink-sub">{item.drug_name}</h3>
+      </div>
+      <p className="mt-1.5 leading-7">{item.text}</p>
+      {item.my_situation && <p className="mt-1 text-[14px] text-leaf">{item.my_situation}</p>}
+      <Fold summary={<span className="text-[15px] font-bold">근거 보기</span>}>
         {item.source_text.map((line, i) => (
           <p key={i}>{line}</p>
         ))}
-      </details>
+      </Fold>
     </article>
   );
 }
