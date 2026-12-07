@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { DoseConditionPicker } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
@@ -23,16 +24,23 @@ export default function HomePage() {
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
+  // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
+  const loadHome = useCallback(() => {
     getHome()
       .then((h) => {
         setHome(h);
+        setBloomAnim(false);
+        setRotate("nearest");
         const first = h.slots.findIndex((s) => !slotDoneOf(s));
         setCurrent(first < 0 ? h.slots.length : first);
       })
       .catch(() => setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
-    return () => window.clearTimeout(advanceTimer.current);
   }, []);
+
+  useEffect(() => {
+    loadHome();
+    return () => window.clearTimeout(advanceTimer.current);
+  }, [loadHome]);
 
   const slots = home?.slots ?? [];
   const DONE = slots.length; // 빈 판 자리
@@ -328,11 +336,30 @@ export default function HomePage() {
       </>
       )}
 
-      {/* 복용 시간 확인이 필요한 약 (오늘만, 명세 5장). 고르는 곳은 약 상세(C-2) */}
+      {/* 복용 시간 확인이 필요한 약 (오늘만, 명세 5장, 와이어프레임 A-2)
+          끼니만 모름(meal_unknown): 카드 안에서 회차마다 끼니를 골라 저장 → 홈을 다시 불러와 약통 칸에 들어감
+          복용법 자체를 모름(timing_unknown): 약 상세(C-2)로 이동해 거기서 고름 */}
       {home.schedule_check_items.length > 0 && (
         <>
           <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
-          {home.schedule_check_items.map((it) => (
+          {home.schedule_check_items.map((it) =>
+            it.reason === "meal_unknown" && it.conditions?.length ? (
+              <div key={it.prescription_item_id} className="mx-5 mb-2 rounded-2xl bg-whitegold-light px-4 py-3">
+                <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
+                <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
+                {it.conditions.map((c) => (
+                  <div key={c.condition_id} className="mt-2">
+                    {/* 회차가 하나면 'n회차' 줄 없이 칩만 */}
+                    <DoseConditionPicker
+                      conditionId={c.condition_id}
+                      reason={c.reason}
+                      label={it.conditions!.length > 1 ? `${c.dose_no}회차` : undefined}
+                      onSaved={loadHome} // recalculate_schedule()이 시간표·오늘 안 먹은 칸을 바꾸므로 GET /home 다시
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
             <Link
               key={it.prescription_item_id}
               to={`/meds/items/${it.prescription_item_id}`}
@@ -344,7 +371,8 @@ export default function HomePage() {
               </span>
               <span className="text-ink-sub">›</span>
             </Link>
-          ))}
+            ),
+          )}
         </>
       )}
 

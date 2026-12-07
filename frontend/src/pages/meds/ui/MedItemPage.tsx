@@ -1,5 +1,6 @@
-import { type SyntheticEvent, useEffect, useState } from "react";
+import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
+import { DoseConditionPicker } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient } from "@/shared/lib/drug";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
@@ -20,8 +21,8 @@ const INFO_SECTIONS = [
 const HEADER_HEIGHT = 56; // 상단 헤더(h-14). 펼친 섹션 제목 줄이 이 아래에 붙음
 
 /**
- * 섹션을 접었을 때 제목 줄이 화면 위로 밀려나 있으면 제목이 보이는 곳으로 스크롤을 돌려줘요.
- * 긴 원문 중간에서 접으면 화면이 아래쪽에 남아 방금 접은 곳을 잃어버리기 때문이에요.
+ * 섹션을 접었을 때 제목 줄이 화면 위로 밀려나 있으면 제목이 보이는 곳으로 스크롤을 돌려줍니다.
+ * 긴 원문 중간에서 접으면 화면이 아래쪽에 남아 방금 접은 곳을 잃어버리기 때문입니다.
  * onToggle은 열고 닫힌 "뒤"에 불려서 open이 false면 방금 접은 것
  */
 function keepSummaryInView(e: SyntheticEvent<HTMLDetailsElement>) {
@@ -37,14 +38,15 @@ export default function MedItemPage() {
     const [item, setItem] = useState<PrescriptionItemDetail | null>(null);
     const [error, setError] = useState("");
 
-    // [itemId]: 같은 화면에서 다른 약으로 이동하면(주소 번호가 바뀌면) 다시 불러옴.
+    // [itemId]: 같은 화면에서 다른 약으로 이동하면(주소 번호가 바뀌면) 다시 불러옵니다.
     // 비워 두면 처음 한 번만 불러와서 이전 약 정보가 계속 보입니다.
-    useEffect(() => {
+    const load = useCallback(() => {
         getPrescriptionItem(Number(itemId)) // API는 숫자를 받아서 글자를 숫자로 바꿈
             .then(setItem)
             // 다른 회원의 약·없는 약은 서버가 404와 "약 정보를 찾을 수 없어요"를 보내서 그 문구를 그대로 보여 줌
             .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "약 정보를 불러오지 못했어요"));
     }, [itemId]);
+    useEffect(load, [load]);
 
     if (error) return <p className="px-5 py-10 text-center text-ink-sub">{error}</p>;
     if (!item) return <p className="px-5 py-10 text-center text-ink-sub">불러오는 중...</p>;
@@ -79,9 +81,17 @@ export default function MedItemPage() {
                 <ul className="mt-3 space-y-1.5">
                     {item.doses.map((d) => (
                         // 필요시 약은 doses가 []라 회차 줄이 없음
-                        <li key={d.condition_id} className="flex justify-between text-[15px]">
-                            <span>{d.dose_no}회차 · {d.condition_label}</span>
-                            <span className={d.dose_time ? "" : "text-sun-ink"}>{d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}</span>
+                        <li key={d.condition_id} className="text-[15px]">
+                            <div className="flex justify-between">
+                                <span>{d.dose_no}회차 · {d.condition_label}</span>
+                                <span className={d.dose_time ? "" : "text-sun-ink"}>{d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}</span>
+                            </div>
+                            {/* 확인 필요 회차마다 고르기 칩. 저장할 때마다 약 상세를 다시 불러옴(명세 5장 C-2 비고, 6장) */}
+                            {d.reason && (
+                                <div className="mt-2 mb-1">
+                                    <DoseConditionPicker conditionId={d.condition_id} reason={d.reason} onSaved={load} />
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ul>

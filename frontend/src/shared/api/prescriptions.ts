@@ -174,3 +174,27 @@ export const getPrescriptionItem = (prescriptionItemId: number) =>
 // 처방 하나 (getPrescriptions는 목록). 다른 회원의 처방이면 404
 export const getPrescription = (prescriptionId: number) =>
   api<PrescriptionDetail>(`/prescriptions/${prescriptionId}`);
+// ---- 6장 PATCH /dose-conditions/{condition_id} (복용 조건 고르기) ----
+// B-2 이어서 고르기, A-2 홈 끼니 고르기, C-2 약 상세가 같이 씀. 보낸 칸만 바꾸는 부분 수정
+export interface DoseConditionUpdate {
+  timing?: DoseTiming; // null은 보내지 않음(고른 조건을 다시 '모름'으로 돌릴 수 없음)
+  meal?: Meal | null; // 취침 전이면 보내지 않음
+  offset_min?: number | null; // 식전·식후 0~120
+}
+
+export interface DoseConditionUpdated {
+  condition_id: number;
+  prescription_item_id: number;
+  dose_no: number;
+  meal: Meal | null;
+  timing: DoseTiming | null;
+  offset_min: number | null;
+  parsed_by: "user";
+  needs_confirm: boolean; // 아직 시각을 정할 수 없으면 true (예: 끼니만 골랐는데 식전·식후도 모름)
+  dose_time: string | null; // "08:30"
+  remaining_to_confirm: number; // 같은 처방에서 아직 확인이 필요한 회차 수. 0이면 B-2는 홈으로
+}
+
+// 다른 회원의 조건이면 404. 같은 약의 다른 회차와 시각이 같으면 422 fields.timing "같은 복용 조건이 두 번 있어요"
+export const updateDoseCondition = (conditionId: number, body: DoseConditionUpdate) =>
+  api<DoseConditionUpdated>(`/dose-conditions/${conditionId}`, { method: "PATCH", body });
