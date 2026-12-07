@@ -11,6 +11,7 @@ from app.services.medication_guide import (
     DrugSources,
     MedicationDrug,
     MedicationFormatError,
+    apply_fallbacks,
     build_content,
     build_drug_sources,
     build_user_content,
@@ -167,3 +168,58 @@ def test_no_public_drug_needs_no_llm_text():
 def test_build_content_rejects_wrong_shape(llm_text):
     with pytest.raises(MedicationFormatError):
         build_content([drug(1)], llm_text)
+
+
+def test_apply_fallbacks_follows_table():
+    # 틀린 문장만 7-1 비고 표대로 대체 (주의사항·부작용은 원문, 병원 갈 증상은 고정 문구)
+    llm_text = json.dumps(
+        {
+            "drugs": [
+                {
+                    "drug_no": "d1",
+                    "cautions": ["어지러울 수 있어요.", "이 약을 드시면 안 돼요."],
+                    "side_effects": [{"symptom": "속쓰림", "what_to_do": "식후에 드세요."}],
+                    "see_doctor_if": ["발진이 생기면 병원에 가세요."],
+                }
+            ]
+        }
+    )
+    d = drug(1)
+    content = build_content([d], llm_text)
+    sources = build_drug_sources(d)
+
+    apply_fallbacks(content, [d], {"d1-c2": "fallback", "d1-s1": "fallback", "d1-h1": "fallback"})
+
+    entry = content["drugs"][0]
+    assert [(c["text"], c["check"]) for c in entry["cautions"]] == [
+        ("어지러울 수 있어요.", None),
+        (sources.caution, "fallback"),
+    ]
+    side = entry["side_effects"][0]
+    assert (side["symptom"], side["what_to_do"], side["check"]) == (
+        sources.side_effect,
+        medication_guide.FALLBACK_WHAT_TO_DO,
+        "fallback",
+    )
+    see_doctor = entry["see_doctor_if"][0]
+    assert (see_doctor["text"], see_doctor["check"]) == (medication_guide.FALLBACK_TEXT, "fallback")
+
+
+def test_apply_fallbacks_uses_fixed_text_when_source_empty():
+    # 원문이 비어 있으면 고정 문구로 대체 (7-1 비고)
+    d = drug(1, source=DrugDataSource.EASY_DRUG, precautions="", side_effects="")
+    content = {
+        "drugs": [
+            {
+                "cautions": [{"item_id": "d1-c1", "text": "…", "check": None}],
+                "side_effects": [{"item_id": "d1-s1", "symptom": "…", "what_to_do": "…", "check": None}],
+                "see_doctor_if": [],
+            }
+        ]
+    }
+
+    apply_fallbacks(content, [d], {"d1-c1": "fallback", "d1-s1": "fallback"})
+
+    entry = content["drugs"][0]
+    assert entry["cautions"][0]["text"] == medication_guide.FALLBACK_TEXT
+    assert entry["side_effects"][0]["symptom"] == medication_guide.FALLBACK_TEXT

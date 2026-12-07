@@ -17,6 +17,7 @@ from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
+from app.services.guide_verify import VerifyError
 from app.services.prescription_query import PrescriptionNotFoundError
 from app.tests.prescription import test_confirmed_prescription as seed
 
@@ -196,6 +197,47 @@ class MedicationGenerationTest(TestCase):
         finally:
             _medication_writer.cache_clear()
             get_llm_client.cache_clear()
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
+
+    async def test_forbidden_sentence_replaced(self):
+        # 금지 표현 문장은 주의사항 원문으로 대체 후 completed_with_replacements 처리 (7-1 비고 표)
+        bad_text = json.dumps(
+            {
+                "drugs": [
+                    {
+                        "drug_no": "d1",
+                        "cautions": ["술과 함께 드시면 안 돼요."],
+                        "side_effects": [],
+                        "see_doctor_if": [],
+                    }
+                ]
+            }
+        )
+
+        await run_guide_generation(self.guide_id, FakeWriter(bad_text))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED_WITH_REPLACEMENTS
+        caution = guide.content["drugs"][0]["cautions"][0]
+        assert (caution["text"], caution["check"]) == ("어지러움이 나타날 수 있습니다.", "fallback")
+
+    async def test_drug_level_failure_marks_failed(self):
+        # 약 단위 실패(item_id 없음)는 코드 오류로 보고 failed 처리 (명세 7-7)
+        result = {"fail_reasons": [{"type": "missing_drug", "item_id": None}], "item_checks": {}}
+        with patch("app.services.guide_service.verify_guide", return_value=result):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
+
+    async def test_verify_error_marks_failed(self):
+        # 검증 함수 오류(VerifyError)는 failed 처리 (명세 7-7)
+        with patch("app.services.guide_service.verify_guide", side_effect=VerifyError("boom")):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.FAILED

@@ -2544,14 +2544,14 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
      - 회원 질환(`user_conditions`)에 없는 질환은 "○○ 질환이 있는 분은"처럼 일반 문장으로만 쓰기(VERI-004 ⓒ)
      - `my_situation`은 회원의 건강 프로필 주제로만 쓰기
   5. `status = verifying`으로 바꾸고 `verify_guide()`(채민)로 검증합니다. 생활습관은 `text`·`my_situation`만 검사하고 `source_text`는 건너뜁니다.
-  6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·30초 초과 → `failed`(`content = NULL`)
+  6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·30초 초과 → `failed`(`content = NULL`) / 약 단위 실패(`fail_reasons`의 `item_id`가 `null`)·검증 함수 오류(`VerifyError`) → `failed`(`content = NULL`)
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
 - 비고:
   - 1차 실행 방식: `start_guide_generation(db, prescription_id, background_tasks)`로 인자를 받아 FastAPI `BackgroundTasks`로 돌립니다(민정님 질문 ①안). `asyncio.create_task()`(②안)는 트랜잭션 커밋 전에 작업이 시작돼 가이드 행을 못 읽을 수 있어서 쓰지 않습니다. 그래서 `create_prescription()`도 `background_tasks`를 받아 자기 `db` 세션과 함께 넘겨 주세요(OCR 확정·직접 입력 두 API 모두). 가이드 행은 넘겨받은 `db`로 만듭니다. `start_guide_generation()`은 커밋하지 않고, 커밋은 `create_prescription()`을 부른 API(`POST /prescriptions`, `POST /scans/{scan_id}/confirm`)가 합니다(4장과 같음). 2차에 `ai_worker`로 옮길 때 같은 `run_guide_generation(guide_id)`를 그대로 부릅니다(백엔드 전달사항 2-3).
   - `run_guide_generation()`은 백그라운드에서 **DB 세션을 새로 열어서** 씁니다. 요청 핸들러의 세션은 응답 후 닫히기 때문입니다.
   - 1차 연결 순서(12/03 회의 안건 5): 복약 가이드를 먼저 연결합니다. 생활습관 가이드는 연결 전까지 `failed`로 처리합니다.
-  `verify_guide()` PR#180 연결 전까지 5번 검사를 생략하고 `verifying`을 거친 뒤 바로 `completed`로 저장합니다. 명세 7-1 조회는 아직 가짜 응답이라 화면에는 표시되지 않습니다.
+  복약 가이드는 5번 `verify_guide()` 검증까지 연동했습니다(12/07). 명세 7-1 조회는 아직 가짜 응답 상태라 화면에는 표시되지 않으며, 실제 조회로 전환하는 작업은 다음 PR에서 진행합니다.
   - 1회 용량의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `get_confirmed_prescription()`(설아)이 `dose_text`를 표현 사전(채민)으로 읽어 만듭니다. 직접 입력은 `min = max`입니다(✅ 5장 `get_confirmed_prescription()` 반영)
   - LLM을 부를 때마다 `llm_call_logs`에 목적·모델·토큰·응답 시간·성공 여부·프롬프트 버전을 남깁니다. 질문·답변 본문과 개인정보는 남기지 않습니다(NFR-004·006).
   - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v1`, `guide_lifestyle_v1`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
@@ -2659,3 +2659,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-04 | 채민 | 6장 `verify_guide()` VERI-001: 가이드에 `how_to_take`가 없으면 건너뜀(7-1 조회 때 채움, #171 리뷰·12/3 회의 안건 5, #123) |
 | 2026-12-04 | 유정 | 7-7 비고에 1차 연결 순서 추가: 복약 가이드 우선 연결(생활습관 가이드 연결까지 `failed` 처리), `verify_guide()` 전에는 검증 생략 후 `completed` 처리(12/03 회의 안건 5) |
 | 2026-12-07 | 설아 | 4장 `GET /intakes` 비고: 홈 끼니 고르기는 `meal`만 보낸다고 고침(부분 수정으로 바뀐 6장 `PATCH /dose-conditions`와 맞춤, 채민님 #186 리뷰) |
+| 2026-12-07 | 유정 | 7-7 처리 순서 6에 약 단위 실패·검증 함수 오류 시 `failed` 처리 추가, 비고의 검증 생략 문장을 복약 가이드 `verify_guide()` 연결로 변경(#183리뷰) |

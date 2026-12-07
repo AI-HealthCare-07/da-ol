@@ -17,12 +17,13 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
-from app.dtos.prescription import ConfirmedDrug
+from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
-from app.services.medication_guide import MedicationDrug, MedicationWriter, build_content
+from app.services.guide_verify import VerifyError, verify_guide
+from app.services.medication_guide import MedicationDrug, MedicationWriter, apply_fallbacks, build_content
 
 logger = logging.getLogger(__name__)
 
@@ -94,25 +95,54 @@ async def _medication_drug(drug: ConfirmedDrug) -> MedicationDrug:
     )
 
 
-async def _write_medication(guide: Guide, writer: MedicationWriter) -> dict[str, Any]:
-    """확정 처방의 약으로 복약 가이드 내용을 만듭니다(7-7 처리 순서 2~4). 처방이 없으면 PrescriptionNotFoundError."""
-    # 함수 안에서 import (prescription_query가 이 파일의 is_guide_timed_out()을 불러 씀.
-    # 파일 맨 위에서 불러오면 두 파일이 서로를 먼저 불러오려다 오류 발생)
+async def _write_medication(
+    guide: Guide, writer: MedicationWriter
+) -> tuple[dict[str, Any], ConfirmedPrescription, list[MedicationDrug]]:
+    """확정 처방의 의약품 정보를 바탕으로 복약 가이드 본문을 생성합니다(명세 7-7 처리 순서 2~4). 처방이 없으면 `PrescriptionNotFoundError`를 발생시킵니다.
+
+    반환: `(가이드 내용, 확정 처방, 약 목록)` — 확정 처방과 약 목록은 `verify_guide()` 검증 및 문장 대체 단계에서 재사용합니다.
+    """
+    # 순환 참조 방지를 위해 함수 내부에서 import(`prescription_query`가 이 모듈의 `is_guide_timed_out()`을 참조)
     from app.services.prescription_query import get_confirmed_prescription
 
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
     llm_text = await writer.write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
-    return build_content(drugs, llm_text)
+    return build_content(drugs, llm_text), prescription, drugs
+
+
+def _verify_medication(
+    guide_id: int, content: dict[str, Any], prescription: ConfirmedPrescription, drugs: list[MedicationDrug]
+) -> tuple[GuideStatus, dict[str, Any] | None]:
+    """`verify_guide()` 검증 결과를 바탕으로 저장할 상태와 본문을 결정합니다(명세 7-7 처리 순서 5~6).
+
+    - 검증 통과: `completed`
+    - 일부 항목 불일치(`item_checks`): 명세 7-1 비고 표 기준으로 대체한 뒤 `completed_with_replacements`
+    - 약 단위 실패(`item_id` 누락) 또는 검증 함수 예외: 오류 기록 후 `failed` 처리(`content`는 `NULL`)
+    """
+    try:
+        result = verify_guide(content, prescription, guide_id=guide_id, kind="medication")
+    except VerifyError as e:
+        logger.error("verify_guide error: guide_id=%s error=%s", guide_id, e)
+        return GuideStatus.FAILED, None
+    # 약 단위 실패는 코드 틀 오류 (명세 7-7, 숫자 불일치·빠진 약)
+    drug_level = sorted({r["type"] for r in result["fail_reasons"] if r["item_id"] is None})
+    if drug_level:
+        logger.error("guide drug-level check failed: guide_id=%s types=%s", guide_id, drug_level)
+        return GuideStatus.FAILED, None
+    if result["item_checks"]:
+        return GuideStatus.COMPLETED_WITH_REPLACEMENTS, apply_fallbacks(content, drugs, result["item_checks"])
+    return GuideStatus.COMPLETED, content
 
 
 async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = None) -> None:
-    """가이드를 생성합니다. 백그라운드에서 실행되므로 요청(Request)의 DB 연결을 사용하지 않습니다.
+    """가이드를 생성합니다. 백그라운드에서 실행되므로 요청(Request)의 DB 세션을 사용하지 않습니다.
 
-    - 복약 가이드: 확정 처방 → LLM 설명 생성 → `build_content()` → `verifying` → `completed` 순서로 처리합니다(7-7 처리 순서 2~6).
-    LLM 오류·응답 형식 오류·처방 없음·30초 초과 시 `failed`로 처리하고 `content`는 `NULL`로 저장합니다(GUIDE-007).
-    - 생활습관 가이드: 아직 생성 로직이 연결되지 않아 `failed`로 처리합니다. 화면이 '만드는 중' 상태에 멈추지 않도록 하기 위함입니다.
-    - writer: 테스트에서 가짜 작성기를 넣을 때만 사용합니다. 넘기지 않으면 `_medication_writer()`를 사용합니다.
+    - 복약 가이드: 확정 처방 → LLM 설명 생성 → `build_content()` → `verifying` → `verify_guide()` 검증 →
+    `completed` 또는 `completed_with_replacements` 순서로 처리합니다(명세 7-7 처리 순서 2~6).
+    LLM 오류·응답 형식 오류·처방 미존재·30초 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
+    - 생활습관 가이드: 생성 로직 미연동 상태이므로 `failed`로 처리합니다. 화면이 생성 중 상태에 머무르지 않도록 하기 위함입니다.
+    - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 `_medication_writer()`를 사용합니다.
     """
     guide = await Guide.get_or_none(id=guide_id)
     # '만드는 중'인 행만 진행 (이미 끝난 가이드를 늦게 실행된 작업이 덮어쓰지 않도록 조치)
@@ -126,7 +156,7 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
 
     try:
         async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
-            content = await _write_medication(guide, writer or _medication_writer())
+            content, prescription, drugs = await _write_medication(guide, writer or _medication_writer())
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
@@ -134,5 +164,5 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
 
     if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
-    # verify_guide() 연결 자리 (다음 PR에서 추가, 변경된 항목이 있으면 completed_with_replacements)
-    await _change_status(guide_id, GuideStatus.VERIFYING, GuideStatus.COMPLETED, content=content)
+    status, checked = _verify_medication(guide_id, content, prescription, drugs)
+    await _change_status(guide_id, GuideStatus.VERIFYING, status, content=checked)
