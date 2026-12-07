@@ -126,6 +126,10 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
               <span>분</span>
             </div>
           )}
+          {/* 분이 0~120이 아니면 [저장]만 꺼지고 이유가 안 보여서 알려 줌. 문구는 직접 입력과 같음 */}
+          {draft.timing && draft.timing !== "bedtime" && draft.offset !== "" && (!/^\d+$/.test(draft.offset) || Number(draft.offset) > 120) && (
+            <p className="mt-1.5 text-[15px] text-[#c0502a]">0~120분으로 입력해 주세요</p>
+          )}
           {draft.timing && (
             <button type="button" className="tap mt-2 rounded-xl bg-leaf px-5 py-2 font-bold text-white disabled:bg-[#cfd8c8]" disabled={!body || saving} onClick={() => body && void save(body)}>
               저장
