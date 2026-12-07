@@ -30,7 +30,7 @@ services:
       DB_HOST: db
       DB_PORT: 5432
       FILE_STORE_BACKEND: s3
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:?AWS_S3_BUCKET 값을 .env에 넣어 주세요}
       AWS_S3_PREFIX: ${AWS_S3_PREFIX:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
     volumes:
@@ -54,7 +54,7 @@ services:
       DB_HOST: db
       DB_PORT: 5432
       FILE_STORE_BACKEND: s3
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:?AWS_S3_BUCKET 값을 .env에 넣어 주세요}
       AWS_S3_PREFIX: ${AWS_S3_PREFIX:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
     command: uv run --no-sync python -m app.jobs.cleanup
