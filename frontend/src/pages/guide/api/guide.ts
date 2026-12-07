@@ -34,7 +34,7 @@ export interface TextItem {
 
 export interface SideEffectItem {
   item_id: string;
-  symptom: string; // "어지러움, 두통"처럼 묶여 올 수 있어요. 받은 그대로 한 줄로 표시
+  symptom: string; // "어지러움, 두통"처럼 묶여 올 수 있음. 받은 그대로 한 줄로 표시
   what_to_do: string;
   sources: Source[];
   check: Check;

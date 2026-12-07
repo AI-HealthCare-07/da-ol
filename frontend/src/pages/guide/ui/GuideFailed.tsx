@@ -4,7 +4,7 @@ import { retryGuides, type FallbackDrug } from "../api/guide";
 import Fold, { FOLD_OVER } from "./Fold";
 
 // D-2 실패 화면: 공공데이터 기본 약 정보(복약 가이드만) + 지연 안내 + [다시 시도] (명세 7-1 비고, 7-2, REQ-GUIDE-007)
-// 409 GUIDE_NOT_FAILED는 이미 다시 만드는 중이거나 완성된 것이라 7-1을 다시 불러 현재 상태를 보여 줘요.
+// 409 GUIDE_NOT_FAILED는 이미 다시 만드는 중이거나 완성된 것이라 7-1을 다시 불러 현재 상태를 표시합니다.
 
 const FIELDS = [
   { key: "efficacy", label: "효능" },

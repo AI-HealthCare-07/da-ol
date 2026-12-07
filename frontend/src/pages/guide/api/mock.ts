@@ -10,10 +10,10 @@ import type {
 
 // VITE_USE_MOCK=true일 때 쓰는 가이드 가짜 데이터. 약·병원 이름은 모두 가상입니다.
 // 문장은 백엔드 테스트 fixture(app/tests/guide/fixtures/*/case01.json)와
-// 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서만 옮겼어요.
+// 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서만 옮겼습니다.
 // 검증에 걸린 항목(d1-c1, d1-c2, d2-c2, d2-c3)은 공공데이터 원문으로 바뀌므로 가상 문장으로 대신합니다.
 // 백엔드 apply_fallbacks()(#189)는 한 약의 같은 칸에서 처음 걸린 항목만 원문 전체(여러 줄, 최대 3000자)로 바꾸고
-// 나머지 걸린 항목은 빼요(같은 원문 반복 방지, #189 리뷰). 그래서 d1-c2, d2-c3은 목록에 없어요.
+// 나머지 걸린 항목은 뺍니다(같은 원문 반복 방지, #189 리뷰). 그래서 d1-c2, d2-c3은 목록에 없습니다.
 
 const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다.";
 const FALLBACK_TEXT = Array.from({ length: 8 }, (_, i) => `${i + 1}) 가상 주의사항 원문 ${i + 1}번째 줄이에요. 실제로는 공공데이터 원문이 들어가요.`).join("\n");

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export const FOLD_OVER = 100; // 공공데이터 원문은 수백 자라 이보다 길면 접어 둡니다
 
-/** inList: 목록 항목 안에서 쓸 때는 위 구분선을 빼서 앞의 • 와 같은 줄에 놓여요 */
+/** inList: 목록 항목 안에서 쓸 때는 위 구분선을 빼서 앞의 • 와 같은 줄에 둡니다 */
 export default function Fold({ summary, children, inList = false }: { summary: ReactNode; children: ReactNode; inList?: boolean }) {
   return (
     <details className={`group ${inList ? "" : "mt-2 border-t border-line pt-2"}`}>

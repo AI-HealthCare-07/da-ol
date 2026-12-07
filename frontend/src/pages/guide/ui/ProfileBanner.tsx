@@ -4,7 +4,7 @@ import { getHealthProfile } from "@/shared/api/healthProfile";
 import { USE_MOCK } from "@/shared/config/env";
 
 // D-2 상단 배너: 건강 프로필 없이 만든 가이드(used_default_profile: true)일 때만 띄웁니다 (명세 7-1 비고, GUIDE-002).
-// 지금도 프로필이 없으면 입력 안내, 가이드를 만든 뒤에 입력했으면 다음 처방부터 반영된다고 알려요(다시 만들기는 2차).
+// 지금도 프로필이 없으면 입력 안내, 가이드를 만든 뒤에 입력했으면 다음 처방부터 반영된다고 안내합니다(다시 만들기는 2차).
 
 const BANNER = "mb-3 block rounded-xl bg-whitegold-light px-4 py-3 text-[15px]";
 

@@ -1,6 +1,6 @@
-// D-2 만드는 중 애니메이션: 캡슐이 벌어지고 그 사이에서 다올 새싹이 자라요 (docs/assets/daol_icon.png 모양).
-// 잎을 따로 움직여야 해서 PNG 대신 SVG로 그렸고, CSS는 이 SVG 안에서만 쓰는 클래스(sprout-*)라 다른 화면에 번지지 않아요.
-// 움직임 줄이기 설정이면 다 자란 모습으로 멈춰 있어요.
+// D-2 만드는 중 애니메이션: 캡슐이 벌어지고 그 사이에서 다올 새싹이 자라는 장면 (docs/assets/daol_icon.png 모양).
+// 잎을 따로 움직여야 해서 PNG 대신 SVG로 그렸고, CSS는 이 SVG 안에서만 쓰는 클래스(sprout-*)라 다른 화면에 영향을 주지 않습니다.
+// 움직임 줄이기 설정이면 다 자란 모습으로 멈춥니다.
 
 const CSS = `
 .sprout-left, .sprout-right, .sprout-stem, .sprout-leaf-l, .sprout-leaf-r {

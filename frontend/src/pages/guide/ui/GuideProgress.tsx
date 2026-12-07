@@ -1,7 +1,7 @@
 import type { InProgress } from "../api/guide";
 import SproutLoader from "./SproutLoader";
 
-// D-2 진행 상태: 가이드 만드는 중 → 내용 확인 중. 검증이 끝나기 전에는 본문을 보여 주지 않아요 (명세 7-1 비고)
+// D-2 진행 상태: 가이드 만드는 중 → 내용 확인 중. 검증이 끝나기 전에는 본문을 표시하지 않습니다 (명세 7-1 비고)
 
 const STEPS: { status: InProgress["status"]; label: string; text: string }[] = [
   { status: "generating", label: "가이드 만드는 중", text: "가이드를 만들고 있어요" },

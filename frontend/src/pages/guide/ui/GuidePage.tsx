@@ -17,7 +17,7 @@ import ProfileBanner from "./ProfileBanner";
 
 // D-2 복약·생활습관 가이드 (REQ-GUIDE-001·002·006·007, REQ-VERI-001·004, 명세 7-1)
 // 두 가이드가 모두 completed·completed_with_replacements·failed가 될 때까지 2초마다 조회합니다.
-// 탭마다 자기 가이드의 status로 진행 중·본문·실패 화면을 고릅니다. 없는 처방(404)은 내 약 목록으로 보내요.
+// 탭마다 자기 가이드의 status로 진행 중·본문·실패 화면을 고릅니다. 없는 처방(404)은 내 약 목록으로 이동합니다.
 
 const POLL_MS = 2000;
 type Tab = "medication" | "lifestyle";

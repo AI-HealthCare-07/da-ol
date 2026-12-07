@@ -5,7 +5,7 @@ import GuideProgress from "./GuideProgress";
 
 // D-2 생활습관 가이드 탭 (REQ-GUIDE-002, 명세 7-1 lifestyle)
 // 지금 먹는 약의 주의사항에서 건강 프로필에 맞는 줄을 고른 카드. 카드 하나 = 약 하나 × 주제 하나.
-// 주제는 topics 순서(공통은 마지막), 주제 안의 카드 순서(금기 먼저 → 처방 약 순서)는 서버가 정해 줘요.
+// 주제는 topics 순서(공통은 마지막), 주제 안의 카드 순서(금기 먼저 → 처방 약 순서)는 서버가 정합니다.
 
 const EMPTY_TEXT: Record<Done<LifestyleContent>["status"], string> = {
   completed: "지금 드시는 약의 주의사항에는 해당하는 생활 항목이 없어요",

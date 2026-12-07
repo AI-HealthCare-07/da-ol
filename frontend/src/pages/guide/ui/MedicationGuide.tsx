@@ -81,7 +81,7 @@ function HowToTakeText({ how }: { how: HowToTake }) {
 
 /**
  * 검증에 걸려 공공데이터 원문으로 바뀐 문장(check: fallback)은 여러 줄이고 최대 3000자라(#189 apply_fallbacks)
- * 줄바꿈을 살리고, 길면 접어 둡니다. LLM이 쓴 문장은 그대로 보여 줘요.
+ * 줄바꿈을 살리고, 길면 접어 둡니다. LLM이 쓴 문장은 그대로 표시합니다.
  */
 function ItemText({ text, check }: { text: string; check: Check }) {
   if (check !== "fallback") return <>{text}</>;
