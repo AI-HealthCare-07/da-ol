@@ -295,6 +295,9 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       renderer.domElement.removeEventListener("click", onClick);
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
+      // dispose()만으로는 WebGL 컨텍스트가 바로 풀리지 않아, 홈↔다른 탭을 16번쯤 오가면
+      // 크롬이 "Too many active WebGL contexts"로 가장 오래된 컨텍스트를 끊어요(#76 측정). 직접 반납합니다.
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };
