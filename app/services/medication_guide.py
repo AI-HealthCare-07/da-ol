@@ -252,6 +252,21 @@ def build_content(drugs: list[MedicationDrug], llm_text: str | None) -> dict[str
     return {"drugs": content_drugs, "sources": list(sources.values())}
 
 
+def _replace_first(
+    items: list[dict[str, Any]], item_checks: dict[str, str], fallback: dict[str, str]
+) -> list[dict[str, Any]]:
+    """필드 내 검증에 걸린 항목 중 첫 번째 항목만 대체 문장으로 바꾸고, 이후 걸린 항목은 제거합니다."""
+    kept = []
+    replaced = False
+    for item in items:
+        if item["item_id"] not in item_checks:
+            kept.append(item)
+        elif not replaced:
+            kept.append({**item, **fallback, "check": "fallback"})
+            replaced = True
+    return kept
+
+
 def apply_fallbacks(
     content: dict[str, Any], drugs: list[MedicationDrug], item_checks: dict[str, str]
 ) -> dict[str, Any]:
@@ -259,23 +274,18 @@ def apply_fallbacks(
 
     - `cautions`: 주의사항 원문 / `side_effects`: 부작용 원문 + 고정 대처 문구 / `see_doctor_if`: 고정 문구
     - 원문이 비어 있는 경우 기본 고정 문구를 적용합니다. 원문 데이터는 LLM 호출 시 전달한 것과 동일한 `build_drug_sources()` 반환값을 사용합니다.
+    - 한 약의 같은 칸에서 여러 항목이 걸리면 처음 항목만 바꾸고 나머지는 뺍니다. 바꾼 문장에 원문 전체가 들어가 있어서, 같은 글이 반복되지 않게 하기 위함입니다.
     - `content`는 `build_content()`가 `drugs` 순서대로 생성한 결과이므로, 두 목록을 동일 순서로 매핑해 처리합니다.
     """
     for drug, entry in zip(drugs, content["drugs"], strict=True):
         sources = build_drug_sources(drug)
-        for item in entry["cautions"]:
-            if item["item_id"] in item_checks:
-                item["text"] = sources.caution or FALLBACK_TEXT
-                item["check"] = "fallback"
-        for item in entry["side_effects"]:
-            if item["item_id"] in item_checks:
-                item["symptom"] = sources.side_effect or FALLBACK_TEXT
-                item["what_to_do"] = FALLBACK_WHAT_TO_DO
-                item["check"] = "fallback"
-        for item in entry["see_doctor_if"]:
-            if item["item_id"] in item_checks:
-                item["text"] = FALLBACK_TEXT
-                item["check"] = "fallback"
+        entry["cautions"] = _replace_first(entry["cautions"], item_checks, {"text": sources.caution or FALLBACK_TEXT})
+        entry["side_effects"] = _replace_first(
+            entry["side_effects"],
+            item_checks,
+            {"symptom": sources.side_effect or FALLBACK_TEXT, "what_to_do": FALLBACK_WHAT_TO_DO},
+        )
+        entry["see_doctor_if"] = _replace_first(entry["see_doctor_if"], item_checks, {"text": FALLBACK_TEXT})
     return content
 
 
