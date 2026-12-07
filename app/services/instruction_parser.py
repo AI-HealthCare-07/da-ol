@@ -7,6 +7,8 @@
 - 비교 전에 공백을 모두 지웁니다. OCR이 좁은 칸에서 글자를 쪼개도('식 후 30 분') 같은 표현으로 읽습니다.
 - 약봉투 안내 줄의 머리말·체크 표시(`복약안내`, `Dose Instructions`, `☑`)는 지우고 읽습니다(#163).
   Claude가 안내 줄을 통째로 넘기든 줄여서 넘기든 같은 결과가 나오게 하려고 프롬프트가 아니라 사전에서 막습니다.
+- 분이 적혀 있지 않은 식전·식후는 offset_min=30으로 채웁니다('식후 즉시'는 0). 시간표 계산이 아니라
+  원문을 읽을 때 채워야 화면 문구('아침 식후 30분')와 계산 시각(08:30)이 같은 값을 봅니다.
 - 끼니가 적혀 있지 않으면 meal=None으로 둡니다. 기본 끼니는 fill_default_meals()(4장, 민정)가 채웁니다.
 - 아래 경우는 needs_confirm=True ("복용 조건을 확인해 주세요"):
   · 사전에 없는 글자가 남음(일부만 읽은 경우도 포함)
@@ -25,7 +27,7 @@ from datetime import date
 
 from app.dtos.scan import Cycle, CycleType, Dosage, Dose, Meal, ParsedBy, Timing
 
-INSTRUCTION_DICT_VERSION = "instruction_dict_v2"  # v2: 약봉투 안내 줄 머리말 무시(#163)
+INSTRUCTION_DICT_VERSION = "instruction_dict_v3"  # v2: 약봉투 안내 줄 머리말 무시(#163), v3: 분 없는 식전·식후 30분
 
 # ---------------------------------------------------------------------------
 # 사전 (공백을 지운 글자 기준). 테스트하면서 늘립니다.
@@ -68,6 +70,9 @@ _TIMING_WORDS: dict[str, Timing] = {
 # 1차에서 시간표를 계산하지 않는 시점 → needs_confirm
 _UNCONFIRMED_TIMINGS = {Timing.BETWEEN_MEALS, Timing.EMPTY_STOMACH, Timing.INTERVAL}
 _MEAL_BASED = {Timing.AFTER_MEAL, Timing.BEFORE_MEAL, Timing.BETWEEN_MEALS}
+# 원문에 분이 없는 식전·식후('아침 식후', '식전')에 채우는 분
+DEFAULT_MEAL_OFFSET_MIN = 30
+_DEFAULT_OFFSET_TIMINGS = {Timing.AFTER_MEAL, Timing.BEFORE_MEAL}
 
 _KOREAN_COUNTS = {"한": 1, "두": 2, "세": 3, "네": 4}
 
@@ -117,12 +122,21 @@ def _fallback(times: int | None, start_date: date) -> Dosage:
 
 
 def _offset(m: re.Match[str], timing: Timing) -> int | None:
+    """식전·식후 몇 분. 분이 안 적힌 식전·식후는 30분으로 채웁니다(문구와 시각이 같은 값을 보게, 명세 6-2).
+
+    식간은 1차에서 시각을 계산하지 않아(needs_confirm) 분을 채우지 않습니다.
+    '식후 2시간'처럼 분이 아닌 숫자가 붙어 있으면 처방과 다른 시각이 되지 않게 채우지 않습니다(확인 요청).
+    """
     if timing not in _MEAL_BASED:
         return None
     if m.group("min"):
         return int(m.group("min"))
     if m.group("now"):
         return 0
+    if m.string[m.end() : m.end() + 1].isdigit():  # 공백을 지운 글자라 '식후2시간'처럼 바로 붙어 있음
+        return None
+    if timing in _DEFAULT_OFFSET_TIMINGS:
+        return DEFAULT_MEAL_OFFSET_MIN
     return None
 
 
