@@ -42,6 +42,12 @@ def shape(dosage):
         ("저녁, 아침 식후 30분", 2, [(B, AFTER, 30), (D, AFTER, 30)]),  # 아침·점심·저녁 순으로
         ("매 식후 30분", 3, [(None, AFTER, 30)] * 3),
         ("자기 전", 1, [(None, BED, None)]),
+        # 분이 없는 식전·식후는 30분으로 채움 ('즉시'는 0분)
+        ("아침 식후", 1, [(B, AFTER, 30)]),
+        ("저녁 식전", 1, [(D, BEFORE, 30)]),
+        ("아침·저녁 식후", 2, [(B, AFTER, 30), (D, AFTER, 30)]),
+        ("1일 3회 식후", 3, [(None, AFTER, 30)] * 3),
+        ("식사 전, 취침 전", 4, [(None, BEFORE, 30)] * 3 + [(None, BED, None)]),
     ],
 )
 def test_parsed(text, times, expected):
@@ -65,7 +71,13 @@ def test_as_needed(text):
 def test_times_read_from_text_when_missing():
     d = parse("1일 3회 식후 30분", None)
     assert d.needs_confirm is False and shape(d) == [(None, AFTER, 30)] * 3
-    assert len(parse("하루 두 번 식후", None).doses) == 2
+    assert shape(parse("하루 두 번 식후", None)) == [(None, AFTER, 30)] * 2
+
+
+def test_between_meals_without_minutes_keeps_offset_empty():
+    # 식간은 1차에서 시각을 계산하지 않으므로 분을 채우지 않고 확인 요청
+    d = parse("아침 식간", 1)
+    assert d.needs_confirm is True and shape(d) == [(B, Timing.BETWEEN_MEALS, None)]
 
 
 @pytest.mark.parametrize(
