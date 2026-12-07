@@ -2,12 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link } from "react-router";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
-import type { HomeResponse, HomeSlot } from "@/shared/api/types";
-import { USE_MOCK } from "@/shared/config/env";
+import { ApiError } from "@/shared/api/client";
+import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
 // 저장은 약 하나씩(PATCH /intakes/{intake_id}), 칸은 안의 약을 다 먹어야 완료 → 통이 돌아감
+// 꽃은 서버 flower.bloomed로 보여 주고, 피어나는 애니메이션은 응답의 just_bloomed가 true일 때만
 
 const slotName = (s: HomeSlot) => s.slot_label ?? s.scheduled_time;
 const slotDoneOf = (s: HomeSlot) => s.items.every((i) => i.status === "taken");
@@ -19,6 +20,7 @@ export default function HomePage() {
   const [current, setCurrent] = useState(0);
   const [rotate, setRotate] = useState<"advance" | "nearest">("nearest");
   const [saving, setSaving] = useState(false);
+  const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -59,12 +61,11 @@ export default function HomePage() {
     }, 650);
   }, []);
 
-  // 화면 데이터에서 기록 상태만 바꾸기 (+ 실제 API면 응답의 개수·꽃 반영)
-  const applyStatus = (ids: number[], status: "taken" | "pending", summary?: Partial<HomeResponse>) =>
+  // 화면 데이터에서 기록 상태만 바꾸기 (응답 전에 먼저 보여 줄 때, 실패해서 되돌릴 때)
+  const applyStatus = (ids: number[], status: "taken" | "pending") =>
     setHome((h) =>
       h && {
         ...h,
-        ...summary,
         slots: h.slots.map((s) => ({
           ...s,
           items: s.items.map((i) =>
@@ -73,6 +74,46 @@ export default function HomePage() {
         })),
       },
     );
+
+  // PATCH 응답 반영: 기록마다 상태·먹은 시각, 마지막 응답의 day_summary·flower로 그날 개수·꽃(요일 미니 약통 포함)
+  const applyResults = (results: IntakePatchResponse[]) => {
+    const last = results.at(-1);
+    if (!last) return;
+    const byId = new Map(results.map((r) => [r.intake_id, r]));
+    const { day_summary: summary, flower } = last;
+    setHome(
+      (h) =>
+        h && {
+          ...h,
+          day_summary: summary,
+          flower: { bloomed: flower.bloomed },
+          week: h.week.map((w) =>
+            w.date === summary.log_date
+              ? { ...w, done_count: summary.done_count, total_count: summary.total_count, bloomed: flower.bloomed }
+              : w,
+          ),
+          slots: h.slots.map((s) => ({
+            ...s,
+            items: s.items.map((i) => {
+              const r = byId.get(i.intake_id);
+              return r ? { ...i, status: r.status, taken_at: r.taken_at } : i;
+            }),
+          })),
+        },
+    );
+    if (results.some((r) => r.flower.just_bloomed)) setBloomAnim(true);
+  };
+
+  // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
+  const onSaveError = (err: unknown) => {
+    alert(err instanceof ApiError ? err.message : "저장하지 못했어요. 다시 눌러 주세요");
+    getHome()
+      .then((h) => {
+        setHome(h);
+        setBloomAnim(false);
+      })
+      .catch(() => {});
+  };
 
   // 목록에서 약 하나 체크·취소
   const toggleItem = async (k: number, intakeId: number) => {
@@ -83,33 +124,28 @@ export default function HomePage() {
     if (k !== current) goTo(k);
     applyStatus([intakeId], next); // 먼저 화면을 바꾸고
     try {
-      const res = await patchIntake(intakeId, next);
-      if (!USE_MOCK) applyStatus([intakeId], next, { day_summary: res.day_summary, flower: { bloomed: res.flower.bloomed } });
+      applyResults([await patchIntake(intakeId, next)]);
       const nowDone = slots[k].items.every((i) => (i.intake_id === intakeId ? next === "taken" : i.status === "taken"));
       if (!wasDone && nowDone) advanceFrom(k, slotDone.map((d, i) => (i === k ? true : d)));
-    } catch {
+    } catch (err) {
       applyStatus([intakeId], item.status === "taken" ? "taken" : "pending"); // 실패하면 되돌리기
-      alert("저장하지 못했어요. 다시 눌러 주세요");
+      onSaveError(err);
     }
   };
 
   // [먹었어요] / [체크 취소]: 칸 안 약 전체. 동시에 보내면 꽃 판단이 어긋날 수 있어 하나씩 순서대로
+  // 중간에 실패하면 거기서 멈추고, 이미 성공한 기록은 그대로 둔 채 서버 값으로 다시 맞춤. 다시 누르면 남은 약만 보냄
   const toggleSlot = async () => {
     if (current === DONE || !editable || saving) return;
     const s = slots[current];
     const done = slotDone[current];
     const ids = s.items.filter((i) => (done ? i.status === "taken" : i.status !== "taken")).map((i) => i.intake_id);
     setSaving(true);
-    try {
-      const res = await patchIntakesInOrder(ids, done ? "pending" : "taken");
-      applyStatus(ids, done ? "pending" : "taken", !USE_MOCK && res ? { day_summary: res.day_summary, flower: { bloomed: res.flower.bloomed } } : undefined);
-      if (!done) advanceFrom(current, slotDone.map((d, i) => (i === current ? true : d)));
-    } catch {
-      alert("저장하지 못했어요. 다시 눌러 주세요");
-      getHome().then(setHome).catch(() => {}); // 중간까지 저장됐을 수 있어 다시 불러오기
-    } finally {
-      setSaving(false);
-    }
+    const { results, error } = await patchIntakesInOrder(ids, done ? "pending" : "taken");
+    applyResults(results);
+    if (error) onSaveError(error);
+    else if (!done) advanceFrom(current, slotDone.map((d, i) => (i === current ? true : d)));
+    setSaving(false);
   };
 
   const onPressBox = useCallback(() => {
@@ -192,6 +228,8 @@ export default function HomePage() {
         slotDone={slotDone}
         current={current}
         rotate={rotate}
+        bloomed={home.flower.bloomed}
+        animateBloom={bloomAnim}
         onPress={onPressBox}
         label={allDone ? "오늘 약을 다 먹은 약통" : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
       />
