@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { FALLBACK_FIXED_TEXT } from "../api/constants";
 import type { Check, HowToTake, MedicationDrug, MedicationGuide as Guide } from "../api/guide";
+import CheckNotice from "./CheckNotice";
 import Fold, { FOLD_OVER } from "./Fold";
 import GuideFailed from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
@@ -82,9 +84,11 @@ function HowToTakeText({ how }: { how: HowToTake }) {
 /**
  * 검증에 걸려 공공데이터 원문으로 바뀐 문장(check: fallback)은 여러 줄이고 최대 3000자라(#189 apply_fallbacks)
  * 줄바꿈을 살리고, 길면 접어 둡니다. LLM이 쓴 문장은 그대로 표시합니다.
+ * 원문이 없어 고정 문구로 바뀐 문장은 아래 '확인이 필요해요' 표시와 같아서 숨깁니다(같은 문장 두 번 방지).
  */
 function ItemText({ text, check }: { text: string; check: Check }) {
   if (check !== "fallback") return <>{text}</>;
+  if (text === FALLBACK_FIXED_TEXT) return null;
   if (text.length <= FOLD_OVER) return <span className="whitespace-pre-line">{text}</span>;
   return (
     <Fold inList summary={<span className="text-[15px] font-bold">공공데이터 원문 보기</span>}>
@@ -113,12 +117,7 @@ function ItemSection<T extends { item_id: string; check: Check }>({
             <span aria-hidden className="text-ink-sub">•</span>
             <div>
               {render(item)}
-              {item.check === "fallback" && (
-                <p className="mt-1 text-[14px] text-sun-ink">
-                  <strong className="mr-1.5 rounded-full bg-whitegold-light px-2 py-0.5">확인이 필요해요</strong>
-                  이 부분은 의사·약사에게 확인해 주세요
-                </p>
-              )}
+              {item.check === "fallback" && <CheckNotice />}
             </div>
           </li>
         ))}

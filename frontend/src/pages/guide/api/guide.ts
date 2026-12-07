@@ -139,7 +139,7 @@ export function isDone(status: GuideStatus): boolean {
   return status === "completed" || status === "completed_with_replacements" || status === "failed";
 }
 
-// 7-3. size는 명세 최대값(100)으로 불러 목록이 잘리지 않게 합니다.
+// 7-3. size는 서버 최대값(100, guide_routers.py le=100)으로 불러 목록이 잘리지 않게 합니다.
 export function getGuides(): Promise<GuideListResponse> {
   if (USE_MOCK) return mockGetGuides();
   return api<GuideListResponse>("/guides?page=1&size=100");

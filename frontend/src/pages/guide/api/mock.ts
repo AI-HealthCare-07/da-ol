@@ -1,3 +1,4 @@
+import { FALLBACK_FIXED_TEXT } from "./constants";
 import type {
   GuideListResponse,
   GuideResponse,
@@ -14,33 +15,53 @@ import type {
 // 검증에 걸린 항목(d1-c1, d1-c2, d2-c2, d2-c3)은 공공데이터 원문으로 바뀌므로 가상 문장으로 대신합니다.
 // 백엔드 apply_fallbacks()(#189)는 한 약의 같은 칸에서 처음 걸린 항목만 원문 전체(여러 줄, 최대 3000자)로 바꾸고
 // 나머지 걸린 항목은 뺍니다(같은 원문 반복 방지, #189 리뷰). 그래서 d1-c2, d2-c3은 목록에 없습니다.
+// 아래 항목은 화면 확인용으로 검증에 걸린 것으로 둔 가상 사례입니다(fixture에는 없음).
+// - d1-h2: 병원에 가야 할 증상은 원문이 없어 고정 문구로 바뀜 → 본문 없이 '확인이 필요해요'만 보임
+// - d2-s1: 부작용은 원문으로, 대처는 고정 문구로 바뀜
+// - l5: 금기 카드는 빠지지 않고 고정 문장 + check: fallback으로 옴
 
 const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다.";
-const FALLBACK_TEXT = Array.from({ length: 8 }, (_, i) => `${i + 1}) 가상 주의사항 원문 ${i + 1}번째 줄이에요. 실제로는 공공데이터 원문이 들어가요.`).join("\n");
+const FALLBACK_SOURCE_TEXT = Array.from({ length: 8 }, (_, i) => `${i + 1}) 가상 주의사항 원문 ${i + 1}번째 줄이에요. 실제로는 공공데이터 원문이 들어가요.`).join("\n");
 const KEEP_WHAT_TO_DO = "증상이 계속되면 의사·약사에게 알려 주세요.";
+const FALLBACK_WHAT_TO_DO = "증상이 계속되면 의사·약사에게 알려 주세요"; // medication_guide.py FALLBACK_WHAT_TO_DO
 
 const eDrugSource = (no: number): Source => ({ drug_id: 1200 + no, name: `의약품개요정보(e약은요): 가상정${no}` });
 const PERMIT_SOURCE: Source = { drug_id: 1201, name: "의약품 제품 허가정보: 가상정1" };
 
-/** item_id는 d{약 순서}-c/s/h{번호} (app/services/medication_guide.py build_content) */
+/**
+ * item_id는 d{약 순서}-c/s/h{번호} (app/services/medication_guide.py build_content)
+ * 걸린 항목은 주의할 점(c)이면 공공데이터 원문, 병원에 가야 할 증상(h)이면 고정 문구로 바뀝니다(apply_fallbacks).
+ */
 function textItems(no: number, kind: "c" | "h", texts: string[], fallbackIds: string[] = []): TextItem[] {
+  const replaced = kind === "c" ? FALLBACK_SOURCE_TEXT : FALLBACK_FIXED_TEXT;
   const items = texts.map((text, i): TextItem => {
     const item_id = `d${no}-${kind}${i + 1}`;
     const fallback = fallbackIds.includes(item_id);
-    return { item_id, text: fallback ? FALLBACK_TEXT : text, sources: [eDrugSource(no)], check: fallback ? "fallback" : null };
+    return { item_id, text: fallback ? replaced : text, sources: [eDrugSource(no)], check: fallback ? "fallback" : null };
   });
   const firstFallback = items.findIndex((item) => item.check === "fallback");
   return items.filter((item, i) => item.check !== "fallback" || i === firstFallback);
 }
 
-function sideEffects(no: number, rows: [symptom: string, what_to_do: string][]): MedicationDrug["side_effects"] {
-  return rows.map(([symptom, what_to_do], i) => ({
-    item_id: `d${no}-s${i + 1}`,
-    symptom,
-    what_to_do,
-    sources: [eDrugSource(no)],
-    check: null,
-  }));
+/** 걸린 부작용은 증상이 공공데이터 원문, 대처가 고정 문구로 바뀝니다(apply_fallbacks). 처음 걸린 항목만 남깁니다. */
+function sideEffects(
+  no: number,
+  rows: [symptom: string, what_to_do: string][],
+  fallbackIds: string[] = [],
+): MedicationDrug["side_effects"] {
+  const items = rows.map(([symptom, what_to_do], i): MedicationDrug["side_effects"][number] => {
+    const item_id = `d${no}-s${i + 1}`;
+    const fallback = fallbackIds.includes(item_id);
+    return {
+      item_id,
+      symptom: fallback ? FALLBACK_SOURCE_TEXT : symptom,
+      what_to_do: fallback ? FALLBACK_WHAT_TO_DO : what_to_do,
+      sources: [eDrugSource(no)],
+      check: fallback ? "fallback" : null,
+    };
+  });
+  const firstFallback = items.findIndex((item) => item.check === "fallback");
+  return items.filter((item, i) => item.check !== "fallback" || i === firstFallback);
 }
 
 const tablet = (time: string, meal: string) => ({
@@ -82,10 +103,15 @@ const GUIDE_COMPLETED: GuideResponse = {
             ["졸음, 가슴 불편감, 가슴 통증, 부종", KEEP_WHAT_TO_DO],
             ["소화불량, 변비, 메스꺼움", KEEP_WHAT_TO_DO],
           ]),
-          see_doctor_if: textItems(1, "h", [
-            "얼굴이나 입술이 붓거나 숨쉬기가 어려울 때 바로 병원에 가 주세요.",
-            "실신하거나 의식을 잃을 때 바로 병원에 가 주세요.",
-          ]),
+          see_doctor_if: textItems(
+            1,
+            "h",
+            [
+              "얼굴이나 입술이 붓거나 숨쉬기가 어려울 때 바로 병원에 가 주세요.",
+              "실신하거나 의식을 잃을 때 바로 병원에 가 주세요.",
+            ],
+            ["d1-h2"],
+          ),
         },
         {
           prescription_item_id: 502,
@@ -102,11 +128,15 @@ const GUIDE_COMPLETED: GuideResponse = {
             ],
             ["d2-c2", "d2-c3"],
           ),
-          side_effects: sideEffects(2, [
-            ["근육통, 근육 무력감, 근육 경련", "근육 증상이 있으면 바로 의사·약사에게 알려 주세요."],
-            ["복통, 소화불량, 구역, 설사, 변비", KEEP_WHAT_TO_DO],
-            ["두통, 어지러움, 불면", KEEP_WHAT_TO_DO],
-          ]),
+          side_effects: sideEffects(
+            2,
+            [
+              ["근육통, 근육 무력감, 근육 경련", "근육 증상이 있으면 바로 의사·약사에게 알려 주세요."],
+              ["복통, 소화불량, 구역, 설사, 변비", KEEP_WHAT_TO_DO],
+              ["두통, 어지러움, 불면", KEEP_WHAT_TO_DO],
+            ],
+            ["d2-s1"],
+          ),
           see_doctor_if: textItems(2, "h", [
             "근육통이나 근육 무력감이 심하고 소변 색이 진하게 변할 때 바로 병원에 가 주세요.",
             "피부가 노랗게 변하거나 발진, 가려움, 두드러기, 부종이 생길 때 병원에 가 주세요.",
@@ -140,7 +170,7 @@ const GUIDE_COMPLETED: GuideResponse = {
     created_at: "2026-11-20T09:01:10+09:00",
     content: {
       rules_version: "lifestyle_rules_v1",
-      topics: ["음주", "65세 이상", "공통"],
+      topics: ["음주", "65세 이상", "공통"], // l2·l3이 빠져도 l5가 남아 65세 이상 주제가 보임
       items: [
         {
           item_id: "l1",
@@ -156,6 +186,19 @@ const GUIDE_COMPLETED: GuideResponse = {
           check: null,
         },
         {
+          item_id: "l5", // 검증에 걸린 금기 카드 (lifestyle 검증: 빼지 않고 고정 문장으로 바꿈)
+          topic: "65세 이상",
+          prescription_item_id: 502,
+          drug_id: 1202,
+          drug_name: "가상정2",
+          text: "이 약은 65세 이상 관련 주의가 필요해요. 의사·약사에게 꼭 알려 주세요.",
+          my_situation: "만 65세 이상이라고 입력하셔서 알려 드려요.",
+          source_text: ["1) 가상 '투여하지 말 것' 원문 줄이에요. 실제로는 공공데이터 원문이 들어가요."],
+          is_contraindication: true,
+          sources: [eDrugSource(2)],
+          check: "fallback",
+        },
+        {
           item_id: "l4",
           topic: "공통",
           prescription_item_id: 501,
@@ -169,7 +212,10 @@ const GUIDE_COMPLETED: GuideResponse = {
           check: null,
         },
       ],
-      sources: [{ ...PERMIT_SOURCE, data_fetched_at: "2026-11-24" }],
+      sources: [
+        { ...PERMIT_SOURCE, data_fetched_at: "2026-11-24" },
+        { ...eDrugSource(2), data_fetched_at: "2026-11-24" },
+      ],
     },
   },
 };

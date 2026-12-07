@@ -1,4 +1,5 @@
 import type { Done, LifestyleContent, LifestyleGuide as Guide, LifestyleItem } from "../api/guide";
+import CheckNotice from "./CheckNotice";
 import Fold from "./Fold";
 import GuideFailed from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
@@ -63,6 +64,8 @@ function LifestyleCard({ item }: { item: LifestyleItem }) {
       </div>
       <p className="mt-1.5 leading-7">{item.text}</p>
       {item.my_situation && <p className="mt-1 text-[14px] text-leaf">{item.my_situation}</p>}
+      {/* 검증에 걸린 금기 카드는 빠지지 않고 고정 문장으로 바뀌어 옵니다(명세 7-1 상태 표) */}
+      {item.check === "fallback" && <CheckNotice />}
       <Fold summary={<span className="text-[15px] font-bold">근거 보기</span>}>
         {item.source_text.map((line, i) => (
           <p key={i}>{line}</p>
