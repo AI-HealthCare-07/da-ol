@@ -694,7 +694,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | `memo` | 선택 | 0~500자(직접 입력만). 1차 화면에서는 보내지 않습니다(2차) |
   | `drugs` | 필수 | 1~20개 |
   | `drug_id` | 선택 | `GET /drugs?q=` 검색 결과에서 고른 약. 검색에 없는 약은 `null`로 이름만 저장(6장 `GET /drugs` 안내와 같음). 화면은 "검색 결과가 없어요 → 이름 그대로 저장" 버튼을 OCR과 같게 둡니다(11/23 설아님 확인) |
-  | `drug_name` | 필수 | 1~200자. `drug_id`가 있으면 그 약의 `drugs.item_name`으로 저장합니다 |
+  | `drug_name` | 필수 | 1~200자. `drug_id`가 있으면 그 약의 `drugs.item_name`으로 저장합니다. 이름에 먹는 약이 아닌 게 확실한 말(점안·점이·점비·주사·연고·스프레이·좌제·좌약·패치·가글)이 있으면 `drug_id`가 없어도 거절합니다("먹는 약만 등록할 수 있어요") |
   | `dose_per_time` | 필수 | 직접 입력은 숫자 하나라 `min = max`(0보다 큰 수, 소수 셋째 자리까지), `unit` 1~10자, `parsed: true`. `text`를 비우면 서버가 `min` + `unit`으로 채웁니다(예: `1정`) |
   | `times_per_day` | 필수 | 1~4. 필요시 약은 하루 최대 횟수 |
   | `total_days` | 필수 | 1~365 |
@@ -761,7 +761,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   }
   ```
   위 예시는 18:00에 등록한 경우라 첫 복용이 그날 저녁 19:00입니다. `conditions_to_confirm`은 6장 확정 응답과 같은 칸이며, 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열입니다.
-- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`) / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내
+- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`, 먹는 약이 아닌 이름은 `drugs[0].drug_name` "먹는 약만 등록할 수 있어요") / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내
 - 비고:
   - `end_date`는 ERD에 칸이 없어 `start_date + total_days − 1`로 계산해서 내려줍니다.
   - `schedule_status`는 ERD `schedule_status`(`ok / needs_check`) 값을 약 단위로 모은 것입니다. 회차 하나라도 `needs_check`이면 `needs_check`, 필요시 약은 시간표가 없어 `null`입니다.
@@ -887,7 +887,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       reason: Literal["meal_unknown", "timing_unknown"]
   ```
 - 처리 순서(한 트랜잭션):
-  1. 먼저 회원 행을 잠급니다(`select_for_update`, 다른 행을 넣기 전 외래 키 공유 잠금과의 교착 방지). 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
+  1. 먼저 회원 행을 잠급니다(`select_for_update`, 다른 행을 넣기 전 외래 키 공유 잠금과의 교착 방지). 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2), `drug_name`에 먹는 약이 아닌 게 확실한 말(`NOT_ORAL_NAME_SURE`: 점안·점이·점비·주사·연고·스프레이·좌제·좌약·패치·가글)이 있으면 `drug_id`가 없어도 거절(12/2 회의, OCR 매칭이 안 된 줄 포함))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
   2. `prescriptions` 저장(`status = active`)
   3. `prescription_items` 저장
   4. `dose_conditions` 회차별 저장
@@ -2660,3 +2660,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-04 | 유정 | 7-7 비고에 1차 연결 순서 추가: 복약 가이드 우선 연결(생활습관 가이드 연결까지 `failed` 처리), `verify_guide()` 전에는 검증 생략 후 `completed` 처리(12/03 회의 안건 5) |
 | 2026-12-07 | 설아 | 4장 `GET /intakes` 비고: 홈 끼니 고르기는 `meal`만 보낸다고 고침(부분 수정으로 바뀐 6장 `PATCH /dose-conditions`와 맞춤, 채민님 #186 리뷰) |
 | 2026-12-07 | 설아 | 7-3 비고: 가이드 목록 빈 상태 문구를 와이어프레임 D-1과 같은 "처방을 등록하면 가이드가 만들어져요"로 맞춤 |
+| 2026-12-07 | 민정 | 4장 `POST /prescriptions`·`create_prescription()` 처리 순서 1: 이름에 먹는 약이 아닌 게 확실한 말(점안·주사·연고 등 10개)이 있으면 `drug_id`가 없어도 422 `drugs[i].drug_name`(12/2 회의 안건 5) |

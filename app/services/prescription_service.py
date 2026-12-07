@@ -57,6 +57,9 @@ from app.services.prescription_query import dose_schedule_status, format_conditi
 MAX_DRUGS = 20  # 직접 입력
 MAX_DRUG_NAME_MANUAL = 200
 MAX_DRUG_NAME = 500  # prescription_items.drug_name_raw
+# 이름에 있으면 먹는 약이 아닌 게 확실한 말(12/2 회의 안건 5). 약 데이터 35,192개에서 먹는 약·모르는 약 이름에
+# 한 번도 안 나오는 말만 넣었어요. 크림·로션·외용·흡입·정주·질정 등은 먹는 약 이름에도 있어 뺐어요(예: 마스질정)
+NOT_ORAL_NAME_SURE = ("점안", "점이", "점비", "주사", "연고", "스프레이", "좌제", "좌약", "패치", "가글")
 MAX_DOSE_TEXT = 50  # prescription_items.dose_text
 MAX_DOSE_UNIT = 10
 MAX_HOSPITAL_NAME = 100
@@ -132,6 +135,8 @@ def _check_name(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
         errors.add("drug_name", "약 이름을 입력해 주세요")
     elif len(name) > limit:
         errors.add("drug_name", f"약 이름은 {limit}자까지 입력할 수 있어요")
+    elif any(word in name for word in NOT_ORAL_NAME_SURE):  # drug_id가 없는 줄(이름만 저장)도 막으려고 이름으로 봄
+        errors.add("drug_name", "먹는 약만 등록할 수 있어요")
 
 
 def _check_dose_amount(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
