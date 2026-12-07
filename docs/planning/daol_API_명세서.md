@@ -909,7 +909,8 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | `None`(조건 확인 필요) | `NULL` | `needs_check` | `conditions_to_confirm`에 `timing_unknown` |
 
   - `meal`이 비어 있을 때: 1일 3회이고 식사 조건이 3개면 `dose_no` 순서대로 아침·점심·저녁, 1일 4회이고 식사 조건 3개 + 취침 전이면 같은 방식으로 채웁니다. 이 경우는 `conditions_to_confirm`에 넣지 않습니다(6장 확정 비고와 같음).
-  - 식전·식후인데 `offset_min`이 없으면(원문에 분이 없음) 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00). 처방에 없는 분을 정하지 않기 위해서이고, 문구도 `아침 식전`처럼 분 없이 나옵니다(5-0).
+  - 원문에 분이 없는 식전·식후(`아침 식후`)는 인식 단계(6장 표현 사전)가 `offset_min = 30`으로 채워서 넘기므로, 시간표는 위 n분 규칙 그대로 계산합니다(아침 식후 → 08:30, 문구도 `아침 식후 30분`). 이 함수는 분을 채우지 않습니다. 문구는 `아침 식후`인데 시각만 30분 뒤가 되는 일을 막기 위해서입니다.
+  - 그래도 `offset_min`이 비어 있는 식전·식후가 오면 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00, 문구도 `아침 식전`처럼 분 없이, 5-0).
   - 1일 1·2회인데 식전·식후의 `meal`이 비어 있으면 임의로 정하지 않고 `calculated_time = NULL`, `status = needs_check`, `conditions_to_confirm`에 `meal_unknown`으로 넣습니다(REQ-MED-009, 11/20 결정).
   - 한 약에서 회차 하나라도 `needs_check`이면 그 약은 복용 기록을 만들지 않습니다(일부 회차만 체크되는 것을 막기 위함). 모두 고르면 `recalculate_schedule()`이 만듭니다.
   - 2차: 회원 일과(`day_type`별 계산), 간격 조건, 매일이 아닌 주기, 일과로 처방 조건을 지킬 수 없을 때 처리. 30분 묶음은 시간표 계산이 아니라 표시 규칙이라 여기서 다루지 않습니다(1차 홈 표시 묶음은 5장 `GET /home`, 병용 주의 확인 뒤 묶기는 2차).
@@ -1563,7 +1564,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `doses[]` | 회차마다 `{dose_no, meal, timing, offset_min}` |
 | └ `meal` | `breakfast` / `lunch` / `dinner` / `null`(끼니 모름) |
 | └ `timing` | 1차 허용 값: `after_meal` / `before_meal` / `bedtime` / `null`(아직 못 정함). 인식 단계에서는 `between_meals`·`empty_stomach`·`interval`도 나올 수 있지만, 이때는 `needs_confirm: true`이고 확정 때는 허용 값으로 골라야 합니다 |
-| └ `offset_min` | 식전·식후 몇 분. 원문에 없으면 `null` |
+| └ `offset_min` | 식전·식후 몇 분. `식후 즉시`는 `0`, 원문에 분이 없는 식전·식후(`아침 식후`)는 `30`으로 채웁니다(4장 시간표 규칙). `식후 2시간`처럼 분이 아닌 단위가 적혀 있으면 채우지 않고 `null`(확인 요청). 식간·취침 전 등 그 밖의 시점은 `null` |
 | `cycle` | `{type, start_date}`. `type`은 1차에 `daily`만 시간표를 계산합니다(`every_other_day`·`weekly`는 인식되면 `needs_confirm: true`) → 민정님 확인. `start_date`는 처방일을 읽었으면 처방일, 아니면 오늘 |
 
 **빠진 약**(`possibly_missing`, 이슈 #45): LLM이 정리하면서 약 줄을 통째로 빠뜨리면 `drugs`에 그 줄이 없어서 칸 신뢰도(`needs_check`)로는 알 수 없습니다. 그래서 OCR 줄과 LLM 결과를 맞대 봅니다(`app/services/missing_drugs.py`).
@@ -2026,7 +2027,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | `offset_min` | 식전·식후 몇 분(0~120). 취침 전이면 `null` |
 
   합친 결과(저장된 값 + 보낸 칸)가 아래를 채우면 확인이 끝나고(`needs_confirm: false`), 아니면 '확인 필요'로 남습니다. 4장 `calculate_schedule()`이 시각을 정할 수 있는지와 같은 기준입니다.
-  - 식전·식후: `meal`이 있음. `offset_min`이 비어 있으면 끼니 시각 그대로 씁니다(4장 시간표 규칙, 원문에 분이 없을 때)
+  - 식전·식후: `meal`이 있음. 인식 단계에서 분 없는 식전·식후는 `offset_min = 30`으로 채워 두지만, 비어 있어도 끼니 시각 그대로 써서 완료로 봅니다(4장 시간표 규칙)
   - 취침 전: `meal`·`offset_min` 없음
 - Response Body (200):
 
@@ -2660,3 +2661,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-04 | 유정 | 7-7 비고에 1차 연결 순서 추가: 복약 가이드 우선 연결(생활습관 가이드 연결까지 `failed` 처리), `verify_guide()` 전에는 검증 생략 후 `completed` 처리(12/03 회의 안건 5) |
 | 2026-12-07 | 설아 | 4장 `GET /intakes` 비고: 홈 끼니 고르기는 `meal`만 보낸다고 고침(부분 수정으로 바뀐 6장 `PATCH /dose-conditions`와 맞춤, 채민님 #186 리뷰) |
 | 2026-12-07 | 민정 | 4장 `POST /prescriptions`·`create_prescription()` 처리 순서 1: 이름에 먹는 약이 아닌 게 확실한 말(점안·주사·연고 등 10개)이 있으면 `drug_id`가 없어도 422 `drugs[i].drug_name`(12/2 회의 안건 5) |
+| 2026-12-07 | 채민 | 6-2 `offset_min`·4장 `calculate_schedule()` 비고·6장 `PATCH /dose-conditions` 완료 기준: 원문에 분 없는 식전·식후는 인식 단계(표현 사전 `_offset()`)가 30분으로 채움(`식후 2시간`처럼 분 아닌 단위는 `null`, 설아님 리뷰). 시간표 계산에서 더하면 문구(`아침 식후`)와 시각(08:30)이 어긋나서 |
