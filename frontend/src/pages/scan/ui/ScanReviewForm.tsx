@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { DoseConditionPicker } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { todayKST } from "@/shared/lib/date";
 import {
@@ -8,6 +9,7 @@ import {
   editScanDrugs,
   fetchPageImage,
   type ConfirmDrug,
+  type ConfirmResult,
   type DosePerTime,
   type PossiblyMissing,
   type ScanDone,
@@ -18,12 +20,13 @@ import {
 
 // B-2 인식 결과 확인 (REQ-OCR-004·005, MED-008·009, 명세 6장, 와이어프레임 B-2)
 // - 원본 이미지와 인식 결과를 같이 보여 주고, needs_check 칸은 노란색 + "확인이 필요해요"
-// - 후보 약은 회원이 고르기 전에는 연결하지 않아요(고르지 않으면 이름만 저장, 안내 정보 없음)
-// - 먹는 약이 아닌 줄(is_oral: false)은 회색으로 두고 저장하지 않아요
-// - [확인 및 저장] 전에는 처방도 시간표도 만들지 않아요(AGENTS 7장). 저장하면 홈으로
-// - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알려요(#121). 확정은 막지 않아요
+// - 후보 약은 회원이 고르기 전에는 연결하지 않습니다(고르지 않으면 이름만 저장, 안내 정보 없음)
+// - 먹는 약이 아닌 줄(is_oral: false)은 회색으로 두고 저장하지 않습니다
+// - [확인 및 저장] 전에는 처방도 시간표도 만들지 않습니다(AGENTS 7장). 저장하면 홈으로,
+//   고를 복용 조건이 남으면 이 화면에서 이어서 고른 뒤 홈으로
+// - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알립니다(#121). 확정은 막지 않습니다
 // 아직 없는 것(다음 작업): [+ 약 추가하기], 매칭 없는 약 검색, 같은 약 합치기 안내,
-//   저장 전 건강 프로필 팝업, 저장 뒤 남은 복용 조건 고르기(#166)
+//   저장 전 건강 프로필 팝업
 
 type Timing = (typeof ALLOWED_TIMINGS)[number];
 const MEALS: { value: ScanMeal; label: string }[] = [
@@ -69,7 +72,7 @@ function toDraft(d: ScanDrug): Draft {
   };
 }
 
-/** 횟수를 바꾸면 회차 수를 맞춥니다(서버 검사: 회차 수 = 1일 횟수). 늘어난 회차는 비워 두고 고르게 해요 */
+/** 횟수를 바꾸면 회차 수를 맞춥니다(서버 검사: 회차 수 = 1일 횟수). 늘어난 회차는 비워 두고 고르게 합니다 */
 function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
   if (!times) return [];
   return Array.from({ length: times }, (_, i) => doses[i] ?? { dose_no: i + 1, meal: null, timing: null, offset_min: null }).map((d, i) => ({ ...d, dose_no: i + 1 }));
@@ -136,7 +139,7 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
 
   const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
 
-  /** [이 약 추가하기]: 새 줄을 서버에 저장하고, 응답으로 목록을 다시 그려요. 화면에서 이미 고친 줄은 그대로 둬요 */
+  /** [이 약 추가하기]: 새 줄을 서버에 저장하고, 응답으로 목록을 다시 그립니다. 화면에서 이미 고친 줄은 그대로 둡니다 */
   const addMissing = async (m: PossiblyMissing) => {
     setAdding(m.drug_id);
     setFormError("");
@@ -157,7 +160,7 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
     }
   };
 
-  /** [괜찮아요]: 서버에 보내지 않고 이 화면에서만 닫아요. 새로고침해도 다시 뜨지 않게 sessionStorage에 기억 */
+  /** [괜찮아요]: 서버에 보내지 않고 이 화면에서만 닫습니다. 새로고침해도 다시 뜨지 않게 sessionStorage에 기억 */
   const dismissMissing = (drugId: number) => {
     const next = new Set(dismissed).add(drugId);
     setDismissed(next);
@@ -170,6 +173,8 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<number, string[]>>({}); // 키: Draft.key
   const [formError, setFormError] = useState("");
+  // 확정 뒤에도 고를 복용 조건이 남으면 홈으로 가지 않고 이어서 고르기(명세 6장 확정 API 비고, 와이어프레임 B-2)
+  const [toPick, setToPick] = useState<ConfirmResult["conditions_to_confirm"] | null>(null);
 
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
@@ -185,11 +190,16 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
     setServerErrors({});
     setFormError("");
     try {
-      await confirmScan(scanId, {
+      const res = await confirmScan(scanId, {
         hospital_name: hospital.trim() || null,
         prescribed_date: prescribedDate || null,
         drugs: toSave.map(toConfirm),
       });
+      if (res.conditions_to_confirm.length > 0) {
+        setToPick(res.conditions_to_confirm);
+        window.scrollTo({ top: 0 });
+        return;
+      }
       void navigate("/", { replace: true }); // 홈에서 약통 칸 + "가이드를 만들고 있어요"
     } catch (e) {
       if (e instanceof ApiError && e.code === "DOCUMENT_ALREADY_CONFIRMED") {
@@ -219,6 +229,38 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   };
 
   const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+
+  // 이어서 고르기: 회차마다 PATCH /dose-conditions. 처방 전체에서 남은 회차가 0이 되면 홈으로
+  if (toPick) {
+    const items = [...new Set(toPick.map((c) => c.prescription_item_id))];
+    return (
+      <div className="px-5 pt-2 pb-10">
+        <h2 className="text-xl font-bold">복용 조건을 골라 주세요</h2>
+        <p className="mt-1 text-ink-sub">처방은 저장됐어요. 아래 약은 언제 먹는지 골라야 약통에 들어가요.</p>
+        {items.map((itemId) => {
+          const conds = toPick.filter((c) => c.prescription_item_id === itemId);
+          return (
+            <section key={itemId} className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+              <p className="font-bold">{conds[0].drug_name}</p>
+              {conds.map((c) => (
+                <div key={c.condition_id} className="mt-3">
+                  <DoseConditionPicker
+                    conditionId={c.condition_id}
+                    reason={c.reason}
+                    label={`${c.dose_no}회차`}
+                    onSaved={(r) => {
+                      if (r.remaining_to_confirm === 0) void navigate("/", { replace: true });
+                      else if (!r.needs_confirm) setToPick((list) => list && list.filter((x) => x.condition_id !== r.condition_id));
+                    }}
+                  />
+                </div>
+              ))}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div className="px-5 pt-2 pb-36">

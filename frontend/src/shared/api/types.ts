@@ -68,7 +68,7 @@ export interface HomeResponse {
     condition_summary: string;
     schedule_status: "needs_check";
     reason: "meal_unknown" | "timing_unknown";
-    conditions?: { condition_id: number; dose_no: number; reason: string; timing: string | null; offset_min: number | null }[];
+    conditions?: { condition_id: number; dose_no: number; reason: "meal_unknown" | "timing_unknown"; timing: string | null; offset_min: number | null }[];
   }[];
   generating_guides: { prescription_id: number; hospital_name: string | null }[];
 }

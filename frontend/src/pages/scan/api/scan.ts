@@ -111,7 +111,7 @@ export interface ConfirmResult {
   scan_id: number;
   status: "confirmed";
   prescription_id: number;
-  conditions_to_confirm: { condition_id: number; prescription_item_id: number; drug_name: string; dose_no: number; reason: string }[];
+  conditions_to_confirm: { condition_id: number; prescription_item_id: number; drug_name: string; dose_no: number; reason: "meal_unknown" | "timing_unknown" }[];
 }
 
 /** [POST] /scans: 올린 순서대로 페이지 번호가 매겨집니다 */
