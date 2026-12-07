@@ -66,6 +66,7 @@ export default function HomePage() {
       }
       setRotate("advance");
       setCurrent(next);
+      setSaving(false); // 회전이 끝나야 잠금을 풉니다(toggleSlot·toggleItem)
     }, 650);
   }, []);
 
@@ -130,19 +131,22 @@ export default function HomePage() {
     const next = item.status === "taken" ? "pending" : "taken";
     const wasDone = slotDone[k];
     if (k !== current) goTo(k);
+    setSaving(true);
     applyStatus([intakeId], next); // 먼저 화면을 바꾸고
     try {
       applyResults([await patchIntake(intakeId, next)]);
       const nowDone = slots[k].items.every((i) => (i.intake_id === intakeId ? next === "taken" : i.status === "taken"));
-      if (!wasDone && nowDone) advanceFrom(k, slotDone.map((d, i) => (i === k ? true : d)));
+      if (!wasDone && nowDone) return advanceFrom(k, slotDone.map((d, i) => (i === k ? true : d)));
     } catch (err) {
       applyStatus([intakeId], item.status === "taken" ? "taken" : "pending"); // 실패하면 되돌리기
       onSaveError(err);
     }
+    setSaving(false);
   };
 
   // [먹었어요] / [체크 취소]: 칸 안 약 전체. 동시에 보내면 꽃 판단이 어긋날 수 있어 하나씩 순서대로
   // 중간에 실패하면 거기서 멈추고, 이미 성공한 기록은 그대로 둔 채 서버 값으로 다시 맞춤. 다시 누르면 남은 약만 보냄
+  // 다음 칸으로 회전하는 동안(650ms)도 잠가 둡니다. 풀어 두면 더블클릭의 두 번째 클릭이 [체크 취소]를 눌러 방금 체크를 되돌립니다.
   const toggleSlot = async () => {
     if (current === DONE || !editable || saving) return;
     const s = slots[current];
@@ -152,7 +156,7 @@ export default function HomePage() {
     const { results, error } = await patchIntakesInOrder(ids, done ? "pending" : "taken");
     applyResults(results);
     if (error) onSaveError(error);
-    else if (!done) advanceFrom(current, slotDone.map((d, i) => (i === current ? true : d)));
+    else if (!done) return advanceFrom(current, slotDone.map((d, i) => (i === current ? true : d)));
     setSaving(false);
   };
 
