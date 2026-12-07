@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
+import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
 import { KakaoCallbackPage, LoginPage } from "@/pages/login";
@@ -29,7 +30,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/", element: <HomePage />, handle: { tab: "home" } }, // A-2
           { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
-          { path: "/guides", element: <Placeholder code="D-1" title="가이드" />, handle: { tab: "guides" } },
+          { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
           { path: "/my", element: <Placeholder code="E-1" title="마이페이지" />, handle: { tab: "my" } },
         ],
       },
@@ -41,7 +42,7 @@ export const router = createBrowserRouter([
           { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
           { path: "/meds/items/:itemId", element: <MedItemPage />, handle: { title: "약 상세" } },  // C-2
-          { path: "/guides/:prescriptionId", element: <Placeholder code="D-2" title="가이드" />, handle: { title: "가이드" } },
+          { path: "/guides/:prescriptionId", element: <GuidePage />, handle: { title: "가이드" } }, // D-2
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
           { path: "/chat", element: <Placeholder code="F-1" title="AI 복약 상담" />, handle: { title: "AI 복약 상담", hideChat: true } },
         ],
