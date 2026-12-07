@@ -125,6 +125,7 @@ def _offset(m: re.Match[str], timing: Timing) -> int | None:
     """식전·식후 몇 분. 분이 안 적힌 식전·식후는 30분으로 채웁니다(문구와 시각이 같은 값을 보게, 명세 6-2).
 
     식간은 1차에서 시각을 계산하지 않아(needs_confirm) 분을 채우지 않습니다.
+    '식후 2시간'처럼 분이 아닌 숫자가 붙어 있으면 처방과 다른 시각이 되지 않게 채우지 않습니다(확인 요청).
     """
     if timing not in _MEAL_BASED:
         return None
@@ -132,6 +133,8 @@ def _offset(m: re.Match[str], timing: Timing) -> int | None:
         return int(m.group("min"))
     if m.group("now"):
         return 0
+    if m.string[m.end() : m.end() + 1].isdigit():  # 공백을 지운 글자라 '식후2시간'처럼 바로 붙어 있음
+        return None
     if timing in _DEFAULT_OFFSET_TIMINGS:
         return DEFAULT_MEAL_OFFSET_MIN
     return None

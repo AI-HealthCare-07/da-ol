@@ -74,6 +74,14 @@ def test_times_read_from_text_when_missing():
     assert shape(parse("하루 두 번 식후", None)) == [(None, AFTER, 30)] * 2
 
 
+@pytest.mark.parametrize("text", ["식후 2시간", "식후 1시간", "식전 1시간 30분"])
+def test_non_minute_unit_keeps_offset_empty(text):
+    # 분이 아닌 단위가 붙으면 30분으로 채우지 않음 (처방과 다른 시각 방지, 확인 요청)
+    d = parse(text, 1)
+    assert d.needs_confirm is True
+    assert [x.offset_min for x in d.doses] == [None]
+
+
 def test_between_meals_without_minutes_keeps_offset_empty():
     # 식간은 1차에서 시각을 계산하지 않으므로 분을 채우지 않고 확인 요청
     d = parse("아침 식간", 1)
