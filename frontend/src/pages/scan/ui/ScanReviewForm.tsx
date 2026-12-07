@@ -113,7 +113,7 @@ function toConfirm(d: Draft): ConfirmDrug {
     dosage: {
       parsed_by: touched ? "user" : d.src.dosage.parsed_by,
       as_needed: d.asNeeded,
-      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: x.offset_min })),
+      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: x.timing === "before_meal" || x.timing === "after_meal" ? (x.offset_min ?? 30) : x.offset_min })),
       cycle: { type: "daily", start_date: d.startDate },
     },
   };
@@ -518,6 +518,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                     className={`${base} w-20 flex-none text-center`}
                     inputMode="numeric"
                     value={dose.offset_min ?? ""}
+                    placeholder="30" /* 비우면 30분으로 저장 (복용 조건 고르기·직접 입력과 같음) */
                     onChange={(e) => {
                       const v = e.target.value.replace(/\D/g, "");
                       setDose(i, { offset_min: v === "" ? null : Math.min(120, Number(v)) });
