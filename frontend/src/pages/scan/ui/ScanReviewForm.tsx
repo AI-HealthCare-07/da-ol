@@ -93,6 +93,13 @@ function validate(d: Draft): string[] {
   return e;
 }
 
+/** 회원이 고친 식전·식후 회차만 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
+ *  손대지 않은 회차는 받은 값 그대로: '식후 2시간'처럼 서버가 일부러 비워 둔 분을 30으로 바꾸지 않게 합니다(#192 리뷰). */
+function offsetToSend(x: ScanDose, original: ScanDose | undefined): number | null {
+  if (x === original) return x.offset_min;
+  return x.timing === "before_meal" || x.timing === "after_meal" ? (x.offset_min ?? 30) : x.offset_min;
+}
+
 function toConfirm(d: Draft): ConfirmDrug {
   const orig = d.src.dose_per_time;
   // 용량 글자를 고치면 숫자는 서버가 다시 읽으므로 글자만 보냅니다(ERD에는 dose_text만 저장)
@@ -113,7 +120,7 @@ function toConfirm(d: Draft): ConfirmDrug {
     dosage: {
       parsed_by: touched ? "user" : d.src.dosage.parsed_by,
       as_needed: d.asNeeded,
-      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: x.timing === "before_meal" || x.timing === "after_meal" ? (x.offset_min ?? 30) : x.offset_min })),
+      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: offsetToSend(x, d.src.dosage.doses[x.dose_no - 1]) })),
       cycle: { type: "daily", start_date: d.startDate },
     },
   };
@@ -518,7 +525,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                     className={`${base} w-20 flex-none text-center`}
                     inputMode="numeric"
                     value={dose.offset_min ?? ""}
-                    placeholder="30" /* 비우면 30분으로 저장 (복용 조건 고르기·직접 입력과 같음) */
+                    placeholder={dose === d.src.dosage.doses[i] ? undefined : "30"} /* 고친 회차만 비우면 30분으로 저장(offsetToSend) */
                     onChange={(e) => {
                       const v = e.target.value.replace(/\D/g, "");
                       setDose(i, { offset_min: v === "" ? null : Math.min(120, Number(v)) });
