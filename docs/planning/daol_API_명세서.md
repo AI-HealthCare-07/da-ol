@@ -694,7 +694,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | `memo` | 선택 | 0~500자(직접 입력만). 1차 화면에서는 보내지 않습니다(2차) |
   | `drugs` | 필수 | 1~20개 |
   | `drug_id` | 선택 | `GET /drugs?q=` 검색 결과에서 고른 약. 검색에 없는 약은 `null`로 이름만 저장(6장 `GET /drugs` 안내와 같음). 화면은 "검색 결과가 없어요 → 이름 그대로 저장" 버튼을 OCR과 같게 둡니다(11/23 설아님 확인) |
-  | `drug_name` | 필수 | 1~200자. `drug_id`가 있으면 그 약의 `drugs.item_name`으로 저장합니다 |
+  | `drug_name` | 필수 | 1~200자. `drug_id`가 있으면 그 약의 `drugs.item_name`으로 저장합니다. 이름에 먹는 약이 아닌 게 확실한 말(점안·점이·점비·주사·연고·스프레이·좌제·좌약·패치·가글)이 있으면 `drug_id`가 없어도 거절합니다("먹는 약만 등록할 수 있어요") |
   | `dose_per_time` | 필수 | 직접 입력은 숫자 하나라 `min = max`(0보다 큰 수, 소수 셋째 자리까지), `unit` 1~10자, `parsed: true`. `text`를 비우면 서버가 `min` + `unit`으로 채웁니다(예: `1정`) |
   | `times_per_day` | 필수 | 1~4. 필요시 약은 하루 최대 횟수 |
   | `total_days` | 필수 | 1~365 |
@@ -761,7 +761,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   }
   ```
   위 예시는 18:00에 등록한 경우라 첫 복용이 그날 저녁 19:00입니다. `conditions_to_confirm`은 6장 확정 응답과 같은 칸이며, 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열입니다.
-- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`) / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내
+- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`, 먹는 약이 아닌 이름은 `drugs[0].drug_name` "먹는 약만 등록할 수 있어요") / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내
 - 비고:
   - `end_date`는 ERD에 칸이 없어 `start_date + total_days − 1`로 계산해서 내려줍니다.
   - `schedule_status`는 ERD `schedule_status`(`ok / needs_check`) 값을 약 단위로 모은 것입니다. 회차 하나라도 `needs_check`이면 `needs_check`, 필요시 약은 시간표가 없어 `null`입니다.
@@ -887,7 +887,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       reason: Literal["meal_unknown", "timing_unknown"]
   ```
 - 처리 순서(한 트랜잭션):
-  1. 먼저 회원 행을 잠급니다(`select_for_update`, 다른 행을 넣기 전 외래 키 공유 잠금과의 교착 방지). 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
+  1. 먼저 회원 행을 잠급니다(`select_for_update`, 다른 행을 넣기 전 외래 키 공유 잠금과의 교착 방지). 입력 검증. 두 API 공통 규칙(약 1개 이상, `drug_name`·`dose_per_time.text` 빈칸 불가, `times_per_day` 1~4(필요시 약만 `None` 가능), `total_days` 1~365, `cycle.type = daily`, `timing` 허용 값, `drug_id`가 있으면 `drugs.is_oral = false`인 약은 거절(먹는 약만, ERD v2), `drug_name`에 먹는 약이 아닌 게 확실한 말(`NOT_ORAL_NAME_SURE`: 점안·점이·점비·주사·연고·스프레이·좌제·좌약·패치·가글)이 있으면 `drug_id`가 없어도 거절(12/2 회의, OCR 매칭이 안 된 줄 포함))을 검사합니다. 약 한 줄 단위 검사는 `validate_drug_input(drug, *, index, manual)`(`app/services/prescription_service.py`)로 뺍니다. `index`는 에러 경로(`drugs[1].total_days`)를 만들 때 쓰고, `manual=True`면 직접 입력 규칙(`POST /prescriptions` 표)까지 검사합니다. `create_prescription()`이 약마다 `manual=(source == "manual")`로 직접 부르므로, 부르는 API는 따로 검사하지 않아도 됩니다. 실패하면 `PrescriptionValidationError(fields)`를 던지고, 부른 API가 `VALIDATION_ERROR`로 바꿉니다. `fields` 경로는 입력 이름(`drugs[1].total_days`)을 씁니다. 보낸 `drug_id`가 `drugs`에 없으면 `DRUG_NOT_FOUND`(422)이고, `is_oral`이 `NULL`(모름)인 약은 막지 않습니다. 직접 입력은 종료일이 오늘보다 앞이면 `PRESCRIPTION_ALREADY_ENDED`(422)이고, OCR은 저장하되 복용 기록이 0개입니다(시작일이 과거여도 저장한다는 6장 합의와 같음).
   2. `prescriptions` 저장(`status = active`)
   3. `prescription_items` 저장
   4. `dose_conditions` 회차별 저장
@@ -909,7 +909,8 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   | `None`(조건 확인 필요) | `NULL` | `needs_check` | `conditions_to_confirm`에 `timing_unknown` |
 
   - `meal`이 비어 있을 때: 1일 3회이고 식사 조건이 3개면 `dose_no` 순서대로 아침·점심·저녁, 1일 4회이고 식사 조건 3개 + 취침 전이면 같은 방식으로 채웁니다. 이 경우는 `conditions_to_confirm`에 넣지 않습니다(6장 확정 비고와 같음).
-  - 식전·식후인데 `offset_min`이 없으면(원문에 분이 없음) 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00). 처방에 없는 분을 정하지 않기 위해서이고, 문구도 `아침 식전`처럼 분 없이 나옵니다(5-0).
+  - 원문에 분이 없는 식전·식후(`아침 식후`)는 인식 단계(6장 표현 사전)가 `offset_min = 30`으로 채워서 넘기므로, 시간표는 위 n분 규칙 그대로 계산합니다(아침 식후 → 08:30, 문구도 `아침 식후 30분`). 이 함수는 분을 채우지 않습니다. 문구는 `아침 식후`인데 시각만 30분 뒤가 되는 일을 막기 위해서입니다.
+  - 그래도 `offset_min`이 비어 있는 식전·식후가 오면 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00, 문구도 `아침 식전`처럼 분 없이, 5-0).
   - 1일 1·2회인데 식전·식후의 `meal`이 비어 있으면 임의로 정하지 않고 `calculated_time = NULL`, `status = needs_check`, `conditions_to_confirm`에 `meal_unknown`으로 넣습니다(REQ-MED-009, 11/20 결정).
   - 한 약에서 회차 하나라도 `needs_check`이면 그 약은 복용 기록을 만들지 않습니다(일부 회차만 체크되는 것을 막기 위함). 모두 고르면 `recalculate_schedule()`이 만듭니다.
   - 2차: 회원 일과(`day_type`별 계산), 간격 조건, 매일이 아닌 주기, 일과로 처방 조건을 지킬 수 없을 때 처리. 30분 묶음은 시간표 계산이 아니라 표시 규칙이라 여기서 다루지 않습니다(1차 홈 표시 묶음은 5장 `GET /home`, 병용 주의 확인 뒤 묶기는 2차).
@@ -1563,7 +1564,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `doses[]` | 회차마다 `{dose_no, meal, timing, offset_min}` |
 | └ `meal` | `breakfast` / `lunch` / `dinner` / `null`(끼니 모름) |
 | └ `timing` | 1차 허용 값: `after_meal` / `before_meal` / `bedtime` / `null`(아직 못 정함). 인식 단계에서는 `between_meals`·`empty_stomach`·`interval`도 나올 수 있지만, 이때는 `needs_confirm: true`이고 확정 때는 허용 값으로 골라야 합니다 |
-| └ `offset_min` | 식전·식후 몇 분. 원문에 없으면 `null` |
+| └ `offset_min` | 식전·식후 몇 분. `식후 즉시`는 `0`, 원문에 분이 없는 식전·식후(`아침 식후`)는 `30`으로 채웁니다(4장 시간표 규칙). `식후 2시간`처럼 분이 아닌 단위가 적혀 있으면 채우지 않고 `null`(확인 요청). 식간·취침 전 등 그 밖의 시점은 `null` |
 | `cycle` | `{type, start_date}`. `type`은 1차에 `daily`만 시간표를 계산합니다(`every_other_day`·`weekly`는 인식되면 `needs_confirm: true`) → 민정님 확인. `start_date`는 처방일을 읽었으면 처방일, 아니면 오늘 |
 
 **빠진 약**(`possibly_missing`, 이슈 #45): LLM이 정리하면서 약 줄을 통째로 빠뜨리면 `drugs`에 그 줄이 없어서 칸 신뢰도(`needs_check`)로는 알 수 없습니다. 그래서 OCR 줄과 LLM 결과를 맞대 봅니다(`app/services/missing_drugs.py`).
@@ -2026,7 +2027,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | `offset_min` | 식전·식후 몇 분(0~120). 취침 전이면 `null` |
 
   합친 결과(저장된 값 + 보낸 칸)가 아래를 채우면 확인이 끝나고(`needs_confirm: false`), 아니면 '확인 필요'로 남습니다. 4장 `calculate_schedule()`이 시각을 정할 수 있는지와 같은 기준입니다.
-  - 식전·식후: `meal`이 있음. `offset_min`이 비어 있으면 끼니 시각 그대로 씁니다(4장 시간표 규칙, 원문에 분이 없을 때)
+  - 식전·식후: `meal`이 있음. 인식 단계에서 분 없는 식전·식후는 `offset_min = 30`으로 채워 두지만, 비어 있어도 끼니 시각 그대로 써서 완료로 봅니다(4장 시간표 규칙)
   - 취침 전: `meal`·`offset_min` 없음
 - Response Body (200):
 
@@ -2660,3 +2661,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-04 | 유정 | 7-7 비고에 1차 연결 순서 추가: 복약 가이드 우선 연결(생활습관 가이드 연결까지 `failed` 처리), `verify_guide()` 전에는 검증 생략 후 `completed` 처리(12/03 회의 안건 5) |
 | 2026-12-07 | 설아 | 4장 `GET /intakes` 비고: 홈 끼니 고르기는 `meal`만 보낸다고 고침(부분 수정으로 바뀐 6장 `PATCH /dose-conditions`와 맞춤, 채민님 #186 리뷰) |
 | 2026-12-07 | 유정 | 7-7 처리 순서 6에 약 단위 실패·검증 함수 오류 시 `failed` 처리 추가, 비고의 검증 생략 문장을 복약 가이드 `verify_guide()` 연결로 변경(#183리뷰) |
+| 2026-12-07 | 민정 | 4장 `POST /prescriptions`·`create_prescription()` 처리 순서 1: 이름에 먹는 약이 아닌 게 확실한 말(점안·주사·연고 등 10개)이 있으면 `drug_id`가 없어도 422 `drugs[i].drug_name`(12/2 회의 안건 5) |
+| 2026-12-07 | 채민 | 6-2 `offset_min`·4장 `calculate_schedule()` 비고·6장 `PATCH /dose-conditions` 완료 기준: 원문에 분 없는 식전·식후는 인식 단계(표현 사전 `_offset()`)가 30분으로 채움(`식후 2시간`처럼 분 아닌 단위는 `null`, 설아님 리뷰). 시간표 계산에서 더하면 문구(`아침 식후`)와 시각(08:30)이 어긋나서 |
