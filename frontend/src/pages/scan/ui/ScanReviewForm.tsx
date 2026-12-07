@@ -72,14 +72,23 @@ function toDraft(d: ScanDrug): Draft {
   };
 }
 
-/** 횟수를 바꾸면 회차 수를 맞춥니다(서버 검사: 회차 수 = 1일 횟수). 늘어난 회차는 비워 두고 고르게 합니다 */
+/** 횟수를 바꾸면 회차 수를 맞춥니다(서버 검사: 회차 수 = 1일 횟수). 늘어난 회차는 비워 두고 고르게 합니다.
+ *  남는 회차는 객체를 그대로 둬서, 횟수만 바꿔도 '손대지 않은 회차'로 남게 합니다(offsetToSend, #192 리뷰) */
 function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
   if (!times) return [];
-  return Array.from({ length: times }, (_, i) => doses[i] ?? { dose_no: i + 1, meal: null, timing: null, offset_min: null }).map((d, i) => ({ ...d, dose_no: i + 1 }));
+  return Array.from({ length: times }, (_, i) => doses[i] ?? { dose_no: i + 1, meal: null, timing: null, offset_min: null }).map((d, i) => (d.dose_no === i + 1 ? d : { ...d, dose_no: i + 1 }));
 }
 
 const nonOral = (d: Draft) => d.src.is_oral === false;
 const saved = (d: Draft) => !d.removed && !nonOral(d);
+
+/** 식전·식후의 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
+ *  손대지 않은 회차이고 서버가 확인 필요(needs_confirm)로 보낸 줄은 받은 값 그대로: '식후 2시간'처럼 서버가 일부러 비워 둔 분을
+ *  30으로 바꾸지 않습니다(저장 전 validate에서 막음). 확인 필요가 아닌데 분이 빈 줄은 #191 이전 사전(v2)의 '아침 식후'라 30으로 채웁니다(#192 리뷰). */
+function offsetToSend(x: ScanDose, original: ScanDose | undefined, needsConfirm: boolean): number | null {
+  if (x === original && needsConfirm) return x.offset_min;
+  return x.timing === "before_meal" || x.timing === "after_meal" ? (x.offset_min ?? 30) : x.offset_min;
+}
 
 function validate(d: Draft): string[] {
   const e: string[] = [];
@@ -90,6 +99,9 @@ function validate(d: Draft): string[] {
   const days = Number(d.days);
   if (!/^\d+$/.test(d.days) || days < 1 || days > 365) e.push("총 복용 일수를 1~365일로 입력해 주세요");
   if (!d.asNeeded && d.doses.some((x) => !isAllowed(x.timing))) e.push("복용 조건을 골라 주세요");
+  // 손대지 않은 확인 필요 줄의 식전·식후 회차에 분이 비어 있으면('식후 2시간' 등 서버가 일부러 비워 둠) 저장 전에 막음(직접 입력과 같은 문구)
+  if (!d.asNeeded && d.doses.some((x) => (x.timing === "before_meal" || x.timing === "after_meal") && offsetToSend(x, d.src.dosage.doses[x.dose_no - 1], d.src.dosage.needs_confirm) === null))
+    e.push("몇 분인지 입력해 주세요");
   return e;
 }
 
@@ -113,7 +125,7 @@ function toConfirm(d: Draft): ConfirmDrug {
     dosage: {
       parsed_by: touched ? "user" : d.src.dosage.parsed_by,
       as_needed: d.asNeeded,
-      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: x.offset_min })),
+      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: offsetToSend(x, d.src.dosage.doses[x.dose_no - 1], d.src.dosage.needs_confirm) })),
       cycle: { type: "daily", start_date: d.startDate },
     },
   };
@@ -518,6 +530,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                     className={`${base} w-20 flex-none text-center`}
                     inputMode="numeric"
                     value={dose.offset_min ?? ""}
+                    placeholder={dose === d.src.dosage.doses[i] && d.src.dosage.needs_confirm ? undefined : "30"} /* 비우면 30분으로 저장(offsetToSend). 손대지 않은 확인 필요 줄은 빼고 */
                     onChange={(e) => {
                       const v = e.target.value.replace(/\D/g, "");
                       setDose(i, { offset_min: v === "" ? null : Math.min(120, Number(v)) });
