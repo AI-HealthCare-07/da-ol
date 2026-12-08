@@ -17,6 +17,10 @@
   uv run python scripts/ocr/measure_field_accuracy.py --label "시도2 기본"
   uv run python scripts/ocr/measure_field_accuracy.py --replay ../daol_ocr_runs/accuracy_20261203_1000  # Claude 안 부르고 다시 채점
 
+휴대폰 사진(#165): run_clova_test_prescriptions.py --photos-dir ... --save-raw 결과 폴더를 넘기면
+  그 폴더의 caseNN_조건_clova_raw.json마다 채점합니다(정답은 앞의 caseNN).
+  uv run python scripts/ocr/measure_field_accuracy.py --clova-dir ../daol_ocr_runs/photos_20261208 --label "휴대폰 사진"
+
 결과는 저장소 밖 ../daol_ocr_runs/accuracy_날짜시각/ 에 저장합니다(summary.md, result.json, caseNN_claude.json).
 개인정보: 테스트 처방은 모두 가상 데이터입니다. **실제 처방전으로는 돌리지 마세요.**
 """
@@ -46,6 +50,8 @@ from app.services.prescription_service import fill_default_meals
 from app.tests.scan.fakes import FakeCatalog
 
 CLOVA_DIR = ROOT / "app" / "tests" / "scan" / "fixtures" / "clova" / "real"
+# 사진 이름 규칙: run_clova_test_prescriptions.py의 PHOTO_NAME과 같음(caseNN_조건)
+PHOTO_NAME = re.compile(r"^case(\d{2})_\w+$")
 README = ROOT / "docs" / "test-prescriptions" / "README.md"
 DOC_TYPES = {11: DocType.PILL_ENVELOPE}
 FIELDS = ["drug_name", "dose", "times_per_day", "total_days", "instruction_text", "dosage"]
@@ -168,15 +174,17 @@ def show_truth(t: dict, field: str):
     }[field]()
 
 
-def masked_lines(case: int) -> list[sp.OcrLine]:
-    data = json.loads((CLOVA_DIR / f"case{case:02d}.json").read_text(encoding="utf-8"))
+def masked_lines(clova_json: Path) -> list[sp.OcrLine]:
+    data = json.loads(clova_json.read_text(encoding="utf-8"))
     return sp.mask_lines([replace(ln, page_no=1) for ln in parse_clova_response(data)])
 
 
-async def structure_case(case: int, lines, structurer, replay_dir: Path | None, out: Path) -> tuple[list[str], int]:
+async def structure_case(
+    case: int, name: str, lines, structurer, replay_dir: Path | None, out: Path
+) -> tuple[list[str], int]:
     """Claude 응답 글자 목록(형식 오류면 2개)과 재요청 횟수."""
     if replay_dir is not None:
-        saved = json.loads((replay_dir / f"case{case:02d}_claude.json").read_text(encoding="utf-8"))
+        saved = json.loads((replay_dir / f"{name}_claude.json").read_text(encoding="utf-8"))
         return saved["texts"], len(saved["texts"]) - 1
     doc_type = DOC_TYPES.get(case, DocType.PRESCRIPTION)
     numbered = [f"[{ln.ref}] {ln.text}" for ln in lines]
@@ -188,20 +196,25 @@ async def structure_case(case: int, lines, structurer, replay_dir: Path | None, 
             break
         except ValueError:
             continue
-    (out / f"case{case:02d}_claude.json").write_text(
-        json.dumps({"case": case, "doc_type": doc_type.value, "texts": texts}, ensure_ascii=False, indent=2) + "\n",
+    (out / f"{name}_claude.json").write_text(
+        json.dumps(
+            {"case": case, "image": name, "doc_type": doc_type.value, "texts": texts}, ensure_ascii=False, indent=2
+        )
+        + "\n",
         encoding="utf-8",
     )
     return texts, len(texts) - 1
 
 
-async def run_case(case: int, truth: dict, structurer, replay_dir: Path | None, out: Path) -> dict:
-    lines = masked_lines(case)
-    texts, retries = await structure_case(case, lines, structurer, replay_dir, out)
+async def run_case(
+    case: int, name: str, clova_json: Path, truth: dict, structurer, replay_dir: Path | None, out: Path
+) -> dict:
+    lines = masked_lines(clova_json)
+    texts, retries = await structure_case(case, name, lines, structurer, replay_dir, out)
     try:
         doc = sp.parse_llm_output(texts[-1])
     except ValueError:
-        return {"case": case, "error": "structure_error", "retries": retries}
+        return {"case": case, "image": name, "error": "structure_error", "retries": retries}
     kept, dropped = sp.drop_drugs_not_in_lines(doc, lines)
     parsed = await sp.assemble_parsed_result(
         kept, lines, today=date(2026, 12, 3), catalog=FakeCatalog(), instructions=RuleInstructionParser()
@@ -227,6 +240,7 @@ async def run_case(case: int, truth: dict, structurer, replay_dir: Path | None, 
         drugs.append(row)
     return {
         "case": case,
+        "image": name,
         "retries": retries,
         "dropped": dropped,
         "hospital_name": norm(parsed["hospital_name"]["value"]) == norm(truth.get("hospital_name"))
@@ -279,7 +293,7 @@ def write_summary(out: Path, label: str, model: str, results: list[dict]) -> Non
         f"# 칸별 정확도 — {label}",
         "",
         f"- 실행: {datetime.now():%Y-%m-%d %H:%M}, 모델 {model}, 프롬프트 {sp.PROMPT_VERSION}, 표현 사전 {INSTRUCTION_DICT_VERSION}",
-        f"- 케이스 {len(results)}건, 정답 약 {total_drugs}개, 못 찾은 약 {s['missing']}개, 더 나온 약 {s['extra']}개, "
+        f"- 이미지 {len(results)}건, 정답 약 {total_drugs}개, 못 찾은 약 {s['missing']}개, 더 나온 약 {s['extra']}개, "
         f"형식 오류로 실패 {s['errors']}건",
         "",
         "| 칸 | 맞음 / 전체 |",
@@ -295,22 +309,20 @@ def write_summary(out: Path, label: str, model: str, results: list[dict]) -> Non
     ]
     for r in results:
         if "error" in r:
-            rows.append(f"| case{r['case']:02d} | - | 전체 | {r['error']} | - |")
+            rows.append(f"| {r['image']} | - | 전체 | {r['error']} | - |")
             continue
         for d in r["drugs"]:
             if d["truth"] is None:
-                rows.append(f"| case{r['case']:02d} | {d['pred']} | (더 나온 약) | - | - |")
+                rows.append(f"| {r['image']} | {d['pred']} | (더 나온 약) | - | - |")
             elif d["pred"] is None:
-                rows.append(f"| case{r['case']:02d} | {d['truth']} | (못 찾음) | - | - |")
+                rows.append(f"| {r['image']} | {d['truth']} | (못 찾음) | - | - |")
             else:
                 for k, v in d["wrong"].items():
-                    rows.append(
-                        f"| case{r['case']:02d} | {d['truth']} | {FIELD_LABELS[k]} | {v['pred']} | {v['truth']} |"
-                    )
+                    rows.append(f"| {r['image']} | {d['truth']} | {FIELD_LABELS[k]} | {v['pred']} | {v['truth']} |")
         if r["hospital_name"] is False:
-            rows.append(f"| case{r['case']:02d} | - | 병원 이름 | {r['hospital_pred']} | - |")
+            rows.append(f"| {r['image']} | - | 병원 이름 | {r['hospital_pred']} | - |")
         if r["prescribed_date"] is False:
-            rows.append(f"| case{r['case']:02d} | - | 처방일 | {r['date_pred']} | - |")
+            rows.append(f"| {r['image']} | - | 처방일 | {r['date_pred']} | - |")
     (out / "summary.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
     (out / "result.json").write_text(
         json.dumps({"label": label, "model": model, "tally": s, "cases": results}, ensure_ascii=False, indent=2) + "\n",
@@ -320,15 +332,32 @@ def write_summary(out: Path, label: str, model: str, results: list[dict]) -> Non
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cases", type=int, nargs="*", default=list(range(1, 14)))
+    parser.add_argument("--cases", type=int, nargs="*", default=None, help="케이스 번호(기본 1~13, 사진은 전부)")
     parser.add_argument("--label", default="기본")
     parser.add_argument("--replay", type=Path, default=None, help="저장해 둔 Claude 응답 폴더(Claude 안 부름)")
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument(
+        "--clova-dir", type=Path, default=None, help="caseNN_조건_clova_raw.json 폴더(휴대폰 사진, #165)"
+    )
     args = parser.parse_args()
 
     out = args.out or ROOT.parent / "daol_ocr_runs" / f"accuracy_{datetime.now():%Y%m%d_%H%M%S}"
     out.mkdir(parents=True, exist_ok=True)
     truth = load_truth()
+    if args.clova_dir is not None:
+        targets = []
+        for path in sorted(args.clova_dir.glob("case*_clova_raw.json")):
+            name = path.name.removesuffix("_clova_raw.json")
+            m = PHOTO_NAME.match(name)
+            if m is None:
+                print(f"건너뜀(이름 규칙 다름): {path.name}")
+                continue
+            case = int(m.group(1))
+            if args.cases is None or case in args.cases:
+                targets.append((case, name, path))
+    else:
+        cases = args.cases or list(range(1, 14))
+        targets = [(c, f"case{c:02d}", CLOVA_DIR / f"case{c:02d}.json") for c in cases]
 
     structurer, model = None, "replay"
     if args.replay is None:
@@ -343,13 +372,13 @@ async def main() -> int:
         structurer, model = ClaudeStructurer(build_llm_client()), config.LLM_MODEL
     try:
         results = []
-        for case in args.cases:
-            r = await run_case(case, truth[case], structurer, args.replay, out)
+        for case, name, clova_json in targets:
+            r = await run_case(case, name, clova_json, truth[case], structurer, args.replay, out)
             results.append(r)
             wrong = sum(
                 len(d.get("wrong", {})) + (d["pred"] is None) + (d["truth"] is None) for d in r.get("drugs", [])
             )
-            print(f"case{case:02d}: {'실패 ' + r['error'] if 'error' in r else f'틀린 칸 {wrong}개'}")
+            print(f"{name}: {'실패 ' + r['error'] if 'error' in r else f'틀린 칸 {wrong}개'}")
     finally:
         if structurer is not None:
             from tortoise import Tortoise

@@ -1,0 +1,8 @@
+{
+  "case": 12,
+  "image": "case12_ip_far",
+  "doc_type": "prescription",
+  "texts": [
+    "{\"hospital_name\":\"현풍다울의원\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l21\",\"drug_name\":\"아모잘탄정 5/50mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"아침 식후 30분\"},{\"line_ref\":\"p1-l22\",\"drug_name\":\"무코스타정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":30,\"instruction_text\":\"식후 30분\"}]}"
+  ]
+}

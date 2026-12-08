@@ -139,6 +139,7 @@ class FakeRepo:
         self.scan_count = 0  # count_scans_since가 돌려줄 오늘 올린 횟수
         self.created = []  # create_scan으로 받은 (user_id, doc_type, pages)
         self.images = {}  # page_image: page_no → (image_path, 바이트)
+        self.owner_name_value = None  # owner_name: 문서 주인 User.name(NULL 회원이 기본)
 
     @asynccontextmanager
     async def transaction(self):
@@ -203,6 +204,9 @@ class FakeRepo:
 
     async def load_masked_lines(self, scan_id):
         return self.lines
+
+    async def owner_name(self, scan_id):
+        return self.owner_name_value
 
     async def mark_pages_deleted(self, scan_id, now):
         self.pages_deleted_at = now

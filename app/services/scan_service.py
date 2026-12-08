@@ -63,7 +63,14 @@ from app.dtos.scan import (
     ScanUploadedResponse,
 )
 from app.services.missing_drugs import find_possibly_missing_drugs
-from app.services.text_rules import MaskSpan, apply_mask_spans, find_mask_spans, is_suspicious_dose, parse_dose_text
+from app.services.text_rules import (
+    MaskSpan,
+    apply_mask_spans,
+    find_mask_spans,
+    find_name_spans,
+    is_suspicious_dose,
+    parse_dose_text,
+)
 
 if TYPE_CHECKING:  # app.core는 설정(Config)을 읽어서, 가져오기만 해도 CLOVA 모듈이 설정을 읽게 되므로 실행 때 불러옴
     from fastapi import BackgroundTasks
@@ -180,10 +187,11 @@ def _cross_line_spans(a: str, b: str) -> tuple[list[MaskSpan], list[MaskSpan]]:
     return spans_a, spans_b
 
 
-def mask_lines(lines: list[OcrLine]) -> list[OcrLine]:
+def mask_lines(lines: list[OcrLine], user_name: str | None = None) -> list[OcrLine]:
     """② 한 페이지의 줄들을 가립니다. 줄 안의 개인정보에 더해,
     줄바꿈으로 두 줄에 나뉜 값('연락처: 010-' / '0000-0000')도 이웃한 줄을 이어 보고 가립니다.
-    반드시 가리기 전 원문 줄에 적용합니다."""
+    user_name(문서 주인 User.name)이 있으면 표지가 없어도 그 이름을 어디서든 가립니다(#165, NFR-004).
+    NULL이면 지금처럼 표지('성명'·'님 귀하') 방식만 씁니다. 반드시 가리기 전 원문 줄에 적용합니다."""
     extra: list[list[MaskSpan]] = [[] for _ in lines]
     for i in range(len(lines) - 1):
         a, b = _cross_line_spans(lines[i].text, lines[i + 1].text)
@@ -191,8 +199,11 @@ def mask_lines(lines: list[OcrLine]) -> list[OcrLine]:
         extra[i + 1] += b
     out = []
     for line, cross in zip(lines, extra, strict=True):
-        own = [sp for sp in find_mask_spans(line.text) if all(sp[1] <= c[0] or sp[0] >= c[1] for c in cross)]
-        out.append(_apply_spans_to_line(line, sorted(cross + own)))
+        spans = list(cross)
+        for sp in find_mask_spans(line.text) + find_name_spans(line.text, user_name):
+            if all(sp[1] <= c[0] or sp[0] >= c[1] for c in spans):  # 이미 가린 구간과 겹치면 앞의 것
+                spans.append(sp)
+        out.append(_apply_spans_to_line(line, sorted(spans)))
     return out
 
 
@@ -268,6 +279,7 @@ class ScanRepo(Protocol):
     async def page_image(self, scan_id: int, page_no: int) -> tuple[str, bytes] | None: ...  # (image_path, 바이트)
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None: ...  # medical_documents.masked_lines
     async def load_masked_lines(self, scan_id: int) -> list[dict]: ...
+    async def owner_name(self, scan_id: int) -> str | None: ...  # 문서 주인 User.name(가리기용, NULL 가능)
     async def mark_pages_deleted(self, scan_id: int, now: datetime) -> None: ...
     async def cleanup_candidates(self, now: datetime) -> list[ScanDoc]: ...  # 정리 작업이 돌 문서
 
@@ -549,6 +561,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
             # ① 읽기 (step=reading) → ② 줄로 묶자마자 가리기
             # 가리기 전 글자는 이 함수의 메모리에만 있고, 저장·로그·LLM으로 나가지 않습니다.
             lines: list[OcrLine] = []
+            owner_name = await deps.repo.owner_name(scan_id)  # 표지 없는 이름도 가리기(#165)
             for page_no, image in await deps.repo.page_images(scan_id):
                 raw_lines = await _retry(
                     lambda image=image: deps.ocr.read_page(image),
@@ -556,7 +569,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
                     fail=FailReason.OCR_ERROR,
                     timeout=OCR_TIMEOUT_SEC,
                 )
-                lines.extend(mask_lines([replace(ln, page_no=page_no) for ln in raw_lines]))
+                lines.extend(mask_lines([replace(ln, page_no=page_no) for ln in raw_lines], user_name=owner_name))
                 await _check_alive(deps, scan_id)
             if is_no_text(lines):
                 raise ScanFailed(FailReason.NO_TEXT)
