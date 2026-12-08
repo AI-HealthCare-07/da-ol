@@ -37,7 +37,7 @@ function TabItem({ tab }: { tab: MyTab }) {
         active ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
       }`}
     >
-    {tab.label}
+      {tab.label}
     </Link>
   );
 }
@@ -56,16 +56,16 @@ export default function MyPage() {
       </nav>
 
       <section className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm">
-          <div
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-leaf-soft text-2xl font-bold text-leaf"
-            aria-hidden
-          >
-            {me.nickname.slice(0, 1)}
-          </div>
-          <div>
-            <p className="text-xl font-bold">{me.nickname}</p>
-            <p className="mt-1 text-[16px] text-ink-sub">카카오 계정으로 로그인 중</p>
-          </div>
+        <div
+          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-leaf-soft text-2xl font-bold text-leaf"
+          aria-hidden
+        >
+          {Array.from(me.nickname)[0]}
+        </div>
+        <div>
+          <p className="text-xl font-bold">{me.nickname}</p>
+          <p className="mt-1 text-[16px] text-ink-sub">카카오 계정으로 로그인 중</p>
+        </div>
       </section>
     </div>
   );

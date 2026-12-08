@@ -3,3 +3,4 @@ root = true
 [frontend/**.{ts,tsx,js,jsx,json,css}]
 indent_style = space
 indent_size = 2
+insert_final_newline = true

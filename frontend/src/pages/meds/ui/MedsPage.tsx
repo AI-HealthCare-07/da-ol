@@ -119,7 +119,7 @@ export default function MedsPage() {
               {it.drug_name}
               {/* 상품명에 성분명이 이미 들어 있으면 따로 붙이지 않음 */}
               {extraIngredient(it.drug_name, it.ingredient_name) && (
-                 <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>
+                <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>
               )}
             </p>
             <p className="text-[15px] text-ink-sub">
