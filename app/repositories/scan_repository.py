@@ -237,6 +237,10 @@ class ScanRepository:
         text = await MedicalDocument.filter(id=scan_id).first().values_list("masked_lines", flat=True)
         return _decode(text) or []
 
+    async def owner_name(self, scan_id: int) -> str | None:
+        """문서 주인의 User.name. 표지 없는 이름도 가리는 데 씁니다(#165). 추가 정보 입력 전이면 None."""
+        return await MedicalDocument.filter(id=scan_id).first().values_list("user__name", flat=True)
+
     # ------------------------------------------------------------------
     # PATCH /scans (고친 값 저장·문서 종류 다시 고르기)
     # ------------------------------------------------------------------

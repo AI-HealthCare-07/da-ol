@@ -102,6 +102,13 @@ class ScanRepositoryTest(TestCase):
         p = await Prescription.create(user=self.user, source=PrescriptionSource.OCR, document_id=doc.scan_id)
         assert (await self.repo.get(doc.scan_id)).prescription_id == p.id
 
+    async def test_owner_name_for_masking(self):
+        doc = await self.create()
+        assert await self.repo.owner_name(doc.scan_id) is None  # 추가 정보 입력 전(NULL)
+        self.user.name = "김다올"
+        await self.user.save()
+        assert await self.repo.owner_name(doc.scan_id) == "김다올"
+
     # ---- 하루 20회 ----------------------------------------------------------
     async def test_count_scans_since_includes_expired(self):
         first = await self.create()

@@ -187,6 +187,29 @@ def find_mask_spans(text: str) -> list[MaskSpan]:
     return sorted(spans)
 
 
+def find_name_spans(text: str, name: str | None) -> list[MaskSpan]:
+    """회원 이름(User.name)이 글자 어디에 나오든 [이름] 구간으로 돌려줍니다(공백 무시).
+
+    종이를 돌려 찍으면 이름이 혼자 한 줄이 되거나 단어 순서가 뒤집혀 '성명'·'님 귀하' 표지로는
+    못 잡습니다(#165). 공백을 지운 이름이 두 글자 미만이면 다른 낱말까지 가릴 수 있어 쓰지 않습니다.
+
+    >>> find_name_spans("김 다올 교부번호:", "김다올")
+    [(0, 4, '[이름]')]
+    """
+    target = "".join((name or "").split())
+    if len(target) < 2:
+        return []
+    pos = [i for i, ch in enumerate(text) if not ch.isspace()]  # 공백 없는 글자 → 원문 위치
+    compact = "".join(text[i] for i in pos)
+    spans: list[MaskSpan] = []
+    start = compact.find(target)
+    while start != -1:
+        end = start + len(target)
+        spans.append((pos[start], pos[end - 1] + 1, "[이름]"))
+        start = compact.find(target, end)
+    return spans
+
+
 def apply_mask_spans(text: str, spans: list[MaskSpan]) -> str:
     out, pos = [], 0
     for start, end, token in sorted(spans):
