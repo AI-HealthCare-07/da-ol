@@ -10,6 +10,7 @@ import {
   fetchPageImage,
   type ConfirmDrug,
   type ConfirmResult,
+  type DocType,
   type DosePerTime,
   type PossiblyMissing,
   type ScanDone,
@@ -25,8 +26,10 @@ import {
 // - [확인 및 저장] 전에는 처방도 시간표도 만들지 않습니다(AGENTS 7장). 저장하면 홈으로,
 //   고를 복용 조건이 남으면 이 화면에서 이어서 고른 뒤 홈으로
 // - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알립니다(#121). 확정은 막지 않습니다
-// 아직 없는 것(다음 작업): [+ 약 추가하기], 매칭 없는 약 검색, 같은 약 합치기 안내,
-//   저장 전 건강 프로필 팝업
+// - 매칭 없는 약은 B-1-3과 같은 약 검색으로 직접 고르고, [+ 약 추가하기]도 같은 검색으로 새 줄을 넣습니다
+// - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량만 다르면 처방전 확인 안내만 합니다
+// - 문서 종류를 다시 고르면 고친 내용이 사라져서 먼저 묻습니다(명세 6장 PATCH ②)
+// 아직 없는 것(다음 작업): 저장 전 건강 프로필 팝업
 
 type Timing = (typeof ALLOWED_TIMINGS)[number];
 const MEALS: { value: ScanMeal; label: string }[] = [
@@ -154,7 +157,15 @@ function toConfirm(d: Draft): ConfirmDrug {
   };
 }
 
-export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan: ScanDone }) {
+export default function ScanReviewForm({
+  scanId,
+  scan,
+  onChangeDocType,
+}: {
+  scanId: number;
+  scan: ScanDone;
+  onChangeDocType: (docType: DocType) => void;
+}) {
   const navigate = useNavigate();
   const [hospital, setHospital] = useState(scan.hospital_name.value ?? "");
   const [prescribedDate, setPrescribedDate] = useState(scan.prescribed_date.value ?? "");
@@ -318,6 +329,7 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   return (
     <div className={`px-5 pt-2 ${picking ? "pb-[75vh]" : "pb-36"}`}>
       <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} />
+      <DocTypeRow docType={scan.doc_type ?? "prescription"} onChange={onChangeDocType} />
 
       {/* 기본 정보 */}
       <section className="mt-5 grid grid-cols-2 gap-3">
@@ -392,6 +404,27 @@ function readDismissed(scanId: number): Set<number> {
   } catch {
     return new Set();
   }
+}
+
+// 문서 종류 다시 고르기(명세 6장 PATCH ②). OCR은 다시 하지 않고 정리만 다시 하며, 그동안 고친 값은 지워져서 먼저 묻습니다.
+function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: DocType) => void }) {
+  const label = (d: DocType) => (d === "pill_envelope" ? "약봉투" : "처방전");
+  const other: DocType = docType === "pill_envelope" ? "prescription" : "pill_envelope";
+
+  const ask = () => {
+    if (window.confirm(`${label(other)}(으)로 다시 읽을까요?\n지금까지 고친 내용은 사라져요.`)) onChange(other);
+  };
+
+  return (
+    <div className="mt-4 flex items-center justify-between rounded-xl bg-white px-4 py-3">
+      <p className="text-[15px]">
+        읽은 문서: <span className="font-bold">{label(docType)}</span>
+      </p>
+      <button type="button" onClick={ask} className="tap text-[15px] text-leaf underline">
+        {label(other)}(으)로 다시 읽기
+      </button>
+    </div>
+  );
 }
 
 /** 빠진 약 알림 (명세 6-2 '빠진 약', 이슈 #121) */

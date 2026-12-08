@@ -148,7 +148,7 @@ export default function ScanPage() {
     );
   }
 
-  if (scan.status === "ocr_done") return <ScanReviewForm scanId={scanId} scan={scan} />;
+  if (scan.status === "ocr_done") return <ScanReviewForm scanId={scanId} scan={scan} onChangeDocType={(d) => void retryAs(d)} />;
 
   return null; // confirmed: 위에서 홈으로 이동
 }
