@@ -1,0 +1,8 @@
+{
+  "case": 11,
+  "image": "case11_ip_crumple",
+  "doc_type": "pill_envelope",
+  "texts": [
+    "{\"hospital_name\":\"다올온누리약국\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l9\",\"drug_name\":\"세토펜정 325mg\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":\"식사후 30분 복용\"},{\"line_ref\":\"p1-l10\",\"drug_name\":\"베아제정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":\"식사후 30분 복용\"}]}"
+  ]
+}

@@ -1,4 +1,8 @@
-"""로그인한 회원을 꺼내는 의존성. 인증이 필요한 API는 `Depends(get_request_user)`를 씁니다."""
+"""로그인한 회원을 꺼내는 의존성 (명세 1-1).
+
+- 인증이 필요한 API는 `Depends(get_request_user)`를 씁니다. 추가 정보 입력 전 회원은 403 `PROFILE_REQUIRED`.
+- `PROFILE_REQUIRED` 예외 API(`/auth/*`, `GET /users/me`, `POST /users/me/profile`)만 `get_logged_in_user`를 씁니다.
+"""
 
 from typing import Annotated
 
@@ -19,9 +23,10 @@ def unauthorized() -> AppError:
     return AppError(status.HTTP_401_UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "로그인이 필요해요")
 
 
-async def get_request_user(
+async def get_logged_in_user(
     credential: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
 ) -> User:
+    """로그인만 확인합니다(추가 정보 입력 여부는 보지 않음). 예외 API 전용."""
     if credential is None:
         raise unauthorized()
     try:
@@ -34,4 +39,11 @@ async def get_request_user(
     user = await User.get_or_none(id=token.payload.get("user_id"))
     if user is None or user.status == UserStatus.WITHDRAWN:
         raise unauthorized()
+    return user
+
+
+async def get_request_user(user: Annotated[User, Depends(get_logged_in_user)]) -> User:
+    """로그인 + 추가 정보 입력(필수 약관 동의 포함)을 마친 회원. 입력 전이면 403 PROFILE_REQUIRED (#111)."""
+    if not user.is_profile_completed:
+        raise AppError(status.HTTP_403_FORBIDDEN, ErrorCode.PROFILE_REQUIRED, "추가 정보를 먼저 입력해 주세요")
     return user
