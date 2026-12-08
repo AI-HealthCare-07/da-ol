@@ -2097,7 +2097,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   }
   ```
 
-  생활습관 가이드(`kind="lifestyle"`)
+  생활습관 가이드(`kind="lifestyle"`). 예: 7-1 예시의 `l1`(가상캡슐, 음주)이 "술을 드시면 이 약을 끊으세요"로 쓰였을 때
 
   ```json
   {
@@ -2105,9 +2105,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     "kind": "lifestyle",
     "passed": false,
     "fail_reasons": [
-      { "type": "forbidden", "drug_name": null, "prescription_item_id": null, "item_id": "l-e1", "detail": "복용 변경 권유 표현" }
+      { "type": "forbidden", "drug_name": "가상캡슐", "prescription_item_id": 502, "item_id": "l1", "detail": "복용 중단 권유 표현" }
     ],
-    "item_checks": { "l-e1": "fallback" },
+    "item_checks": { "l1": "fallback" },
     "rules_version": "verify_rules_v1",
     "duration_ms": 60,
     "checked_at": "2026-11-20T18:30:05+09:00"
@@ -2666,3 +2666,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-07 | 채민 | 6-2 `offset_min`·4장 `calculate_schedule()` 비고·6장 `PATCH /dose-conditions` 완료 기준: 원문에 분 없는 식전·식후는 인식 단계(표현 사전 `_offset()`)가 30분으로 채움(`식후 2시간`처럼 분 아닌 단위는 `null`, 설아님 리뷰). 시간표 계산에서 더하면 문구(`아침 식후`)와 시각(08:30)이 어긋나서 |
 | 2026-12-07 | 설아 | 7-3 비고: 가이드 목록 빈 상태 문구를 와이어프레임 D-1과 같은 "처방을 등록하면 가이드가 만들어져요"로 맞춤 |
 | 2026-12-07 | 유정 | 7-1 비고 `fallback` 표 아래에 같은 칸에서 여러 항목이 걸리면 처음 항목만 바꾸고 나머지는 빼는 규칙 추가, 7-7 처리 순서 6의 `failed` 경우에 문장 대체 중 오류 추가(#189리뷰 반영) |
+| 2026-12-07 | 설아 | 6장 `verify_guide()` 생활습관 출력 예시를 실제 결과 모양에 맞춤: `drug_name`·`prescription_item_id`를 카드 값으로 채우고 `item_id`는 7-1 카드 번호(`l1`), `detail`은 코드 문구("복용 중단 권유 표현")로, 예시 위에 `l1`이 어떤 문장으로 걸렸는지 한 줄 덧붙임(#123 정리 7번, #180, 채민님 #193 리뷰) |
