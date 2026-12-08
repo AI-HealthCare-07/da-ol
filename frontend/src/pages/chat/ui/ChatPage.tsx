@@ -21,10 +21,13 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
   const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
 
+  // 답변이 나오는 중인 말풍선이 하나라도 있으면 새 질문을 막습니다 (명세 7-6 ANSWER_IN_PROGRESS)
+  const streaming = messages.some((m) => m.role === "assistant" && m.status === "streaming");
+
   // 말풍선이 생기거나 글자가 붙을 때마다 맨 아래로
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
+    bottomRef.current?.scrollIntoView({ behavior: streaming ? "auto" : "smooth", block: "end" });
+  }, [messages, streaming]);
 
   // 화면을 나가면 열린 스트림을 끊습니다(서버도 LLM 호출을 멈춤, 명세 7-6 비고)
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -44,9 +47,6 @@ export default function ChatPage() {
       ignore = true;
     };
   }, []);
-
-  // 답변이 나오는 중인 말풍선이 하나라도 있으면 새 질문을 막습니다 (명세 7-6 ANSWER_IN_PROGRESS)
-  const streaming = messages.some((m) => m.role === "assistant" && m.status === "streaming");
 
   // id번 답변 칸만 change로 바꾸고 나머지는 그대로 둡니다.
   const updateAnswer = (id: number, change: (m: AssistantMessage) => AssistantMessage) => {

@@ -68,6 +68,11 @@ export async function sendMessage(
       end = buffer.indexOf("\n\n");
     }
   }
+
+  // 빈 줄 없이 끝났으면 남은 마지막 덩어리도 처리합니다
+  buffer += decoder.decode();
+  const last = parseBlock(buffer.replace(/\r\n/g, "\n").trim());
+  if (last) onEvent(last);
 }
 
 // "event: 이름\ndata: JSON" 한 덩어리를 ChatEvent로 바꿉니다.

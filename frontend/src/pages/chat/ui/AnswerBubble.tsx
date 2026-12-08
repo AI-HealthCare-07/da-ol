@@ -24,7 +24,9 @@ export default function AnswerBubble({ message: m, onRetry }: { message: Assista
 
       {m.outOfScope && (
         <div className="mb-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4">
-          <p className="font-bold">의사·약사와 상담해 주세요</p>
+          <p className="font-bold">
+            {m.outOfScope.type === "unrelated" ? "복약 관련 질문만 답할 수 있어요" : "의사·약사와 상담해 주세요"}
+          </p>
           <p className="mt-1 whitespace-pre-wrap">{m.outOfScope.text}</p>
         </div>
       )}
