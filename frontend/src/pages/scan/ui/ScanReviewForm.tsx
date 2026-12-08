@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { useAuth } from "@/app/providers/AuthProvider";
 import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
+import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { todayKST } from "@/shared/lib/date";
 import {
@@ -29,7 +31,7 @@ import {
 // - 매칭 없는 약은 B-1-3과 같은 약 검색으로 직접 고르고, [+ 약 추가하기]도 같은 검색으로 새 줄을 넣습니다
 // - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량만 다르면 처방전 확인 안내만 합니다
 // - 문서 종류를 다시 고르면 고친 내용이 사라져서 먼저 묻습니다(명세 6장 PATCH ②)
-// 아직 없는 것(다음 작업): 저장 전 건강 프로필 팝업
+// - [확인 및 저장] 전에 건강 프로필이 없으면 먼저 묻습니다(직접 입력과 같은 팝업)
 
 type Timing = (typeof ALLOWED_TIMINGS)[number];
 const MEALS: { value: ScanMeal; label: string }[] = [
@@ -238,6 +240,8 @@ export default function ScanReviewForm({
   const [formError, setFormError] = useState("");
   // 확정 뒤에도 고를 복용 조건이 남으면 홈으로 가지 않고 이어서 고르기(명세 6장 확정 API 비고, 와이어프레임 B-2)
   const [toPick, setToPick] = useState<ConfirmResult["conditions_to_confirm"] | null>(null);
+  const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
+  const { me } = useAuth();
 
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
@@ -248,8 +252,19 @@ export default function ScanReviewForm({
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
   const canSave = !saving && !blockReason;
 
+  /** [확인 및 저장]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장(직접 입력과 같음) */
+  const onSaveClick = async() => {
+    if (!canSave) return;
+    if (await needsProfilePrompt()) {
+      setProfileStep("ask");
+      return;
+    }
+    await submit();
+  }
+
   const submit = async () => {
     if (!canSave) return;
+    setProfileStep(null);
     setSaving(true);
     setServerErrors({});
     setFormError("");
@@ -387,10 +402,11 @@ export default function ScanReviewForm({
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
-        <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
+        <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
           {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
         </button>
       </div>
+      <ProfilePrompt step={profileStep} onStep={setProfileStep} onContinue={() => void submit()} isFemale={me?.gender === "female"} />
     </div>
   );
 }

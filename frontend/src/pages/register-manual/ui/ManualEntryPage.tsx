@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { HealthProfileForm } from "@/features/user";
+import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import {
@@ -10,7 +10,6 @@ import {
   type DrugInput,
   type Meal,
 } from "@/shared/api/prescriptions";
-import { getHealthProfile } from "@/shared/api/healthProfile";
 import { isValidDate, todayKST } from "@/shared/lib/date";
 import { extraIngredient } from "@/shared/lib/drug";
 
@@ -139,7 +138,7 @@ export default function ManualEntryPage() {
   const [drugs, setDrugs] = useState<DraftDrug[]>([newDrug()]);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
-  const [profileStep, setProfileStep] = useState<"ask" | "form" | null>(null); // 저장 전 건강 프로필 팝업
+  const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
   const [scrollKey, setScrollKey] = useState<number | null>(null); // 방금 추가한 약 카드로 스크롤
 
   // [+ 약 추가하기]로 생긴 카드를 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않게
@@ -163,15 +162,9 @@ export default function ManualEntryPage() {
   /** [등록 완료]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장 */
   const onSubmitClick = async () => {
     if (!canSubmit) return;
-    try {
-      const profile = await getHealthProfile();
-      if (!profile.is_registered) {
-        setProfileStep("ask");
-        return;
-      }
-    } catch {
-      /* 프로필 조회가 실패해도 처방 저장은 막지 않습니다.
-         팝업은 가이드를 더 잘 만들기 위한 권유라서, 이것 때문에 약 등록이 막히면 안 됩니다. */
+    if (await needsProfilePrompt()) {
+      setProfileStep("ask");
+      return;
     }
     await submit();
   };
@@ -233,39 +226,7 @@ export default function ManualEntryPage() {
         </button>
       </div>
 
-      {profileStep === "ask" && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setProfileStep(null)}>
-          <div className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-xl font-bold">건강 프로필을 먼저 입력할까요?</h2>
-            <p className="mt-2 text-ink-sub">기저질환·알레르기를 알려 주면 가이드를 내 상황에 맞게 만들어요. 나중에 마이페이지에서 입력해도 돼요.</p>
-            <div className="mt-6 grid gap-3">
-              <button onClick={() => setProfileStep("form")} className="tap rounded-xl bg-leaf py-3 text-lg font-bold text-white">
-                프로필 입력하기
-              </button>
-              <button onClick={submit} className="tap rounded-xl bg-[#efe9de] py-3 text-lg font-bold">
-                건너뛰고 저장
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 프로필 입력은 E-2 화면으로 이동하지 않고 이 화면 위에 덮어서 띄웁니다.
-          이동하면 지금까지 적어 둔 약(drugs 상태)이 사라지기 때문입니다. */}
-      {profileStep === "form" && (
-        <div className="fixed inset-0 z-20 overflow-y-auto bg-cream">
-          <div className="mx-auto max-w-[480px] px-5">
-            <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95">
-              <button className="tap -ml-2 text-xl" onClick={() => setProfileStep("ask")} aria-label="뒤로 가기">
-                ‹
-              </button>
-              <h1 className="text-lg font-bold">건강 프로필</h1>
-              <span className="w-11" />
-            </header>
-            <HealthProfileForm initial={null} isFemale={me?.gender === "female"} submitLabel="저장하고 처방 등록" onSaved={() => void submit()} />
-          </div>
-        </div>
-      )}
+      <ProfilePrompt step={profileStep} onStep={setProfileStep} onContinue={() => void submit()} isFemale={me?.gender === "female"} />
     </div>
   );
 }
