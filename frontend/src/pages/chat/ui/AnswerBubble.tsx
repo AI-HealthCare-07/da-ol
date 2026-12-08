@@ -1,0 +1,64 @@
+import { Link } from "react-router";
+import type { AssistantMessage } from "../model/message";
+
+// F-1 AI 답변 말풍선 하나. 특수 카드(응급/범위 밖)는 답변보다 먼저 보여 줍니다. (와이어프레임 F-1)
+
+export default function AnswerBubble({ message: m, onRetry }: { message: AssistantMessage; onRetry: () => void }) {
+  const waiting = m.status === "streaming" && !m.emergency && !m.outOfScope;
+  const showBubble = m.text !== "" || waiting;
+
+  return (
+    <div className="mb-3 max-w-[85%]">
+      {m.emergency && (
+        <div className="mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4" role="alert">
+          <p className="font-bold text-[#b42318]">{m.emergency.call}에 바로 연락하세요</p>
+          <p className="mt-1 whitespace-pre-wrap">{m.emergency.text}</p>
+          <a
+            href={`tel:${m.emergency.call}`}
+            className="tap mt-3 flex items-center justify-center rounded-xl bg-[#d64545] font-bold text-white"
+          >
+            {m.emergency.call}에 전화하기
+          </a>
+        </div>
+      )}
+
+      {m.outOfScope && (
+        <div className="mb-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4">
+          <p className="font-bold">의사·약사와 상담해 주세요</p>
+          <p className="mt-1 whitespace-pre-wrap">{m.outOfScope.text}</p>
+        </div>
+      )}
+
+      {showBubble && (
+        <div className="w-fit rounded-2xl rounded-bl-sm bg-white px-4 py-2 whitespace-pre-wrap shadow-sm">
+          {m.text || "답변을 만들고 있어요..."}
+        </div>
+      )}
+
+      {m.sources.length > 0 && (
+        <p className="mt-1.5 px-1 text-[14px] text-ink-sub">
+          근거: {m.sources.map((s) => s.name).join(", ")}
+        </p>
+      )}
+
+      {m.showProfileLink && (
+        <Link to="/my/health" className="mt-1.5 block px-1 text-[15px] text-leaf underline">
+          건강 프로필을 입력하면 내 상황에 더 맞게 답할 수 있어요
+        </Link>
+      )}
+
+      {m.status === "failed" && (
+        <div className="mt-1.5 px-1">
+          <p className="text-[15px] text-[#c0502a]">{m.errorMessage}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="tap mt-1 rounded-xl border-[1.5px] border-line bg-white px-4 text-[15px]"
+          >
+            다시 보내기
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

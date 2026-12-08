@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "@/shared/api/client";
 import { createSession, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
 import { applyEvent, type AssistantMessage, type ChatMessage, type Question } from "../model/message";
+import AnswerBubble from "./AnswerBubble";
 
 // F-1 AI 복약 상담 챗봇 (와이어프레임 F-1. 명세 7-4~6)
 // 열 때마다 새 대화방을 만듭니다 (1차는 대화 목록 없음)
 
 const MAX_LENGTH = 500; // 명세 7-6 content 1~500자
 const FAIL_TEXT = "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요";
+const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다."; // 가이드와 같은 고정 문구
 
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState<number | null>(null);
@@ -15,6 +18,16 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const nextId = useRef(1);
+  const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
+  const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
+
+  // 말풍선이 생기거나 글자가 붙을 때마다 맨 아래로
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages]);
+
+  // 화면을 나가면 열린 스트림을 끊습니다(서버도 LLM 호출을 멈춤, 명세 7-6 비고)
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
     let ignore = false;
@@ -61,20 +74,47 @@ export default function ChatPage() {
       },
     ]);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let failText = FAIL_TEXT;
+
     try {
-      await sendMessage(sessionId, question, (e) => {
-        if (e.event === "meta") {
-          // 서버가 개인정보를 가린 질문으로 내 말풍선을 바꿉니다.
-          setMessages((prev) => prev.map((m) => (m.id === userId ? { ...m, text: e.data.masked_content } : m)));
-          return;
+      await sendMessage(
+        sessionId,
+        question,
+        (e) => {
+          if (e.event === "meta") {
+            // 서버가 개인정보를 가린 질문으로 내 말풍선을 바꿉니다
+            setMessages((prev) => prev.map((m) => (m.id === userId ? { ...m, text: e.data.masked_content } : m)));
+            return;
+          }
+          updateAnswer(answerId, (m) => applyEvent(m, e));
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      if (controller.signal.aborted) return; // 화면을 나가서 끊은 것
+      if (err instanceof ApiError && err.code === "NOT_FOUND") {
+        // 대화방이 없어졌으면 새로 만들고, 다시 보내기로 이어 가게 합니다 (명세 7-6 에러)
+        try {
+          setSessionId((await createSession()).session_id);
+        } catch {
+          /* 다시 보내기 때 또 실패하면 같은 안내가 나옴 */
         }
-        updateAnswer(answerId, (m) => applyEvent(m, e));
-      });
-    } catch {
-      /* 아래 줄에서 실패로 바꿉니다 */
+        failText = "대화가 끊겨 새로 시작했어요. 다시 보내기를 눌러 주세요.";
+      } else if (err instanceof ApiError && err.code === "ANSWER_IN_PROGRESS") {
+        failText = "앞 질문의 답변이 아직 나오고 있어요. 잠시 후 다시 보내 주세요.";
+      } else if (err instanceof ApiError && err.code === "VALIDATION_ERROR") {
+        failText = "질문은 500자까지 입력할 수 있어요.";
+      }
     }
-    // done이나 error 없이 끝났으면(연결 끊김, 서버 오류 등) 실패로 봅니다.
-    updateAnswer(answerId, (m) => (m.status === "streaming" ? { ...m, status: "failed", errorMessage: FAIL_TEXT } : m));
+    // done이나 error 없이 끝났으면(연결 끊김, 서버 오류 등) 실패로 봅니다
+    updateAnswer(answerId, (m) => (m.status === "streaming" ? { ...m, status: "failed", errorMessage: failText } : m));
+  };
+
+  const retry = (answer: AssistantMessage) => {
+    setMessages((prev) => prev.filter((x, i) => x.id !== answer.id && prev[i + 1]?.id !== answer.id));
+    void ask(answer.question);
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -91,6 +131,7 @@ export default function ChatPage() {
   return (
     <>
       <div className="px-5 pt-2 pb-36">
+        <p className="mb-4 rounded-xl bg-whitegold-light px-4 py-3 text-[15px] text-ink-sub">{DISCLAIMER}</p>
         {messages.length === 0 && (
           <>
             <p className="mb-3 text-ink-sub">복용 중인 약에 대해 궁금한 걸 물어보세요.</p>
@@ -115,14 +156,10 @@ export default function ChatPage() {
               {m.text}
             </p>
           ) : (
-            <div
-              key={m.id}
-              className="mb-3 w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-white px-4 py-2 whitespace-pre-wrap shadow-sm"
-            >
-              {m.text || (m.status === "streaming" ? "답변을 만들고 있어요..." : "")}
-            </div>
+            <AnswerBubble key={m.id} message={m} onRetry={() => retry(m)} />
           ),
         )}
+        <div ref={bottomRef} className="scroll-mb-40" />
       </div>
 
       <form
@@ -148,7 +185,7 @@ export default function ChatPage() {
           </button>
         </div>
         <p className="mt-1 text-right text-[14px] text-ink-sub">
-          {input.length}/{MAX_LENGTH}
+          {streaming ? "답변이 끝나면 보낼 수 있어요" : `${input.length}/${MAX_LENGTH}`}
         </p>
       </form>
     </>
