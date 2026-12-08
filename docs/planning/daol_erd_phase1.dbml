@@ -417,7 +417,7 @@ Table prompt_versions [headercolor: #3B82F6] {
   kind prompt_kind [not null]
   version varchar(20) [not null]
   content text [not null, note: '시스템 프롬프트 + 출력 항목 템플릿 (1차부터 고정, 6-6)']
-  model varchar(50) [not null, note: '개발 Haiku / 배포 Sonnet']
+  model varchar(50) [not null, note: '개발·배포 Haiku 5.5 (#204)']
   temperature decimal(3,2) [not null, default: 0.1, note: 'NFR-017(1차): 0.1~0.2 고정']
   created_at timestamptz [not null, default: `now()`]
 

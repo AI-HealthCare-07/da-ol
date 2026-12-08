@@ -129,7 +129,7 @@ flowchart LR
 - **왜**: 약 먹는 시각은 같은 처방이면 항상 같아야 하고 틀리면 위험합니다. LLM이 만든 글은 처방에 없는 약·틀린 숫자·복용 중단 권유가 섞일 수 있어서 처방과 대조하는 단계를 둡니다.
 - **장애·과사용**: LLM이 응답하지 않거나 시간을 넘기면 공공데이터 기본 약 정보 + '다시 시도'를 보여 줍니다. 호출 제한을 넘으면 429 `RATE_LIMITED`.
 - **비용**: Claude 크레딧은 1인당 월 $20(NFR-006), 팀 5명이라 월 $100입니다. 80% 주의·100% 제한은 운영진 요금 관리 가이드 기준이고(11/27 회의 안건 8), 팀 채널 80% 알림은 2차입니다. 필요한 줄만 넣고 `max_tokens`를 정하며, 프롬프트 캐싱은 2차입니다.
-- **모델**: 개발은 `claude-haiku-5-5`. NFR-006에는 배포 기간 Sonnet으로 적혀 있지만, 11/27 회의에서 고도화 주간에 Haiku·Sonnet을 비교해 정하기로 했습니다. 정해지면 NFR-006도 함께 고칩니다.
+- **모델**: 개발·배포 모두 Claude Haiku 5.5 (`claude-haiku-5-5`). 12/08 #204 비교 결과로 정했습니다(`docs/guide_model_comparison.md`). NFR-006도 함께 고쳤습니다.
 - **사용량 확인**: LLM·임베딩 호출마다 기능·모델·입출력 토큰·응답 시간·성공 여부를 `llm_call_logs`에 남겨 사용량을 확인합니다(NFR-006, #106). 질문·처방 내용 같은 개인정보는 남기지 않습니다.
 - **공용 호출 모듈** (12/1, #102): Claude 호출은 `app/core/llm/`을 거칩니다. 처방 인식·가이드·챗봇이 같이 씁니다.
   - `client.py`의 `LlmClient`가 하는 일
@@ -169,7 +169,7 @@ flowchart LR
 | 서비스 | 이유 |
 | --- | --- |
 | CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11). 멘토님 권고로 다른 OCR과 비교해 보니 테스트 처방 13건 칸별 정확도가 CLOVA 100%, Claude Haiku 5.5(이미지 입력) 92.7~96.6%, PaddleOCR 86.7%(실행 실패 포함 80.9%)로 CLOVA를 유지함(Haiku는 약 이름을 비슷한 글자로 바꿔 적고 신뢰도를 주지 않음, PaddleOCR은 로컬·무료지만 약 이름 오인식·약봉투 사진 실행 실패, [`docs/ocr_service_comparison.md`](docs/ocr_service_comparison.md), #68). **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
-| Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
+| Claude API | 운영진 제공 키·예산. 개발·배포 모두 Haiku (#204) |
 | OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106) |
 | 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
 
@@ -199,7 +199,7 @@ flowchart LR
 | 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
 | nginx: 프론트 서빙(모든 주소 → `index.html`), SSE 대기 시간 + 프론트 Dockerfile | 12/11 | 이재경·김설아 |
 | `FileStore` 로컬·S3 구현, 정리 작업 10분 실행 | 1차 | 이재경·이채민 |
-| 배포용 Claude 모델, Redis 캐싱 | 고도화 주간 | 박유정 |
+| Redis 캐싱 | 고도화 주간 | 박유정 |
 
 ## 7. 발표 예상 질문
 
@@ -228,3 +228,4 @@ flowchart LR
 | 2026-12-03 | D10 CLOVA 항목에 다른 OCR 비교 결과(CLOVA 유지) 반영(#68) |
 | 2026-12-03 | D1·D3·6장에 OCR 처리 중 메모리 측정 결과와 제안(AI 워커 안 둠, uvicorn 3개, t3.medium 유지) 반영(#66). 결정은 12/9 |
 | 2026-12-07 | D4·6장에 S3 EC2 IAM 역할 접근 방식 확정 및 prod compose·배포 스크립트·nginx 업로드 제한(30MB) 반영 |
+| 2026-12-08 | D7·D10·6장에 배포 모델 결정(개발·배포 모두 Haiku 5.5, #204) 반영 |
