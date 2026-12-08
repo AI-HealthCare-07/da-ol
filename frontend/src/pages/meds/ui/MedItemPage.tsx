@@ -119,6 +119,9 @@ export default function MedItemPage() {
                     <span aria-hidden className="text-base transition-transform group-open:rotate-180">▾</span> {/* aria-hidden: 화면 읽기 프로그램이 기호를 읽지 않게 */}
                   </span>
                 </summary>
+                {key === "usage_text" && (
+                  <p className="mt-1 text-[15px] font-bold text-leaf">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
+                )}
                 <p className="mt-1 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
               </details>
             );
