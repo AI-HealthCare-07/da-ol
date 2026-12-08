@@ -107,7 +107,7 @@ async def _guide_body(guide: Guide | None, guide_type: GuideType, prescription_i
 
 
 async def get_prescription_guides(prescription_id: int, *, user_id: int) -> dict[str, Any]:
-    """가이드 1건의 응답. 행이 없으면 `failed` 상태(`guide_id` null)로 반환하며, 7-2 재시도 시 행을 새로 생성합니다."""
+    """7-1 처방 1건의 복약·생활습관 가이드를 조회합니다. 처방이 없거나 다른 회원의 처방이면 PrescriptionNotFoundError를 발생시킵니다."""
     await _check_owner(prescription_id, user_id)
     guides = await _load_guides(prescription_id)
     medication = guides.get(GuideType.MEDICATION)
