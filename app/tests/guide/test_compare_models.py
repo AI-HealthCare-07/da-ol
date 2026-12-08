@@ -1,9 +1,15 @@
-"""모델 비교 스크립트 (`scripts/llm/compare_models.py`, 이슈#72)용 테스트입니다. DB·LLM 호출 없이 비용 계산과 출력 포맷을 확인합니다."""
+"""모델 비교 스크립트 (`scripts/llm/compare_models.py`, 이슈#72)용 테스트입니다. DB·LLM 호출 없이 비용 계산, 출력 포맷, 재검증을 확인합니다."""
 
-from scripts.llm.compare_models import call_cost, case_sections, summary_table
+import json
+
+from scripts.llm import compare_models
+from scripts.llm.compare_models import call_cost, case_sections, check_row, replay, save_run, summary_table
+
+STOP = {"type": "forbidden", "item_id": "d1-c1", "detail": "복용 중단 권유 표현"}
+UNKNOWN = {"type": "unknown_drug", "item_id": "d1-c1", "detail": "사이클로스포린"}
 
 
-def row(model: str, status: str, item_checks: dict[str, str]) -> dict:
+def row(model: str, status: str, fail_reasons: list[dict]) -> dict:
     content = {
         "drugs": [
             {
@@ -17,9 +23,11 @@ def row(model: str, status: str, item_checks: dict[str, str]) -> dict:
     return {
         "model": model,
         "case": 1,
+        "run": 1,
         "status": status,
         "content": content,
-        "item_checks": item_checks,
+        "item_checks": {r["item_id"]: "fallback" for r in fail_reasons if r["item_id"]},
+        "fail_reasons": fail_reasons,
         "input_tokens": 3000,
         "output_tokens": 1000,
         "latency_ms": 4000,
@@ -32,18 +40,41 @@ def test_call_cost_uses_price_per_million_tokens():
     assert call_cost("claude-sonnet-5-5", 0, 1_000_000) == 10.00
 
 
-def test_summary_table_counts_each_status():
+def test_summary_table_counts_each_status_and_reason():
     rows = [
-        row("claude-haiku-5-5", "통과", {}),
-        row("claude-haiku-5-5", "대체", {"d1-c1": "fallback"}),
-        row("claude-sonnet-5-5", "통과", {}),
+        row("claude-haiku-5-5", "통과", []),
+        row("claude-haiku-5-5", "대체", [STOP, UNKNOWN]),
+        row("claude-sonnet-5-5", "통과", []),
     ]
     table = summary_table(rows)
-    assert "| `claude-haiku-5-5` | 2 | 1 | 1 | 0 | 1 | 3000 | 1000 | 4.0 | 0.0008 |" in table
-    assert "| `claude-sonnet-5-5` | 1 | 1 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 0.0160 |" in table
+    assert "| `claude-haiku-5-5` | 2 | 1 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 0.0008 |" in table
+    assert "| `claude-sonnet-5-5` | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 0.0160 |" in table
 
 
-def test_case_sections_marks_failed_sentence():
-    text = case_sections([row("claude-haiku-5-5", "대체", {"d1-c1": "fallback"})])
-    assert "`d1-c1` 어지러울 수 있어요. (검증 실패)" in text
+def test_case_sections_marks_failed_sentence_with_reason():
+    text = case_sections([row("claude-haiku-5-5", "대체", [STOP, UNKNOWN])])
+    assert "`d1-c1` 어지러울 수 있어요. (검증 실패: 복용 중단 권유 표현, 처방에 없는 약 이름 '사이클로스포린')" in text
     assert "`d1-s1` 속쓰림 → 식후에 드세요." in text
+
+
+def test_check_row_sets_status_from_fail_reasons(monkeypatch):
+    def fake_verify(reasons):
+        items = {r["item_id"]: "fallback" for r in reasons if r["item_id"]}
+        return lambda *a, **k: {"item_checks": items, "fail_reasons": reasons}
+
+    monkeypatch.setattr(compare_models, "verify_guide", fake_verify([STOP]))
+    assert check_row(row("claude-haiku-5-5", None, []), {})["status"] == "대체"
+    monkeypatch.setattr(compare_models, "verify_guide", fake_verify([{**STOP, "item_id": None}]))
+    assert check_row(row("claude-haiku-5-5", None, []), {})["status"] == "실패(약 단위)"
+
+
+def test_replay_rechecks_saved_json_without_llm(tmp_path, monkeypatch):
+    monkeypatch.setattr(compare_models, "verify_guide", lambda *a, **k: {"item_checks": {}, "fail_reasons": []})
+    failed = {**row("claude-haiku-5-5", "실패(api)", []), "content": None, "case": 2}
+    save_run(tmp_path, failed, {"drugs": []})
+    save_run(tmp_path, row("claude-haiku-5-5", "대체", [STOP]), {"drugs": []})
+
+    saved = json.loads((tmp_path / "claude-haiku-5-5_case1_1.json").read_text(encoding="utf-8"))
+    assert "fail_reasons" not in saved and saved["prescription"] == {"drugs": []}
+    rows = replay(tmp_path)
+    assert [(r["case"], r["status"]) for r in rows] == [(1, "통과"), (2, "실패(api)")]
