@@ -19,3 +19,9 @@ export function ageOn(birth: string, today = todayKST()): number {
   const [ty, tm, td] = today.split("-").map(Number);
   return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
 }
+
+/** "2026-11-20" -> "11월 20일" */
+export function monthDay(ymd: string): string {
+  const [, m, d] = ymd.split("-").map(Number);
+  return `${m}월 ${d}일`;
+}
