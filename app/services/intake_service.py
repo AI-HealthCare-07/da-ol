@@ -2,6 +2,7 @@
 
 - get_daily_intakes(): GET /intakes와 GET /home?date=(5장, 설아)가 같이 부름
 - get_day_summary(): 그날 먹은 수 / 전체 수(필요시 약 제외). PATCH /intakes, GET /home의 week도 같은 기준
+- update_intake(): PATCH /intakes/{intake_id} 체크·취소 + 꽃 판정(judge_flower(), 재경님)
 """
 
 from datetime import date, datetime, timedelta
@@ -17,14 +18,17 @@ from app.dtos.intake import (
     DailyIntakes,
     DaySummary,
     Flower,
+    FlowerJudged,
     IntakeItem,
     IntakeSlot,
+    IntakeUpdated,
     ScheduleCheckItem,
 )
 from app.models.enums import DoseConditionType, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
+from app.models.users import User
 from app.services.prescription_query import (
     ConditionParts,
     display_drug_name,
@@ -40,6 +44,18 @@ VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (요일 미니 약통 7일)
 EDIT_DAYS = 4  # 수정: 오늘−3일 ~ 오늘
 
 CheckReason = Literal["meal_unknown", "timing_unknown"]
+
+
+class IntakeNotFoundError(Exception):
+    """없는 기록·다른 회원의 기록. API가 NOT_FOUND(404)로 바꿉니다."""
+
+
+class IntakeEditExpiredError(Exception):
+    """수정 기간(오늘−3일 ~ 오늘)보다 이전 기록. API가 INTAKE_EDIT_EXPIRED(422)로 바꿉니다."""
+
+
+class IntakeFutureDateError(Exception):
+    """내일 이후 기록. API가 INTAKE_FUTURE_DATE(422)로 바꿉니다."""
 
 
 class IntakeDateOutOfRangeError(Exception):
@@ -215,4 +231,81 @@ async def get_day_summary(conn: BaseDBAsyncClient, user_id: int, log_date: date)
         log_date=log_date,
         done_count=await logs.filter(status=IntakeStatus.TAKEN).count(),
         total_count=await logs.count(),
+    )
+
+
+async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> FlowerJudged:
+    """그날 복용 기록을 보고 daily_flowers를 피우거나 지웁니다(명세 4장, 담당: 재경).
+
+    - 대상 기록(is_as_needed=False) 0건이거나 미복용이 있으면 행 삭제 후 bloomed=False.
+    - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
+    - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
+    """
+    statuses = await (
+        IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
+        .using_db(conn)
+        .values_list("status", flat=True)
+    )
+    if not statuses or any(status != IntakeStatus.TAKEN for status in statuses):
+        await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).delete()
+        return FlowerJudged(bloomed=False, just_bloomed=False)
+
+    exists = await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).exists()
+    if not exists:
+        await DailyFlower.create(user_id=user_id, log_date=log_date, using_db=conn)
+    return FlowerJudged(bloomed=True, just_bloomed=not exists)
+
+
+async def update_intake(
+    conn: BaseDBAsyncClient,
+    user_id: int,
+    intake_id: int,
+    new_status: Literal["taken", "pending"],
+    *,
+    now: datetime | None = None,
+) -> IntakeUpdated:
+    """복용 기록 하나를 체크(taken)하거나 취소하고, 그날 꽃을 다시 판정합니다(명세 4장 PATCH /intakes).
+
+    1. 회원 행 잠금: 마지막 두 칸을 동시에 체크해도 꽃 판정이 서로의 taken을 보게 함(#172 리뷰)
+    2. 내 기록인지(아니면 IntakeNotFoundError), 수정 가능한 날짜인지(오늘−3일 ~ 오늘) 확인
+    3. taken이면 taken_at = 지금. 취소면 오늘은 pending, 지난 날짜는 하루가 끝났으므로 missed, taken_at = None.
+       지금과 같은 상태면 바꾸지 않음(두 번 눌러도 안전)
+    4. judge_flower()(재경님)로 꽃 판정, get_day_summary()로 그날 집계
+
+    커밋하지 않습니다. 부른 API가 in_transaction()으로 커밋합니다.
+    now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
+    """
+    now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    today = now_kst.date()
+
+    # 1. 같은 회원의 체크를 한 줄로 세움. 잠그지 않으면 동시에 온 두 요청이 서로를 pending으로 보고 꽃을 안 피움
+    await User.filter(id=user_id).using_db(conn).select_for_update().get()
+
+    # 2. 다른 회원의 기록은 있는지조차 알리지 않으려고 404(AGENTS.md 5장)
+    log = await IntakeLog.filter(id=intake_id, user_id=user_id).using_db(conn).first()
+    if log is None:
+        raise IntakeNotFoundError
+    if log.log_date > today:
+        raise IntakeFutureDateError
+    if log.log_date < today - timedelta(days=EDIT_DAYS - 1):
+        raise IntakeEditExpiredError
+
+    # 3. 상태 바꾸기
+    if new_status == "taken":
+        target = IntakeStatus.TAKEN
+    else:
+        target = IntakeStatus.PENDING if log.log_date == today else IntakeStatus.MISSED
+    if log.status != target:  # 같은 상태면 그대로(먹은 시각도 처음 체크한 시각 유지)
+        log.status = target
+        log.taken_at = now_kst if target == IntakeStatus.TAKEN else None
+        await log.save(using_db=conn, update_fields=["status", "taken_at"])
+
+    # 4. 꽃 판정·집계 (둘 다 필요시 약 제외)
+    flower = await judge_flower(conn, user_id, log.log_date)
+    return IntakeUpdated(
+        intake_id=log.id,
+        status=log.status.value,
+        taken_at=log.taken_at.astimezone(config.TIMEZONE) if log.taken_at else None,
+        day_summary=await get_day_summary(conn, user_id, log.log_date),
+        flower=flower,
     )

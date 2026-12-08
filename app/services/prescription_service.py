@@ -46,7 +46,9 @@ from app.models.enums import (
 )
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.models.users import User
 from app.services.guide_service import start_guide_generation
+from app.services.intake_service import judge_flower
 from app.services.prescription_query import dose_schedule_status, format_condition_label
 
 # ---------------------------------------------------------------------------
@@ -55,6 +57,9 @@ from app.services.prescription_query import dose_schedule_status, format_conditi
 MAX_DRUGS = 20  # 직접 입력
 MAX_DRUG_NAME_MANUAL = 200
 MAX_DRUG_NAME = 500  # prescription_items.drug_name_raw
+# 이름에 있으면 먹는 약이 아닌 게 확실한 말(12/2 회의 안건 5). 약 데이터 35,192개에서 먹는 약·모르는 약 이름에
+# 한 번도 안 나오는 말만 넣었어요. 크림·로션·외용·흡입·정주·질정 등은 먹는 약 이름에도 있어 뺐어요(예: 마스질정)
+NOT_ORAL_NAME_SURE = ("점안", "점이", "점비", "주사", "연고", "스프레이", "좌제", "좌약", "패치", "가글")
 MAX_DOSE_TEXT = 50  # prescription_items.dose_text
 MAX_DOSE_UNIT = 10
 MAX_HOSPITAL_NAME = 100
@@ -130,6 +135,17 @@ def _check_name(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
         errors.add("drug_name", "약 이름을 입력해 주세요")
     elif len(name) > limit:
         errors.add("drug_name", f"약 이름은 {limit}자까지 입력할 수 있어요")
+    elif has_sure_non_oral_word(name):  # drug_id가 없는 줄(이름만 저장)도 막으려고 이름으로 봄
+        errors.add("drug_name", "먹는 약만 등록할 수 있어요")
+
+
+def has_sure_non_oral_word(name: str) -> bool:
+    """이름에 먹는 약이 아닌 게 확실한 말이 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡히게 공백을 빼고 봅니다(#188 리뷰).
+
+    처방 인식(OCR 매칭 결과의 is_oral)에서도 같은 규칙으로 쓸 수 있게 함수로 둡니다.
+    """
+    compact = "".join(name.split())
+    return any(word in compact for word in NOT_ORAL_NAME_SURE)
 
 
 def _check_dose_amount(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:
@@ -340,6 +356,8 @@ async def create_prescription(
     """
     manual = source == PrescriptionSource.MANUAL.value
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    # 0. 다른 행을 넣기 전에 회원 행을 먼저 잠금(외래 키 FOR KEY SHARE와의 교착 방지)
+    await User.filter(id=user_id).using_db(conn).select_for_update().get()
     body = _parse_input(data)
 
     errors = _validate_prescription(body, manual=manual)
@@ -380,9 +398,11 @@ async def create_prescription(
         logs.extend(item_logs)
         to_confirm.extend(item_to_confirm)
 
-    # 6. intake_logs
+    # 6. intake_logs (오늘 회차가 새로 생기면 이미 핀 꽃을 다시 판정)
     if logs:
         await IntakeLog.bulk_create(logs, using_db=conn)
+        if any(log.log_date == now_kst.date() for log in logs):
+            await judge_flower(conn, user_id, now_kst.date())
 
     # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
     #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
@@ -634,6 +654,15 @@ async def recalculate_schedule(
     - 커밋하지 않습니다. 부른 API가 조건 변경과 함께 커밋합니다.
     """
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    # 0. 회원 행을 먼저 잠금. PATCH /intakes와 같은 순서(회원 -> 기록)로 잠가야 교착이 안 남
+    owner = (
+        await PrescriptionItem.filter(id=prescription_item_id)
+        .using_db(conn)
+        .values_list("prescription__user_id", flat=True)
+    )
+    if owner:
+        await User.filter(id=owner[0]).using_db(conn).select_for_update().get()
+
     # 1. 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 생기지 않게 약 행을 잠금
     item = await PrescriptionItem.filter(id=prescription_item_id).using_db(conn).select_for_update().get()
     prescription_id: int = item.prescription_id  # type: ignore[attr-defined]
@@ -706,6 +735,8 @@ async def recalculate_schedule(
     )
 
     # 4. 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
+    prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
+    user_id: int = prescription.user_id  # type: ignore[attr-defined]
     all_ok = all(at is not None for at in times.values())
     if all_ok:
         existing = await (
@@ -713,11 +744,10 @@ async def recalculate_schedule(
             .using_db(conn)
             .values_list("dose_condition_id", "log_date", "scheduled_time")
         )
-        prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
         skip = {(cid, day) for cid, day, _ in existing}
         skip_times = {(day, at) for _, day, at in existing}
         logs = build_intake_logs(
-            user_id=prescription.user_id,  # type: ignore[attr-defined]
+            user_id=user_id,
             prescription_item_id=item.id,
             dose_text=item.dose_text,
             start_date=item.start_date,
@@ -730,7 +760,7 @@ async def recalculate_schedule(
         # 오늘 칸을 옮긴 회차는 새 시각이 지금보다 앞이어도 오늘 칸을 만듦(체크할 수 있게, 오늘 회차 수 유지)
         moved = [(cid, at) for cid, at in times.items() if cid in moved_today and at is not None]
         logs += build_intake_logs(
-            user_id=prescription.user_id,  # type: ignore[attr-defined]
+            user_id=user_id,
             prescription_item_id=item.id,
             dose_text=item.dose_text,
             start_date=today,
@@ -743,7 +773,8 @@ async def recalculate_schedule(
         if logs:
             await IntakeLog.bulk_create(logs, using_db=conn)
 
-    # 5. 오늘 꽃 다시 판정: judge_flower()(재경님, 12/4)가 나오면 여기서 부릅니다(명세 4장).
+    # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
+    await judge_flower(conn, user_id, today)
 
     return ScheduleRecalculated(
         prescription_item_id=item.id,

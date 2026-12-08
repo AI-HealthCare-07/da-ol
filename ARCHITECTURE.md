@@ -1,7 +1,7 @@
 # ARCHITECTURE.md — 다올 시스템 구조와 결정 이유
 
 > 시스템이 **어떤 조각으로 이루어져 있고, 왜 그렇게 정했는지** 적는 문서입니다. 기준은 **12/23 첫 배포 목표 구조**(11/27 회의 결정)입니다.
-> 레포의 배포 틀(`infra/docker/docker-compose.prod.yml` 등)은 아직 결정 전 모습이 남아 있어서, 다른 곳은 [6. 아직 할 일·정할 것](#6-아직-할-일정할-것)에 적었습니다.
+> 레포의 배포 틀 중 아직 남은 작업(nginx 프론트 서빙·SSE 대기 시간 등)은 [6. 아직 할 일·정할 것](#6-아직-할-일정할-것)에 적었습니다.
 > 그림으로 보기: [`docs/planning/다올_목표_아키텍처.html`](docs/planning/다올_목표_아키텍처.html), [`docs/planning/다올_목표_기술스택.html`](docs/planning/다올_목표_기술스택.html)
 
 ## 1. 한눈에 보기
@@ -96,7 +96,7 @@ flowchart LR
 
 ### D4. 처방전 원본: FileStore(로컬/S3) + 10분 정리 작업
 
-- **정한 것**: 저장 위치를 설정 값으로 고르는 `FileStore`(저장·읽기·삭제). 로컬 개발은 폴더, 배포는 S3(운영진 가이드: 새 계정 크레딧 안에서 사용). (11/27 안건 3)
+- **정한 것**: 저장 위치를 설정 값으로 고르는 `FileStore`(저장·읽기·삭제). 로컬 개발은 폴더, 배포는 S3(운영진 가이드: 새 계정 크레딧 안에서 사용)를 쓰고, S3 접근은 오래 쓰는 접근 키를 `.env`에 두지 않기 위해 **EC2 IAM 역할**(버킷 `s3:ListBucket`, 객체 `s3:PutObject`·`GetObject`·`DeleteObject`, 컨테이너 접근용 IMDSv2 홉 제한 2)을 씁니다. (11/27 안건 3, 12/7 확정)
 - **왜**: 원본은 확정 즉시, 미확정이어도 3시간 뒤 지우는 임시 파일입니다(NFR-004). S3여도 원본은 공개 주소로 주지 않고 인증된 API(`GET /scans/{id}/pages/{no}/image`, `no-store`)로만 내려줍니다.
 - **정리 작업을 따로 둔 이유**: uvicorn이 프로세스 3개라 FastAPI 안에서 돌리면 같은 작업이 세 번 돕니다. 같은 이미지로 정리 작업만 도는 compose 서비스를 따로 둡니다. 진입점은 `python -m app.jobs.cleanup`(compose `cleanup` 서비스, #105)이고, 실패해도 에러 종류만 남기고 다음 주기에 다시 시도합니다. 로컬 폴더 저장소는 `fastapi`와 같은 볼륨(`upload_volume`)을 씁니다.
 - **업로드 기준**: 파일 1개 10MB, 합계 30MB, 10장. 프론트가 올리기 전에 사진 크기를 줄입니다.
@@ -195,10 +195,8 @@ flowchart LR
 | DB 백업 방식 (예: `pg_dump` 주기 실행, EBS 스냅샷) | 12/2 멘토링 질문 후 | — |
 | 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
 | 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
-| S3 접근 방식 (EC2 IAM 역할 / 접근 키) | AWS 계정을 만든 뒤 | — |
 | 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
-| prod compose에서 `redis`·`ai-worker` 빼기, 정리 작업 서비스 추가, DB·FastAPI 포트 닫기, `example.prod.env` 정리 | 배포 틀 수정 시 | 이재경 |
-| nginx: 프론트 서빙(모든 주소 → `index.html`), `client_max_body_size 30M`, SSE 대기 시간 + 프론트 Dockerfile | 12/11 | 이재경·김설아 |
+| nginx: 프론트 서빙(모든 주소 → `index.html`), SSE 대기 시간 + 프론트 Dockerfile | 12/11 | 이재경·김설아 |
 | `FileStore` 로컬·S3 구현, 정리 작업 10분 실행 | 1차 | 이재경·이채민 |
 | 배포용 Claude 모델, Redis 캐싱 | 고도화 주간 | 박유정 |
 
@@ -228,3 +226,4 @@ flowchart LR
 | 2026-11-30 | 암호화 공용 함수(`app/core/crypto.py`, AES-256-GCM)와 키 `DATA_ENCRYPTION_KEY` 반영, `parsed_result`·`masked_lines` 암호화 적용(#104) |
 | 2026-12-03 | D10 CLOVA 항목에 다른 OCR 비교 결과(CLOVA 유지) 반영(#68) |
 | 2026-12-03 | D1·D3·6장에 OCR 처리 중 메모리 측정 결과와 제안(AI 워커 안 둠, uvicorn 3개, t3.medium 유지) 반영(#66). 결정은 12/9 |
+| 2026-12-07 | D4·6장에 S3 EC2 IAM 역할 접근 방식 확정 및 prod compose·배포 스크립트·nginx 업로드 제한(30MB) 반영 |

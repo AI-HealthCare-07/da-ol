@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { monthDay } from "@/shared/lib/date";
 import { extraIngredient } from "@/shared/lib/drug";
 import {
     getPrescription,
@@ -11,11 +12,6 @@ import {
 } from "@/shared/api/prescriptions";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
-/** "2026-11-20" -> "11월 20일" */
-function monthDay(ymd: string): string {
-    const [, m, d] = ymd.split("-").map(Number);
-    return `${m}월 ${d}일`;
-}
 
 /** 처방 묶음 헤더: "다올내과의원 ∙ 11월 20일 처방" / 처방일이 없으면 "12월 2일 등록" (명세 5장) */
 function headerText(p: PrescriptionSummary): string {

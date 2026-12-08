@@ -86,3 +86,25 @@ class DailyIntakes(BaseModel):
     schedule_check_items: list[ScheduleCheckItem]  # 지난 날짜면 빈 배열
     day_summary: DaySummary
     flower: Flower
+
+
+class FlowerJudged(BaseModel):
+    """judge_flower() 반환 (명세 4장). PATCH /intakes 응답의 flower 칸 모양과 같습니다."""
+
+    bloomed: bool
+    just_bloomed: bool
+
+
+# ---- PATCH /intakes/{intake_id} (명세 4장) ----
+class IntakeUpdateRequest(BaseModel):
+    """체크(taken) 또는 체크 취소(pending). missed는 서버만 씁니다."""
+
+    status: Literal["taken", "pending"]
+
+
+class IntakeUpdated(BaseModel):
+    intake_id: int
+    status: Literal["taken", "pending", "missed"]  # 지난 날짜를 취소하면 missed
+    taken_at: datetime | None  # 서버 시각(KST). 취소하면 null
+    day_summary: DaySummary
+    flower: FlowerJudged

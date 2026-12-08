@@ -111,7 +111,7 @@ export interface ConfirmResult {
   scan_id: number;
   status: "confirmed";
   prescription_id: number;
-  conditions_to_confirm: { condition_id: number; prescription_item_id: number; drug_name: string; dose_no: number; reason: string }[];
+  conditions_to_confirm: { condition_id: number; prescription_item_id: number; drug_name: string; dose_no: number; reason: "meal_unknown" | "timing_unknown" }[];
 }
 
 /** [POST] /scans: 올린 순서대로 페이지 번호가 매겨집니다 */
@@ -133,6 +133,10 @@ export const changeDocType = (scanId: number, docType: DocType) =>
 
 export const confirmScan = (scanId: number, body: ConfirmBody) =>
   api<ConfirmResult>(`/scans/${scanId}/confirm`, { method: "POST", body });
+
+/** 고친 값 저장(PATCH ①). 새 줄은 line_no 없이 보내고, 응답은 고친 값이 반영된 ocr_done 모양(edited: true) */
+export const editScanDrugs = (scanId: number, drugs: { drug_name: string; drug_id: number | null }[]) =>
+  api<ScanDone>(`/scans/${scanId}`, { method: "PATCH", body: { drugs } });
 
 /** 읽기 취소(원본 삭제) */
 export const deleteScan = (scanId: number) => api<void>(`/scans/${scanId}`, { method: "DELETE" });
