@@ -26,8 +26,8 @@ TODAY = date(2026, 12, 2)
 class TestPrescriptionList(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="6001", nickname="약목록a1b2")
-        self.other = await User.create(kakao_id="6002", nickname="다른회원c3d4")
+        self.user = await User.create(kakao_id="6001", nickname="약목록a1b2", is_profile_completed=True)
+        self.other = await User.create(kakao_id="6002", nickname="다른회원c3d4", is_profile_completed=True)
         self.case01 = await create_seed_prescription(self.user, 1)
         self.case03 = await create_seed_prescription(self.user, 3)
         self.case06 = await create_seed_prescription(self.user, 6)

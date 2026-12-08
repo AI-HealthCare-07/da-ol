@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.dependencies.security import get_request_user
+from app.dependencies.security import get_logged_in_user, get_request_user
 from app.dtos.users import HealthProfileRequest, HealthProfileResponse, ProfileRequest, UserMeResponse
 from app.models.users import User
 from app.services.user_service import UserService
@@ -13,8 +13,11 @@ user_router = APIRouter(prefix="/users/me", tags=["users"])
 
 
 @user_router.get("", response_model=UserMeResponse, status_code=status.HTTP_200_OK)
-async def get_me(user: Annotated[User, Depends(get_request_user)]) -> UserMeResponse:
-    """내 정보 (USER-008, E-1). 구현: 설아"""
+async def get_me(user: Annotated[User, Depends(get_logged_in_user)]) -> UserMeResponse:
+    """내 정보 (USER-008, E-1). 구현: 설아
+
+    `PROFILE_REQUIRED` 예외 API(명세 1-1): 추가 정보 입력 전에도 200. 프론트가 `is_profile_completed`로 화면을 고릅니다(#111).
+    """
     return UserMeResponse.from_user(user)
 
 
@@ -25,7 +28,7 @@ def get_user_service() -> UserService:
 @user_router.post("/profile", response_model=UserMeResponse, status_code=status.HTTP_200_OK)
 async def complete_profile(
     body: ProfileRequest,
-    user: Annotated[User, Depends(get_request_user)],
+    user: Annotated[User, Depends(get_logged_in_user)],
     user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserMeResponse:
     """추가 정보 입력 + 필수 약관 동의 (USER-002, A-1). 구현: 민정"""

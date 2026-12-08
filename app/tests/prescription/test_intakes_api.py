@@ -27,7 +27,7 @@ URL = "/api/v1/intakes"
 class TestGetDailyIntakesApi(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="4001", nickname="복용API")
+        self.user = await User.create(kakao_id="4001", nickname="복용API", is_profile_completed=True)
         self.today = kst_today()
 
     async def call(self, params: dict[str, Any] | None = None):
@@ -114,7 +114,7 @@ class TestGetDailyIntakesApi(TestCase):
 class TestPatchIntakeApi(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="4101", nickname="체크API")
+        self.user = await User.create(kakao_id="4101", nickname="체크API", is_profile_completed=True)
         self.today = kst_today()
 
     # 처방 만들기는 위 GET 테스트(35~51줄) 것을 그대로 빌려 씀
@@ -257,7 +257,7 @@ class TestPatchIntakeApi(TestCase):
         """다른 회원의 기록은 403이 아니라 404(있는지조차 알리지 않음)."""
         await self.create_rx(self.BEDTIME)
         log = await self.log_on(0)
-        self.user = await User.create(kakao_id="4102", nickname="다른회원")
+        self.user = await User.create(kakao_id="4102", nickname="다른회원", is_profile_completed=True)
 
         response = await self.patch(log.id, {"status": "taken"})
 
@@ -314,7 +314,7 @@ class TestPatchIntakeConcurrency(TruncationTestCase):
 
     async def test_last_two_checks_at_once_bloom(self):
         """마지막 두 칸을 동시에 체크해도 서로의 taken을 보고 꽃이 핀다(회원 행 잠금)."""
-        self.user = await User.create(kakao_id="4199", nickname="동시체크")
+        self.user = await User.create(kakao_id="4199", nickname="동시체크", is_profile_completed=True)
         self.today = kst_today()
         await self.create_rx([
             {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},

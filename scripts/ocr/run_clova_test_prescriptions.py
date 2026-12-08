@@ -15,6 +15,11 @@ OCR 단계(① 읽기 → 줄로 묶기 → ② 가리기)만 실제로 돌립�
 이미지는 기본으로 git 브랜치 origin/docs/test-prescriptions-part2에서 바로 읽습니다(작업 폴더에 파일을 꺼내지 않음).
 폴더에서 읽으려면 --images-dir docs/test-prescriptions 처럼 지정하세요.
 
+휴대폰 사진(#165): --photos-dir ../daol_ocr_runs/photos
+  폴더의 caseNN_조건.jpg(예: case11_paper90.jpg)를 원본 그대로(EXIF 포함) 보냅니다. 앞의 caseNN으로 정답 약을 고릅니다.
+  png로 바꾸면 EXIF가 사라지니 jpg 그대로 두세요. --cases를 주면 그 케이스 사진만 읽습니다.
+  --save-raw로 저장한 caseNN_조건_clova_raw.json은 measure_field_accuracy.py --clova-dir로 칸별 정확도를 잴 수 있어요.
+
 개인정보: 테스트 처방 이미지는 모두 가상 데이터라 결과를 저장해도 됩니다.
 **실제 처방전 사진으로는 이 스크립트를 돌리지 마세요.** 특히 --save-raw 결과에는 가리기 전 원문이 들어 있습니다.
 """
@@ -25,6 +30,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -74,6 +80,23 @@ def load_dotenv(path: Path) -> None:
             continue
         key, value = line.split("=", 1)
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+PHOTO_NAME = re.compile(r"^case(\d{2})_\w+$")
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png"}
+
+
+def list_photos(photos_dir: Path, cases: list[int] | None) -> list[tuple[str, int, Path]]:
+    """caseNN_조건.jpg 사진을 (이름, 케이스 번호, 경로)로 돌려줍니다. 이름 규칙이 다르면 건너뜁니다."""
+    photos = []
+    for path in sorted(photos_dir.iterdir()):
+        m = PHOTO_NAME.match(path.stem)
+        if path.suffix.lower() not in PHOTO_SUFFIXES or m is None:
+            continue
+        n = int(m.group(1))
+        if cases is None or n in cases:
+            photos.append((path.stem, n, path))
+    return photos
 
 
 def read_image(n: int, images_dir: Path | None, ref: str) -> bytes:
@@ -132,7 +155,7 @@ async def run_case(client: ClovaOcrClient, http: httpx.AsyncClient, image: bytes
     raise ClovaOcrError(f"CLOVA 호출 실패: {type(last_error).__name__}: {last_error}")
 
 
-def write_summary(out: Path, results: dict[int, dict]) -> None:
+def write_summary(out: Path, results: dict[str, dict]) -> None:
     rows = [
         "# 테스트 처방 CLOVA OCR 결과 (OCR 단계만)",
         "",
@@ -140,29 +163,30 @@ def write_summary(out: Path, results: dict[int, dict]) -> None:
         "- 약 이름 찾기는 가린 줄 전체에서 공백을 지우고 비교했어요(줄바꿈으로 쪼개져도 찾음).",
         f"- 신뢰도 낮은 줄: 단어 하나라도 {NEEDS_CHECK_BELOW} 미만인 줄(line_idx).",
         "",
-        "| 케이스 | 줄 수 | 약 이름 찾음 | 못 찾은 약 | 가린 줄 | 안 가려진 개인정보 | 신뢰도 낮은 줄 | 비고 |",
+        "| 이미지 | 줄 수 | 약 이름 찾음 | 못 찾은 약 | 가린 줄 | 안 가려진 개인정보 | 신뢰도 낮은 줄 | 비고 |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for n, r in sorted(results.items()):
+    for name, r in sorted(results.items()):
         if "error" in r:
-            rows.append(f"| case{n:02d} | - | - | - | - | - | - | ❌ {r['error']} |")
+            rows.append(f"| {name} | - | - | - | - | - | - | ❌ {r['error']} |")
             continue
         found = r["drugs_found"]
         missing = [k for k, v in found.items() if not v]
         note = "글자 없음(no_text)" if r["no_text"] else ""
         rows.append(
-            f"| case{n:02d} | {r['lines']} | {sum(found.values())}/{len(found)} | {', '.join(missing) or '-'} "
+            f"| {name} | {r['lines']} | {sum(found.values())}/{len(found)} | {', '.join(missing) or '-'} "
             f"| {r['masked_lines']} | {', '.join(r['not_masked']) or '-'} | {r['low_confidence_lines'] or '-'} | {note} |"
         )
-    rows += ["", "케이스별 가린 줄은 `caseNN_lines.json`에 있어요."]
+    rows += ["", "이미지별 가린 줄은 `이름_lines.json`에 있어요."]
     (out / "summary.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cases", type=int, nargs="*", default=list(range(1, 14)), help="돌릴 케이스 번호(기본 1~13)")
+    parser.add_argument("--cases", type=int, nargs="*", default=None, help="돌릴 케이스 번호(기본 1~13, 사진은 전부)")
     parser.add_argument("--ref", default=DEFAULT_REF, help=f"이미지를 읽을 git 브랜치(기본 {DEFAULT_REF})")
     parser.add_argument("--images-dir", type=Path, default=None, help="git 대신 이 폴더에서 caseNN.png를 읽음")
+    parser.add_argument("--photos-dir", type=Path, default=None, help="휴대폰 사진 caseNN_조건.jpg 폴더(#165)")
     parser.add_argument("--out", type=Path, default=None, help="결과 폴더(기본: 저장소 밖 ../daol_ocr_runs/날짜시각)")
     parser.add_argument("--save-raw", action="store_true", help="CLOVA 원본 응답도 저장(가리기 전 글자 포함)")
     args = parser.parse_args()
@@ -176,25 +200,32 @@ async def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     print(f"결과 폴더: {out}")
 
-    results: dict[int, dict] = {}
-    async with httpx.AsyncClient(timeout=30) as http:
+    if args.photos_dir is not None:
+        targets = list_photos(args.photos_dir, args.cases)
+        if not targets:
+            print(f"❌ {args.photos_dir}에 caseNN_조건.jpg 사진이 없어요.")
+            return 1
+    else:
+        targets = [(f"case{n:02d}", n, None) for n in (args.cases or list(range(1, 14)))]
+
+    results: dict[str, dict] = {}
+    async with httpx.AsyncClient(timeout=60) as http:
         client = ClovaOcrClient(os.environ["CLOVA_OCR_URL"], os.environ["CLOVA_OCR_SECRET"], http_client=http)
-        for n in args.cases:
-            name = f"case{n:02d}"
+        for name, n, path in targets:
             try:
-                image = read_image(n, args.images_dir, args.ref)
+                image = path.read_bytes() if path is not None else read_image(n, args.images_dir, args.ref)
                 data, raw_lines = await run_case(client, http, image)
             except (FileNotFoundError, ClovaOcrError) as e:
-                results[n] = {"error": str(e)}
+                results[name] = {"error": str(e)}
                 print(f"  {name}: ❌ {e}")
                 continue
 
             masked = mask_lines(raw_lines)  # run_scan_job ②와 같은 가리기
             check = check_case(n, masked, raw_lines)
-            results[n] = check
+            results[name] = check
             (out / f"{name}_lines.json").write_text(
                 json.dumps(
-                    {"case": n, "check": check, "lines": [line_to_dict(x) for x in masked]},
+                    {"case": n, "image": name, "check": check, "lines": [line_to_dict(x) for x in masked]},
                     ensure_ascii=False,
                     indent=2,
                 )

@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Response, status
 
 from app.core import config
-from app.dependencies.security import get_request_user
+from app.dependencies.security import get_logged_in_user
 from app.dtos.auth import KakaoLoginRequest, KakaoLoginResponse, LoginUser, TokenRefreshResponse
 from app.models.users import User
 from app.services.auth_service import AuthService
@@ -70,7 +70,7 @@ async def refresh(
 
 @auth_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
-    user: Annotated[User, Depends(get_request_user)],
+    user: Annotated[User, Depends(get_logged_in_user)],
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
     refresh_token: Annotated[str | None, Cookie()] = None,
 ) -> Response:

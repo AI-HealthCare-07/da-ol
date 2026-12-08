@@ -42,8 +42,8 @@ def test_drug_reason():
 class TestPrescriptionDetail(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="4001", nickname="처방상세a1b2")
-        self.other = await User.create(kakao_id="4002", nickname="다른회원c3d4")
+        self.user = await User.create(kakao_id="4001", nickname="처방상세a1b2", is_profile_completed=True)
+        self.other = await User.create(kakao_id="4002", nickname="다른회원c3d4", is_profile_completed=True)
 
     async def get(self, prescription_id: int, user: User | None = None):
         token = AccessToken.for_user(user or self.user)
