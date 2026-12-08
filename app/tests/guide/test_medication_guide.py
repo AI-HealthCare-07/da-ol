@@ -11,6 +11,7 @@ from app.services.medication_guide import (
     DrugSources,
     MedicationDrug,
     MedicationFormatError,
+    apply_fallbacks,
     build_content,
     build_drug_sources,
     build_user_content,
@@ -167,3 +168,95 @@ def test_no_public_drug_needs_no_llm_text():
 def test_build_content_rejects_wrong_shape(llm_text):
     with pytest.raises(MedicationFormatError):
         build_content([drug(1)], llm_text)
+
+
+def test_apply_fallbacks_follows_table():
+    # 틀린 문장만 7-1 비고 표대로 대체 (주의사항·부작용은 원문, 병원 갈 증상은 고정 문구)
+    llm_text = json.dumps(
+        {
+            "drugs": [
+                {
+                    "drug_no": "d1",
+                    "cautions": ["어지러울 수 있어요.", "이 약을 드시면 안 돼요."],
+                    "side_effects": [{"symptom": "속쓰림", "what_to_do": "식후에 드세요."}],
+                    "see_doctor_if": ["발진이 생기면 병원에 가세요."],
+                }
+            ]
+        }
+    )
+    d = drug(1)
+    content = build_content([d], llm_text)
+    sources = build_drug_sources(d)
+
+    apply_fallbacks(content, [d], {"d1-c2": "fallback", "d1-s1": "fallback", "d1-h1": "fallback"})
+
+    entry = content["drugs"][0]
+    assert [(c["text"], c["check"]) for c in entry["cautions"]] == [
+        ("어지러울 수 있어요.", None),
+        (sources.caution, "fallback"),
+    ]
+    side = entry["side_effects"][0]
+    assert (side["symptom"], side["what_to_do"], side["check"]) == (
+        sources.side_effect,
+        medication_guide.FALLBACK_WHAT_TO_DO,
+        "fallback",
+    )
+    see_doctor = entry["see_doctor_if"][0]
+    assert (see_doctor["text"], see_doctor["check"]) == (medication_guide.FALLBACK_TEXT, "fallback")
+
+
+def test_apply_fallbacks_uses_fixed_text_when_source_empty():
+    # 원문이 비어 있으면 고정 문구로 대체 (7-1 비고)
+    d = drug(1, source=DrugDataSource.EASY_DRUG, precautions="", side_effects="")
+    content = {
+        "drugs": [
+            {
+                "cautions": [{"item_id": "d1-c1", "text": "…", "check": None}],
+                "side_effects": [{"item_id": "d1-s1", "symptom": "…", "what_to_do": "…", "check": None}],
+                "see_doctor_if": [],
+            }
+        ]
+    }
+
+    apply_fallbacks(content, [d], {"d1-c1": "fallback", "d1-s1": "fallback"})
+
+    entry = content["drugs"][0]
+    assert entry["cautions"][0]["text"] == medication_guide.FALLBACK_TEXT
+    assert entry["side_effects"][0]["symptom"] == medication_guide.FALLBACK_TEXT
+
+
+def test_apply_fallbacks_keeps_one_item_per_field():
+    # 같은 칸에서 여러 항목이 걸리면 처음 항목만 대체하고 나머지는 제외 (같은 원문 반복 방지, 7-1 비고)
+    llm_text = json.dumps(
+        {
+            "drugs": [
+                {
+                    "drug_no": "d1",
+                    "cautions": ["걸린 문장 1", "어지러울 수 있어요.", "걸린 문장 2"],
+                    "side_effects": [
+                        {"symptom": "속쓰림", "what_to_do": "걸린 문장 3"},
+                        {"symptom": "구역", "what_to_do": "걸린 문장 4"},
+                    ],
+                    "see_doctor_if": ["걸린 문장 5", "걸린 문장 6"],
+                }
+            ]
+        }
+    )
+    d = drug(1)
+    content = build_content([d], llm_text)
+    sources = build_drug_sources(d)
+    checks = dict.fromkeys(["d1-c1", "d1-c3", "d1-s1", "d1-s2", "d1-h1", "d1-h2"], "fallback")
+
+    apply_fallbacks(content, [d], checks)
+
+    entry = content["drugs"][0]
+    assert [(c["item_id"], c["text"], c["check"]) for c in entry["cautions"]] == [
+        ("d1-c1", sources.caution, "fallback"),
+        ("d1-c2", "어지러울 수 있어요.", None),
+    ]
+    assert [(s["item_id"], s["symptom"], s["check"]) for s in entry["side_effects"]] == [
+        ("d1-s1", sources.side_effect, "fallback"),
+    ]
+    assert [(h["item_id"], h["text"], h["check"]) for h in entry["see_doctor_if"]] == [
+        ("d1-h1", medication_guide.FALLBACK_TEXT, "fallback"),
+    ]
