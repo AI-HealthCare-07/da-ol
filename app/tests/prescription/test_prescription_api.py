@@ -44,7 +44,7 @@ def drug_line(start: date, **kw: Any) -> dict[str, Any]:
 class TestCreateManualPrescription(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="3001", nickname="처방API")
+        self.user = await User.create(kakao_id="3001", nickname="처방API", is_profile_completed=True)
         self.drug = await Drug.create(
             item_seq="300000001", item_name="다올정 10밀리그램", item_name_norm="다올정10밀리그램", is_oral=True,
             data_fetched_at=date(2026, 11, 1), data_source=DrugDataSource.EASY_DRUG,

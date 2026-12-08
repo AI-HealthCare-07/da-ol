@@ -37,7 +37,9 @@ class TestHealthProfile(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         # 준비: 테스트마다 새 회원을 만듦 (테스트가 끝나면 DB는 자동으로 되돌아감)
-        self.user = await User.create(kakao_id="3001", nickname="건강이a1b2", gender=Gender.FEMALE)
+        self.user = await User.create(
+            kakao_id="3001", nickname="건강이a1b2", gender=Gender.FEMALE, is_profile_completed=True
+        )
 
     async def get(self, user: User | None = None):
         token = AccessToken.for_user(user or self.user)
@@ -93,7 +95,7 @@ class TestHealthProfile(TestCase):
 
     # ---- 422: 검사 실패하면 아무것도 저장되지 않아야 함 ----
     async def test_male_cannot_set_pregnant(self):
-        male = await User.create(kakao_id="3002", nickname="건강이c3d4", gender=Gender.MALE)
+        male = await User.create(kakao_id="3002", nickname="건강이c3d4", gender=Gender.MALE, is_profile_completed=True)
 
         await self.assert_validation_error(
             health_body(is_pregnant_or_nursing=False),

@@ -19,8 +19,8 @@ URL = "/api/v1/prescription-items"
 class TestPrescriptionItemDetail(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="5001", nickname="약상세a1b2")
-        self.other = await User.create(kakao_id="5002", nickname="다른회원c3d4")
+        self.user = await User.create(kakao_id="5001", nickname="약상세a1b2", is_profile_completed=True)
+        self.other = await User.create(kakao_id="5002", nickname="다른회원c3d4", is_profile_completed=True)
         self.amozaltan = await Drug.create(
             item_seq="TEST_5001",
             item_name="아모잘탄정5/50밀리그램",
