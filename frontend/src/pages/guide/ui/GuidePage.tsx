@@ -1,0 +1,113 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { ApiError } from "@/shared/api/client";
+import {
+  getPrescriptionGuides,
+  isDone,
+  MOCK_STATES,
+  type DatedSource,
+  type GuideResponse,
+  type MockState,
+} from "../api/guide";
+import GuideFooter from "./GuideFooter";
+import LifestyleGuide from "./LifestyleGuide";
+import MedicationGuide from "./MedicationGuide";
+import MockStateSwitch from "./MockStateSwitch";
+import ProfileBanner from "./ProfileBanner";
+
+// D-2 복약·생활습관 가이드 (REQ-GUIDE-001·002·006·007, REQ-VERI-001·004, 명세 7-1)
+// 두 가이드가 모두 completed·completed_with_replacements·failed가 될 때까지 2초마다 조회합니다.
+// 탭마다 자기 가이드의 status로 진행 중·본문·실패 화면을 고릅니다. 없는 처방(404)은 내 약 목록으로 이동합니다.
+
+const POLL_MS = 2000;
+type Tab = "medication" | "lifestyle";
+
+function parseMockState(value: string | null): MockState | undefined {
+  return MOCK_STATES.find((s) => s === value);
+}
+
+/** 하단 출처는 지금 보고 있는 탭의 가이드가 완성됐을 때만 */
+function activeSources(data: GuideResponse, tab: Tab): DatedSource[] {
+  const guide = tab === "medication" ? data.medication : data.lifestyle;
+  return "content" in guide ? guide.content.sources : [];
+}
+
+export default function GuidePage() {
+  const { prescriptionId: param } = useParams();
+  const prescriptionId = Number(param);
+  const [searchParams] = useSearchParams();
+  const mockState = parseMockState(searchParams.get("mock_state"));
+  const navigate = useNavigate();
+  const [data, setData] = useState<GuideResponse | null>(null);
+  const [tab, setTab] = useState<Tab>("medication");
+  const [pollRound, setPollRound] = useState(0); // [다시 시도]가 받아들여지면 조회를 다시 시작
+
+  useEffect(() => {
+    if (!Number.isInteger(prescriptionId)) {
+      void navigate("/meds", { replace: true });
+      return;
+    }
+    const ctrl = new AbortController();
+    let timer: number | undefined;
+
+    const tick = async () => {
+      try {
+        const res = await getPrescriptionGuides(prescriptionId, mockState, ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        setData(res);
+        if (!isDone(res.medication.status) || !isDone(res.lifestyle.status)) timer = window.setTimeout(tick, POLL_MS);
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        if (e instanceof ApiError && e.status === 404) void navigate("/meds", { replace: true });
+        else timer = window.setTimeout(tick, POLL_MS); // 잠깐 끊긴 것일 수 있어 계속 조회
+      }
+    };
+    void tick();
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
+  }, [prescriptionId, mockState, pollRound, navigate]);
+
+  const restartPolling = () => setPollRound((n) => n + 1);
+
+  return (
+    <div className="px-5 pt-2">
+      {import.meta.env.DEV && <MockStateSwitch current={mockState} />}
+      {!data ? (
+        <p className="py-10 text-center text-ink-sub">불러오는 중...</p>
+      ) : (
+        <>
+          {data.used_default_profile === true && <ProfileBanner />}
+          <div className="mb-4 grid grid-cols-2 gap-2">
+            {([
+              { value: "medication", label: "복약 가이드" },
+              { value: "lifestyle", label: "생활습관 가이드" },
+            ] as const).map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={tab === t.value}
+                onClick={() => setTab(t.value)}
+                className={`tap rounded-xl border-[1.5px] ${
+                  tab === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tab === "medication" ? (
+            <MedicationGuide guide={data.medication} prescriptionId={prescriptionId} onRetried={restartPolling} />
+          ) : (
+            <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
+          )}
+          <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
+        </>
+      )}
+      <Link to="/chat" className="tap mt-6 flex w-full items-center justify-center rounded-xl border-[1.5px] border-leaf bg-white text-lg font-bold text-leaf">
+        챗봇에게 더 물어보기
+      </Link>
+    </div>
+  );
+}
