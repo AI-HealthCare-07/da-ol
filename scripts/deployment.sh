@@ -55,10 +55,9 @@ read -p "Docker Repository Name: " docker_repo
 echo ""
 
 # ---------- Select Prompt ----------
-echo "${COLOR_BLUE}배포 전 빌드 & 푸시할 이미지를 선택하세요(복수선택 가능, 띄어쓰기로 구분)${COLOR_NC}"
-echo "1) fastapi"
-echo "2) ai_worker"
-read -p "선택 (예: 1 2): " selections
+echo "${COLOR_BLUE}배포 전 빌드 & 푸시할 이미지를 선택하세요${COLOR_NC}"
+echo "1) fastapi (cleanup 포함)"
+read -p "선택 (예: 1): " selections
 echo ""
 
 
@@ -71,13 +70,7 @@ for choice in $selections; do
       echo "${COLOR_BLUE}FastAPI 앱의 배포 버젼을 입력하세요(ex. v1.0.0)${COLOR_NC}"
       read -p "FastAPI 앱 버젼: " fastapi_version
       build_and_push ${docker_user} ${docker_repo} "FastAPI" ${fastapi_version} "app/Dockerfile" "."
-      DEPLOY_SERVICES+=("fastapi")
-      ;;
-    2)
-      echo "${COLOR_BLUE}AI-worker 앱의 배포 버젼을 입력하세요(ex. v1.0.0)${COLOR_NC}"
-      read -p "AI-worker 앱 버젼: " ai_version
-      build_and_push ${docker_user} ${docker_repo} "AI Worker" ${ai_version} "ai_worker/Dockerfile" "."
-      DEPLOY_SERVICES+=("ai-worker")
+      DEPLOY_SERVICES+=("fastapi" "cleanup")
       ;;
     *)
       echo "${COLOR_RED}잘못된 선택입니다: $choice${COLOR_NC}"
@@ -136,7 +129,9 @@ ssh -i ~/.ssh/${ssh_key_file} ubuntu@${ec2_ip} \
   docker login -u "$DOCKER_USERNAME" -p "$DOCKER_PAT"
 
   echo "Deploying services: $DEPLOY_SERVICES"
-  docker compose up -d --pull always --no-deps $DEPLOY_SERVICES
+  docker compose pull $DEPLOY_SERVICES
+  docker compose up -d
+  docker compose exec -T fastapi uv run --no-sync aerich upgrade
 
   docker image prune -af
 EOF
