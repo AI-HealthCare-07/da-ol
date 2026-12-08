@@ -1,0 +1,8 @@
+{
+  "case": 12,
+  "image": "case12_paper180",
+  "doc_type": "prescription",
+  "texts": [
+    "{\"hospital_name\":null,\"prescribed_date\":null,\"drugs\":[{\"line_ref\":\"p1-l2\",\"drug_name\":\"무코스타정\",\"dose_text\":\"1정\",\"times_per_day\":null,\"total_days\":30,\"instruction_text\":\"식후 30분\"},{\"line_ref\":\"p1-l3\",\"drug_name\":\"우모필 다정 5/50mg\",\"dose_text\":\"1정\",\"times_per_day\":null,\"total_days\":30,\"instruction_text\":\"취침 전\"}]}"
+  ]
+}

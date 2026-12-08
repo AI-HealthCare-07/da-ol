@@ -50,6 +50,8 @@ from app.services.prescription_service import fill_default_meals
 from app.tests.scan.fakes import FakeCatalog
 
 CLOVA_DIR = ROOT / "app" / "tests" / "scan" / "fixtures" / "clova" / "real"
+# 사진 이름 규칙: run_clova_test_prescriptions.py의 PHOTO_NAME과 같음(caseNN_조건)
+PHOTO_NAME = re.compile(r"^case(\d{2})_\w+$")
 README = ROOT / "docs" / "test-prescriptions" / "README.md"
 DOC_TYPES = {11: DocType.PILL_ENVELOPE}
 FIELDS = ["drug_name", "dose", "times_per_day", "total_days", "instruction_text", "dosage"]
@@ -346,7 +348,11 @@ async def main() -> int:
         targets = []
         for path in sorted(args.clova_dir.glob("case*_clova_raw.json")):
             name = path.name.removesuffix("_clova_raw.json")
-            case = int(name[4:6])
+            m = PHOTO_NAME.match(name)
+            if m is None:
+                print(f"건너뜀(이름 규칙 다름): {path.name}")
+                continue
+            case = int(m.group(1))
             if args.cases is None or case in args.cases:
                 targets.append((case, name, path))
     else:

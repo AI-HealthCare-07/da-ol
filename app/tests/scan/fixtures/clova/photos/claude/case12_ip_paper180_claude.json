@@ -1,0 +1,8 @@
+{
+  "case": 12,
+  "image": "case12_ip_paper180",
+  "doc_type": "prescription",
+  "texts": [
+    "{\"hospital_name\":\"한국대학교\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l2\",\"drug_name\":\"무코스타정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":30,\"instruction_text\":\"식후30분\"},{\"line_ref\":\"p1-l3\",\"drug_name\":\"우모필 5/50mg\",\"dose_text\":\"1정\",\"times_per_day\":2,\"total_days\":30,\"instruction_text\":null}]}"
+  ]
+}
