@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { HealthProfileForm } from "@/features/user";
+import { DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import {
   createManualPrescription,
@@ -12,7 +13,6 @@ import {
 import { getHealthProfile } from "@/shared/api/healthProfile";
 import { isValidDate, todayKST } from "@/shared/lib/date";
 import { extraIngredient } from "@/shared/lib/drug";
-import DrugSearch, { type PickedDrug } from "./DrugSearch";
 
 // B-1-3 직접 입력 (REQ-MED-001 1차 축소 범위, 명세 4장 POST /prescriptions, 와이어프레임 B-1-3)
 // - 약 여러 개를 한 처방으로 한 번에 저장합니다. 병원명·메모는 2차.
