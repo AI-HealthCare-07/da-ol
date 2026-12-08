@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { HealthProfileForm } from "@/features/user";
@@ -140,6 +140,15 @@ export default function ManualEntryPage() {
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [profileStep, setProfileStep] = useState<"ask" | "form" | null>(null); // 저장 전 건강 프로필 팝업
+  const [scrollKey, setScrollKey] = useState<number | null>(null); // 방금 추가한 약 카드로 스크롤
+
+  // [+ 약 추가하기]로 생긴 카드를 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않게
+  useEffect(() => {
+    if (scrollKey === null) return;
+    document.getElementById(`drug-${scrollKey}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setScrollKey(null);
+  }, [scrollKey]);
+
   const { me } = useAuth();
 
   const errors = drugs.map((d) => validate(d, today));
@@ -202,7 +211,11 @@ export default function ManualEntryPage() {
       {drugs.length < 20 && (
         <button
           type="button"
-          onClick={() => setDrugs((list) => [...list, newDrug()])}
+          onClick={() => {
+            const added = newDrug();
+            setDrugs((list) => [...list, added]);
+            setScrollKey(added.key);
+          }}
           className="tap mt-4 w-full rounded-2xl border-[1.5px] border-dashed border-leaf py-3 text-lg font-bold text-leaf"
         >
           + 약 추가하기
@@ -289,7 +302,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
     onChange({ doses: d.doses.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   return (
-    <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm">
+    <section id={`drug-${d.key}`} className="mt-5 scroll-mt-16 rounded-2xl bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold">약 {index + 1}</h2>
         {canRemove && (
