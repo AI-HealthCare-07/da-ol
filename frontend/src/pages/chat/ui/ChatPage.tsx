@@ -94,6 +94,7 @@ export default function ChatPage() {
       );
     } catch (err) {
       if (controller.signal.aborted) return; // 화면을 나가서 끊은 것
+      controller.abort(); // 스트림 도중 오류(JSON 해석 실패 등)면 연결을 닫아 서버도 생성을 멈추게(명세 7-6 비고, 비용)
       if (err instanceof ApiError && err.code === "NOT_FOUND") {
         // 대화방이 없어졌으면 새로 만들고, 다시 보내기로 이어 가게 합니다 (명세 7-6 에러)
         try {

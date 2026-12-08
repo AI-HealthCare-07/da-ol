@@ -4,7 +4,8 @@ import type { AssistantMessage } from "../model/message";
 // F-1 AI 답변 말풍선 하나. 특수 카드(응급/범위 밖)는 답변보다 먼저 보여 줍니다. (와이어프레임 F-1)
 
 export default function AnswerBubble({ message: m, onRetry }: { message: AssistantMessage; onRetry: () => void }) {
-  const waiting = m.status === "streaming" && !m.emergency && !m.outOfScope;
+  // 답변 글자가 안 오는 건 자해 응급(109)과 범위 밖뿐. 신체 응급(119)은 카드 뒤에 답변이 이어져서 기다리는 표시를 남김(명세 7-6 비고)
+  const waiting = m.status === "streaming" && m.emergency?.type !== "self_harm" && !m.outOfScope;
   const showBubble = m.text !== "" || waiting;
 
   return (
