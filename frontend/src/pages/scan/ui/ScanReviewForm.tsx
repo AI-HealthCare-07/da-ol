@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { todayKST } from "@/shared/lib/date";
 import {
@@ -138,7 +138,15 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map(toDraft));
   const [missing, setMissing] = useState<PossiblyMissing[]>(scan.possibly_missing ?? []);
   const [dismissed, setDismissed] = useState<Set<number>>(() => readDismissed(scanId));
-  const [adding, setAdding] = useState<number | null>(null); // 추가 중인 drug_id
+  const [adding, setAdding] = useState(false); // 약 한 줄을 서버에 추가하는 중
+  const [picking, setPicking] = useState(false); // [+ 약 추가하기] 검색창이 열렸는지
+  const pickRef = useRef<HTMLElement>(null); // [+ 약 추가하기] 검색 상자
+
+  // 검색 상자가 열리면 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않고 검색 결과 자리가 보이게
+  useEffect(() => {
+    if (picking) pickRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [picking]);
+
   const [focusKey, setFocusKey] = useState<number | null>(null); // 새로 추가한 줄의 용량 칸으로 이동
 
   useEffect(() => {
@@ -151,25 +159,33 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
 
   const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
 
-  /** [이 약 추가하기]: 새 줄을 서버에 저장하고, 응답으로 목록을 다시 그립니다. 화면에서 이미 고친 줄은 그대로 둡니다 */
-  const addMissing = async (m: PossiblyMissing) => {
-    setAdding(m.drug_id);
+  /** 약 한 줄 추가: 새 줄을 서버에 저장하고(명세 6장 PATCH, line_no 없이 보내면 새 줄), 응답에서 새 줄만 목록에 붙입니다
+   * 화면에서 이미 고친 줄은 그대로 둡니다. 빠진 약 [이 약 추가하기]와 [+ 약 추가하기]가 같이 씁니다 */
+  const addDrug = async (drugName: string, drugId: number | null): Promise<boolean> => {
+    setAdding(true);
     setFormError("");
     try {
-      const res = await editScanDrugs(scanId, [{ drug_name: m.drug_name, drug_id: m.drug_id }]);
+      const res = await editScanDrugs(scanId, [{ drug_name: drugName, drug_id: drugId }]);
       const known = new Set(drugs.map((d) => d.key));
       // 회원이 고른 약이라 후보 상태여도 그 약으로 둡니다(명세 6-2: [이 약 추가하기]에 drug_id를 미리 채움)
       const added = res.drugs
         .filter((d) => !known.has(d.line_no))
-        .map((d) => ({ ...toDraft(d), name: d.drug_name.value || m.drug_name, drugId: d.match.drug_id ?? m.drug_id }));
+        .map((d) => ({ ...toDraft(d), name: d.drug_name.value || drugName, drugId: d.match.drug_id ?? drugId }));
       setDrugs((list) => [...list, ...added]);
       setMissing(res.possibly_missing ?? []); // 같은 약을 넣었으면 응답에서 알림이 빠짐
       if (added[0]) setFocusKey(added[0].key);
+      return true;
     } catch (e) {
       setFormError(e instanceof ApiError ? e.message : "약을 추가하지 못했어요. 다시 시도해 주세요");
+      return false;
     } finally {
-      setAdding(null);
+      setAdding(false);
     }
+  };
+
+  // [+ 약 추가하기]에서 검색해 고른 약. 추가에 성공하면 검색창을 닫습니다
+  const addPicked = async (p: PickedDrug) => {
+    if (await addDrug(p.drug_name, p.drug_id)) setPicking(false);
   };
 
   /** [괜찮아요]: 서버에 보내지 않고 이 화면에서만 닫습니다. 새로고침해도 다시 뜨지 않게 sessionStorage에 기억 */
@@ -275,7 +291,7 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   }
 
   return (
-    <div className="px-5 pt-2 pb-36">
+    <div className={`px-5 pt-2 ${picking ? "pb-[75vh]" : "pb-36"}`}>
       <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} />
 
       {/* 기본 정보 */}
@@ -294,13 +310,32 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
 
       <h2 className="mt-6 text-lg font-bold">읽은 약 {drugs.filter(saved).length}개</h2>
       {shownMissing.map((m) => (
-        <MissingBanner key={m.drug_id} item={m} busy={adding === m.drug_id} onAdd={() => addMissing(m)} onDismiss={() => dismissMissing(m.drug_id)} />
+        <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id)} onDismiss={() => dismissMissing(m.drug_id)} />
       ))}
       {drugs
         .filter((d) => !d.removed)
         .map((d) => (
           <DrugCard key={d.key} draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
         ))}
+
+      {picking ? (
+        <section ref={pickRef} className="mt-4 scroll-mt-16 rounded-2xl bg-white p-4 shadow-sm">
+          <p className="mb-2 font-bold">추가할 약을 찾아 주세요</p>
+          <DrugSearch onPick={(p) => void addPicked(p)} />
+          {adding && <p className="mt-2 text-[15px] text-ink-sub">추가하는 중…</p>}
+          <button type="button" className="tap mt-1 text-[15px] text-ink-sub underline" onClick={() => setPicking(false)}>
+            닫기
+          </button>
+        </section>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="tap mt-4 w-full rounded-2xl border-[1.5px] border-dashed border-leaf bg-white font-bold text-leaf"
+        >
+          + 약 추가하기
+        </button>
+      )}
 
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
@@ -458,7 +493,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
           {d.drugId === null && <p className="mt-2 text-[14px] text-ink-sub">고르지 않으면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>}
         </div>
       )}
-      {s.match.status === "none" && <p className="mt-2 text-[15px] text-sun-ink">등록되지 않은 약품이에요. 이 약은 안내 정보가 없습니다</p>}
+      {s.match.status === "none" && <UnmatchedSearch draft={d} onChange={onChange} />}
 
       {/* 1회 용량 */}
       <div className={`mt-4 ${yellow(s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text)}`}>
@@ -569,5 +604,56 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
         </ul>
       )}
     </section>
+  );
+}
+
+// 매칭 없는 약: B-1-3과 같은 약 검색으로 직접 고르기. 끝내 없으면 이름만 저장 (안내 정보 없음, REQ-OCR-005)
+function UnmatchedSearch({ draft: d, onChange }: { draft: Draft; onChange: (p: Partial<Draft>) => void }) {
+  const [open, setOpen] = useState(false);
+
+  if (d.drugId !== null) {
+    return (
+      <div className="mt-2 flex items-center justify-between rounded-xl bg-leaf-soft px-3 py-2">
+        <p className="text-[15px] text-leaf">검색한 약으로 연결했어요</p>
+        <button
+          type="button"
+          className="tap text-[15px] text-ink-sub underline"
+          onClick={() => {
+            onChange({ drugId: null, name: d.src.drug_name.value });
+            setOpen(true);
+          }}
+        >
+          다시 찾기
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 rounded-xl border-[1.5px] border-sun bg-whitegold-light p-3">
+      <p className="text-[15px] font-bold text-sun-ink">등록되지 않은 약품이에요</p>
+      {open ? (
+        <div className="mt-2">
+          <DrugSearch
+            onPick={(p) => {
+              onChange({ drugId: p.drug_id, name: p.drug_name });
+              setOpen(false);
+            }}
+          />
+          <button type="button" className="tap mt-1 text-[15px] text-ink-sub underline" onClick={() => setOpen(false)}>
+            닫기
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="tap mt-2 w-full rounded-xl border-[1.5px] border-leaf bg-white font-bold text-leaf"
+          onClick={() => setOpen(true)}
+        >
+          약 이름으로 찾아서 고르기
+        </button>
+      )}
+      <p className="mt-2 text-[14px] text-ink-sub">찾지 못하면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>
+    </div>
   );
 }
