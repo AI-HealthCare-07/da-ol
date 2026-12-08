@@ -1,0 +1,8 @@
+{
+  "case": 11,
+  "image": "case11_paper90",
+  "doc_type": "pill_envelope",
+  "texts": [
+    "{\"hospital_name\":\"다올온누리약국\",\"prescribed_date\":null,\"drugs\":[{\"line_ref\":\"p1-l37\",\"drug_name\":\"325mg 세토펜정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":null},{\"line_ref\":\"p1-l37\",\"drug_name\":\"베아제정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":null}]}"
+  ]
+}

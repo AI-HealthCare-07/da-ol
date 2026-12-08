@@ -1,0 +1,8 @@
+{
+  "case": 12,
+  "image": "case12_tilt2",
+  "doc_type": "prescription",
+  "texts": [
+    "{\"hospital_name\":\"현풍다울의원\",\"prescribed_date\":null,\"drugs\":[{\"line_ref\":\"p1-l1\",\"drug_name\":\"우코스타핑\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":30,\"instruction_text\":\"식후 30분\"},{\"line_ref\":\"p1-l2\",\"drug_name\":\"아오갈탄청 550mg\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"식후 30분\"}]}"
+  ]
+}
