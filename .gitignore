@@ -27,3 +27,5 @@ uploads/
 
 # Claude Code 개인 설정 (local scope 플러그인 등)
 .claude/settings.local.json
+.claude/skills/
+.agents/skills/
