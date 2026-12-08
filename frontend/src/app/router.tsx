@@ -9,6 +9,7 @@ import { KakaoCallbackPage, LoginPage } from "@/pages/login";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
 import { MedItemPage, MedsPage } from "@/pages/meds";
+import { MyPage } from "@/pages/my";
 import { ScanPage, ScanUploadPage } from "@/pages/scan";
 import Placeholder from "@/shared/ui/Placeholder";
 
@@ -32,7 +33,7 @@ export const router = createBrowserRouter([
           { path: "/", element: <HomePage />, handle: { tab: "home" } }, // A-2
           { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
-          { path: "/my", element: <Placeholder code="E-1" title="마이페이지" />, handle: { tab: "my" } },
+          { path: "/my", element: <MyPage />, handle: { tab: "my" } }, // E-1
         ],
       },
       {
