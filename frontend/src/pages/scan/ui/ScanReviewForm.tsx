@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
@@ -82,6 +82,29 @@ function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
 const nonOral = (d: Draft) => d.src.is_oral === false;
 const saved = (d: Draft) => !d.removed && !nonOral(d);
 
+// 같은 약 줄 찾기(REQ-OCR-004 비고, 와이어프레임 B-2 예외). 자동으로 합치지 않고 안내만 합니다.
+// - 이름, 용량, 횟수, 일수가 모두 같으면 뒤쪽 줄에 "두 번 읽혔어요"
+// - 같은 약인데 용량만 다르면 해당 줄 모두에 "용량만 다르게"
+const sameDrug = (a: Draft, b: Draft) =>
+  a.drugId !== null && b.drugId !== null ? a.drugId === b.drugId : a.name.trim() !== "" && a.name.trim() === b.name.trim();
+
+function findSameDrugs(list:Draft[]) {
+  const twice = new Set<number>(); // 앞에 똑같은 줄이 있는 줄의 key
+  const doseDiff = new Set<number>(); // 같은 약인데 용량이 다른 줄의 key
+  list.forEach((d, i) => {
+    for (const e of list.slice(0, i)) {
+      if (!sameDrug(d, e)) continue;
+      if (d.doseText.trim() !== e.doseText.trim()) {
+        doseDiff.add(d.key);
+        doseDiff.add(e.key);
+      } else if (d.times === e.times && d.days === e.days) {
+        twice.add(d.key);
+      }
+    }
+  });
+  return { twice, doseDiff };
+}
+
 /** 식전·식후의 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
  *  손대지 않은 회차이고 서버가 확인 필요(needs_confirm)로 보낸 줄은 받은 값 그대로: '식후 2시간'처럼 서버가 일부러 비워 둔 분을
  *  30으로 바꾸지 않습니다(저장 전 validate에서 막음). 확인 필요가 아닌데 분이 빈 줄은 #191 이전 사전(v2)의 '아침 식후'라 30으로 채웁니다(#192 리뷰). */
@@ -148,6 +171,7 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   }, [picking]);
 
   const [focusKey, setFocusKey] = useState<number | null>(null); // 새로 추가한 줄의 용량 칸으로 이동
+  const [keepBoth, setKeepBoth] = useState<Set<number>>(() => new Set()); //[따로 둘게요]를 누른 줄
 
   useEffect(() => {
     if (focusKey === null) return;
@@ -207,6 +231,7 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
   const toSave = drugs.filter(saved);
+  const { twice, doseDiff } = findSameDrugs(toSave);
   const errors = Object.fromEntries(drugs.map((d) => [d.key, saved(d) ? validate(d) : []]));
   const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
@@ -315,7 +340,17 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
       {drugs
         .filter((d) => !d.removed)
         .map((d) => (
-          <DrugCard key={d.key} draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
+          <Fragment key={d.key}>
+            {twice.has(d.key) && !keepBoth.has(d.key) && (
+              <TwiceBanner onMerge={() => update(d.key, { removed: true })} onKeep={() => setKeepBoth((s) => new Set(s).add(d.key))} />
+            )}
+            {doseDiff.has(d.key) && (
+              <p className="mt-4 rounded-xl bg-whitegold-light px-4 py-3 text-[15px] font-bold text-sun-ink">
+                같은 약이 용량만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
+              </p>
+            )}
+            <DrugCard draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
+          </Fragment>
         ))}
 
       {picking ? (
@@ -379,6 +414,23 @@ function MissingBanner({ item, busy, onAdd, onDismiss }: { item: PossiblyMissing
         </button>
       </div>
     </section>
+  );
+}
+
+function TwiceBanner({ onMerge, onKeep }: { onMerge: () => void; onKeep: () => void }) {
+  return (
+    <div className="mt-4 rounded-2xl border-[1.5px] border-sun bg-whitegold-light p-4">
+      <p className="font-bold">같은 약이 두 번 읽혔어요. 하나로 합칠까요?</p>
+      <p className="mt-1 text-[14px] text-ink-sub">아래 약이 위에 있는 약과 이름·용량·횟수·일수가 모두 같아요</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onMerge} className="tap rounded-xl bg-leaf font-bold text-white">
+          하나로 합치기
+        </button>
+        <button type="button" onClick={onKeep} className="tap rounded-xl border-[1.5px] border-line bg-white">
+          따로 둘게요
+        </button>
+      </div>
+    </div>
   );
 }
 
