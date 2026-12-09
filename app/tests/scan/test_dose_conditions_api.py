@@ -56,8 +56,8 @@ def line(name: str, doses: list[dict[str, Any]], *, as_needed: bool = False) -> 
 class DoseConditionTestBase(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="6101", nickname="조건고르기")
-        self.other = await User.create(kakao_id="6102", nickname="다른회원")
+        self.user = await User.create(kakao_id="6101", nickname="조건고르기", is_profile_completed=True)
+        self.other = await User.create(kakao_id="6102", nickname="다른회원", is_profile_completed=True)
 
     async def create(self, drugs: list[dict[str, Any]], user: User | None = None) -> list[PrescriptionItem]:
         async with in_transaction() as conn:

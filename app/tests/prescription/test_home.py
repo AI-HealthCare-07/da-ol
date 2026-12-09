@@ -96,7 +96,7 @@ def test_slot_status():
 class HomeTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.user = await User.create(kakao_id="kakao-home", nickname="홈테스터")
+        self.user = await User.create(kakao_id="kakao-home", nickname="홈테스터", is_profile_completed=True)
 
     async def create(self, drugs: list[dict[str, Any]], **kw: Any):
         async with in_transaction() as conn:

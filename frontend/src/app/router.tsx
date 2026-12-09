@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router";
+import { ChatPage } from "@/pages/chat";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
 import { GuideListPage, GuidePage } from "@/pages/guide";
@@ -45,7 +46,7 @@ export const router = createBrowserRouter([
           { path: "/meds/items/:itemId", element: <MedItemPage />, handle: { title: "약 상세" } },  // C-2
           { path: "/guides/:prescriptionId", element: <GuidePage />, handle: { title: "가이드", hideChat: true } }, // D-2 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
-          { path: "/chat", element: <Placeholder code="F-1" title="AI 복약 상담" />, handle: { title: "AI 복약 상담", hideChat: true } },
+          { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
         ],
       },
     ],
