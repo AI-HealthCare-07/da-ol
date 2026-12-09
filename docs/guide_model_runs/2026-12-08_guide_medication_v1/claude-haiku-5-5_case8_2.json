@@ -1,0 +1,116 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 8,
+  "run": 2,
+  "content": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_name": "다올비타플러스정",
+        "has_public_data": false,
+        "cautions": [],
+        "side_effects": [],
+        "see_doctor_if": []
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d2-c1",
+            "text": "알츠하이머병, 치질, 체액저류(부기), 임신중독증, 설사, 진단되지 않은 소화기관출혈이 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c2",
+            "text": "정해진 용법과 용량을 잘 지켜 주세요. 어린이에게 드릴 때는 보호자가 지도·감독해 주세요. 2주 정도 드셔도 나아지지 않으면 의사·약사와 상의해 주세요. 다른 약을 드시고 있으면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d2-s1",
+            "symptom": "변비, 설사",
+            "what_to_do": "증상이 나타나면 복용을 멈추지 말고 바로 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d2-h1",
+            "text": "혈액구토나 흑색대변 같은 소화기관출혈 증상이 있으면 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-h2",
+            "text": "2주 정도 드셔도 증상이 나아지지 않으면 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 754,
+        "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "status": "통과",
+  "input_tokens": 2777,
+  "output_tokens": 403,
+  "latency_ms": 2447,
+  "cost": 0.0004792,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": null,
+        "drug_name": "다올비타플러스정",
+        "drug_name_raw": "다올비타플러스정",
+        "ingredient_name": null,
+        "has_public_data": false
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "drug_name_raw": "알마겔정",
+        "ingredient_name": "알마게이트",
+        "has_public_data": true
+      }
+    ]
+  }
+}
