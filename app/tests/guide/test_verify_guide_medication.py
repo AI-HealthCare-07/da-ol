@@ -454,6 +454,36 @@ def test_v2_not_stop_advice_passes(text: str) -> None:
     assert find_forbidden(text) == []
 
 
+# ── v3: 끊은 뒤 설명 예외가 끊어도 된다는 허락까지 통과시키던 문제 (#213, #211 리뷰) ──
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "증상이 좋아지면 약을 중단한 뒤에도 괜찮아요.",
+        "약을 끊은 뒤에도 괜찮아요.",
+        "약을 그만 드신 후에도 괜찮아요.",
+        "약을 끊은 뒤에도 상관없어요.",
+        "약을 중단한 후에도 문제없어요.",
+        "약을 끊은 뒤에도 운동은 계속하셔도 돼요.",
+    ],
+)
+def test_v3_permission_after_stopping_fails(text: str) -> None:
+    assert "복용 중단 권유 표현" in find_forbidden(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "이 약을 중단한 뒤에도 혈압이 천천히 내려가는 작용이 나타날 수 있어요.",
+        # 허락 말이 다음 문장에 있으면 끊은 뒤 설명은 그대로 통과
+        "이 약을 중단한 뒤에도 혈압이 천천히 내려갈 수 있어요. 걷기 운동은 괜찮아요.",
+    ],
+)
+def test_v3_explanation_after_stopping_passes(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
 @pytest.mark.parametrize(
     ("text", "found"),
     [
