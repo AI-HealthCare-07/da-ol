@@ -184,6 +184,12 @@ def test_build_with_key_uses_settings(monkeypatch):
     assert c.model == config.LLM_MODEL
 
 
+def test_build_with_model_uses_given_model(monkeypatch):
+    """모델 비교 스크립트(이슈#72)는 설정과 다른 모델을 지정합니다."""
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-key-not-real")
+    assert build_llm_client("claude-sonnet-5-5").model == "claude-sonnet-5-5"
+
+
 def test_get_llm_client_returns_same_client(monkeypatch):
     """처방 인식·가이드 생성이 공유하는 LlmClient 인스턴스입니다(동시 호출 제한 공유, #183리뷰)."""
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-key-not-real")
