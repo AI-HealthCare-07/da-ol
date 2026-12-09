@@ -1,6 +1,7 @@
 """인식 결과 확인 표시 규칙 (명세서 6-2).
 
 - 먹는 약이 아닌 줄(is_oral: false)은 확정 때 빠지므로 복용 조건 확인(needs_confirm)을 요구하지 않음
+- 이름에 먹는 약이 아닌 게 확실한 말(연고·점안 등)이 있으면 매칭 결과와 상관없이 is_oral: false
 - 정·캡슐·포인데 1회 용량이 0.25 미만이거나 4 초과면 OCR이 숫자를 잘못 읽었을 수 있어 needs_check를 켬
 """
 
@@ -18,10 +19,10 @@ def apply(body: dict, base: dict) -> dict:
     return sp.apply_edits(base, req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date())
 
 
-def scan_drug(*, dose_text: str = "1정", is_oral: bool | None = True) -> sp.ScanDrug:
+def scan_drug(*, dose_text: str = "1정", is_oral: bool | None = True, name: str = "가상정") -> sp.ScanDrug:
     llm = sp.LlmDrug(
         line_ref="p1-l0",
-        drug_name="가상정",
+        drug_name=name,
         dose_text=dose_text,
         times_per_day=2,
         total_days=7,
@@ -29,7 +30,7 @@ def scan_drug(*, dose_text: str = "1정", is_oral: bool | None = True) -> sp.Sca
     )
     match = DrugMatch(status=MatchStatus.EXACT, drug_id=9, candidates=[])
     # OCR 줄이 있어야 원문 신뢰도로 칸을 만듦(줄이 없으면 '정리하면서 바뀐 칸'이라 항상 needs_check)
-    words = [sp.OcrWord(t, 0.99) for t in ("가상정", dose_text, "2", "7", "환부에", "바름")]
+    words = [sp.OcrWord(t, 0.99) for t in (name, dose_text, "2", "7", "환부에", "바름")]
     line = sp.make_line(1, 0, words)
     return sp.build_scan_drug(
         llm, line, 1, start_date=NOW.date(), match=match, is_oral=is_oral, instructions=FakeInstructions()
@@ -60,6 +61,47 @@ def test_edit_to_non_oral_and_back_updates_needs_confirm():
     back = apply({"drugs": [{"line_no": 2, "drug_id": 2210}]}, to_ointment)
     assert back["drugs"][1]["is_oral"] is True
     assert back["drugs"][1]["dosage"]["needs_confirm"] is True
+
+
+# ---------------------------------------------------------------------------
+# 이름에 확실한 말(NOT_ORAL_NAME_SURE) → is_oral: false (12/7 회의 안건 4, #195 리뷰)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("is_oral", [True, None])
+def test_sure_non_oral_name_is_not_oral(is_oral):
+    # 공공데이터에 먹는 약으로 잘못 들어갔거나(True) 매칭이 없어도(None) 이름으로 회색 처리
+    d = scan_drug(is_oral=is_oral, name="후시딘 연 고")
+    assert d.is_oral is False
+    assert d.dosage.needs_confirm is False
+
+
+def test_similar_oral_name_keeps_match_value():
+    assert scan_drug(is_oral=True, name="마스질정").is_oral is True
+
+
+def test_edit_name_to_non_oral_and_back():
+    # 2번 줄은 복용법이 사전에 없어 처음부터 확인 필요(needs_confirm=True). 먹는 약(2210)으로 매칭해 두고 시작
+    parsed = apply({"drugs": [{"line_no": 2, "drug_id": 2210}]}, parsed_after_job())
+    original = parsed["drugs"][1]
+    assert original["is_oral"] is True
+    assert original["dosage"]["needs_confirm"] is True
+
+    def edit_name(name: str, base: dict) -> dict:
+        req = ScanEditRequest.model_validate({"drugs": [{"line_no": 2, "drug_name": name}]})
+        lookup = run(sp.lookup_edit_drugs(FakeCatalog(), req, base))
+        return sp.apply_edits(base, req, drug_lookup=lookup, instructions=FakeInstructions(), today=NOW.date())
+
+    to_eye_drop = edit_name("가상점안액", parsed)
+    assert to_eye_drop["drugs"][1]["is_oral"] is False
+    assert to_eye_drop["drugs"][1]["dosage"]["needs_confirm"] is False  # 회색이라 확인 안 함
+
+    back = edit_name("가상캡슐 250mg", to_eye_drop)  # 이름을 다시 고치면 매칭된 약(2210)의 값으로
+    assert back["drugs"][1]["is_oral"] is True
+    assert back["drugs"][1]["dosage"]["needs_confirm"] is True  # 먹는 약으로 돌아오면 다시 확인 (#210 리뷰)
+
+
+def test_new_line_with_non_oral_name():
+    added = apply({"drugs": [{"drug_name": "가상패치"}]}, parsed_after_job())
+    assert added["drugs"][-1]["is_oral"] is False
 
 
 # ---------------------------------------------------------------------------

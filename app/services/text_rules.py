@@ -4,6 +4,7 @@ AI A 공용 함수 (API 명세서 6-4)
 - parse_dose_text(text): 1회 용량 글자 → {text, min, max, unit, parsed}
 - mask_text(text): 개인정보를 [주민번호]·[연락처]·[이메일]·[환자번호]·[면허번호]·[이름]으로 가림
 - normalize_drug_name(name): 약품명 매칭용 정규화 (OCR 매칭·GET /drugs·drugs 적재 공용)
+- has_sure_non_oral_word(name): 이름에 먹는 약이 아닌 게 확실한 말이 있는지 (처방 인식 is_oral·처방 저장 검사 공용)
 
 두 함수 모두 DB·외부 호출이 없는 순수 함수입니다. 같은 입력이면 항상 같은 결과입니다.
 """
@@ -277,3 +278,23 @@ def normalize_drug_name(name: str) -> str:
         s = _BRACKET_RE.sub("", s)
     s = re.sub(r"[()\[\]{}]", "", s)
     return re.sub(r"\s+", "", s)
+
+
+# ---------------------------------------------------------------------------
+# has_sure_non_oral_word — 먹는 약이 아닌 게 확실한 이름 (처방 인식·처방 저장 공용)
+# ---------------------------------------------------------------------------
+# 이름에 있으면 먹는 약이 아닌 게 확실한 말(12/2 회의 안건 5). 약 데이터 35,192개에서 먹는 약·모르는 약 이름에
+# 한 번도 안 나오는 말만 넣었어요. 크림·로션·외용·흡입·정주·질정 등은 먹는 약 이름에도 있어 뺐어요(예: 마스질정)
+NOT_ORAL_NAME_SURE = ("점안", "점이", "점비", "주사", "연고", "스프레이", "좌제", "좌약", "패치", "가글")
+
+
+def has_sure_non_oral_word(name: str) -> bool:
+    """이름에 먹는 약이 아닌 게 확실한 말이 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡히게 공백을 빼고 봅니다(#188 리뷰).
+
+    처방 인식은 이 말이 있으면 `is_oral: false`로 내려보내고(B-2 회색), 처방 저장은 422로 막습니다(12/7 회의 안건 4).
+
+    >>> has_sure_non_oral_word("후시딘 연 고"), has_sure_non_oral_word("다올정 10mg")
+    (True, False)
+    """
+    compact = "".join(name.split())
+    return any(word in compact for word in NOT_ORAL_NAME_SURE)

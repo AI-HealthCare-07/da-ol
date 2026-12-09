@@ -68,6 +68,7 @@ from app.services.text_rules import (
     apply_mask_spans,
     find_mask_spans,
     find_name_spans,
+    has_sure_non_oral_word,
     is_suspicious_dose,
     parse_dose_text,
 )
@@ -375,7 +376,10 @@ def build_scan_drug(
     is_oral: bool | None,
     instructions: InstructionParser,
 ) -> ScanDrug:
-    """약 한 줄의 칸을 만듭니다(동기·순수). 약품 매칭은 부르는 쪽에서 미리 해서 넘깁니다."""
+    """약 한 줄의 칸을 만듭니다(동기·순수). 약품 매칭은 부르는 쪽에서 미리 해서 넘깁니다.
+    is_oral은 매칭된 약의 drugs.is_oral이지만, 이름에 먹는 약이 아닌 게 확실한 말이 있으면 false입니다(6-2)."""
+    if has_sure_non_oral_word(llm.drug_name):
+        is_oral = False  # 확정 때 422가 나기 전에 B-2에서 회색으로 보여 주려고(12/7 회의 안건 4)
     name_field = build_field(llm.drug_name, line)
     name_span = _span_of(line, llm.drug_name) if line else None  # 약 이름 속 숫자(5mg)를 횟수로 잡지 않게
 
@@ -711,9 +715,17 @@ async def get_page_image(deps: Deps, scan_id: int, page_no: int, user_id: int) -
 # ---------------------------------------------------------------------------
 # PATCH /scans/{scan_id}
 # ---------------------------------------------------------------------------
-async def lookup_edit_drugs(catalog: DrugCatalog, req: ScanEditRequest) -> dict[int, tuple[str, bool | None]]:
-    """apply_edits()에 넘길 약 정보를 한 번에 조회합니다."""
-    ids = sorted({d.drug_id for d in (req.drugs or []) if d.drug_id is not None})
+async def lookup_edit_drugs(
+    catalog: DrugCatalog, req: ScanEditRequest, parsed: dict | None = None
+) -> dict[int, tuple[str, bool | None]]:
+    """apply_edits()에 넘길 약 정보를 한 번에 조회합니다.
+    이름만 고친 줄도 매칭된 약을 함께 조회합니다. 이름에서 '연고' 같은 말을 지우면 그 약의 is_oral로 되돌려야 해서요."""
+    ids = {d.drug_id for d in (req.drugs or []) if d.drug_id is not None}
+    name_edited = {d.line_no for d in (req.drugs or []) if d.line_no is not None and "drug_name" in d.model_fields_set}
+    for line in (parsed or {}).get("drugs", []):
+        if line["line_no"] in name_edited and line["match"]["drug_id"] is not None:
+            ids.add(line["match"]["drug_id"])
+    ids = sorted(ids)
     return await catalog.get_many(ids) if ids else {}
 
 
@@ -730,7 +742,7 @@ async def save_edits(
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
         require_owner(doc, user_id)
         require_ocr_done(doc)
-        drug_lookup = await lookup_edit_drugs(deps.catalog, req)
+        drug_lookup = await lookup_edit_drugs(deps.catalog, req, doc.parsed_result)
         edited = apply_edits(
             doc.parsed_result,
             req,
@@ -781,6 +793,17 @@ def _edit_match(drug: dict, drug_id: int | None, drug_lookup: dict[int, tuple[st
     return True
 
 
+def _refresh_name_oral(drug: dict, e: dict, drug_lookup: dict[int, tuple[str, bool | None]]) -> None:
+    """이름 규칙으로 is_oral을 다시 맞춤(6-2): 확실한 말이 있으면 false.
+    이름을 고쳐 그 말이 없어졌으면 매칭된 약의 drugs.is_oral(매칭이 없거나 후보면 null)로 되돌림."""
+    if has_sure_non_oral_word(drug["drug_name"]["value"] or ""):
+        drug["is_oral"] = False
+    elif "drug_name" in e and "drug_id" not in e:  # 약을 바꾼 경우는 _edit_match()가 이미 맞춤
+        match = drug["match"]
+        found = drug_lookup.get(match["drug_id"]) if match["status"] == MatchStatus.EXACT.value else None
+        drug["is_oral"] = found[1] if found else None
+
+
 def _edit_dose(drug: dict, text: str) -> None:
     """용량을 글자로 고침. 빈 글자("")는 회원이 칸을 비운 것 → 읽을 수 없는 용량과 같게 처리."""
     dose = parse_dose_text(text)
@@ -810,10 +833,10 @@ def _edit_dosage(drug: dict, edit: DosageEdit, path: str, errors: dict[str, str]
 def _refresh_rule_dosage(drug: dict, e: dict, start_date: date, instructions: InstructionParser) -> None:
     """사전으로 만든 복용 조건(parsed_by=rule)을 다시 맞춤. 회원이 고른 조건(user)은 건드리지 않음.
     - 1일 횟수가 바뀌면 회차 수가 바뀌므로 다시 만듦
-    - 약이 바뀌면 먹는 약 여부가 달라질 수 있으니 다시 만듦(needs_confirm 되돌리기)
+    - 약이나 이름이 바뀌면 먹는 약 여부가 달라질 수 있으니 다시 만듦(needs_confirm 되돌리기)
     - 먹는 약이 아니면 확정 때 빠지므로 복용 조건 확인을 요구하지 않음(6-2 is_oral 표)"""
     if "dosage" not in e and drug["dosage"]["parsed_by"] == ParsedBy.RULE.value:
-        if "times_per_day" in e or "drug_id" in e:
+        if "times_per_day" in e or "drug_id" in e or "drug_name" in e:
             drug["dosage"] = _rebuild_dosage(drug, drug["times_per_day"]["value"], start_date, instructions)
     if drug["is_oral"] is False:
         drug["dosage"] = {**drug["dosage"], "needs_confirm": False}
@@ -836,6 +859,7 @@ def _edit_drug(
     if "drug_id" in e and not _edit_match(drug, edit.drug_id, drug_lookup):
         errors[f"{path}.drug_id"] = "없는 약이에요. 다시 검색해 주세요"
         return
+    _refresh_name_oral(drug, e, drug_lookup)
     if edit.dose_per_time is not None:
         _edit_dose(drug, edit.dose_per_time.text)
     if "total_days" in e:
