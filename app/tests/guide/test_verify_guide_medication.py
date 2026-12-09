@@ -466,6 +466,8 @@ def test_v2_not_stop_advice_passes(text: str) -> None:
         "약을 끊은 뒤에도 상관없어요.",
         "약을 중단한 후에도 문제없어요.",
         "약을 끊은 뒤에도 운동은 계속하셔도 돼요.",
+        # 상의 설명("드실 때")이 같이 있어도 허락 말이 있으면 걸림 (#214 리뷰)
+        "약을 끊은 뒤에도 괜찮으니 다른 약을 드실 때에는 알려 주세요.",
     ],
 )
 def test_v3_permission_after_stopping_fails(text: str) -> None:
@@ -478,6 +480,8 @@ def test_v3_permission_after_stopping_fails(text: str) -> None:
         "이 약을 중단한 뒤에도 혈압이 천천히 내려가는 작용이 나타날 수 있어요.",
         # 허락 말이 다음 문장에 있으면 끊은 뒤 설명은 그대로 통과
         "이 약을 중단한 뒤에도 혈압이 천천히 내려갈 수 있어요. 걷기 운동은 괜찮아요.",
+        # 문장 끝이 '。'여도 다음 문장으로 보기 (#214 리뷰, check_full()의 문장 나누기와 같은 기준)
+        "이 약을 중단한 뒤에도 혈압이 천천히 내려갈 수 있어요。 걷기 운동은 괜찮아요.",
     ],
 )
 def test_v3_explanation_after_stopping_passes(text: str) -> None:
