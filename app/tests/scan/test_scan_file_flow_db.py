@@ -51,7 +51,8 @@ class ScanFileFlowDbTest(TestCase):
 
     async def upload(self) -> int:
         files = [UploadedFile("a.jpg", self.jpg), UploadedFile("b.pdf", self.pdf)]
-        scan = NewScan(self.user.id, DocType.PRESCRIPTION, timezone.now(), files, prepare_pages(files))
+        self.pages = prepare_pages(files)
+        scan = NewScan(self.user.id, DocType.PRESCRIPTION, timezone.now(), files, self.pages)
         doc = await start_scan(self.store, self.repo.create_scan, scan)
         return doc.scan_id
 
@@ -62,7 +63,8 @@ class ScanFileFlowDbTest(TestCase):
         assert [r.source_page_no for r in rows] == [1, 1, 2]
         assert rows[1].file_path == rows[2].file_path != rows[1].image_path  # PDF 원본은 페이지끼리 같은 경로
         assert len(self.stored()) == 4
-        assert await sp.get_page_image(self.deps, scan_id, 1, self.user.id) == (self.jpg, "image/jpeg")
+        # 사진은 EXIF를 지우며 다시 저장한 바이트가 저장·전송됨(#201). 원본 바이트가 아님
+        assert await sp.get_page_image(self.deps, scan_id, 1, self.user.id) == (self.pages[0].image, "image/jpeg")
         image, media_type = await sp.get_page_image(self.deps, scan_id, 3, self.user.id)
         assert media_type == "image/png" and image.startswith(b"\x89PNG")
         assert len(await self.repo.page_paths(scan_id)) == 4  # jpg + pdf 원본 + 그린 페이지 2 (중복 없이)
