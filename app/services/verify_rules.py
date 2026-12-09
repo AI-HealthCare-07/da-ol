@@ -42,21 +42,27 @@ _NOT_ADVICE = _NOT_FORBIDDING + _NOT_AFTER_STOPPING
 
 # 약·복용을 가리키는 말. "약을", "이 약은", "약도", "복용을" 처럼 조사가 붙어도 잡혀요.
 _DRUG = r"(?:약|복용|투약)(?:을|를|은|는|도|만)?\s*"
+# 약과 끊는 말 사이에 끼는 말. "복용을 즉시 중지하고", "드시는 것을 바로 멈추고" (#211 리뷰)
+_ADVERB = r"(?:(?:즉시|즉각|바로|곧바로|곧|잠시|일시|일단|당분간)\s*)?"
 _STOP_WORD = r"(?:중단|중지|끊|멈추|멈춰|그만)"
 
 # 복용 금지 단정: "드시면 안 되", "복용하면 안 되", "사용할 수 없어요" (#171 리뷰). 앞에 '약'이 없어도 잡아요
 _MUST_NOT_TAKE = re.compile(r"(?:드시|먹으|복용하|사용하|투여하)(?:시)?면\s*안\s*(?:돼|되|됩)")
 _CANNOT_TAKE = re.compile(r"(?:드실|먹을|복용할|사용할|투여할)\s*수\s*(?:없|가\s*없)")
 # 바로 앞이 술이면 술 이야기라 빼요(#208). 예: "술을 많이 드시면 안 되고". "술과 함께 드시면 안 돼요"는 약 이야기라 걸려요
-_ALCOHOL_BEFORE = re.compile(r"술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
+# 앞에 한글이 붙은 "수술·기술"은 술이 아니라 빼지 않아요(#211 리뷰)
+_ALCOHOL_BEFORE = re.compile(r"(?<![가-힣])술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
 _SKIP_AFTER_ALCOHOL = (_MUST_NOT_TAKE, _CANNOT_TAKE)
 
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # 복용 중단: "약을 드시지 마세요", "끊으세요", "중단하세요", "거르세요", "피하세요"
     (STOP_ADVICE, re.compile(_DRUG + r"(?:드시|먹|복용하|사용하|투여하|드)지\s*(?:마|말)")),
-    (STOP_ADVICE, re.compile(_DRUG + r"(?:중단|중지|끊|멈추|멈춰|그만|거르|걸러|건너뛰|빼)" + _NOT_ADVICE)),
+    (STOP_ADVICE, re.compile(_DRUG + _ADVERB + r"(?:중단|중지|끊|멈추|멈춰|그만|거르|걸러|건너뛰|빼)" + _NOT_ADVICE)),
     # "약 드시는 것을 멈추고", "드시는 것을 멈추고"처럼 '~는 것을' 사이에 낀 말 (#208)
-    (STOP_ADVICE, re.compile(r"(?:드시|먹|복용하|사용하)는\s*(?:것|걸)(?:을|은|도)?\s*" + _STOP_WORD + _NOT_ADVICE)),
+    (
+        STOP_ADVICE,
+        re.compile(r"(?:드시|먹|복용하|사용하)는\s*(?:것|걸)(?:을|은|도)?\s*" + _ADVERB + _STOP_WORD + _NOT_ADVICE),
+    ),
     # "중단 여부를 상의해 주세요" (#208). "복용 중단 여부"는 위 패턴에서 이미 걸려요
     (STOP_ADVICE, re.compile(r"(?:중단|중지)\s*여부")),
     (STOP_ADVICE, re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)),
