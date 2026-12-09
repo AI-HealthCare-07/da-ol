@@ -137,11 +137,15 @@ reviews:
   # 자동 리뷰 트리거 설정
   # ---------------------------------------------------------------- #
   auto_review:
-    # false: PR이 생성돼도 자동으로 리뷰하지 않고,
-    # PR 코멘트에 `@coderabbitai review`를 입력하면 리뷰를 시작합니다.
-    enabled: false
-    # 이미 리뷰가 진행된 PR에 새로운 커밋이 추가될 때, 변경된 부분에 대해서만 자동으로 리뷰를 진행할지 여부입니다.
-    auto_incremental_review: false
+    # PR이 생성되면 자동으로 리뷰합니다.
+    enabled: true
+    # Draft PR은 리뷰하지 않고, Ready for review로 바뀌면 리뷰합니다(팀 규칙 6장).
+    drafts: false
+    # 이미 리뷰한 PR에 커밋이 추가되면, 새로 바뀐 부분만 다시 리뷰합니다.
+    auto_incremental_review: true
+    # 리뷰할 PR의 대상 브랜치입니다.
+    base_branches:
+      - "dev"
 
 # ---------------------------------------------------------------- #
 # 채팅 기능 설정
