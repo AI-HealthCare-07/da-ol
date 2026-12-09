@@ -8,7 +8,6 @@ from app.services.prescription_service import (
     calculate_schedule,
     end_date_of,
     fill_default_meals,
-    has_sure_non_oral_word,
     validate_drug_input,
 )
 
@@ -194,10 +193,3 @@ def test_oral_names_with_similar_words_are_kept():
     """먹는 약 이름에도 나오는 말(질정·흡입·크림 등)은 막지 않음. 예: 마스질정은 클레마스틴 알약."""
     for name in ("마스질정", "스피리바흡입용캡슐", "다올정 10mg"):
         assert "drugs[0].drug_name" not in validate_drug_input(manual_drug(drug_name=name), index=0, manual=True)
-
-
-def test_has_sure_non_oral_word_ignores_spaces():
-    """OCR이 단어 안에 공백을 넣어 읽어도 잡음(#188 채민님 리뷰)."""
-    assert has_sure_non_oral_word("후시딘 연 고")
-    assert has_sure_non_oral_word("점 안 액")
-    assert not has_sure_non_oral_word("다올정 10mg")
