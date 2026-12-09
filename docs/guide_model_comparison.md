@@ -59,6 +59,10 @@ LLM 클라이언트는 앱 전체에 하나(`get_llm_client()`, 모델 `LLM_MODE
 | --- | --- | --- | --- | --- |
 | 2026-12-08 | `guide_medication_v1` | Haiku | 3 / 15 / 0 | `docs/guide_model_runs/2026-12-08_guide_medication_v1.md` |
 | 2026-12-08 | `guide_medication_v1` | Sonnet | 12 / 6 / 0 | `docs/guide_model_runs/2026-12-08_guide_medication_v1.md` |
+| 2026-12-09 | `guide_medication_v1` (`verify_rules_v3` 재검증) | Haiku | 2 / 16 / 0 | `docs/guide_model_runs/2026-12-08_guide_medication_v1_replay_2026-12-09.md` |
+| 2026-12-09 | `guide_medication_v1` (`verify_rules_v3` 재검증) | Sonnet | 14 / 4 / 0 | `docs/guide_model_runs/2026-12-08_guide_medication_v1_replay_2026-12-09.md` |
+
+12/09 재검증은 12/08 저장 문장을 `--replay`로 v3 규칙(#211 v2 + #213)에 다시 넣은 결과이며 Claude는 다시 부르지 않았습니다. 사유별로 중단·변경 권유는 Haiku 40·Sonnet 0, 처방에 없는 약 이름은 Haiku 28·Sonnet 4로 v2(#211)와 같습니다.
 
 프롬프트를 새 버전(`_v2`)으로 변경하면 같은 스크립트를 재실행하고, 해당 표에 결과를 추가합니다.
 
