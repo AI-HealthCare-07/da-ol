@@ -128,10 +128,30 @@ ssh -i ~/.ssh/${ssh_key_file} ubuntu@${ec2_ip} \
   echo "Docker login"
   docker login -u "$DOCKER_USERNAME" -p "$DOCKER_PAT"
 
-  echo "Deploying services: $DEPLOY_SERVICES"
+echo "Deploying services: $DEPLOY_SERVICES"
   docker compose pull $DEPLOY_SERVICES
   docker compose up -d
   docker compose exec -T fastapi uv run --no-sync aerich upgrade
+  docker compose exec -T fastapi uv run --no-sync python -c "
+import asyncio, sys
+from tortoise import Tortoise
+from app.core import config
+from app.core.db.databases import TORTOISE_ORM
+from app.core.llm.prompts import PromptMismatch, register_prompts
+
+async def main():
+    await Tortoise.init(config=TORTOISE_ORM)
+    try:
+        created = await register_prompts(config.LLM_MODEL)
+        print('Prompts registered:', ', '.join(created) if created else 'none (already up to date)')
+    except PromptMismatch as e:
+        print(f'Prompt registration failed: {e}', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        await Tortoise.close_connections()
+
+asyncio.run(main())
+"
 
   docker image prune -af
 EOF
