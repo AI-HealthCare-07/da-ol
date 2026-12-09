@@ -29,7 +29,7 @@ import {
 //   고를 복용 조건이 남으면 이 화면에서 이어서 고른 뒤 홈으로
 // - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알립니다(#121). 확정은 막지 않습니다
 // - 매칭 없는 약은 B-1-3과 같은 약 검색으로 직접 고르고, [+ 약 추가하기]도 같은 검색으로 새 줄을 넣습니다
-// - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량만 다르면 처방전 확인 안내만 합니다
+// - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량이나 복용 시각만 다르면 처방전 확인 안내만 합니다
 // - 문서 종류를 다시 고르면 고친 내용이 사라져서 먼저 묻습니다(명세 6장 PATCH ②)
 // - [확인 및 저장] 전에 건강 프로필이 없으면 먼저 묻습니다(직접 입력과 같은 팝업)
 
@@ -88,14 +88,21 @@ const nonOral = (d: Draft) => d.src.is_oral === false;
 const saved = (d: Draft) => !d.removed && !nonOral(d);
 
 // 같은 약 줄 찾기(REQ-OCR-004 비고, 와이어프레임 B-2 예외). 자동으로 합치지 않고 안내만 합니다.
-// - 이름, 용량, 횟수, 일수가 모두 같으면 뒤쪽 줄에 "두 번 읽혔어요"
+// - 이름, 용량, 횟수, 일수, 복용 회차(끼니·식전후·분), 필요시 여부가 모두 같으면 뒤쪽 줄에 "두 번 읽혔어요"
 // - 같은 약인데 용량만 다르면 해당 줄 모두에 "용량만 다르게"
+// - 같은 약인데 복용 시각만 다르면(처방전에 아침 식후·취침 전처럼 나눠 적은 경우) 해당 줄 모두에 "복용 시각만 다르게".
+//   합치면 한쪽 복용 시각이 사라지므로 합치기를 권하지 않습니다(#203 리뷰)
+// - 둘 다 연결된 약이면 약 번호로, 하나라도 연결이 없으면 이름으로 비교합니다. OCR이 띄어쓰기를 다르게 읽을 수 있어 공백은 무시합니다
+const nameKey = (d: Draft) => d.name.replace(/\s/g, "");
 const sameDrug = (a: Draft, b: Draft) =>
-  a.drugId !== null && b.drugId !== null ? a.drugId === b.drugId : a.name.trim() !== "" && a.name.trim() === b.name.trim();
+  a.drugId !== null && b.drugId !== null ? a.drugId === b.drugId : nameKey(a) !== "" && nameKey(a) === nameKey(b);
+const doseKey = (d: Draft) => JSON.stringify(d.doses.map((x) => [x.meal, x.timing, x.offset_min]));
+const sameSchedule = (a: Draft, b: Draft) => a.asNeeded === b.asNeeded && doseKey(a) === doseKey(b);
 
-function findSameDrugs(list:Draft[]) {
+function findSameDrugs(list: Draft[]) {
   const twice = new Set<number>(); // 앞에 똑같은 줄이 있는 줄의 key
   const doseDiff = new Set<number>(); // 같은 약인데 용량이 다른 줄의 key
+  const timeDiff = new Set<number>(); // 같은 약인데 복용 시각만 다른 줄의 key
   list.forEach((d, i) => {
     for (const e of list.slice(0, i)) {
       if (!sameDrug(d, e)) continue;
@@ -103,11 +110,16 @@ function findSameDrugs(list:Draft[]) {
         doseDiff.add(d.key);
         doseDiff.add(e.key);
       } else if (d.times === e.times && d.days === e.days) {
-        twice.add(d.key);
+        if (sameSchedule(d, e)) {
+          twice.add(d.key);
+        } else {
+          timeDiff.add(d.key);
+          timeDiff.add(e.key);
+        }
       }
     }
   });
-  return { twice, doseDiff };
+  return { twice, doseDiff, timeDiff };
 }
 
 /** 식전·식후의 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
@@ -246,7 +258,7 @@ export default function ScanReviewForm({
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
   const toSave = drugs.filter(saved);
-  const { twice, doseDiff } = findSameDrugs(toSave);
+  const { twice, doseDiff, timeDiff } = findSameDrugs(toSave);
   const errors = Object.fromEntries(drugs.map((d) => [d.key, saved(d) ? validate(d) : []]));
   const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
@@ -376,6 +388,11 @@ export default function ScanReviewForm({
                 같은 약이 용량만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
               </p>
             )}
+            {timeDiff.has(d.key) && (
+              <p className="mt-4 rounded-xl bg-whitegold-light px-4 py-3 text-[15px] font-bold text-sun-ink">
+                같은 약이 복용 시각만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
+              </p>
+            )}
             <DrugCard draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
           </Fragment>
         ))}
@@ -423,22 +440,43 @@ function readDismissed(scanId: number): Set<number> {
 }
 
 // 문서 종류 다시 고르기(명세 6장 PATCH ②). OCR은 다시 하지 않고 정리만 다시 하며, 그동안 고친 값은 지워져서 먼저 묻습니다.
+// 묻는 창은 브라우저 기본 창 대신 건강 프로필 팝업(ProfilePrompt)과 같은 모양의 앱 안 팝업입니다(#203 리뷰)
 function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: DocType) => void }) {
+  const [asking, setAsking] = useState(false);
   const label = (d: DocType) => (d === "pill_envelope" ? "약봉투" : "처방전");
   const other: DocType = docType === "pill_envelope" ? "prescription" : "pill_envelope";
-
-  const ask = () => {
-    if (window.confirm(`${label(other)}(으)로 다시 읽을까요?\n지금까지 고친 내용은 사라져요.`)) onChange(other);
-  };
 
   return (
     <div className="mt-4 flex items-center justify-between rounded-xl bg-white px-4 py-3">
       <p className="text-[15px]">
         읽은 문서: <span className="font-bold">{label(docType)}</span>
       </p>
-      <button type="button" onClick={ask} className="tap text-[15px] text-leaf underline">
+      <button type="button" onClick={() => setAsking(true)} className="tap text-[15px] text-leaf underline">
         {label(other)}(으)로 다시 읽기
       </button>
+      {asking && (
+        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsking(false)}>
+          <div className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold">{label(other)}(으)로 다시 읽을까요?</h2>
+            <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
+            <div className="mt-6 grid gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAsking(false);
+                  onChange(other);
+                }}
+                className="tap rounded-xl bg-leaf py-3 text-lg font-bold text-white"
+              >
+                다시 읽기
+              </button>
+              <button type="button" onClick={() => setAsking(false)} className="tap rounded-xl bg-[#efe9de] py-3 text-lg font-bold">
+                그대로 둘게요
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -470,7 +508,7 @@ function TwiceBanner({ onMerge, onKeep }: { onMerge: () => void; onKeep: () => v
   return (
     <div className="mt-4 rounded-2xl border-[1.5px] border-sun bg-whitegold-light p-4">
       <p className="font-bold">같은 약이 두 번 읽혔어요. 하나로 합칠까요?</p>
-      <p className="mt-1 text-[14px] text-ink-sub">아래 약이 위에 있는 약과 이름·용량·횟수·일수가 모두 같아요</p>
+      <p className="mt-1 text-[14px] text-ink-sub">아래 약이 위에 있는 약과 이름·용량·횟수·일수·복용 시각이 모두 같아요</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" onClick={onMerge} className="tap rounded-xl bg-leaf font-bold text-white">
           하나로 합치기
