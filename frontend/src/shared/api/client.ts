@@ -71,7 +71,9 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export async function api<T>(path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
+// 토큰을 붙이고, 401이면 재발급 후 한 번 더 보내고, 실패 응답은 ApiError로 던집니다.
+// 본문은 읽지 않고 응답을 그대로 돌려줍니다(읽는 방법은 api·apiStream이 정함).
+async function request(path: string, opts: RequestOptions = {}, retried = false): Promise<Response> {
   const { method = "GET", body, auth = true, signal } = opts;
   const headers: Record<string, string> = {};
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -92,13 +94,23 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
       onSessionExpired();
       throw new ApiError(401, { code: "REFRESH_TOKEN_EXPIRED", message: "로그인이 만료되었습니다" });
     }
-    return api<T>(path, opts, true);
+    return request(path, opts, true);
   }
   if (!res.ok) {
     const err = await toApiError(res);
     if (err.code === "PROFILE_REQUIRED") onProfileRequired();
     throw err;
   }
+  return res;
+}
+
+export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const res = await request(path, opts);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+// SSE처럼 본문을 조금씩 읽어야 할 때 씁니다(명세 7-6 챗봇).
+export function apiStream(path: string, opts: RequestOptions = {}): Promise<Response> {
+  return request(path, opts);
 }
