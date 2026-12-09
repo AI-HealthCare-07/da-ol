@@ -18,6 +18,7 @@ DB·외부 호출이 없는 순수 함수입니다. 라우터는 UploadError를 
 from __future__ import annotations
 
 import io
+import threading
 import warnings
 from dataclasses import dataclass
 from typing import Protocol
@@ -38,6 +39,10 @@ MAX_IMAGE_PIXELS = 40_000_000
 _PDFIUM_PASSWORD_ERROR = 4  # FPDF_ERR_PASSWORD
 # 메타데이터를 지우며 다시 저장할 때 JPEG 품질. 95면 글자 가장자리가 원본과 눈으로 구분되지 않음(#201)
 JPEG_QUALITY = 95
+# 사진을 픽셀로 풀어 다시 저장하는 일은 프로세스 안에서 한 번에 한 장만(#201 리뷰).
+# 업로드는 run_in_threadpool에서 돌고 Pillow는 풀기·압축 중 GIL을 놓아서, 제한이 없으면 동시 요청 수만큼 겹침
+# (아이폰 원본 1장 약 +190 MiB, 동시 5개 +936 MiB. docs/memory_measurement.md 3-5). Dockerfile의 MALLOC_ARENA_MAX와 같이 씀
+_REENCODE_LIMIT = threading.BoundedSemaphore(1)
 
 MIME_BY_KIND = {"jpg": "image/jpeg", "png": "image/png", "pdf": "application/pdf"}
 
@@ -154,16 +159,17 @@ def _strip_metadata(data: bytes, kind: str, index: int) -> bytes:
     """사진을 방향대로 세우고 EXIF·글자 정보 없이 다시 저장합니다. 색 정보(ICC)만 남깁니다.
 
     Pillow는 save()에 exif=를 넘기지 않으면 EXIF를 쓰지 않습니다. PNG의 tEXt 같은 글자 묶음도 pnginfo=를
-    넘기지 않으면 빠집니다. 열기·크기 검사는 _check_image에서 이미 했습니다.
+    넘기지 않으면 빠집니다. 다만 JPEG 주석(COM)은 원본 것을 다시 쓰므로 comment=b""로 막습니다.
+    열기·크기 검사는 _check_image에서 이미 했습니다.
     """
     try:
-        with Image.open(io.BytesIO(data)) as img:
+        with _REENCODE_LIMIT, Image.open(io.BytesIO(data)) as img:
             icc = img.info.get("icc_profile")
             # 방향 정보대로 픽셀을 돌림. in_place: 방향이 1(그대로)이면 복사본을 만들지 않아 메모리를 아낌
             ImageOps.exif_transpose(img, in_place=True)
             buf = io.BytesIO()
             if kind == "jpg":
-                img.save(buf, "JPEG", quality=JPEG_QUALITY, icc_profile=icc)
+                img.save(buf, "JPEG", quality=JPEG_QUALITY, icc_profile=icc, comment=b"")
             else:
                 img.save(buf, "PNG", icc_profile=icc)
             return buf.getvalue()

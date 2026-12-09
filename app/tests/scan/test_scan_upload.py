@@ -104,15 +104,63 @@ def assert_no_metadata(image: bytes) -> None:
         assert "exif" not in img.info
 
 
+def is_red(rgb) -> bool:
+    return rgb[0] > 200 and rgb[1] < 80
+
+
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
-def test_photo_exif_removed_and_turned_upright(fmt):
-    (page,) = prepare_pages([f(photo_with_exif(fmt))])
+@pytest.mark.parametrize(
+    "orientation, size, red_at",
+    [
+        # 방향 정보를 지웠으니 픽셀을 먼저 세워 둬야 함. exif_transpose를 빼면 120×80 그대로라 실패
+        (6, (80, 120), (75, 2)),  # 시계 방향 90°(아이폰 세로 사진): 왼쪽 위 빨간 점이 오른쪽 위로
+        (3, (120, 80), (115, 75)),  # 180°(사진 앱에서 돌려 편집, #198 _edit_exif3): 오른쪽 아래로
+        (8, (80, 120), (2, 115)),  # 반시계 방향 90°(#198 _edit_exif8): 왼쪽 아래로
+    ],
+)
+def test_photo_exif_removed_and_turned_upright(fmt, orientation, size, red_at):
+    (page,) = prepare_pages([f(photo_with_exif(fmt, orientation))])
     assert_no_metadata(page.image)
     with Image.open(io.BytesIO(page.image)) as img:
-        # 방향 정보를 지웠으니 픽셀을 먼저 세워 둬야 함: 가로·세로가 바뀜(exif_transpose를 빼면 120×80 그대로)
-        assert img.size == (80, 120)
-        # 방향 6 = 시계 방향 90°: 왼쪽 위 빨간 점이 오른쪽 위로 감
-        assert img.convert("RGB").getpixel((75, 2))[0] > 200 and img.convert("RGB").getpixel((2, 2))[1] > 200
+        rgb = img.convert("RGB")
+        assert img.size == size
+        assert is_red(rgb.getpixel(red_at)) and not is_red(rgb.getpixel((2, 2)))
+
+
+def test_jpeg_comment_removed():
+    # Pillow는 comment=를 안 넘기면 원본 JPEG 주석(COM)을 새 파일에 다시 씀. 주석에도 위치가 들어갈 수 있음
+    (page,) = prepare_pages([f(photo_with_exif("JPEG", comment=b"GPS 37.56 126.97"))])
+    assert b"GPS 37.56" not in page.image
+    with Image.open(io.BytesIO(page.image)) as img:
+        assert not img.info.get("comment")
+
+
+def test_reencode_one_photo_at_a_time(monkeypatch):
+    # 업로드는 run_in_threadpool에서 돌아 요청마다 스레드가 다름. 사진 다시 저장은 프로세스 안에서 한 번에 한 장만(#201 리뷰)
+    import threading
+    import time
+
+    real = su.ImageOps.exif_transpose
+    running, peak, lock = 0, 0, threading.Lock()
+
+    def slow_transpose(img, **kw):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return real(img, **kw)
+
+    monkeypatch.setattr(su.ImageOps, "exif_transpose", slow_transpose)
+    data = photo_with_exif("JPEG")
+    threads = [threading.Thread(target=prepare_pages, args=([f(data)],)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert peak == 1
 
 
 def test_photo_without_orientation_keeps_size_and_drops_exif():

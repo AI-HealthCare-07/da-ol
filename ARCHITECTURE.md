@@ -160,7 +160,8 @@ flowchart LR
   - 색 정보(ICC, 아이폰은 Display P3)는 위치가 없고, 빠지면 확인 화면 사진 색이 바래서 남깁니다.
   - `file_hash`·`file_size_bytes`는 **받은 원본 바이트 기준**입니다. Pillow 버전·저장 설정이 바뀌어도 같은 사진이 같은 해시가 되어야 같은 사진 다시 올리기 감지(2차)에 쓸 수 있기 때문입니다. 해시는 DB에만 있고 원본 바이트는 저장하지 않습니다.
   - 정확도: OCR 측정 4-5에서 "세운 픽셀 + EXIF 없음" 사진은 정면 사진과 같은 결과였습니다(`docs/ocr_field_accuracy.md`).
-  - 비용: 사진을 픽셀로 풀어 다시 압축하므로 `POST /scans` 요청 안에서 아이폰 원본 1장에 약 0.3초, 프로세스 메모리 약 +200 MiB를 씁니다(`docs/memory_measurement.md` 3-5).
+  - 비용: 사진을 픽셀로 풀어 다시 압축하므로 `POST /scans` 요청 안에서 아이폰 원본 1장에 약 0.3초, 약 +190 MiB를 씁니다. 업로드는 스레드에서 돌아 동시 요청 수만큼 겹쳐서(동시 5개 +936 MiB), **프로세스 안에서 한 번에 1장만** 다시 저장하고 `app/Dockerfile`에 `MALLOC_ARENA_MAX=2`를 둡니다. 그러면 동시 요청 수와 상관없이 프로세스당 최대 약 +375 MiB이고, 동시 요청은 차례로 처리됩니다(동시 10개면 약 3.6초, `docs/memory_measurement.md` 3-5).
+  - JPEG 주석(COM)은 Pillow가 원본 것을 다시 쓰므로 `comment=b""`로 따로 지웁니다.
 - **알려진 한계**: `User.name`이 NULL인 회원(추가 정보 입력 전)이나 회원과 다른 이름(가족 처방), OCR이 잘못 읽은 이름(`김다울`)은 이름표가 없으면 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
 - '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
