@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
+import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { todayKST } from "@/shared/lib/date";
 import {
@@ -10,6 +12,7 @@ import {
   fetchPageImage,
   type ConfirmDrug,
   type ConfirmResult,
+  type DocType,
   type DosePerTime,
   type PossiblyMissing,
   type ScanDone,
@@ -25,8 +28,10 @@ import {
 // - [확인 및 저장] 전에는 처방도 시간표도 만들지 않습니다(AGENTS 7장). 저장하면 홈으로,
 //   고를 복용 조건이 남으면 이 화면에서 이어서 고른 뒤 홈으로
 // - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알립니다(#121). 확정은 막지 않습니다
-// 아직 없는 것(다음 작업): [+ 약 추가하기], 매칭 없는 약 검색, 같은 약 합치기 안내,
-//   저장 전 건강 프로필 팝업
+// - 매칭 없는 약은 B-1-3과 같은 약 검색으로 직접 고르고, [+ 약 추가하기]도 같은 검색으로 새 줄을 넣습니다
+// - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량이나 복용 시각만 다르면 처방전 확인 안내만 합니다
+// - 문서 종류를 다시 고르면 고친 내용이 사라져서 먼저 묻습니다(명세 6장 PATCH ②)
+// - [확인 및 저장] 전에 건강 프로필이 없으면 먼저 묻습니다(직접 입력과 같은 팝업)
 
 type Timing = (typeof ALLOWED_TIMINGS)[number];
 const MEALS: { value: ScanMeal; label: string }[] = [
@@ -82,6 +87,41 @@ function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
 const nonOral = (d: Draft) => d.src.is_oral === false;
 const saved = (d: Draft) => !d.removed && !nonOral(d);
 
+// 같은 약 줄 찾기(REQ-OCR-004 비고, 와이어프레임 B-2 예외). 자동으로 합치지 않고 안내만 합니다.
+// - 이름, 용량, 횟수, 일수, 복용 회차(끼니·식전후·분), 필요시 여부가 모두 같으면 뒤쪽 줄에 "두 번 읽혔어요"
+// - 같은 약인데 용량만 다르면 해당 줄 모두에 "용량만 다르게"
+// - 같은 약인데 복용 시각만 다르면(처방전에 아침 식후·취침 전처럼 나눠 적은 경우) 해당 줄 모두에 "복용 시각만 다르게".
+//   합치면 한쪽 복용 시각이 사라지므로 합치기를 권하지 않습니다(#203 리뷰)
+// - 둘 다 연결된 약이면 약 번호로, 하나라도 연결이 없으면 이름으로 비교합니다. OCR이 띄어쓰기를 다르게 읽을 수 있어 공백은 무시합니다
+const nameKey = (d: Draft) => d.name.replace(/\s/g, "");
+const sameDrug = (a: Draft, b: Draft) =>
+  a.drugId !== null && b.drugId !== null ? a.drugId === b.drugId : nameKey(a) !== "" && nameKey(a) === nameKey(b);
+const doseKey = (d: Draft) => JSON.stringify(d.doses.map((x) => [x.meal, x.timing, x.offset_min]));
+const sameSchedule = (a: Draft, b: Draft) => a.asNeeded === b.asNeeded && doseKey(a) === doseKey(b);
+
+function findSameDrugs(list: Draft[]) {
+  const twice = new Set<number>(); // 앞에 똑같은 줄이 있는 줄의 key
+  const doseDiff = new Set<number>(); // 같은 약인데 용량이 다른 줄의 key
+  const timeDiff = new Set<number>(); // 같은 약인데 복용 시각만 다른 줄의 key
+  list.forEach((d, i) => {
+    for (const e of list.slice(0, i)) {
+      if (!sameDrug(d, e)) continue;
+      if (d.doseText.trim() !== e.doseText.trim()) {
+        doseDiff.add(d.key);
+        doseDiff.add(e.key);
+      } else if (d.times === e.times && d.days === e.days) {
+        if (sameSchedule(d, e)) {
+          twice.add(d.key);
+        } else {
+          timeDiff.add(d.key);
+          timeDiff.add(e.key);
+        }
+      }
+    }
+  });
+  return { twice, doseDiff, timeDiff };
+}
+
 /** 식전·식후의 빈 분 칸을 30분으로 채웁니다(복용 조건 고르기·직접 입력과 같음).
  *  손대지 않은 회차이고 서버가 확인 필요(needs_confirm)로 보낸 줄은 받은 값 그대로: '식후 2시간'처럼 서버가 일부러 비워 둔 분을
  *  30으로 바꾸지 않습니다(저장 전 validate에서 막음). 확인 필요가 아닌데 분이 빈 줄은 #191 이전 사전(v2)의 '아침 식후'라 30으로 채웁니다(#192 리뷰). */
@@ -131,15 +171,32 @@ function toConfirm(d: Draft): ConfirmDrug {
   };
 }
 
-export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan: ScanDone }) {
+export default function ScanReviewForm({
+  scanId,
+  scan,
+  onChangeDocType,
+}: {
+  scanId: number;
+  scan: ScanDone;
+  onChangeDocType: (docType: DocType) => void;
+}) {
   const navigate = useNavigate();
   const [hospital, setHospital] = useState(scan.hospital_name.value ?? "");
   const [prescribedDate, setPrescribedDate] = useState(scan.prescribed_date.value ?? "");
   const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map(toDraft));
   const [missing, setMissing] = useState<PossiblyMissing[]>(scan.possibly_missing ?? []);
   const [dismissed, setDismissed] = useState<Set<number>>(() => readDismissed(scanId));
-  const [adding, setAdding] = useState<number | null>(null); // 추가 중인 drug_id
+  const [adding, setAdding] = useState(false); // 약 한 줄을 서버에 추가하는 중
+  const [picking, setPicking] = useState(false); // [+ 약 추가하기] 검색창이 열렸는지
+  const pickRef = useRef<HTMLElement>(null); // [+ 약 추가하기] 검색 상자
+
+  // 검색 상자가 열리면 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않고 검색 결과 자리가 보이게
+  useEffect(() => {
+    if (picking) pickRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [picking]);
+
   const [focusKey, setFocusKey] = useState<number | null>(null); // 새로 추가한 줄의 용량 칸으로 이동
+  const [keepBoth, setKeepBoth] = useState<Set<number>>(() => new Set()); //[따로 둘게요]를 누른 줄
 
   useEffect(() => {
     if (focusKey === null) return;
@@ -151,25 +208,33 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
 
   const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
 
-  /** [이 약 추가하기]: 새 줄을 서버에 저장하고, 응답으로 목록을 다시 그립니다. 화면에서 이미 고친 줄은 그대로 둡니다 */
-  const addMissing = async (m: PossiblyMissing) => {
-    setAdding(m.drug_id);
+  /** 약 한 줄 추가: 새 줄을 서버에 저장하고(명세 6장 PATCH, line_no 없이 보내면 새 줄), 응답에서 새 줄만 목록에 붙입니다
+   * 화면에서 이미 고친 줄은 그대로 둡니다. 빠진 약 [이 약 추가하기]와 [+ 약 추가하기]가 같이 씁니다 */
+  const addDrug = async (drugName: string, drugId: number | null): Promise<boolean> => {
+    setAdding(true);
     setFormError("");
     try {
-      const res = await editScanDrugs(scanId, [{ drug_name: m.drug_name, drug_id: m.drug_id }]);
+      const res = await editScanDrugs(scanId, [{ drug_name: drugName, drug_id: drugId }]);
       const known = new Set(drugs.map((d) => d.key));
       // 회원이 고른 약이라 후보 상태여도 그 약으로 둡니다(명세 6-2: [이 약 추가하기]에 drug_id를 미리 채움)
       const added = res.drugs
         .filter((d) => !known.has(d.line_no))
-        .map((d) => ({ ...toDraft(d), name: d.drug_name.value || m.drug_name, drugId: d.match.drug_id ?? m.drug_id }));
+        .map((d) => ({ ...toDraft(d), name: d.drug_name.value || drugName, drugId: d.match.drug_id ?? drugId }));
       setDrugs((list) => [...list, ...added]);
       setMissing(res.possibly_missing ?? []); // 같은 약을 넣었으면 응답에서 알림이 빠짐
       if (added[0]) setFocusKey(added[0].key);
+      return true;
     } catch (e) {
       setFormError(e instanceof ApiError ? e.message : "약을 추가하지 못했어요. 다시 시도해 주세요");
+      return false;
     } finally {
-      setAdding(null);
+      setAdding(false);
     }
+  };
+
+  // [+ 약 추가하기]에서 검색해 고른 약. 추가에 성공하면 검색창을 닫습니다
+  const addPicked = async (p: PickedDrug) => {
+    if (await addDrug(p.drug_name, p.drug_id)) setPicking(false);
   };
 
   /** [괜찮아요]: 서버에 보내지 않고 이 화면에서만 닫습니다. 새로고침해도 다시 뜨지 않게 sessionStorage에 기억 */
@@ -187,17 +252,31 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   const [formError, setFormError] = useState("");
   // 확정 뒤에도 고를 복용 조건이 남으면 홈으로 가지 않고 이어서 고르기(명세 6장 확정 API 비고, 와이어프레임 B-2)
   const [toPick, setToPick] = useState<ConfirmResult["conditions_to_confirm"] | null>(null);
+  const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
+  const { me } = useAuth();
 
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
   const toSave = drugs.filter(saved);
+  const { twice, doseDiff, timeDiff } = findSameDrugs(toSave);
   const errors = Object.fromEntries(drugs.map((d) => [d.key, saved(d) ? validate(d) : []]));
   const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
   const canSave = !saving && !blockReason;
 
+  /** [확인 및 저장]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장(직접 입력과 같음) */
+  const onSaveClick = async() => {
+    if (!canSave) return;
+    if (await needsProfilePrompt()) {
+      setProfileStep("ask");
+      return;
+    }
+    await submit();
+  }
+
   const submit = async () => {
     if (!canSave) return;
+    setProfileStep(null);
     setSaving(true);
     setServerErrors({});
     setFormError("");
@@ -275,8 +354,9 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
   }
 
   return (
-    <div className="px-5 pt-2 pb-36">
+    <div className={`px-5 pt-2 ${picking ? "pb-[75vh]" : "pb-36"}`}>
       <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} />
+      <DocTypeRow docType={scan.doc_type ?? "prescription"} onChange={onChangeDocType} />
 
       {/* 기본 정보 */}
       <section className="mt-5 grid grid-cols-2 gap-3">
@@ -294,21 +374,56 @@ export default function ScanReviewForm({ scanId, scan }: { scanId: number; scan:
 
       <h2 className="mt-6 text-lg font-bold">읽은 약 {drugs.filter(saved).length}개</h2>
       {shownMissing.map((m) => (
-        <MissingBanner key={m.drug_id} item={m} busy={adding === m.drug_id} onAdd={() => addMissing(m)} onDismiss={() => dismissMissing(m.drug_id)} />
+        <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id)} onDismiss={() => dismissMissing(m.drug_id)} />
       ))}
       {drugs
         .filter((d) => !d.removed)
         .map((d) => (
-          <DrugCard key={d.key} draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
+          <Fragment key={d.key}>
+            {twice.has(d.key) && !keepBoth.has(d.key) && (
+              <TwiceBanner onMerge={() => update(d.key, { removed: true })} onKeep={() => setKeepBoth((s) => new Set(s).add(d.key))} />
+            )}
+            {doseDiff.has(d.key) && (
+              <p className="mt-4 rounded-xl bg-whitegold-light px-4 py-3 text-[15px] font-bold text-sun-ink">
+                같은 약이 용량만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
+              </p>
+            )}
+            {timeDiff.has(d.key) && (
+              <p className="mt-4 rounded-xl bg-whitegold-light px-4 py-3 text-[15px] font-bold text-sun-ink">
+                같은 약이 복용 시각만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
+              </p>
+            )}
+            <DrugCard draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
+          </Fragment>
         ))}
+
+      {picking ? (
+        <section ref={pickRef} className="mt-4 scroll-mt-16 rounded-2xl bg-white p-4 shadow-sm">
+          <p className="mb-2 font-bold">추가할 약을 찾아 주세요</p>
+          <DrugSearch onPick={(p) => void addPicked(p)} />
+          {adding && <p className="mt-2 text-[15px] text-ink-sub">추가하는 중…</p>}
+          <button type="button" className="tap mt-1 text-[15px] text-ink-sub underline" onClick={() => setPicking(false)}>
+            닫기
+          </button>
+        </section>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="tap mt-4 w-full rounded-2xl border-[1.5px] border-dashed border-leaf bg-white font-bold text-leaf"
+        >
+          + 약 추가하기
+        </button>
+      )}
 
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
-        <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
+        <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
           {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
         </button>
       </div>
+      <ProfilePrompt step={profileStep} onStep={setProfileStep} onContinue={() => void submit()} isFemale={me?.gender === "female"} />
     </div>
   );
 }
@@ -322,6 +437,48 @@ function readDismissed(scanId: number): Set<number> {
   } catch {
     return new Set();
   }
+}
+
+// 문서 종류 다시 고르기(명세 6장 PATCH ②). OCR은 다시 하지 않고 정리만 다시 하며, 그동안 고친 값은 지워져서 먼저 묻습니다.
+// 묻는 창은 브라우저 기본 창 대신 건강 프로필 팝업(ProfilePrompt)과 같은 모양의 앱 안 팝업입니다(#203 리뷰)
+function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: DocType) => void }) {
+  const [asking, setAsking] = useState(false);
+  const label = (d: DocType) => (d === "pill_envelope" ? "약봉투" : "처방전");
+  const other: DocType = docType === "pill_envelope" ? "prescription" : "pill_envelope";
+
+  return (
+    <div className="mt-4 flex items-center justify-between rounded-xl bg-white px-4 py-3">
+      <p className="text-[15px]">
+        읽은 문서: <span className="font-bold">{label(docType)}</span>
+      </p>
+      <button type="button" onClick={() => setAsking(true)} className="tap text-[15px] text-leaf underline">
+        {label(other)}(으)로 다시 읽기
+      </button>
+      {asking && (
+        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsking(false)}>
+          <div className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-xl font-bold">{label(other)}(으)로 다시 읽을까요?</h2>
+            <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
+            <div className="mt-6 grid gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAsking(false);
+                  onChange(other);
+                }}
+                className="tap rounded-xl bg-leaf py-3 text-lg font-bold text-white"
+              >
+                다시 읽기
+              </button>
+              <button type="button" onClick={() => setAsking(false)} className="tap rounded-xl bg-[#efe9de] py-3 text-lg font-bold">
+                그대로 둘게요
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** 빠진 약 알림 (명세 6-2 '빠진 약', 이슈 #121) */
@@ -344,6 +501,23 @@ function MissingBanner({ item, busy, onAdd, onDismiss }: { item: PossiblyMissing
         </button>
       </div>
     </section>
+  );
+}
+
+function TwiceBanner({ onMerge, onKeep }: { onMerge: () => void; onKeep: () => void }) {
+  return (
+    <div className="mt-4 rounded-2xl border-[1.5px] border-sun bg-whitegold-light p-4">
+      <p className="font-bold">같은 약이 두 번 읽혔어요. 하나로 합칠까요?</p>
+      <p className="mt-1 text-[14px] text-ink-sub">아래 약이 위에 있는 약과 이름·용량·횟수·일수·복용 시각이 모두 같아요</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onMerge} className="tap rounded-xl bg-leaf font-bold text-white">
+          하나로 합치기
+        </button>
+        <button type="button" onClick={onKeep} className="tap rounded-xl border-[1.5px] border-line bg-white">
+          따로 둘게요
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -458,7 +632,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
           {d.drugId === null && <p className="mt-2 text-[14px] text-ink-sub">고르지 않으면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>}
         </div>
       )}
-      {s.match.status === "none" && <p className="mt-2 text-[15px] text-sun-ink">등록되지 않은 약품이에요. 이 약은 안내 정보가 없습니다</p>}
+      {s.match.status === "none" && <UnmatchedSearch draft={d} onChange={onChange} />}
 
       {/* 1회 용량 */}
       <div className={`mt-4 ${yellow(s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text)}`}>
@@ -569,5 +743,56 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
         </ul>
       )}
     </section>
+  );
+}
+
+// 매칭 없는 약: B-1-3과 같은 약 검색으로 직접 고르기. 끝내 없으면 이름만 저장 (안내 정보 없음, REQ-OCR-005)
+function UnmatchedSearch({ draft: d, onChange }: { draft: Draft; onChange: (p: Partial<Draft>) => void }) {
+  const [open, setOpen] = useState(false);
+
+  if (d.drugId !== null) {
+    return (
+      <div className="mt-2 flex items-center justify-between rounded-xl bg-leaf-soft px-3 py-2">
+        <p className="text-[15px] text-leaf">검색한 약으로 연결했어요</p>
+        <button
+          type="button"
+          className="tap text-[15px] text-ink-sub underline"
+          onClick={() => {
+            onChange({ drugId: null, name: d.src.drug_name.value });
+            setOpen(true);
+          }}
+        >
+          다시 찾기
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 rounded-xl border-[1.5px] border-sun bg-whitegold-light p-3">
+      <p className="text-[15px] font-bold text-sun-ink">등록되지 않은 약품이에요</p>
+      {open ? (
+        <div className="mt-2">
+          <DrugSearch
+            onPick={(p) => {
+              onChange({ drugId: p.drug_id, name: p.drug_name });
+              setOpen(false);
+            }}
+          />
+          <button type="button" className="tap mt-1 text-[15px] text-ink-sub underline" onClick={() => setOpen(false)}>
+            닫기
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="tap mt-2 w-full rounded-xl border-[1.5px] border-leaf bg-white font-bold text-leaf"
+          onClick={() => setOpen(true)}
+        >
+          약 이름으로 찾아서 고르기
+        </button>
+      )}
+      <p className="mt-2 text-[14px] text-ink-sub">찾지 못하면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>
+    </div>
   );
 }
