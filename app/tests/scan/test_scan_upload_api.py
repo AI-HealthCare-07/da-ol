@@ -113,7 +113,7 @@ async def test_valid_upload_saves_files_and_starts_reading(logged_in, tmp_path):
     assert (user_id, doc_type) == (1, DocType.PRESCRIPTION)
     folder = pages[0].image_path.rsplit("/", 1)[0]
     assert folder.startswith("scans/") and all(p.image_path.startswith(folder + "/") for p in pages)
-    # 사진은 원본이 곧 페이지 이미지, PDF는 원본 하나 + 페이지마다 그린 png
+    # 사진은 메타데이터를 지운 페이지 이미지 하나(#201), PDF는 원본 하나 + 페이지마다 그린 png
     assert [(p.page_no, p.file_path.rsplit("/", 1)[1], p.image_path.rsplit("/", 1)[1]) for p in pages] == [
         (1, "page-1.jpg", "page-1.jpg"),
         (2, "file-1.pdf", "page-2.png"),
@@ -121,7 +121,9 @@ async def test_valid_upload_saves_files_and_starts_reading(logged_in, tmp_path):
     ]
     assert [p.source_page_no for p in pages] == [1, 1, 2]
     assert [p.file_hash for p in pages] == [hashlib.sha256(jpg).hexdigest()] + [hashlib.sha256(pdf).hexdigest()] * 2
-    assert (tmp_path / pages[0].image_path).read_bytes() == jpg
+    # 해시·크기는 원본 기준(같은 사진 다시 올리기 감지용), 저장 파일은 다시 저장한 사진(#201)
+    stored = (tmp_path / pages[0].image_path).read_bytes()
+    assert stored.startswith(b"\xff\xd8\xff") and b"Exif" not in stored
     assert (tmp_path / pages[1].file_path).read_bytes() == pdf
     assert len(saved_files(tmp_path)) == 4  # jpg 1 + pdf 원본 1 + 그린 페이지 2
     assert started == [(deps, 42)]  # 응답 뒤 읽기 작업 시작
