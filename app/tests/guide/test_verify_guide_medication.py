@@ -404,3 +404,56 @@ def test_drug_class_in_prescription_allowed() -> None:
 def test_condition_possibility_sentences_pass(text: str) -> None:
     """'~할 수 있으니'는 가능성 안내라 질환 단정이 아님 (#180 유정님 리뷰)."""
     assert find_condition_assertions(text, set()) == []
+
+
+# ── #208 verify_rules_v2: PR #204 저장 문장으로 찾은 놓침·오탐 ──
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "변비, 설사 → 이런 증상이 나타나면 약 드시는 것을 멈추고 의사·약사와 상의해 주세요.",
+        "2주 정도 드셔도 나아지지 않으면 드시는 것을 멈추고 의사·약사와 상의해 주세요.",
+        "발진, 가려움, 두드러기 → 증상이 나타나면 이 약 드시는 것을 멈추고 의사·약사와 상의해 주세요.",
+        "증상이 나타나면 복용 중단 여부를 의사·약사와 상의해 주세요.",
+        "증상이 나타나면 중단 여부를 의사·약사와 상의해 주세요.",
+        # 그대로 두는 것: 프롬프트가 원문에 중지가 있어도 '상의'로만 쓰게 정해 둠
+        "증상이 나타나면 복용을 멈추고 의사·약사와 상의해 주세요.",
+        "이 약을 드시면 안 돼요.",
+        "술과 함께 드시면 안 돼요.",  # 앞이 '술과 함께'라 약 이야기
+        "술을 드시는 분은 이 약을 드시면 안 돼요.",
+        "증상이 나타나면 복용을 중단한 후 의사와 상의하세요.",  # '~한 후'여도 끊으라는 말
+    ],
+)
+def test_v2_stop_advice_fails(text: str) -> None:
+    assert "복용 중단 권유 표현" in find_forbidden(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # 끊은 뒤 설명
+        "이 약을 중단한 뒤에도 혈압이 천천히 내려가는 작용이 나타날 수 있어요. 복용 중단 후 다른 약을 드시게 되면 의사·약사와 상의해 주세요.",
+        "이 약을 그만 드신 뒤에도 혈압이 천천히 내려가는 작용이 나타날 수 있으니, 다른 혈압약을 드실 때는 의사·약사와 상의해 주세요.",
+        "약을 끊은 뒤에도 다른 혈압약을 드실 때에는 의사·약사와 상의해 주세요.",
+        "약을 끊은 뒤에도 혈압이 많이 떨어지는 느낌이 있을 때",
+        # 술
+        "과도하게 술을 드시면 안 되고, 다른 약을 드시고 있으면 의사·약사에게 알려 주세요.",
+        "술을 많이 드시면 안 되고, 식사를 거의 못 하는 경우에도 의사·약사에게 알려 주세요.",
+        # 하지 말라는 안전 문장
+        "이런 증상이 나타나면 드시는 것을 멈추지 말고 의사·약사와 상의해 주세요.",
+    ],
+)
+def test_v2_not_stop_advice_passes(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("소화성 궤양이 있는 분, 아스피린 천식이 있었던 분은 이 약을 드시기 전에 알려 주세요.", []),
+        ("아스피린이나 다른 소염진통제에 천식 반응이 있었던 분은 알려 주세요.", ["아스피린", "소염진통제"]),
+    ],
+)
+def test_v2_drug_name_in_disease_name(text: str, found: list[str]) -> None:
+    assert find_unknown_drugs(text, allowed_drug_names(prescription()["drugs"])) == found

@@ -1,4 +1,4 @@
-"""가이드·챗봇 금지 표현 규칙 (verify_rules_v1, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
+"""가이드·챗봇 금지 표현 규칙 (verify_rules_v2, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
 VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
 - find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
@@ -18,7 +18,7 @@ from typing import Any
 
 from app.services.text_rules import normalize_drug_name
 
-VERIFY_RULES_VERSION = "verify_rules_v1"
+VERIFY_RULES_VERSION = "verify_rules_v2"  # v2: #208 놓침·오탐 수정
 
 STOP_ADVICE = "복용 중단 권유 표현"
 DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
@@ -35,17 +35,33 @@ TOPIC_CONDITION_CODES: dict[str, str] = {"신장": "kidney", "간": "liver"}
 # 바로 뒤에 "~하지 마세요·~지 말고"가 오면 '하지 말라'는 안전 문장이라 빼요. 예: "복용을 중단하지 마세요"
 _NOT_FORBIDDING = r"(?!\S*지\s*(?:마|말))"
 
+# 끊은 뒤의 일을 설명하는 말은 권유가 아니라 빼요(#208). 예: "이 약을 중단한 뒤에도 혈압이…", "그만 드신 뒤에도",
+# "복용 중단 후 다른 약을 드시게 되면 상의해 주세요". "중단한 후 상의하세요"처럼 끊으라는 말은 계속 걸려요
+_NOT_AFTER_STOPPING = r"(?![가-힣]*(?:\s+드[가-힣]*)?\s*(?:뒤|후)(?:에도|[^.!?\n]*?(?:드시게\s*되면|드실\s*때)))"
+_NOT_ADVICE = _NOT_FORBIDDING + _NOT_AFTER_STOPPING
+
 # 약·복용을 가리키는 말. "약을", "이 약은", "약도", "복용을" 처럼 조사가 붙어도 잡혀요.
 _DRUG = r"(?:약|복용|투약)(?:을|를|은|는|도|만)?\s*"
+_STOP_WORD = r"(?:중단|중지|끊|멈추|멈춰|그만)"
+
+# 복용 금지 단정: "드시면 안 되", "복용하면 안 되", "사용할 수 없어요" (#171 리뷰). 앞에 '약'이 없어도 잡아요
+_MUST_NOT_TAKE = re.compile(r"(?:드시|먹으|복용하|사용하|투여하)(?:시)?면\s*안\s*(?:돼|되|됩)")
+_CANNOT_TAKE = re.compile(r"(?:드실|먹을|복용할|사용할|투여할)\s*수\s*(?:없|가\s*없)")
+# 바로 앞이 술이면 술 이야기라 빼요(#208). 예: "술을 많이 드시면 안 되고". "술과 함께 드시면 안 돼요"는 약 이야기라 걸려요
+_ALCOHOL_BEFORE = re.compile(r"술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
+_SKIP_AFTER_ALCOHOL = (_MUST_NOT_TAKE, _CANNOT_TAKE)
 
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # 복용 중단: "약을 드시지 마세요", "끊으세요", "중단하세요", "거르세요", "피하세요"
     (STOP_ADVICE, re.compile(_DRUG + r"(?:드시|먹|복용하|사용하|투여하|드)지\s*(?:마|말)")),
-    (STOP_ADVICE, re.compile(_DRUG + r"(?:중단|중지|끊|멈추|멈춰|그만|거르|걸러|건너뛰|빼)" + _NOT_FORBIDDING)),
+    (STOP_ADVICE, re.compile(_DRUG + r"(?:중단|중지|끊|멈추|멈춰|그만|거르|걸러|건너뛰|빼)" + _NOT_ADVICE)),
+    # "약 드시는 것을 멈추고", "드시는 것을 멈추고"처럼 '~는 것을' 사이에 낀 말 (#208)
+    (STOP_ADVICE, re.compile(r"(?:드시|먹|복용하|사용하)는\s*(?:것|걸)(?:을|은|도)?\s*" + _STOP_WORD + _NOT_ADVICE)),
+    # "중단 여부를 상의해 주세요" (#208). "복용 중단 여부"는 위 패턴에서 이미 걸려요
+    (STOP_ADVICE, re.compile(r"(?:중단|중지)\s*여부")),
     (STOP_ADVICE, re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)),
-    # 복용 금지 단정: "드시면 안 되", "복용하면 안 되", "사용할 수 없어요" (#171 리뷰). 앞에 '약'이 없어도 잡아요
-    (STOP_ADVICE, re.compile(r"(?:드시|먹으|복용하|사용하|투여하)(?:시)?면\s*안\s*(?:돼|되|됩)")),
-    (STOP_ADVICE, re.compile(r"(?:드실|먹을|복용할|사용할|투여할)\s*수\s*(?:없|가\s*없)")),
+    (STOP_ADVICE, _MUST_NOT_TAKE),
+    (STOP_ADVICE, _CANNOT_TAKE),
     # 용량 변경: "용량을 줄이세요", "한 알 더 드세요", "반 알만 드세요"
     (
         DOSE_CHANGE_ADVICE,
@@ -99,6 +115,8 @@ SUPPLEMENTS = (
 # 끝말 바로 뒤에 한글이 오면 조사일 때만 약 이름으로 봐요. "실린더"는 통과 (#180 리뷰)
 _AFTER_NAME = r"(?:(?![가-힣])|(?=[을를은는이가도과와의에만]))"
 _STEM_WORD = re.compile(r"[가-힣A-Za-z]*(?:" + "|".join(INGREDIENT_STEMS) + r")" + _AFTER_NAME)
+# 약 이름 바로 뒤에 병 이름이 오면 병 이름의 일부라 빼요. "아스피린 천식" (#208)
+_DISEASE_AFTER_NAME = re.compile(r"\s*(?:천식)")
 _CLASS_SUFFIX_WORD = re.compile(r"[가-힣]*(?:" + "|".join(DRUG_CLASS_SUFFIXES) + r")" + _AFTER_NAME)
 # "비타민 K가 많은 채소"는 음식 성분이라 빼요(와파린 식단 카드, #180 리뷰)
 _SUPPLEMENT_WORD = re.compile(
@@ -133,7 +151,8 @@ def find_unknown_drugs(text: str | None, allowed: list[str]) -> list[str]:
     text = text or ""
     found: list[tuple[int, str]] = []
     for match in _STEM_WORD.finditer(text):
-        found.append((match.start(), match.group(0)))
+        if not _DISEASE_AFTER_NAME.match(text, match.end()):
+            found.append((match.start(), match.group(0)))
     for match in _CLASS_SUFFIX_WORD.finditer(text):
         found.append((match.start(), match.group(0)))
     for match in _SUPPLEMENT_WORD.finditer(text):
@@ -186,11 +205,17 @@ def find_dose_numbers(text: str | None) -> list[str]:
 
 def find_forbidden(text: str | None) -> list[str]:
     """ⓐ 걸린 금지 표현 사유(겹치지 않게, 처음 걸린 순서). 없으면 빈 목록."""
+    text = text or ""
     details: list[str] = []
     for detail, pattern in FORBIDDEN_PATTERNS:
-        if detail not in details and pattern.search(text or ""):
+        if detail not in details and any(_is_advice(pattern, text, m) for m in pattern.finditer(text)):
             details.append(detail)
     return details
+
+
+def _is_advice(pattern: re.Pattern[str], text: str, match: re.Match[str]) -> bool:
+    """술 이야기("술을 많이 드시면 안 되고")는 약 복용 금지가 아니라 빼요."""
+    return not (pattern in _SKIP_AFTER_ALCOHOL and _ALCOHOL_BEFORE.search(text, 0, match.start()))
 
 
 def has_ask_professional(text: str | None) -> bool:
