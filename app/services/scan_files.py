@@ -3,7 +3,7 @@
 FileStore(로컬 폴더/S3, `app/services/file_store.py`, 재경)를 scan 흐름에 붙입니다.
 
 - 저장 위치: 한 번 올린 묶음마다 `scans/{무작위 32자}/` 폴더 하나.
-  사진은 `page-{번호}.jpg|png` 하나를 원본 겸 페이지 이미지로 쓰고(file_path = image_path),
+  사진은 메타데이터를 지운 `page-{번호}.jpg|png` 하나를 원본 대신 저장하고(file_path = image_path, #201),
   PDF는 원본 `file-{순서}.pdf`와 페이지마다 그린 `page-{번호}.png`를 따로 둡니다.
   문서 번호(scan_id)는 행을 만든 뒤에야 생기므로 폴더 이름에 넣지 않습니다.
 - 문서 행을 만들기 전에 파일을 먼저 저장하고, 행 만들기가 실패하면 그 폴더를 지웁니다(start_scan).
@@ -37,6 +37,7 @@ def new_batch_prefix() -> str:
 
 async def save_upload(store: Storage, prefix: str, files: list[UploadedFile], pages: list[PageImage]) -> list[NewPage]:
     """페이지 이미지(와 PDF 원본)를 prefix 폴더에 저장하고 document_pages 행 값을 돌려줍니다."""
+    # 해시는 받은 원본 바이트 기준. Pillow 버전·저장 설정이 바뀌어도 같은 사진이 같은 해시가 되게(#201)
     hashes = [hashlib.sha256(f.data).hexdigest() for f in files]
     pdf_paths: dict[int, str] = {}  # file_index → 저장한 PDF 원본 경로
     source_page: dict[int, int] = {}  # file_index → 그 파일 안에서 몇 번째 페이지인지
@@ -52,7 +53,7 @@ async def save_upload(store: Storage, prefix: str, files: list[UploadedFile], pa
                 )
             file_path = pdf_paths[p.file_index]
         else:
-            file_path = image_path  # 사진은 원본이 곧 페이지 이미지
+            file_path = image_path  # 사진은 메타데이터를 지운 페이지 이미지를 원본 대신 저장(#201)
         source_page[p.file_index] = source_page.get(p.file_index, 0) + 1
         result.append(
             NewPage(

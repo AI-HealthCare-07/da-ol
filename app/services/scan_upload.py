@@ -8,6 +8,9 @@
   (사진 1장 + 3쪽 PDF → 1, 2, 3, 4).
 - 검사 순서: 크기(싸게 먼저) → 형식 → 열기(암호·손상) → 전체 페이지 수 → PDF 그리기.
   페이지 수는 그리기 전에 세서, 10장을 넘는 PDF를 쓸데없이 그리지 않습니다.
+- 사진(jpg·png)은 EXIF(위치·기기 정보 등)를 모두 지우고 다시 저장합니다(#201). 방향 정보도 같이 지워지므로
+  `exif_transpose()`로 픽셀을 먼저 세웁니다. 이 바이트가 저장소 저장과 CLOVA 전송에 같이 쓰입니다.
+  색 정보(ICC)는 위치가 없고 빠지면 사진 색이 바래서 남깁니다. `file_hash`·`file_size_bytes`는 원본 기준입니다.
 
 DB·외부 호출이 없는 순수 함수입니다. 라우터는 UploadError를 1-1 에러 형식으로 바꿔 돌려줍니다.
 """
@@ -15,12 +18,13 @@ DB·외부 호출이 없는 순수 함수입니다. 라우터는 UploadError를 
 from __future__ import annotations
 
 import io
+import threading
 import warnings
 from dataclasses import dataclass
 from typing import Protocol
 
 import pypdfium2 as pdfium
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.core.exceptions import ErrorCode
 from app.services.scan_service import MAX_FILE_BYTES, MAX_PAGES, MAX_TOTAL_BYTES
@@ -33,6 +37,12 @@ MAX_RENDER_SIDE = 4000
 # 사진 픽셀 수 상한. 작은 파일이 열면 엄청 커지는 사진(압축 폭탄)을 막음. 휴대폰 사진(약 1200만~5000만)보다 넉넉하게
 MAX_IMAGE_PIXELS = 40_000_000
 _PDFIUM_PASSWORD_ERROR = 4  # FPDF_ERR_PASSWORD
+# 메타데이터를 지우며 다시 저장할 때 JPEG 품질. 95면 글자 가장자리가 원본과 눈으로 구분되지 않음(#201)
+JPEG_QUALITY = 95
+# 사진을 픽셀로 풀어 다시 저장하는 일은 프로세스 안에서 한 번에 한 장만(#201 리뷰).
+# 업로드는 run_in_threadpool에서 돌고 Pillow는 풀기·압축 중 GIL을 놓아서, 제한이 없으면 동시 요청 수만큼 겹침
+# (아이폰 원본 1장 약 +190 MiB, 동시 5개 +936 MiB. docs/memory_measurement.md 3-5). Dockerfile의 MALLOC_ARENA_MAX와 같이 씀
+_REENCODE_LIMIT = threading.BoundedSemaphore(1)
 
 MIME_BY_KIND = {"jpg": "image/jpeg", "png": "image/png", "pdf": "application/pdf"}
 
@@ -145,6 +155,28 @@ def _check_image(data: bytes, index: int) -> None:
         raise UploadError(ErrorCode.INVALID_FILE, index) from e
 
 
+def _strip_metadata(data: bytes, kind: str, index: int) -> bytes:
+    """사진을 방향대로 세우고 EXIF·글자 정보 없이 다시 저장합니다. 색 정보(ICC)만 남깁니다.
+
+    Pillow는 save()에 exif=를 넘기지 않으면 EXIF를 쓰지 않습니다. PNG의 tEXt 같은 글자 묶음도 pnginfo=를
+    넘기지 않으면 빠집니다. 다만 JPEG 주석(COM)은 원본 것을 다시 쓰므로 comment=b""로 막습니다.
+    열기·크기 검사는 _check_image에서 이미 했습니다.
+    """
+    try:
+        with _REENCODE_LIMIT, Image.open(io.BytesIO(data)) as img:
+            icc = img.info.get("icc_profile")
+            # 방향 정보대로 픽셀을 돌림. in_place: 방향이 1(그대로)이면 복사본을 만들지 않아 메모리를 아낌
+            ImageOps.exif_transpose(img, in_place=True)
+            buf = io.BytesIO()
+            if kind == "jpg":
+                img.save(buf, "JPEG", quality=JPEG_QUALITY, icc_profile=icc, comment=b"")
+            else:
+                img.save(buf, "PNG", icc_profile=icc)
+            return buf.getvalue()
+    except (OSError, SyntaxError, ValueError) as e:  # 머리는 멀쩡하지만 픽셀이 잘린 파일 등
+        raise UploadError(ErrorCode.INVALID_FILE, index) from e
+
+
 def _open_pdf(data: bytes, index: int) -> pdfium.PdfDocument:
     try:
         pdf = pdfium.PdfDocument(data)
@@ -220,7 +252,10 @@ def prepare_pages(files: list[UploadedFile]) -> list[PageImage]:
         _check_page_count(opened)
         result: list[PageImage] = []
         for i, (f, kind, pdf) in enumerate(zip(files, kinds, opened, strict=True)):
-            images = [(f.data, kind)] if pdf is None else [(img, "png") for img in _render_pdf(pdf, i)]
+            if pdf is None:
+                images = [(_strip_metadata(f.data, kind, i), kind)]
+            else:  # PDF 페이지는 새로 그린 PNG라 메타데이터가 없음
+                images = [(img, "png") for img in _render_pdf(pdf, i)]
             for image, image_kind in images:
                 result.append(
                     PageImage(
@@ -228,7 +263,7 @@ def prepare_pages(files: list[UploadedFile]) -> list[PageImage]:
                         file_index=i,
                         original_name=f.name,
                         mime_type=MIME_BY_KIND[kind],
-                        file_size_bytes=len(f.data),
+                        file_size_bytes=len(f.data),  # 원본 크기(ERD). 다시 저장한 사진 크기가 아님
                         image=image,
                         image_kind=image_kind,
                     )
