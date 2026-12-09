@@ -8,6 +8,7 @@
 from typing import Any
 
 from fastapi import BackgroundTasks
+from tortoise.exceptions import IntegrityError
 
 from app.core import config
 from app.dtos.prescription import ConfirmedDrug
@@ -45,9 +46,11 @@ async def _load_guides(prescription_id: int) -> dict[GuideType, Guide]:
     guides: dict[GuideType, Guide] = {}
     for guide in await Guide.filter(prescription_id=prescription_id):
         if is_guide_timed_out(guide.status, guide.updated_at):
-            await _change_status(guide.id, guide.status, GuideStatus.FAILED, content=None)
-            guide.status = GuideStatus.FAILED
-            guide.content = None
+            if await _change_status(guide.id, guide.status, GuideStatus.FAILED, content=None):
+                guide.status = GuideStatus.FAILED
+                guide.content = None
+            else:  # 늦게 끝난 생성 결과 유지(`failed` 덮어쓰기 방지)
+                guide = await Guide.get(id=guide.id)
         guides[guide.guide_type] = guide
     return guides
 
@@ -135,7 +138,12 @@ async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: 
     for guide_type in GUIDE_TYPES:
         guide = guides.get(guide_type)
         if guide is None:
-            guide = await Guide.create(user_id=user_id, prescription_id=prescription_id, guide_type=guide_type)
+            try:
+                guide = await Guide.create(user_id=user_id, prescription_id=prescription_id, guide_type=guide_type)
+            except IntegrityError:  # 동시 요청이 선행 생성 후 해당 요청이 생성한 작업 등록
+                guide = await Guide.get(prescription_id=prescription_id, guide_type=guide_type)
+                body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
+                continue
         elif not await _change_status(guide.id, GuideStatus.FAILED, GuideStatus.GENERATING, content=None):
             # 실패 상태가 아닌 가이드는 유지 (이미 완료되었거나 생성 중)
             body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
