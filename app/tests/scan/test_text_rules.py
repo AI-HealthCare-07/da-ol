@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.text_rules import mask_text, normalize_drug_name, parse_dose_text
+from app.services.text_rules import has_sure_non_oral_word, mask_text, normalize_drug_name, parse_dose_text
 
 
 @pytest.mark.parametrize(
@@ -144,3 +144,11 @@ def test_mask_name_before_gwiha(text, expected):
 @pytest.mark.parametrize("text", ["약사님 확인", "조제약사", "귀하의 건강을 위해"])
 def test_gwiha_rule_does_not_overmask(text):
     assert mask_text(text) == text
+
+
+def test_has_sure_non_oral_word_ignores_spaces():
+    """OCR이 단어 안에 공백을 넣어 읽어도 잡음(#188 채민님 리뷰). 처방 저장에서 옮겨 옴(#195 리뷰)."""
+    assert has_sure_non_oral_word("후시딘 연 고")
+    assert has_sure_non_oral_word("점 안 액")
+    assert not has_sure_non_oral_word("다올정 10mg")
+    assert not has_sure_non_oral_word("마스질정")  # 먹는 약 이름에도 나오는 말(질정)은 넣지 않음
