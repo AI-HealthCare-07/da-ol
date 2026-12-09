@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 import pytest
-from PIL import Image
+from PIL import ExifTags, Image, ImageCms
 
 from app.core.exceptions import ErrorCode
 from app.services import scan_upload as su
@@ -52,10 +52,96 @@ def test_photo_and_pdf_pages_numbered_in_upload_order():
     assert pages[1].original_name == "처방.pdf" and pages[1].file_size_bytes == pages[3].file_size_bytes
 
 
-def test_photo_kept_as_is():
+def test_photo_reencoded_but_original_size_kept():
+    # 사진은 메타데이터를 지우려고 다시 저장하지만(#201), file_size_bytes는 ERD대로 원본 크기
     data = image_bytes("JPEG")
     (page,) = prepare_pages([f(data)])
-    assert page.image == data
+    assert detect_kind(page.image) == "jpg" and page.image_kind == "jpg"
+    assert page.file_size_bytes == len(data)
+    with Image.open(io.BytesIO(page.image)) as img:
+        assert img.size == (120, 80)
+
+
+# ---------------------------------------------------------------------------
+# 사진 메타데이터 지우기 (#201): 위치(GPS) 등 EXIF가 저장소·CLOVA로 가지 않게
+# ---------------------------------------------------------------------------
+GPS = {
+    ExifTags.GPS.GPSLatitudeRef: "N",
+    ExifTags.GPS.GPSLatitude: (37.0, 33.0, 59.0),
+    ExifTags.GPS.GPSLongitudeRef: "E",
+    ExifTags.GPS.GPSLongitude: (126.0, 58.0, 41.0),
+}
+
+
+def exif_with_gps(orientation: int) -> Image.Exif:
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    exif[ExifTags.Base.Make] = "Apple"
+    exif[ExifTags.Base.Model] = "iPhone 15"
+    exif.get_ifd(ExifTags.IFD.GPSInfo).update(GPS)
+    return exif
+
+
+def photo_with_exif(fmt: str, orientation: int = 6, size=(120, 80), **save_kw) -> bytes:
+    """가로 120×80 픽셀에 '오른쪽으로 90° 돌려 보라'(방향 6)와 위치를 붙인 사진. 아이폰 세로 사진과 같은 모양"""
+    img = Image.new("RGB", size, "white")
+    img.paste((255, 0, 0), (0, 0, 10, 10))  # 왼쪽 위 빨간 점: 돌린 방향 확인용
+    buf = io.BytesIO()
+    img.save(buf, fmt, exif=exif_with_gps(orientation), **save_kw)
+    data = buf.getvalue()
+    with Image.open(io.BytesIO(data)) as check:  # 만든 사진에 정말 위치·방향이 들어갔는지
+        assert check.getexif()[ExifTags.Base.Orientation] == orientation
+        assert check.getexif().get_ifd(ExifTags.IFD.GPSInfo)
+    return data
+
+
+def assert_no_metadata(image: bytes) -> None:
+    assert b"Exif" not in image and b"eXIf" not in image  # EXIF 묶음 자체가 없음
+    with Image.open(io.BytesIO(image)) as img:
+        exif = img.getexif()
+        assert len(exif) == 0
+        assert not exif.get_ifd(ExifTags.IFD.GPSInfo)
+        assert "exif" not in img.info
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_photo_exif_removed_and_turned_upright(fmt):
+    (page,) = prepare_pages([f(photo_with_exif(fmt))])
+    assert_no_metadata(page.image)
+    with Image.open(io.BytesIO(page.image)) as img:
+        # 방향 정보를 지웠으니 픽셀을 먼저 세워 둬야 함: 가로·세로가 바뀜(exif_transpose를 빼면 120×80 그대로)
+        assert img.size == (80, 120)
+        # 방향 6 = 시계 방향 90°: 왼쪽 위 빨간 점이 오른쪽 위로 감
+        assert img.convert("RGB").getpixel((75, 2))[0] > 200 and img.convert("RGB").getpixel((2, 2))[1] > 200
+
+
+def test_photo_without_orientation_keeps_size_and_drops_exif():
+    (page,) = prepare_pages([f(photo_with_exif("JPEG", orientation=1))])
+    assert_no_metadata(page.image)
+    with Image.open(io.BytesIO(page.image)) as img:
+        assert img.size == (120, 80)
+
+
+def test_photo_keeps_color_profile():
+    # 아이폰 사진의 색 정보(ICC, Display P3)는 위치가 없으니 남김. 빠지면 확인 화면 사진 색이 바래 보임
+    icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    (page,) = prepare_pages([f(photo_with_exif("JPEG", icc_profile=icc))])
+    assert_no_metadata(page.image)
+    with Image.open(io.BytesIO(page.image)) as img:
+        assert img.info.get("icc_profile") == icc
+
+
+def test_png_text_chunks_removed():
+    from PIL.PngImagePlugin import PngInfo
+
+    info = PngInfo()
+    info.add_text("Comment", "촬영 위치 메모")
+    img = Image.new("RGB", (30, 20), "white")
+    buf = io.BytesIO()
+    img.save(buf, "PNG", pnginfo=info)
+    (page,) = prepare_pages([f(buf.getvalue())])
+    with Image.open(io.BytesIO(page.image)) as out:
+        assert "Comment" not in out.info
 
 
 def test_pdf_page_rendered_to_png():
@@ -149,9 +235,19 @@ def test_decompression_bomb_image_is_invalid(width, height):
 
 
 def test_large_but_normal_photo_passes():
-    # 휴대폰 사진 정도(4000×3000 = 1200만 픽셀)는 통과
-    (page,) = prepare_pages([f(png_with_header_size(4000, 3000))])
-    assert page.page_no == 1
+    # 휴대폰 사진 정도(4000×3000 = 1200만 픽셀)는 통과. 메타데이터를 지우며 픽셀을 풀어 다시 저장하므로(#201)
+    # 진짜 픽셀이 있는 사진으로 확인(흑백이라 메모리 12MB)
+    buf = io.BytesIO()
+    Image.new("L", (4000, 3000), 255).save(buf, "PNG")
+    (page,) = prepare_pages([f(buf.getvalue())])
+    with Image.open(io.BytesIO(page.image)) as img:
+        assert img.size == (4000, 3000)
+
+
+def test_photo_with_header_only_is_invalid():
+    # 머리 부분만 멀쩡하고 픽셀이 없는 사진: 다시 저장하려고 풀 때 걸러짐
+    e = error_of([f(png_with_header_size(400, 300))])
+    assert e.code == ErrorCode.INVALID_FILE and e.file_index == 0
 
 
 def huge_page_pdf(side_pt: float) -> bytes:
