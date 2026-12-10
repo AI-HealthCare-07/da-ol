@@ -66,4 +66,5 @@ src/
 ## 배포 (EC2 Nginx)
 
 - `npm run build`로 만든 `dist`를 EC2의 Nginx가 내보냅니다(모든 주소 → `index.html`, ARCHITECTURE D2·6장).
+- 이미지는 `frontend/Dockerfile`(빌드 → nginx)로 만들고, `scripts/deployment.sh`에서 `2) frontend`를 고르면 빌드·푸시·배포까지 합니다.
 - 빌드할 때 넣는 환경 변수(Vite는 빌드 시점에 값이 들어감): `VITE_KAKAO_CLIENT_ID`, `VITE_KAKAO_REDIRECT_URI`(`https://daol.site/auth/kakao/callback`), `VITE_USE_MOCK=false`
