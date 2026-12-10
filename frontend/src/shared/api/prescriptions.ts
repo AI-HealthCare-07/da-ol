@@ -8,11 +8,11 @@ export interface DrugSearchItem {
   company: string | null;
   is_oral: boolean | null;
   has_public_data: boolean;
-  matched_by: "exact" | "prefix" | "similar";
+  matched_by: "exact" | "prefix" | "similar" | "ingredient";
   similarity: number;
 }
 
-/** 상품명 검색. 공백을 뺀 1~50자, 직접 입력은 최대 10개(명세 기본값). 입력마다 부르지 않게 화면에서 300ms 디바운스 */
+/** 상품명·성분명 검색. 성분명 결과는 상품명 결과 뒤에 matched_by "ingredient"로 붙음(명세 6장, #220). 공백을 뺀 1~50자, 직접 입력은 최대 10개(명세 기본값). 입력마다 부르지 않게 화면에서 300ms 디바운스 */
 export const searchDrugs = (q: string, signal?: AbortSignal) =>
   api<{ items: DrugSearchItem[] }>(`/drugs?q=${encodeURIComponent(q)}&limit=10`, { signal });
 

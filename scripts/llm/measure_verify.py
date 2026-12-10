@@ -176,7 +176,7 @@ def measure(
     tallies: dict[str, Tally] = {"가짜 약": Tally(), "틀린 용량": Tally(), "누락": Tally()}
     unseen_tally = Tally()
     durations: list[int] = []
-    new_hits: list[str] = []  # v3 규칙(상표명 사전·한글 숫자)이 원래 가이드에서 건 문장
+    new_hits: list[str] = []  # v4 규칙(상표명 사전·한글 숫자)이 원래 가이드에서 건 문장
     base = 0
 
     def check(content: dict[str, Any], rx: dict[str, Any]) -> dict[str, Any]:
@@ -248,7 +248,7 @@ def report(result: dict[str, Any]) -> str:
         ]
     lines += ["", "놓친 것:"]
     lines += [f"- {m}" for t in [*result["tallies"].values(), unseen] for m in t.missed] or ["- 없음"]
-    lines += ["", f"v3 규칙이 원래 가이드에서 건 문장 {len(result['new_hits'])}개 (사람이 정상 문장인지 판정):"]
+    lines += ["", f"v4 규칙이 원래 가이드에서 건 문장 {len(result['new_hits'])}개 (사람이 정상 문장인지 판정):"]
     lines += [f"- {h}" for h in result["new_hits"]] or ["- 없음"]
     return "\n".join(lines)
 

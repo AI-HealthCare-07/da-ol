@@ -1,4 +1,4 @@
-"""verify_rules_v3 (NFR-014 검증 성능): ⓑ 상표명 사전(drug_names)·ⓓ 한글 숫자 용량, load_drug_names() 캐시.
+"""verify_rules_v4 (NFR-014 검증 성능): ⓑ 상표명 사전(drug_names)·ⓓ 한글 숫자 용량, load_drug_names() 캐시.
 
 사전은 실제 drugs 대신 가상 제품명 목록으로 만듭니다. 상표명은 걸리는지 보려고 쓰는 것이고, 서비스 문장에는 쓰지 않아요.
 """
@@ -174,7 +174,7 @@ def test_verify_guide_uses_drug_names():
     with_names = verify_guide(guide, rx, guide_id=1, drug_names=NAMES)
     without = verify_guide(guide, rx, guide_id=1)
 
-    assert with_names["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v3"
+    assert with_names["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v4"
     assert [(r["type"], r["item_id"], r["detail"]) for r in with_names["fail_reasons"]] == [
         ("unknown_drug", "d1-c1", "타이레놀")
     ]

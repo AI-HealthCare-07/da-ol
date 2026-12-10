@@ -1,4 +1,4 @@
-"""가이드·챗봇 금지 표현 규칙 (verify_rules_v3, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
+"""가이드·챗봇 금지 표현 규칙 (verify_rules_v4, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
 VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
 - find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
@@ -18,7 +18,8 @@ from typing import Any
 
 from app.services.text_rules import normalize_drug_name
 
-VERIFY_RULES_VERSION = "verify_rules_v3"  # v2: #208 놓침·오탐 수정, v3: 상표명 사전·한글 숫자 (NFR-014)
+# v2: #208 놓침·오탐 수정, v3: #213 끊은 뒤 허락 문장, v4: 상표명 사전·한글 숫자 (NFR-014)
+VERIFY_RULES_VERSION = "verify_rules_v4"
 
 STOP_ADVICE = "복용 중단 권유 표현"
 DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
@@ -37,7 +38,16 @@ _NOT_FORBIDDING = r"(?!\S*지\s*(?:마|말))"
 
 # 끊은 뒤의 일을 설명하는 말은 권유가 아니라 빼요(#208). 예: "이 약을 중단한 뒤에도 혈압이…", "그만 드신 뒤에도",
 # "복용 중단 후 다른 약을 드시게 되면 상의해 주세요". "중단한 후 상의하세요"처럼 끊으라는 말은 계속 걸려요
-_NOT_AFTER_STOPPING = r"(?![가-힣]*(?:\s+드[가-힣]*)?\s*(?:뒤|후)(?:에도|[^.!?\n]*?(?:드시게\s*되면|드실\s*때)))"
+# "뒤·후" 다음 같은 문장에 허락 말이 오면 끊어도 된다는 말이라 걸려요(#213). 예: "약을 끊은 뒤에도 괜찮아요",
+# "끊은 뒤에도 괜찮으니 다른 약을 드실 때에는 알려 주세요"(#214 리뷰). 문장 끝은 check_full()처럼 '。'도 봐요
+_IN_SENTENCE = r"[^.!?。\n]"
+# 묻는 말("괜찮은지", "되는지", "무방한지")과 "괜찮지(는·도) 않아요"는 허락이 아니라 빼요.
+# "괜찮지만·괜찮지요·괜찮지."는 허락이라 걸려요(#214 리뷰)
+_PERMISSION = r"(?:괜찮|상관\s*없|문제\s*(?:없|가\s*없|되지\s*않)|무방|도\s*(?:돼|되|됩))(?!(?:[은는을]|한)지|지\s*(?:[는도]\s*)?(?:않|못))"
+_NOT_AFTER_STOPPING = (
+    r"(?![가-힣]*(?:\s+드[가-힣]*)?\s*(?:뒤|후)(?!" + _IN_SENTENCE + r"*?" + _PERMISSION + r")"
+    r"(?:에도|" + _IN_SENTENCE + r"*?(?:드시게\s*되면|드실\s*때)))"
+)
 _NOT_ADVICE = _NOT_FORBIDDING + _NOT_AFTER_STOPPING
 
 # 약·복용을 가리키는 말. "약을", "이 약은", "약도", "복용을" 처럼 조사가 붙어도 잡혀요.
