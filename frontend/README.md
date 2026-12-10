@@ -52,7 +52,7 @@ src/
 3. **위 층은 아래 층만 가져옵니다.** `app` → `pages` → `widgets` → `features` → `entities` → `shared` 순서이고, 같은 층의 다른 슬라이스끼리는 가져오지 않습니다(예: `pages/home`이 `pages/login`을 가져오면 안 됨).
 4. **다른 층에서 가져올 때는 `@/`로 시작하는 경로를 씁니다.** 예: `import { api } from "@/shared/api/client";` 같은 슬라이스 안에서는 상대 경로(`./`, `../`)를 씁니다.
 5. **다른 슬라이스는 입구(`index.ts`)로만 가져옵니다.** 예: `import { HomePage } from "@/pages/home";`
-6. **슬라이스 이름은 백엔드 기능 이름과 맞춥니다.** 예: `scan`(처방 사진 인식), `prescription`, `guide`, `chat`
+6. **`pages` 슬라이스는 화면 단위로 나눕니다.** 기능과 1:1로 맞는 화면만 백엔드 기능 이름을 씁니다(예: `scan`(처방 사진 인식), `guide`, `chat`). 그 밖의 화면은 화면을 나타내는 이름을 씁니다(예: `home`, `login`, `profile-setup`).
 
 ## 정해 둔 규칙
 

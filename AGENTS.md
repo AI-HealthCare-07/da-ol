@@ -26,6 +26,8 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 | DB 테이블 (1·2·3차 전체) | [`docs/planning/daol_erd.dbml`](docs/planning/daol_erd.dbml) |
 | 결정이 내려진 맥락 | [`docs/meetings/`](docs/meetings/), [`docs/mentoring/`](docs/mentoring/) |
 | 팀 협업 규칙 (브랜치·커밋·PR·리뷰) | [`docs/team_rules.md`](docs/team_rules.md) |
+| 코드 리뷰용 컨벤션 (백엔드·프론트) | [`docs/be-code-convention.md`](docs/be-code-convention.md), [`docs/fe-code-convention.md`](docs/fe-code-convention.md) |
+| 겪었던 문제와 해결 방법 | [`docs/troubleshooting.md`](docs/troubleshooting.md) |
 | 프론트 폴더 규칙 (FSD) | [`frontend/README.md`](frontend/README.md) |
 | 공용 테스트 처방 13건 | [`docs/test-prescriptions/README.md`](docs/test-prescriptions/README.md) |
 
@@ -62,7 +64,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 
 ## 4. 기능 이름과 파일 위치
 
-- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다.
+- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더 이름을 이 목록에 맞춥니다. 프론트 `pages` 슬라이스는 화면 단위로 나누고, 기능과 1:1로 맞는 화면(`scan`, `guide`, `chat` 등)만 기능 이름을 씁니다.
 - 공용 코드(`app/core/` 등)의 테스트는 `app/tests/core/`, 같은 기능의 가짜 객체는 그 폴더의 `fakes.py`에 둡니다.
 - 새 API: `app/apis/v1/`에 라우터 → `app/apis/v1/__init__.py`에 등록. 새 모델: `app/models/` → `app/core/db/databases.py`의 `TORTOISE_APP_MODELS`에 추가.
 
@@ -110,7 +112,7 @@ cd frontend && npm run dev            # 프론트 (VITE_USE_MOCK=true면 백엔�
 - `main`·`dev`에 직접 push하지 않습니다. 브랜치는 최신 `dev`에서 `feat/`·`fix/`·`docs/`, `refactor/` 등으로 땁니다. 이슈가 있으면 `이슈번호-이름`(예: `docs/73-sdlc-files`), 이슈 없이 바로 PR이면 `이름`만 씁니다. PR을 위해 이슈를 새로 만들지 않습니다.
 - 커밋·푸시 전에 최신 `dev`를 받아(`git pull origin dev`) 충돌을 정리합니다. `dev`와 충돌 난 PR은 CI가 돌지 않아 리뷰 알림도 가지 않습니다. 머지 안 된 다른 PR 위에 브랜치를 땄으면 PR 본문 맨 위에 `#번호 위에 올린 PR`이라고 적습니다.
 - API 키·비밀번호·`.env` 파일, 실제 처방전 이미지 같은 개인정보는 커밋하지 않습니다.
-- `.env` 파일(`envs/.local.env`, `envs/.prod.env`, `frontend/.env.local` 등)은 읽거나 출력·검색하지 않습니다. 필요한 키 이름은 `envs/example.*.env`, `frontend/.env.example`을 보고, 값이 필요하면 사람에게 요청합니다. (Claude Code는 `.claude/settings.json`에서도 막아 둠. 이 설정은 레포 폴더(`da-ol`)에서 Claude Code를 열었을 때만 적용되니, Claude Code는 꼭 레포 폴더에서 열어 주세요)
+- `.env` 파일(루트 `.env`, `envs/.prod.env`, `frontend/.env.local` 등)은 읽거나 출력·검색하지 않습니다. 필요한 키 이름은 `envs/example.*.env`, `frontend/.env.example`을 보고, 값이 필요하면 사람에게 요청합니다. (Claude Code는 `.claude/settings.json`에서도 막아 둠. 이 설정은 레포 최상위 폴더(`.claude/`가 있는 곳, 로컬 폴더 이름은 달라도 됨)에서 Claude Code를 열었을 때만 적용되니, Claude Code는 꼭 레포 최상위 폴더에서 열어 주세요)
 - 다른 사람 담당 섹션(명세서의 `담당 START~END` 밖)이나 다른 사람 담당 코드는 고치지 않고, 의견으로 남깁니다.
 - 요청받지 않은 파일을 지우거나 크게 바꾸지 않습니다. 필요하면 먼저 묻습니다.
 
