@@ -29,6 +29,7 @@ import {
 // - 빠진 약일 수 있는 줄(possibly_missing)은 목록 위 노란 배너로 알립니다(#121). 확정은 막지 않습니다
 // - 매칭 없는 약은 B-1-3과 같은 약 검색으로 직접 고르고, [+ 약 추가하기]도 같은 검색으로 새 줄을 넣습니다
 // - 회원이 추가한 줄([+ 약 추가하기]·빠진 약 [이 약 추가하기])의 1회 용량은 직접 입력과 같이 숫자 + 단위 버튼으로 받습니다(#203 후속)
+//   빠진 약은 OCR이 용량을 못 읽은 줄이라, 기본값 1정을 그대로 저장하지 않게 회원이 손댈 때까지 노란색으로 확인을 받습니다(#233 리뷰)
 // - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량이나 복용 시각만 다르면 처방전 확인 안내만 합니다
 // - 문서 종류를 다시 고르면 고친 내용이 사라져서 먼저 묻습니다(명세 6장 PATCH ②)
 // - [확인 및 저장] 전에 건강 프로필이 없으면 먼저 묻습니다(직접 입력과 같은 팝업)
@@ -40,6 +41,7 @@ interface Draft {
   drugId: number | null;
   doseText: string; // OCR 줄의 1회 용량 글자
   added: boolean; // 회원이 추가한 줄. 용량을 doseText 대신 amount + unit으로 받음
+  doseToCheck: boolean; // 추가한 줄의 기본 용량을 회원이 아직 확인하지 않음(노란색)
   amount: string;
   unit: string;
   times: number | null;
@@ -52,6 +54,9 @@ interface Draft {
 
 const isAllowed = (t: ScanDose["timing"]): t is DoseTiming | null => t === null || DOSE_TIMING_OPTIONS.some((o) => o.value === t);
 
+/** 서버가 만든 회원 추가 줄(_new_line): 원문 없음 + 용량 칸이 빈 채로 고친 상태. 새로고침해도 숫자 + 단위로 보여 주려고 씁니다(#233 리뷰) */
+const isAddedLine = (d: ScanDrug) => d.raw_text === null && d.dose_per_time.edited === true && d.dose_per_time.text === "";
+
 function toDraft(d: ScanDrug): Draft {
   return {
     key: d.line_no, // 서버 줄 번호. PATCH로 새 줄이 생겨도 겹치지 않음
@@ -59,7 +64,8 @@ function toDraft(d: ScanDrug): Draft {
     name: d.drug_name.value,
     drugId: d.match.status === "exact" ? d.match.drug_id : null,
     doseText: d.dose_per_time.text,
-    added: false,
+    added: isAddedLine(d),
+    doseToCheck: isAddedLine(d), // 새로고침으로 다시 받은 추가한 줄은 어디서 넣었는지 몰라서 확인을 받음
     amount: "1", // 추가한 줄의 기본값(직접 입력과 같음)
     unit: "정",
     times: d.times_per_day.value,
@@ -210,7 +216,7 @@ export default function ScanReviewForm({
 
   /** 약 한 줄 추가: 새 줄을 서버에 저장하고(명세 6장 PATCH, line_no 없이 보내면 새 줄), 응답에서 새 줄만 목록에 붙입니다
    * 화면에서 이미 고친 줄은 그대로 둡니다. 빠진 약 [이 약 추가하기]와 [+ 약 추가하기]가 같이 씁니다 */
-  const addDrug = async (drugName: string, drugId: number | null): Promise<boolean> => {
+  const addDrug = async (drugName: string, drugId: number | null, fromMissing = false): Promise<boolean> => {
     setAdding(true);
     setFormError("");
     try {
@@ -219,7 +225,7 @@ export default function ScanReviewForm({
       // 회원이 고른 약이라 후보 상태여도 그 약으로 둡니다(명세 6-2: [이 약 추가하기]에 drug_id를 미리 채움)
       const added = res.drugs
         .filter((d) => !known.has(d.line_no))
-        .map((d) => ({ ...toDraft(d), added: true, name: d.drug_name.value || drugName, drugId: d.match.drug_id ?? drugId }));
+        .map((d) => ({ ...toDraft(d), added: true, doseToCheck: fromMissing, name: d.drug_name.value || drugName, drugId: d.match.drug_id ?? drugId }));
       setDrugs((list) => [...list, ...added]);
       setMissing(res.possibly_missing ?? []); // 같은 약을 넣었으면 응답에서 알림이 빠짐
       if (added[0]) setFocusKey(added[0].key);
@@ -374,7 +380,7 @@ export default function ScanReviewForm({
 
       <h2 className="mt-6 text-lg font-bold">읽은 약 {drugs.filter(saved).length}개</h2>
       {shownMissing.map((m) => (
-        <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id)} onDismiss={() => dismissMissing(m.drug_id)} />
+        <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id, true)} onDismiss={() => dismissMissing(m.drug_id)} />
       ))}
       {drugs
         .filter((d) => !d.removed)
@@ -636,7 +642,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
 
       {/* 1회 용량: 추가한 줄은 숫자 + 단위 버튼(직접 입력과 같음), OCR 줄은 읽은 글자 그대로 고치기 */}
       {d.added ? (
-        <div className="mt-4">
+        <div className={`mt-4 ${yellow(d.doseToCheck)}`}>
           <span className="mb-1 block font-bold">1회 용량</span>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -644,17 +650,18 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
               className={`${base} w-20 flex-none text-center`}
               inputMode="decimal"
               value={d.amount}
-              onChange={(e) => onChange({ amount: e.target.value.trim() })}
+              onChange={(e) => onChange({ amount: e.target.value.trim(), doseToCheck: false })}
               aria-label="1회 용량"
             />
             <div className="flex flex-wrap gap-2">
               {DOSE_UNITS.map((u) => (
-                <button key={u} type="button" className={chip(d.unit === u)} aria-pressed={d.unit === u} onClick={() => onChange({ unit: u })}>
+                <button key={u} type="button" className={chip(d.unit === u)} aria-pressed={d.unit === u} onClick={() => onChange({ unit: u, doseToCheck: false })}>
                   {u}
                 </button>
               ))}
             </div>
           </div>
+          {d.doseToCheck && <Check text="처방전과 용량을 확인해 주세요" />}
         </div>
       ) : (
         <div className={`mt-4 ${yellow(s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text)}`}>
