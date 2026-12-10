@@ -114,3 +114,10 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
 export function apiStream(path: string, opts: RequestOptions = {}): Promise<Response> {
   return request(path, opts);
 }
+
+// 원본 이미지처럼 인증 헤더가 필요한 파일을 받을 때 씁니다(명세 6장).
+// <img src>에는 URL.createObjectURL(blob)으로 넣고, 다 쓰면 revokeObjectURL로 풀어 주세요.
+export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const res = await request(path, opts);
+  return res.blob();
+}
