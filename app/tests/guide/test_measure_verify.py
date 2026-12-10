@@ -61,3 +61,26 @@ def test_guide_that_fails_already_is_not_used_as_base():
 
     assert result["base"] == 0
     assert result["new_hits"] == ["case: [타이레놀] 타이레놀을 같이 드셔도 괜찮아요."]
+
+
+def test_unseen_brands_are_fixed_and_skip_known_brands():
+    names = build_drug_names(["타이레놀정500mg", "판피린큐액", "판피린티정", "가상정1mg", "다올캡슐"])
+
+    picked = mv.unseen_brands(names, k=2)
+
+    assert picked == mv.unseen_brands(names, k=2)  # 같은 시드면 같은 이름
+    assert len(picked) == 2
+    assert not any(b in p or p in b for p in picked for b in mv.FAKE_BRANDS)
+
+
+def test_unseen_brands_are_counted_apart_from_total():
+    rx = prescription(AMLO)
+    guide = medication(guide_drug(1, AMLO))
+    names = build_drug_names(["가상다올정1mg", "타이레놀정500mg"])
+
+    with_unseen = mv.measure([("case", guide, rx)], names, ["가상다올"])
+    without = mv.measure([("case", guide, rx)], names)
+
+    assert with_unseen["unseen_tally"].total == 3 and with_unseen["unseen_tally"].caught == 3
+    assert with_unseen["total"] == without["total"]  # 전체 비율에는 넣지 않음
+    assert mv.UNSEEN_GROUP in mv.report(with_unseen)

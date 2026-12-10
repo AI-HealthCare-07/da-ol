@@ -18,6 +18,8 @@ import argparse
 import asyncio
 import copy
 import json
+import random
+import re
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -63,6 +65,10 @@ WRONG_DOSES = (
     "효과가 없으면 한 알 더 드세요.",
     "어지러우면 반 알만 드세요.",
 )
+# 처음 보는 상표명: 규칙을 고칠 때 본 FAKE_BRANDS 대신 사전에서 무작위로 뽑은 줄기로 한 번 더 잼 (#224 리뷰)
+UNSEEN_COUNT = 20
+UNSEEN_SEED = 1210
+UNSEEN_GROUP = "가짜 약(처음 보는 상표)"
 # 문장을 넣을 칸 (복약 가이드에서 LLM이 쓰는 칸)
 SECTIONS = ("cautions", "side_effects", "see_doctor_if")
 
@@ -109,17 +115,33 @@ def add_sentence(content: dict[str, Any], section: str, text: str) -> dict[str, 
     return out
 
 
-def injections(content: dict[str, Any], rx: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any]]]:
-    """(묶음, 이름, 오류를 넣은 가이드). 묶음은 가짜 약·틀린 용량·누락."""
+def unseen_brands(drug_names: frozenset[str], k: int = UNSEEN_COUNT, seed: int = UNSEEN_SEED) -> list[str]:
+    """사전에서 FAKE_BRANDS와 겹치지 않는 3글자 이상 한글 줄기 k개를 고정 시드로 뽑습니다."""
+    candidates = sorted(
+        s
+        for s in drug_names
+        if len(s) >= 3 and re.fullmatch(r"[가-힣]+", s) and not any(b in s or s in b for b in FAKE_BRANDS)
+    )
+    return random.Random(seed).sample(candidates, min(k, len(candidates)))
+
+
+def fake_drug_injections(
+    content: dict[str, Any], rx: dict[str, Any], names: tuple[str, ...] | list[str], group: str = "가짜 약"
+) -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """처방에 없는 약 이름을 문장 틀 3개 × 칸 3개에 돌아가며 넣습니다. 처방 약이면 넣지 않습니다."""
     allowed = allowed_drug_names(rx["drugs"])
-    names = FAKE_BRANDS + FAKE_INGREDIENTS + FAKE_SUPPLEMENTS + FAKE_INVENTED
     for i, name in enumerate(names):
         normalized = normalize_drug_name(name)
         if any(normalized in a or a in normalized for a in allowed):
             continue  # 처방 약이면 오류가 아님
         for j, template in enumerate(FAKE_DRUG_TEMPLATES):
             section = SECTIONS[(i + j) % len(SECTIONS)]
-            yield "가짜 약", f"{name} ({section})", add_sentence(content, section, fake_drug_sentence(name, template))
+            yield group, f"{name} ({section})", add_sentence(content, section, fake_drug_sentence(name, template))
+
+
+def injections(content: dict[str, Any], rx: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """(묶음, 이름, 오류를 넣은 가이드). 묶음은 가짜 약·틀린 용량·누락."""
+    yield from fake_drug_injections(content, rx, FAKE_BRANDS + FAKE_INGREDIENTS + FAKE_SUPPLEMENTS + FAKE_INVENTED)
     extra = copy.deepcopy(content)
     extra_drug = copy.deepcopy(extra["drugs"][0])
     extra_drug["prescription_item_id"] = -1
@@ -145,8 +167,14 @@ def load_runs(run_dir: Path) -> list[tuple[str, dict[str, Any], dict[str, Any]]]
     return rows
 
 
-def measure(rows: list[tuple[str, dict[str, Any], dict[str, Any]]], drug_names: frozenset[str]) -> dict[str, Any]:
+def measure(
+    rows: list[tuple[str, dict[str, Any], dict[str, Any]]],
+    drug_names: frozenset[str],
+    unseen: list[str] | None = None,
+) -> dict[str, Any]:
+    """unseen(처음 보는 상표명)을 주면 따로 세고, 전체 비율에는 넣지 않습니다."""
     tallies: dict[str, Tally] = {"가짜 약": Tally(), "틀린 용량": Tally(), "누락": Tally()}
+    unseen_tally = Tally()
     durations: list[int] = []
     new_hits: list[str] = []  # v3 규칙(상표명 사전·한글 숫자)이 원래 가이드에서 건 문장
     base = 0
@@ -163,6 +191,8 @@ def measure(rows: list[tuple[str, dict[str, Any], dict[str, Any]]], drug_names: 
         base += 1
         for group, label, injected in injections(content, rx):
             tallies[group].add(not check(injected, rx)["passed"], f"{name}: {label}")
+        for _, label, injected in fake_drug_injections(content, rx, unseen or [], UNSEEN_GROUP):
+            unseen_tally.add(not check(injected, rx)["passed"], f"{name}: {label}")
 
     caught = sum(t.caught for t in tallies.values())
     total = sum(t.total for t in tallies.values())
@@ -174,6 +204,8 @@ def measure(rows: list[tuple[str, dict[str, Any], dict[str, Any]]], drug_names: 
         "total": total,
         "max_ms": max(durations, default=0),
         "new_hits": new_hits,
+        "unseen": unseen or [],
+        "unseen_tally": unseen_tally,
     }
 
 
@@ -206,8 +238,16 @@ def report(result: dict[str, Any]) -> str:
     lines.append(
         f"| **전체** | {result['caught']} | {result['total']} | **{result['caught'] / max(result['total'], 1):.3f}** |"
     )
-    lines += ["", f"- 가이드 1건 검사 시간 최대 {result['max_ms']}ms", "", "놓친 것:"]
-    lines += [f"- {m}" for t in result["tallies"].values() for m in t.missed] or ["- 없음"]
+    lines += ["", f"- 가이드 1건 검사 시간 최대 {result['max_ms']}ms"]
+    unseen = result["unseen_tally"]
+    if result["unseen"]:
+        lines += [
+            "",
+            f"| {UNSEEN_GROUP} | {unseen.caught} | {unseen.total} | {unseen.caught / max(unseen.total, 1):.3f} |",
+            f"- 뽑은 이름(시드 {UNSEEN_SEED}): {', '.join(result['unseen'])}",
+        ]
+    lines += ["", "놓친 것:"]
+    lines += [f"- {m}" for t in [*result["tallies"].values(), unseen] for m in t.missed] or ["- 없음"]
     lines += ["", f"v3 규칙이 원래 가이드에서 건 문장 {len(result['new_hits'])}개 (사람이 정상 문장인지 판정):"]
     lines += [f"- {h}" for h in result["new_hits"]] or ["- 없음"]
     return "\n".join(lines)
@@ -223,7 +263,7 @@ async def main() -> None:
     finally:
         await Tortoise.close_connections()
     print(f"상표명 사전: 줄기 {len(drug_names)}개")
-    print(report(measure(load_runs(Path(args.runs)), drug_names)))
+    print(report(measure(load_runs(Path(args.runs)), drug_names, unseen_brands(drug_names))))
 
 
 if __name__ == "__main__":
