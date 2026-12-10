@@ -28,6 +28,7 @@ GUIDE_COMPLETED = {
                         "dose_per_time": {"text": "1캡슐", "min": 1, "max": 1, "unit": "캡슐", "parsed": True},
                         "times_per_day": 2,
                         "total_days": 30,
+                        "as_needed": False,
                         "dose_times": ["08:30", "19:00"],
                         "easy_text": "하루 두 번, 아침과 저녁 식사 후 30분에 1캡슐씩 드세요.",
                     },

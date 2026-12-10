@@ -1,6 +1,7 @@
-"""먹는 법 문장 build_easy_text() (app/services/guide_text.py). DB 없이 가상 약 값으로 확인합니다."""
+"""먹는 법 문장 build_easy_text() (app/services/guide_text.py)와 7-1 how_to_take. DB 없이 가상 약 값으로 확인합니다."""
 
 from app.dtos.prescription import ConfirmedDose, ConfirmedDrug
+from app.services.guide_query import _how_to_take
 from app.services.guide_text import build_easy_text
 from app.services.text_rules import parse_dose_text
 
@@ -146,3 +147,11 @@ def test_matched_donepezil_says_take():
     d = drug([dose(1, "bedtime")], is_oral=True)
     d |= {"drug_name": "도네페질정", "drug_name_raw": "도네페질정", "has_public_data": True}
     assert build_easy_text(d) == "하루 한 번, 자기 전에 1정씩 드세요."
+
+
+def test_how_to_take_as_needed():
+    d = drug([], times_per_day=3) | {"is_as_needed": True, "schedule_status": None}
+    how_to_take = _how_to_take(d)
+    assert how_to_take["as_needed"] is True
+    assert how_to_take["dose_times"] == []
+    assert _how_to_take(drug([dose(1, "bedtime")]))["as_needed"] is False
