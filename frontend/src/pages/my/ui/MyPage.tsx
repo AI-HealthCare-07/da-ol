@@ -2,6 +2,8 @@ import { Fragment } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import type { Me } from "@/shared/api/types";
+import { dotDate } from "@/shared/lib/date";
+import { genderLabel } from "@/shared/lib/user";
 
 // E-1 내 정보 (와이어프레임 E-1, REQ-USER-008: 조회만)
 // 내 정보는 AuthProvider가 앱 시작 때 GET /users/me로 받아 둔 값을 씁니다.
@@ -10,8 +12,8 @@ import type { Me } from "@/shared/api/types";
 const INFO_ROWS: { label: string; value: (me: Me) => string | null }[] = [
   { label: "이메일", value: (me) => me.email },
   { label: "이름", value: (me) => me.name },
-  { label: "생년월일", value: (me) => me.birth_date?.replaceAll("-", ". ") ?? null },
-  { label: "성별", value: (me) => (me.gender ? (me.gender === "female" ? "여성" : "남성") : null) },
+  { label: "생년월일", value: (me) => (me.birth_date ? dotDate(me.birth_date) : null) },
+  { label: "성별", value: (me) => (me.gender ? genderLabel(me.gender) : null) },
 ];
 
 type MyTab =
