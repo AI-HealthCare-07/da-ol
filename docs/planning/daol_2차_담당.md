@@ -164,5 +164,5 @@
 | MED-009 | 병용 주의 확인 뒤 30분 묶기, 평일·주말, 지킬 수 없는 경우 | `dose_schedules.group_key` |
 | MED-005 | 필요시 약 체크 기록 | `intake_logs.is_as_needed`(1차에 이미 칸 있음) |
 | OCR-001 | 다른 처방전 섞임 안내, 같은 파일 재업로드 감지 | `document_pages.file_hash`(1차에 이미 칸 있음) |
-| GUIDE-003 | 키워드 + 임베딩 하이브리드 검색 (requirements 본문은 1차, ERD만 `[2차]`라 확인 필요) | `rag_chunks.search_text` |
+| GUIDE-003 | 키워드 + 임베딩 하이브리드 검색, reranker 재정렬 (12/11 2차로 정리) | `rag_chunks.search_text` |
 | NFR-006 | 월 크레딧 80% 도달 알림 | 없음 |
