@@ -172,7 +172,7 @@
 | C-1 내 약 / C-2 약 상세 | 1 | 복용 중 / 복용 종료 탭, 처방 묶음과 '가이드 보기', 회차 시각, 상품명(성분명) 카드, 상세(효능·주의사항·부작용·보관법, 출처·기준일, 안내 정보 없는 약), 병용 주의·수정·삭제(2차) | MED-002, OCR-005 | `GET /prescriptions`, `GET /prescriptions/{prescription_id}`, `GET /prescription-items/{prescription_item_id}`, `PATCH /dose-conditions/{condition_id}`('복용 조건 확인 필요' 약) |
 | D-1 가이드 목록 / D-2 가이드 | 1 | 처방별 가이드 상태, 진행 상태('만드는 중 → 내용 확인 중'), 약별 4칸, '확인이 필요해요' 대체 표시, 출처·면책 문구, 실패 시 '다시 시도', 건강 프로필 미입력 팝업, 챗봇으로 이동, 듣기(3차) | GUIDE-001, GUIDE-002, GUIDE-004, GUIDE-006, GUIDE-007, VERI-001, VERI-004 | `GET /guides`, `GET /prescriptions/{prescription_id}/guides`, `POST /prescriptions/{prescription_id}/guides/retry` |
 | F-1 챗봇 | 1 | 약 이름을 넣은 추천 질문 3개, 500자 글자 수, 실시간 답변·출처, 119/109 응급 카드, 상담 안내 카드, '다시 보내기', 대화 목록·'진료 준비에 추가'(2차) | CHAT-001, CHAT-002, CHAT-004, CHAT-005 | `GET /chat/suggestions`, `POST /chat/sessions`, `POST /chat/sessions/{session_id}/messages` (SSE) |
-| E-1 내 정보 | 1 | 마이페이지 탭(내 정보 / 건강 프로필 / 알림 설정(2차) / 화면 설정(2차)), 프로필 이미지·닉네임, 상세 항목·수정·탈퇴(2차) | USER-008 | `GET /users/me` |
+| E-1 내 정보 | 1 | 마이페이지 탭(내 정보 / 건강 프로필 / 알림 설정(2차) / 화면 설정(2차)), 기본 아바타·닉네임, 상세 항목(이메일·이름·생년월일·성별, 보기만), 프로필 이미지·수정·탈퇴(2차) | USER-008 | `GET /users/me` |
 | E-2 건강 프로필 | 1, 2 | 기본 정보·기저질환·생활 습관(임신·수유 포함), 생활 일과(2차) | USER-010, USER-013 (2차) | `GET /users/me/health-profile`, `PUT /users/me/health-profile` |
 
 **2·3차에 새로 생기는 화면 (와이어프레임에는 아직 없음)**

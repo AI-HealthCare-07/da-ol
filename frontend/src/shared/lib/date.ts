@@ -25,3 +25,8 @@ export function monthDay(ymd: string): string {
   const [, m, d] = ymd.split("-").map(Number);
   return `${m}월 ${d}일`;
 }
+
+/** "1958-03-14" -> "1958. 03. 14" (A-1-2 확인 팝업, E-1 내 정보) */
+export function dotDate(ymd: string): string {
+  return ymd.replaceAll("-", ". ");
+}
