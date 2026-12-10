@@ -32,7 +32,7 @@ services:
       FILE_STORE_BACKEND: s3
       AWS_S3_BUCKET: ${AWS_S3_BUCKET:?AWS_S3_BUCKET 값을 .env에 넣어 주세요}
       AWS_S3_PREFIX: ${AWS_S3_PREFIX:-}
-      AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
     volumes:
       - static_volume:/app/templates
     restart: always
@@ -56,7 +56,7 @@ services:
       FILE_STORE_BACKEND: s3
       AWS_S3_BUCKET: ${AWS_S3_BUCKET:?AWS_S3_BUCKET 값을 .env에 넣어 주세요}
       AWS_S3_PREFIX: ${AWS_S3_PREFIX:-}
-      AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
     command: uv run --no-sync python -m app.jobs.cleanup
     restart: always
     networks:
