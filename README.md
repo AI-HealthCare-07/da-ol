@@ -119,6 +119,14 @@ uv sync --group ai   # AI 워커용
 
 설치 후 PyCharm에서 `Settings → Project → Python Interpreter`로 들어가 `.venv`를 인터프리터로 선택해주세요.
 
+그다음 커밋·푸시 검사(훅)를 켭니다. 클론마다 한 번만 하면 되고, Windows PowerShell 5.1은 `&&`가 안 되니 한 줄씩 실행합니다.
+
+```bash
+uv sync --group app --frozen
+npm --prefix frontend ci
+uv run pre-commit install
+```
+
 ### 4. 환경 변수 설정
 
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
@@ -180,7 +188,16 @@ uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 
 ## 🧪 테스트 및 코드 품질
 
-PR을 올리기 전에 아래 스크립트로 확인해주세요. CI(`.github/workflows/checks.yml`)도 PR마다 Ruff 검사·포맷과 테스트를 확인합니다.
+커밋·푸시할 때 훅(`.pre-commit-config.yaml`)이 아래 검사를 자동으로 돌리고, 통과하지 못하면 커밋·푸시가 막힙니다. CI(`.github/workflows/checks.yml`)도 PR마다 같은 검사를 합니다.
+
+| 언제 | 검사 |
+| --- | --- |
+| 커밋 | Ruff 검사·포맷, `frontend/`가 바뀌면 `tsc` + ESLint |
+| 푸시 | 백엔드 pytest (`app/`, `ai_worker/`, `pyproject.toml`, `uv.lock`, `.py`가 바뀔 때만. DB 컨테이너 필요: `docker compose up -d db`) |
+
+훅을 켜기 전에 만든 브랜치는 최신 `dev`를 먼저 받아 주세요. `.pre-commit-config.yaml`이 없는 브랜치에서는 커밋이 막힙니다.
+
+직접 돌릴 때는 아래 스크립트를 씁니다.
 
 ```bash
 ./scripts/ci/run_test.sh          # 테스트 (Pytest)
