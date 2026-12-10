@@ -170,7 +170,7 @@ flowchart LR
 ### D9. DB 마이그레이션
 
 - aerich(Tortoise) 사용. 11/27 이후 칸·테이블 추가는 배포 전이어도 **새 마이그레이션 파일**로 합니다(init 파일 수정 금지). 번호가 겹치면 나중에 머지되는 쪽이 다시 생성합니다. (11/27 안건 6)
-- ERD는 `docs/planning/daol_erd.dbml`(전체)과 `daol_erd_phase1.dbml`(1차)을 함께 관리합니다(AGENTS.md 3장).
+- ERD는 `docs/planning/daol_erd.dbml`(전체), `daol_erd_phase1.dbml`(1차), `daol_erd_phase2.dbml`(1·2차)을 함께 관리합니다(AGENTS.md 3장).
 
 ### D10. 외부 서비스를 고른 이유
 
@@ -241,3 +241,4 @@ flowchart LR
 | 2026-12-09 | D8에 사진 EXIF 지우기 결정(세운 뒤 다시 저장, ICC 유지, 해시는 원본 기준) 반영(#201) |
 | 2026-12-10 | D11에 시드니 리전을 쓰는 이유, 7장에 예상 질문 한 줄 추가 (12/9 회의 안건 1) |
 | 2026-12-10 | D11에 팀 밖 가입자 정보의 호주 보관을 국외 이전으로 안내한다는 내용 추가 (#234 리뷰) |
+| 2026-12-11 | D9에 1·2차 ERD(`daol_erd_phase2.dbml`)를 함께 관리하는 ERD로 추가 |
