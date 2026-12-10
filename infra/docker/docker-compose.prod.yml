@@ -85,7 +85,7 @@ services:
     depends_on:
       - fastapi
 
-# 5. Certbot (SSL 인증서 자동 갱신)
+  # 5. Certbot (SSL 인증서 자동 갱신)
   certbot:
     image: certbot/certbot
     container_name: auto-certbot
