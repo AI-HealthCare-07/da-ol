@@ -97,6 +97,33 @@ class GuideApiTest(TestCase):
         assert how_to_take["dose_times"] == ["08:30"]
         assert how_to_take["easy_text"] == "하루 한 번, 아침 식사 후 30분에 1정씩 드세요."
 
+    async def test_as_needed_drug_how_to_take(self):
+        """필요시 약은 how_to_take.as_needed가 true, dose_times는 빈 목록입니다(12/09 회의 안건 5)."""
+        rx = await create_seed_prescription(self.user, 6)  # Case 06: 일반 약 + 타이레놀정 500mg(필요시)
+        item_ids = [i.id for i in await PrescriptionItem.filter(prescription_id=rx.id).order_by("id")]
+        content = {
+            "drugs": [
+                {"prescription_item_id": item_id, "cautions": [], "side_effects": [], "see_doctor_if": []}
+                for item_id in item_ids
+            ],
+            "sources": [],
+        }
+        await Guide.create(
+            user=self.user,
+            prescription=rx,
+            guide_type=GuideType.MEDICATION,
+            status=GuideStatus.COMPLETED,
+            content=content,
+        )
+
+        body = (await self.request("GET", f"{URL}/{rx.id}/guides")).json()
+
+        regular, as_needed = (d["how_to_take"] for d in body["medication"]["content"]["drugs"])
+        assert regular["as_needed"] is False
+        assert as_needed["as_needed"] is True
+        assert as_needed["dose_times"] == []
+        assert as_needed["easy_text"] == "필요할 때 1정씩 드세요."
+
     async def test_timed_out_guide_becomes_failed_with_fallback(self):
         """30초를 초과해 멈춘 가이드는 조회 시 `failed`로 갱신하고 약 기본 정보를 반환합니다(7-1 비고 ②)."""
         guide = await self.make_guide(GuideType.MEDICATION, GuideStatus.GENERATING)
