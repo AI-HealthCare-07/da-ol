@@ -1,4 +1,4 @@
-"""약 검색(DrugRepository) DB 테스트: 정확 일치·비슷한 이름·결과 없음, 먹는 약 거르기, OCR 매칭(match).
+"""약 검색(DrugRepository) DB 테스트: 정확 일치·비슷한 이름·결과 없음, 먹는 약 거르기, 성분명 검색, OCR 매칭(match).
 
 conftest의 테스트 DB를 씁니다(docker compose의 db가 켜져 있어야 함). pg_trgm 확장은 conftest의
 generate_schemas_with_extensions가 켭니다. 테스트 DB에는 GIN 인덱스가 없지만 결과는 같아요.
@@ -18,12 +18,19 @@ from app.repositories.drug_repository import DrugRepository, escape_like
 from app.services.text_rules import normalize_drug_name
 
 
-async def add_drug(item_seq: str, item_name: str, *, is_oral: bool | None = True, company: str = "가상제약") -> Drug:
+async def add_drug(
+    item_seq: str,
+    item_name: str,
+    *,
+    is_oral: bool | None = True,
+    company: str = "가상제약",
+    ingredient_name: str | None = "가상성분",
+) -> Drug:
     return await Drug.create(
         item_seq=item_seq,
         item_name=item_name,
         item_name_norm=normalize_drug_name(item_name),
-        ingredient_name="가상성분",
+        ingredient_name=ingredient_name,
         company=company,
         is_oral=is_oral,
         data_fetched_at=date(2026, 11, 25),
@@ -148,8 +155,93 @@ class DrugRepositoryTest(TestCase):
         assert match.drug_id is None and match.candidates == []
         assert is_oral is None
 
+    async def test_match_does_not_search_ingredient(self):
+        # 성분명 검색은 GET /drugs만. OCR 매칭 후보가 같은 성분의 다른 약으로 채워지면 안 됨(명세 6장)
+        match, _ = await self.repo.match("가상성분")
+        assert match.status == MatchStatus.NONE
+
     # ---- get_many (PATCH /scans 약 바꾸기) ----
     async def test_get_many(self):
         found = await self.repo.get_many([self.d5.id, self.ointment.id, 999999])
         assert found == {self.d5.id: ("가상정5밀리그램(가상성분)", True), self.ointment.id: ("가상연고", False)}
         assert await self.repo.get_many([]) == {}
+
+
+class DrugIngredientSearchTest(TestCase):
+    """성분명 검색(by_ingredient=True, GET /drugs, 2차 #112). 성분명은 '성분A, 성분B'처럼 ', '로 이어 붙인 문자열."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.repo = DrugRepository()
+        self.single = await add_drug("1", "햇살정", ingredient_name="다올디핀베실산염")
+        self.combo = await add_drug("2", "햇살플러스정", ingredient_name="가상사르탄칼륨, 다올디핀베실산염")
+        self.other_salt = await add_drug("3", "구름정", ingredient_name="다올디핀말레산염")
+        self.middle = await add_drug("4", "바람정", ingredient_name="에다올디핀메실산염")  # 성분 중간에만 있음
+        self.ointment = await add_drug("5", "햇살크림", is_oral=False, ingredient_name="다올디핀베실산염")
+        self.no_ingredient = await add_drug("6", "다올디핀정", ingredient_name=None)  # 상품명으로만 걸림
+
+    async def search(self, q: str, limit: int = 10, *, oral_only: bool = True):
+        return await self.repo.search(q, limit, oral_only=oral_only, by_ingredient=True)
+
+    async def test_ingredient_results_come_after_name_results(self):
+        items = await self.search("다올디핀")
+
+        assert items[0].drug_id == self.no_ingredient.id and items[0].matched_by == MatchedBy.PREFIX
+        ingredient = items[1:]
+        assert all(it.matched_by == MatchedBy.INGREDIENT for it in ingredient)
+        assert {it.drug_id for it in ingredient} == {self.single.id, self.combo.id, self.other_salt.id}
+        assert all(0 < it.similarity <= 1 for it in ingredient)
+
+    async def test_single_ingredient_drugs_before_combination(self):
+        ids = [it.drug_id for it in await self.search("다올디핀베실산염")]
+        assert ids.index(self.single.id) < ids.index(self.combo.id)
+
+    async def test_matches_start_of_any_ingredient_not_middle(self):
+        ids = {it.drug_id for it in await self.search("가상사르탄")}
+        assert ids == {self.combo.id}  # 둘째 성분이 아니라 첫 성분으로 걸림
+        ids = {it.drug_id for it in await self.search("다올디핀")}
+        assert self.middle.id not in ids  # '에다올디핀…'은 성분 중간이라 안 걸림
+
+    async def test_name_hit_is_not_repeated(self):
+        # 상품명으로 이미 찾은 약은 성분명 결과에 다시 넣지 않음
+        dup = await add_drug("7", "다올디핀서방정", ingredient_name="다올디핀베실산염")
+        items = await self.search("다올디핀")
+        assert [it.drug_id for it in items].count(dup.id) == 1
+        assert next(it for it in items if it.drug_id == dup.id).matched_by == MatchedBy.PREFIX
+
+    async def test_name_results_fill_limit_first(self):
+        items = await self.search("다올디핀", limit=1)
+        assert [it.drug_id for it in items] == [self.no_ingredient.id]
+        items = await self.search("다올디핀", limit=2)
+        assert [it.matched_by for it in items] == [MatchedBy.PREFIX, MatchedBy.INGREDIENT]
+
+    async def test_oral_only_applies_to_ingredient_results(self):
+        oral = {it.drug_id for it in await self.search("다올디핀베실산염")}
+        everything = {it.drug_id for it in await self.search("다올디핀베실산염", oral_only=False)}
+        assert self.ointment.id not in oral
+        assert self.ointment.id in everything
+
+    async def test_off_by_default(self):
+        items = await self.repo.search("다올디핀", 10, oral_only=True)
+        assert [it.drug_id for it in items] == [self.no_ingredient.id]
+
+    async def test_case_and_spaces(self):
+        upper = await add_drug("8", "별빛정", ingredient_name="L-다올산, 은행엽 건조엑스")
+        assert [it.drug_id for it in await self.search("l-다올")] == [upper.id]
+        assert [it.drug_id for it in await self.search("  은행엽   건조")] == [upper.id]
+
+    async def test_like_wildcards_are_plain_text(self):
+        assert await self.search("다%") == []
+        assert await self.search("_올디핀") == []
+
+    async def test_bracket_prefix_ingredient(self):
+        # 상품명 정규화는 괄호를 통째로 지워 비지만, 성분명은 그대로 찾음(PR #220 리뷰)
+        s_form = await add_drug("9", "달빛정", ingredient_name="(S)-다올프로펜")
+        assert [it.drug_id for it in await self.search("(S)")] == [s_form.id]
+        assert (
+            await self.repo.search("(S)", 10, oral_only=True) == []
+        )  # 성분명 검색을 안 켜면(OCR 매칭 등) 그대로 빈 결과
+
+    async def test_term_spanning_two_ingredients_is_not_a_match(self):
+        # '성분A, 성분B'에서 성분 하나가 아니라 경계를 넘어 맞는 검색어는 성분 일치가 아님(PR #220 리뷰)
+        assert await self.search("가상사르탄칼륨, 다올") == []
