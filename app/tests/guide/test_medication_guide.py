@@ -16,6 +16,7 @@ from app.services.medication_guide import (
     build_drug_sources,
     build_user_content,
     has_llm_target,
+    split_side_effects,
 )
 
 # 허가정보 형식을 흉내 낸 가상 주의사항 (실제 약 아님)
@@ -71,6 +72,29 @@ def test_long_source_is_cut_by_line(monkeypatch):
     monkeypatch.setattr(medication_guide, "MAX_SOURCE_CHARS", 30)
     d = drug(1, source=DrugDataSource.EASY_DRUG, precautions="가" * 20 + "\n" + "나" * 20)
     assert build_drug_sources(d).caution == "가" * 20  # 최대 길이를 넘는 둘째 줄은 통째로 제외
+
+
+def test_split_side_effects_permit_keeps_other_sections():
+    # 약 상세(C-2)용: 이상반응 문단만 부작용으로 옮기고, 과량투여·보관 문단은 주의사항에 남김
+    precautions, side = split_side_effects(DrugDataSource.PERMIT, PERMIT_TEXT, None)
+    assert "속쓰림" in side and "발진" in side
+    assert "속쓰림" not in precautions
+    assert "어지러움" in precautions and "과량" in precautions and "습기" in precautions
+
+
+def test_split_side_effects_is_not_cut(monkeypatch):
+    monkeypatch.setattr(medication_guide, "MAX_SOURCE_CHARS", 30)
+    long_side = "3. 이상반응\n" + "\n".join(f"{n}) 구역" + "가" * 20 for n in range(1, 4))
+    _, side = split_side_effects(DrugDataSource.PERMIT, long_side, None)
+    assert side.count("구역") == 3  # LLM 입력용 길이 제한(MAX_SOURCE_CHARS)을 적용하지 않음
+
+
+def test_split_side_effects_easy_drug_as_is():
+    assert split_side_effects(DrugDataSource.EASY_DRUG, "임부는 상의하십시오.", "발진") == (
+        "임부는 상의하십시오.",
+        "발진",
+    )
+    assert split_side_effects(DrugDataSource.EASY_DRUG, None, None) == ("", "")
 
 
 def test_see_doctor_source_only_lines_with_stop_or_doctor():

@@ -1,6 +1,7 @@
 """복약 가이드 만들기 (API 명세서 7-1 medication, 7-7 처리 순서 3~4). 담당: AI B 유정
 
 - build_drug_sources(drug): 약의 공공데이터에서 LLM에 보낼 주의사항·부작용·병원 갈 증상 원문을 고릅니다.
+- split_side_effects(...): 약 상세(C-2)에 보여 줄 주의사항·부작용 원문을 나눕니다. 문단 나누기 규칙은 build_drug_sources()와 같고 자르지 않습니다.
 - MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v1과 함께 보내 설명 칸을 받습니다.
 - build_content(drugs, llm_text): LLM 응답(JSON 글자)을 7-1 medication.content 모양으로 만듭니다. 모양이 틀리면 MedicationFormatError.
 - apply_fallbacks(content, drugs, item_checks): verify_guide()가 틀렸다고 표시한 문장을 7-1 비고 표대로 바꿉니다.
@@ -118,6 +119,23 @@ def _is_see_doctor_line(line: str) -> bool:
     return bool(CONSULT_LINE.search(line) and SYMPTOM_WORD.search(line))
 
 
+def _permit_sections(precautions: str) -> list[tuple[str, list[str]]]:
+    """허가정보 주의사항 문단을 ("side" | "skip" | "caution", 줄 목록)으로 나눕니다. 문단 순서는 원문 그대로입니다."""
+    kinds: list[tuple[str, list[str]]] = []
+    for title, lines in _split_sections(precautions):
+        if title and SIDE_EFFECT_SECTION.search(title):
+            kinds.append(("side", lines))
+        elif title and CAUTION_SKIP_SECTION.search(title):
+            kinds.append(("skip", lines))
+        else:
+            kinds.append(("caution", lines))
+    return kinds
+
+
+def _lines(sections: list[tuple[str, list[str]]], *kinds: str) -> list[str]:
+    return [line for kind, lines in sections if kind in kinds for line in lines]
+
+
 def build_drug_sources(drug: MedicationDrug) -> DrugSources:
     """주의사항·부작용·병원 갈 증상 원문.
 
@@ -131,14 +149,24 @@ def build_drug_sources(drug: MedicationDrug) -> DrugSources:
         cautions = precautions.splitlines()
         side = (drug.side_effects or "").splitlines()
     else:
-        cautions, side = [], []
-        for title, lines in _split_sections(precautions):
-            if title and SIDE_EFFECT_SECTION.search(title):
-                side.extend(lines)
-            elif not (title and CAUTION_SKIP_SECTION.search(title)):
-                cautions.extend(lines)
+        sections = _permit_sections(precautions)
+        cautions, side = _lines(sections, "caution"), _lines(sections, "side")
     see_doctor = [line for line in cautions + side if _is_see_doctor_line(line)]
     return DrugSources(_cut("\n".join(cautions)), _cut("\n".join(side)), _cut("\n".join(see_doctor)))
+
+
+def split_side_effects(
+    data_source: DrugDataSource | None, precautions: str | None, side_effects: str | None
+) -> tuple[str, str]:
+    """약 상세(C-2)에 보여 줄 (주의사항, 부작용) 원문.
+
+    허가정보 약은 build_drug_sources()와 같은 규칙으로 '이상반응' 문단을 부작용으로 옮기고, 나머지 문단은 모두 주의사항에 남깁니다.
+    화면에 전부 보여 줄 원문이라 MAX_SOURCE_CHARS로 자르지 않습니다. e약은요 약은 두 칸을 그대로 돌려줍니다.
+    """
+    if data_source != DrugDataSource.PERMIT:
+        return precautions or "", side_effects or ""
+    sections = _permit_sections(precautions or "")
+    return "\n".join(_lines(sections, "caution", "skip")), "\n".join(_lines(sections, "side"))
 
 
 def _drug_no(index: int) -> str:

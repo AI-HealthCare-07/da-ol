@@ -1394,7 +1394,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 에러: `NOT_FOUND`(404) 없는 약·다른 회원의 약 → "약 정보를 찾을 수 없어요" 후 내 약 목록으로 이동
 - 비고:
   - 처방 상세와 같은 조회 함수로 읽고, 약 한 줄만 골라 `drugs` 칸을 더합니다.
-  - `drug_info` 칸은 `drugs` 컬럼 이름을 그대로 씁니다. 비어 있는 칸은 `null`이고, 화면은 그 섹션을 숨깁니다. 하단에 `출처: {source_name} · {data_fetched_at} 기준`을 표시합니다(REQ-MED-002). `source_name`은 약마다 달라질 수 있어서 `drugs.data_source`로 정합니다: `easy_drug` → "식품의약품안전처 의약품개요정보(e약은요)", `permit` → "식품의약품안전처 의약품 허가정보"(e약은요에 없는 처방약을 허가정보로 보충). 기준일은 `drugs.data_fetched_at`(우리가 받아 온 날)이고, `drugs.source_updated_at`(식약처 수정일)은 화면에 쓰지 않습니다(11/23 유정·민정).
+  - `drug_info` 칸은 `drugs` 컬럼 이름을 그대로 씁니다. 비어 있는 칸은 `null`이고, 화면은 그 섹션을 숨깁니다. 허가정보(`permit`) 약은 `drugs.side_effects`가 비어 있고 부작용이 `precautions` 안 '이상반응' 문단에 있어서, 복약 가이드(`build_drug_sources()`)와 같은 문단 규칙으로 '이상반응·부작용' 문단을 `side_effects`로 옮기고 `precautions`에서는 뺍니다(`split_side_effects()`, `app/services/medication_guide.py`). 과량투여·보관 같은 나머지 문단은 `precautions`에 그대로 두고, 화면에 전부 보여 주므로 가이드용 3,000자 제한은 적용하지 않습니다. 이상반응 문단이 없으면 `side_effects: null`입니다(12/3 회의 안건 6). e약은요 약은 두 칸을 그대로 씁니다. 하단에 `출처: {source_name} · {data_fetched_at} 기준`을 표시합니다(REQ-MED-002). `source_name`은 약마다 달라질 수 있어서 `drugs.data_source`로 정합니다: `easy_drug` → "식품의약품안전처 의약품개요정보(e약은요)", `permit` → "식품의약품안전처 의약품 허가정보"(e약은요에 없는 처방약을 허가정보로 보충). 기준일은 `drugs.data_fetched_at`(우리가 받아 온 날)이고, `drugs.source_updated_at`(식약처 수정일)은 화면에 쓰지 않습니다(11/23 유정·민정).
   - `drug_info: null`이면 "이 약은 안내 정보가 없어요" + 내 복용 정보 카드만 보여 줍니다.
   - `schedule_status = needs_check`이면 내 복용 정보 카드에서 `reason`이 있는 회차마다 고르기 칩을 보여 주고, 그 회차의 `condition_id`로 6장 `PATCH /dose-conditions/{condition_id}`를 부릅니다. `timing_unknown` 회차는 식전·식후·취침 전과 끼니·분을, `meal_unknown` 회차는 끼니만 고릅니다(B-2 이어서 고르기와 같은 칩). 저장할 때마다 이 API를 다시 불러 화면을 갱신합니다.
   - 하루 횟수·필요시 여부·용량·일수는 B-2에서 저장 전에 확인한 값이라 1차에서는 고치지 않습니다. 확인이 끝난 약의 복용 시각·복용법 수정(REQ-MED-010, REQ-MED-004)은 2차입니다.
@@ -2687,3 +2687,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-10 | 채민 | 6장 `verify_guide()`에 `drug_names` 입력(drugs 제품명 사전, VERI-004 ⓑ 상표명)과 ⓓ 한글 숫자 용량 규칙을 추가하고 `rules_version`을 `verify_rules_v4`로 올림(#213의 v3 다음). 6-4에 `load_drug_names()` 추가, 7-7 호출에서 넘겨 달라고 적음(NFR-014 검증 성능) |
 | 2026-12-10 | 채민 | 6장 `GET /drugs`: 성분명 검색 추가(2차, #112). `matched_by`에 `ingredient` 추가, 성분 하나가 검색어로 시작하면 걸리고 상품명 결과 뒤에 붙임(단일 성분 → `word_similarity` → 짧은 이름 순). OCR 매칭(`match`)은 계속 상품명만 찾음. 근거로 성분명 데이터 확인 결과 추가. 괄호로 시작하는 성분도 찾고 쉼표가 든 검색어는 성분명으로 찾지 않음(PR #220 리뷰) |
 | 2026-12-10 | 설아 | 4장 파트너 간단 가입·포인트 미지급 규칙을 3차 → 2차, 6장 근거 출처 대조(VERI-003)를 2차 → 3차로 표시 수정(12/9 회의 안건 3, 담당 섹션 밖이라 민정님·채민님께 공유) |
+| 2026-12-10 | 설아 | 5장 약 상세 `drug_info`: 허가정보 약은 `precautions`의 '이상반응·부작용' 문단을 `side_effects`로 옮기고 `precautions`에서 뺌(복약 가이드와 같은 문단 규칙, 3,000자 제한 없음, 12/3 회의 안건 6, #171 후속) |
