@@ -26,6 +26,17 @@ reviews:
   request_changes_workflow: false
   # PR의 전체적인 변경 사항에 대한 고수준의 요약(summary)을 생성할지 여부입니다.
   high_level_summary: true
+  # 요약을 PR 본문이 아니라 Walkthrough 댓글 안에 넣을지 여부입니다.
+  high_level_summary_in_walkthrough: true
+  # 요약의 형식을 지정합니다. 토글 없이 한눈에 보이도록 펼쳐서 쓰게 했습니다.
+  high_level_summary_instructions: |
+    다음 순서로 펼쳐서 작성해 주세요. 토글(<details>)은 쓰지 마세요.
+    ## 변경 요약 (2~3줄)
+    ## 👍 잘한 점 (불릿)
+    ## 🤔 개선 포인트 (번호 목록, [필수]/[제안]/[질문] 표시, 필요하면 코드 예시)
+    ## 전체 피드백 (1~2줄)
+  # Walkthrough를 접을지 여부입니다. 기본값 true(접힘)라서 한눈에 보이도록 false로 설정했습니다.
+  collapse_walkthrough: false
   # 변경된 각 파일에 대한 요약을 생성할지 여부입니다.
   # PR이 너무 길어지는 것을 방지하기 위해 비활성화했습니다.
   changed_files_summary: false
@@ -49,6 +60,9 @@ reviews:
   auto_assign_reviewers: false
   # 리뷰 요약에 위트 있는 시(poem)를 포함할지 여부입니다.
   poem: true
+  # 맨 아래 "Recent review info"(사용한 설정·리뷰한 커밋 등) 토글을 달지 여부입니다.
+  # 꼭 필요한 정보가 아니라서 비활성화했습니다.
+  review_info: false
 
   # 리뷰에서 뺄 파일입니다. 사람이 직접 쓰지 않는 파일과 회의록·이미지는 리뷰하지 않습니다.
   path_filters:
