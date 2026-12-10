@@ -287,6 +287,7 @@ Table drugs [headercolor: #3B82F6] {
     item_name
     item_name_norm [note: 'GIN (pg_trgm gin_trgm_ops). DBML은 gin 타입을 표기하지 못해 마이그레이션 SQL에서 생성']
     ingredient_name
+    ingredient_name [note: 'GIN (pg_trgm gin_trgm_ops). 성분명 검색(GET /drugs, 성분 앞부분 ILIKE)용, #112. 마이그레이션 SQL에서 생성']
   }
   Note: 'e약은요 / 의약품 허가정보. OCR-005 매칭 후보·MED-001 약 검색은 같은 API(GET /drugs?q=) 사용, MED-002(약 상세)'
 }
