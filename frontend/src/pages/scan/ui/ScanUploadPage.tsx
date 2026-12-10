@@ -7,6 +7,7 @@ import { createScan, type DocType } from "../api/scan";
 // - 파일 1개 10MB, 합계 30MB, jpg·png·pdf. 화면에서 먼저 막고, 내용 검사(형식·암호·손상)는 서버가 해요.
 // - 올린 순서가 페이지 번호라서 ↑↓로 순서를 정해요(확인 화면에서는 못 바꿈).
 // - 올리면 바로 B-2 주소(/scans/:id)로 가고, 거기서 읽는 중 → 결과 확인을 이어서 보여 줘요.
+// - 종이를 돌려 찍은 사진은 EXIF 방향이 바로(1)라 자동으로 세울 수 없어서, 촬영 안내로 막아요(12/08 PR #198 리뷰).
 
 const MB = 1024 * 1024;
 const MAX_FILE = 10 * MB;
@@ -101,6 +102,7 @@ export default function ScanUploadPage() {
         <h3 className="font-bold">이렇게 찍어 주세요</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] text-ink-sub">
           <li>평평한 곳에 놓고</li>
+          <li>글자가 똑바로 서 있게 (종이를 옆으로·거꾸로 돌리지 말고)</li>
           <li>그림자나 빛 반사 없이</li>
           <li>글자 전체가 보이게</li>
         </ul>
