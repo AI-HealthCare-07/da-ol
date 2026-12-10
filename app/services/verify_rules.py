@@ -149,6 +149,8 @@ _SHORT_NOT_DRUG_WORDS = {
     "대한", "유한", "중외", "서흥", "비소", "비치", "위드", "원투", "팔팔", "아트", "이지", "이브", "조인", "에스",
     "클래", "노량", "자모", "트라", "플루", "세라", "오라", "유로", "리버", "베라", "코미", "모나", "로사", "로자",
 }  # fmt: skip
+# 건강기능식품 이름은 _SUPPLEMENT_WORD가 예외("비타민 K", #180)까지 같이 봐요. 사전 줄기와 겹쳐도 여기서는 건너뜀
+_SUPPLEMENT_NAMES = {s.lower() for s in SUPPLEMENTS}
 
 
 def allowed_drug_names(drugs: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -176,6 +178,8 @@ def _find_brand_names(text: str, drug_names: Collection[str]) -> list[tuple[int,
             short = word[:_SHORT_STEM_LEN]
             if short in drug_names and short not in _SHORT_NOT_DRUG_WORDS and _JOSA.fullmatch(word[_SHORT_STEM_LEN:]):
                 stem = short
+        if stem in _SUPPLEMENT_NAMES:
+            continue
         if stem and not _DISEASE_AFTER_NAME.match(lowered, match.end()):  # "아스피린 천식"은 병 이름
             found.append((match.start(), stem))
     return found
@@ -239,15 +243,18 @@ _DOSE_NUMBER = re.compile(
     r"\d+(?:[./~-]\d+)?\s*(?:회(?!사)|번(?!째|지)|정(?!도|상|확)|캡슐|포(?!기|함)|mg|mcg|ml|g(?![a-z])|방울|알(?!레))",
     re.IGNORECASE,
 )
-# 한글 숫자(NFKC 뒤). "두 알씩", "한 번에 세 캡슐", "하루 세 번", "하루에 두 번", "열 알씩" (NFR-014)
-# 정·포·봉은 띄어 쓴 때만 봐요: "세포"·"네 정도"·"열 정도"는 통과. "한 번 더 확인"처럼 하루가 없는 번·회는 통과
-# "열이 나면"은 뒤에 알·캡슐·정이 없어서 통과
-_KOREAN_NUMERALS = r"(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)"
+# 한글 숫자(NFKC 뒤). "두 알씩", "한두 알", "한 번에 세 캡슐", "열 알씩" (NFR-014)
+# 정·포·봉은 띄어 쓴 때만 봐요: "세포"·"네 정도"·"열 정도"는 통과. "열이 나면"은 뒤에 알·캡슐·정이 없어서 통과
+_KOREAN_NUMERALS = r"(?:한두|두세|서너|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)"
 _KOREAN_NUMBER = rf"(?<![가-힣]){_KOREAN_NUMERALS}"
+# 하루 횟수("하루 세 번", "하루에 두 번")는 같은 문장 15글자 안에 드세요·복용·먹 같은 말이 올 때만 봐요.
+# "하루 한 번 30분 걸어 보세요", "하루 두 번 혈압을 재 두세요"는 약과 상관없는 횟수라 통과 (#224 리뷰)
+# 앞 글자 조건이 없어서 "하루두번 드세요"도 걸려요
+_DOSE_VERB_AFTER = r"(?=[^.!?\n]{0,15}?(?:드세|드시|드셔|복용|먹))"
 _KOREAN_DOSE = re.compile(
     rf"{_KOREAN_NUMBER}\s*(?:알(?!레|아|고|려|리|면)|캡슐|방울)"
     rf"|{_KOREAN_NUMBER}\s+(?:정|포|봉)(?:(?![가-힣])|(?=씩|을|를|이|만))"
-    rf"|(?:하루|1일|매일)\s*(?:에\s*)?{_KOREAN_NUMERALS}\s*(?:번|회|차례)"
+    rf"|(?:하루|1일|매일)\s*(?:에\s*)?{_KOREAN_NUMERALS}\s*(?:번|회|차례){_DOSE_VERB_AFTER}"
 )
 
 

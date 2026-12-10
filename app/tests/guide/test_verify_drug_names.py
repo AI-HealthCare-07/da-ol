@@ -15,7 +15,7 @@ from app.services.drug_names import build_drug_names, drug_name_stems, load_drug
 from app.services.guide_verify import verify_guide
 from app.services.text_rules import normalize_drug_name
 from app.services.verify_rules import VERIFY_RULES_VERSION, allowed_drug_names, find_dose_numbers, find_unknown_drugs
-from app.tests.guide.test_verify_guide_medication import AMLO, guide_drug, medication, prescription
+from app.tests.guide.test_verify_guide_medication import AMLO, confirmed_drug, guide_drug, medication, prescription
 
 PRODUCTS = [
     "타이레놀정500밀리그람",
@@ -97,6 +97,19 @@ def test_without_drug_names_brand_is_not_checked():
     assert find_unknown_drugs("타이레놀을 같이 드셔도 괜찮아요.", []) == []
 
 
+def test_vitamin_k_food_sentence_passes_with_dictionary():
+    # drugs에 "비타민"으로 시작하는 제품이 2개 이상이면 줄기 "비타민"이 생겨요. 와파린 식단 카드의 "비타민 K"는 통과(#180)
+    names = build_drug_names(["비타민씨정1000mg", "비타민이연질캡슐", "쿠마딘정2mg"])
+    assert "비타민" in names
+    coumadin = confirmed_drug(505, "쿠마딘정2밀리그램", drug_id=1401, ingredient="와파린나트륨")
+    allowed = allowed_drug_names([coumadin])
+    text = "비타민 K가 많은 시금치·브로콜리 같은 녹색 채소를 갑자기 많이 드시지 마세요."
+
+    assert find_unknown_drugs(text, allowed) == []
+    assert find_unknown_drugs(text, allowed, names) == []
+    assert find_unknown_drugs("비타민C와 홍삼을 같이 드시지 마세요.", allowed, names) == ["비타민", "홍삼"]
+
+
 def test_brand_before_disease_name_is_not_drug():
     names = build_drug_names(["아스피린정100mg"])
     assert find_unknown_drugs("아스피린 천식이 있었던 분은 알려 주세요.", [], names) == []
@@ -118,6 +131,11 @@ def test_brand_before_disease_name_is_not_drug():
         "한 번에 열 알을 드세요.",
         "여덟 캡슐씩 드세요.",
         "하루 아홉 번 드세요.",
+        "이 약은 하루 세 번 식사 후 30분 뒤에 드세요.",
+        "하루두번 드세요.",
+        "한두 알씩 드세요.",
+        "두세 알씩 드세요.",
+        "하루 한두 번 드세요.",
     ],
 )
 def test_korean_dose_numbers_are_found(text):
@@ -136,6 +154,10 @@ def test_korean_dose_numbers_are_found(text):
         "열 정도 지나면 괜찮아져요.",
         "일곱 시에 드세요.",
         "열심히 걷는 것이 좋아요.",
+        # 하루 횟수지만 약과 상관없는 일 (#224 리뷰)
+        "하루 한 번 30분 정도 가볍게 걸어 보세요.",
+        "하루 두 번 혈압을 재서 적어 두세요.",
+        "하루 세 번 식사를 거르지 마세요.",
     ],
 )
 def test_non_dose_korean_numbers_pass(text):
@@ -191,3 +213,26 @@ class LoadDrugNamesTest(TestCase):
 
         await Drug.filter(item_seq__startswith="nfr014-").delete()
         assert await load_drug_names() is names  # 두 번째는 DB를 읽지 않음
+
+
+class LoadDrugNamesEmptyTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        dn.clear_drug_names_cache()
+
+    async def asyncTearDown(self):
+        dn.clear_drug_names_cache()
+        await super().asyncTearDown()
+
+    async def test_empty_dictionary_is_not_cached(self):
+        # 새 DB에서 drugs 적재 전에 서버가 먼저 떠도, 적재 뒤에는 상표명 검사가 켜져야 해요 (#224 리뷰)
+        assert "타이레놀" not in await load_drug_names()
+
+        await Drug.create(
+            item_seq="nfr014-empty",
+            item_name="타이레놀정500밀리그람",
+            item_name_norm=normalize_drug_name("타이레놀정500밀리그람"),
+            data_fetched_at=date(2026, 12, 10),
+            data_source=DrugDataSource.PERMIT,
+        )
+        assert "타이레놀" in await load_drug_names()

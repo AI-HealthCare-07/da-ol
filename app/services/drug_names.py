@@ -75,7 +75,7 @@ def build_drug_names(names: Iterable[str]) -> frozenset[str]:
 async def load_drug_names() -> frozenset[str]:
     """drugs 제품명 줄기. 처음 부를 때만 DB를 읽습니다(약 3.5만 건)."""
     global _cache
-    if _cache is None:
+    if not _cache:  # drugs가 비어 있을 때 읽은 빈 사전은 남기지 않음(새 DB에서 적재 전에 서버가 먼저 뜬 경우)
         names = await Drug.all().values_list("item_name_norm", flat=True)
         _cache = build_drug_names(n for n in names if isinstance(n, str))
     return _cache
