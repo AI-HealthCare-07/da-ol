@@ -26,7 +26,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 | DB 테이블 (1·2·3차 전체) | [`docs/planning/daol_erd.dbml`](docs/planning/daol_erd.dbml) |
 | 결정이 내려진 맥락 | [`docs/meetings/`](docs/meetings/), [`docs/mentoring/`](docs/mentoring/) |
 | 팀 협업 규칙 (브랜치·커밋·PR·리뷰) | [`docs/team_rules.md`](docs/team_rules.md) |
-| 코드 리뷰용 컨벤션 (백엔드·프론트) | [`docs/be-code-convention.md`](docs/be-code-convention.md), [`docs/fe-code-convention.md`](docs/fe-code-convention.md) |
+| 코드 짜기 전에 읽을 컨벤션 (계층별 역할·로깅·스타일, 리뷰 기준도 같음) | [`docs/be-code-convention.md`](docs/be-code-convention.md), [`docs/fe-code-convention.md`](docs/fe-code-convention.md) |
 | 겪었던 문제와 해결 방법 | [`docs/troubleshooting.md`](docs/troubleshooting.md) |
 | 프론트 폴더 규칙 (FSD) | [`frontend/README.md`](frontend/README.md) |
 | 공용 테스트 처방 13건 | [`docs/test-prescriptions/README.md`](docs/test-prescriptions/README.md) |
