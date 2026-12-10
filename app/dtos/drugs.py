@@ -9,6 +9,7 @@ class MatchedBy(StrEnum):
     EXACT = "exact"  # 정규화한 이름이 같음
     PREFIX = "prefix"  # 정규화한 이름이 검색어로 시작
     SIMILAR = "similar"  # pg_trgm 유사도가 기준 이상
+    INGREDIENT = "ingredient"  # 성분 하나가 검색어로 시작 (GET /drugs만, 상품명 결과 뒤, #112)
 
 
 class DrugSearchItem(BaseModel):

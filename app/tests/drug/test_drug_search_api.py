@@ -55,6 +55,15 @@ class DrugSearchApiTest(TestCase):
         body = (await get({"q": "가상연고"})).json()
         assert body == {"items": []}
 
+    async def test_ingredient_search(self):
+        # 성분명 검색(2차, #112): 상품명 결과 뒤에 matched_by=ingredient로 붙음. 먹는 약만
+        other = await add_drug("4", "햇살정", ingredient_name="가상성분")
+        body = (await get({"q": "가상성분"})).json()
+
+        # 모두 단일 성분·같은 일치 정도라 상품명이 짧은 순(햇살정 → 가상정5mg → 가상정10mg), 연고는 빠짐
+        assert [it["drug_id"] for it in body["items"]] == [other.id, self.d5.id, self.d10.id]
+        assert {it["matched_by"] for it in body["items"]} == {"ingredient"}
+
     async def test_no_result_is_empty_list(self):
         response = await get({"q": "햇살시럽"})
         assert response.status_code == 200 and response.json() == {"items": []}
