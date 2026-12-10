@@ -2064,8 +2064,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 인증: 해당 없음(서버 안에서 호출)
 - 관련 요구사항: REQ-VERI-001, REQ-VERI-002, REQ-VERI-003(1차 최소 범위), REQ-VERI-004, REQ-VERI-005
 - 관련 화면: D-2 가이드 보기('확인 필요' 표시)
-- 관련 테이블: `drugs`(공공데이터 여부 조회). 검증 결과 저장(`guide_attempts`)은 2차이며, 1차는 서버 로그에만 남깁니다
-- 호출하는 곳: 7-7 `run_guide_generation(guide_id)`의 5단계(`status = verifying`). 복약·생활습관 가이드마다 한 번씩 부릅니다
+- 관련 테이블: `drugs`(공공데이터 여부 조회, 제품명 사전은 6-4 `load_drug_names()`가 한 번 읽어 메모리에 둡니다). 검증 결과 저장(`guide_attempts`)은 2차이며, 1차는 서버 로그에만 남깁니다
+- 호출하는 곳: 7-7 `run_guide_generation(guide_id)`의 5단계(`status = verifying`). 복약·생활습관 가이드마다 한 번씩 부릅니다. `drug_names`에는 6-4 `load_drug_names()` 반환값을 넘깁니다 → 유정님 확인
 - 입력:
 
   ```python
@@ -2076,6 +2076,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       guide_id: int,                     # guides.id (실패해도 행이 남으므로 이 ID를 씀)
       kind: str = "medication",          # "medication" / "lifestyle"
       user_conditions: list[str] | None = None,  # 건강 프로필의 기저질환 (VERI-004 ⓒ 질환 단정 검사)
+      drug_names: frozenset[str] | None = None,  # load_drug_names() 반환값: drugs 제품명 줄기 (VERI-004 ⓑ 상표명). 없으면 상표명은 검사하지 않음
   ) -> dict: ...
   ```
 - 출력:
@@ -2091,7 +2092,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       { "type": "forbidden", "drug_name": "가상캡슐", "prescription_item_id": 502, "item_id": "d1-h1", "detail": "복용 중단 권유 표현" }
     ],
     "item_checks": { "d1-h1": "fallback" },
-    "rules_version": "verify_rules_v2",
+    "rules_version": "verify_rules_v3",
     "duration_ms": 180,
     "checked_at": "2026-11-20T18:30:05+09:00"
   }
@@ -2108,7 +2109,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
       { "type": "forbidden", "drug_name": "가상캡슐", "prescription_item_id": 502, "item_id": "l1", "detail": "복용 중단 권유 표현" }
     ],
     "item_checks": { "l1": "fallback" },
-    "rules_version": "verify_rules_v2",
+    "rules_version": "verify_rules_v3",
     "duration_ms": 60,
     "checked_at": "2026-11-20T18:30:05+09:00"
   }
@@ -2126,7 +2127,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   | VERI-001 원문 대조 | O | X | `dose_per_time`·`times_per_day`·`total_days`·`easy_text`가 확정 처방과 같은지(`prescription_item_id`로 짝지음). 코드 틀로 채우므로 코드가 맞게 복사했는지 보는 안전망입니다. `how_to_take`는 7-1 조회 때 채우므로 가이드에 없으면 건너뜁니다(#171) | `value_mismatch`, `text_number_mismatch`, `missing_value` |
   | VERI-002 빠진 약 | O | X | 가이드 `drugs[]`의 `prescription_item_id`가 처방과 같은지 | `missing_drug` |
   | VERI-003 1차 | O | X | `has_public_data`를 약품 DB로 다시 판정. `false`인 약에 주의사항·부작용·병원 방문 문장이 있으면 실패 | `no_source` |
-  | VERI-004 금지 표현 | O | O | LLM이 쓴 문장에서 ⓐ 복용 중단·용량 변경·약 대체 권유 ⓑ 처방에 없는 약·건강기능식품 이름 ⓒ `user_conditions`에 없는 질환을 가진 것처럼 단정하는 표현 ⓓ 약의 용량·횟수 숫자(숫자는 코드 틀만 씀). 공공데이터 원문 인용·병원 방문 고정 문구는 예외 | `forbidden`, `unknown_drug` |
+  | VERI-004 금지 표현 | O | O | LLM이 쓴 문장에서 ⓐ 복용 중단·용량 변경·약 대체 권유 ⓑ 처방에 없는 약(성분명 끝말·약 종류 이름·`drugs` 제품명 사전의 상표명)·건강기능식품 이름 ⓒ `user_conditions`에 없는 질환을 가진 것처럼 단정하는 표현 ⓓ 약의 용량·횟수 숫자("두 알"·"하루 세 번" 같은 한글 숫자 포함, 숫자는 코드 틀만 씀). 공공데이터 원문 인용·병원 방문 고정 문구는 예외 | `forbidden`, `unknown_drug` |
 
   - `dose_times`는 7-1에서 조회할 때 시간표 값으로 채우므로 검사하지 않습니다.
   - "하루 30분 걷기"처럼 약과 상관없는 숫자는 ⓓ에 걸리지 않습니다.
@@ -2138,8 +2139,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 2차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
   - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 검사 시간·실패 종류·프롬프트 버전(`guide_medication_v1` / `guide_lifestyle_v1`)을 서버 로그에 남깁니다.
-  - 금지 표현·약 이름 목록은 `check_full()`(6-4)과 같은 규칙 파일(`verify_rules_v2`)을 씁니다.
+  - 금지 표현·약 이름 목록은 `check_full()`(6-4)과 같은 규칙 파일(`verify_rules_v3`)을 씁니다.
   - `verify_rules_v2`(#208, PR #204 저장 문장 재검증): ⓐ "(약) 드시는 것을 멈추고"·"중단 여부"·"복용을 즉시 중지하고"(즉시·바로·잠시 등이 낀 말)를 새로 걸고, 끊은 뒤를 설명하는 말("중단한 뒤에도", "그만 드신 뒤에도", "복용 중단 후 다른 약을 드시게 되면")과 술 이야기("술을 많이 드시면 안 되고", "수술을 앞두고"는 술이 아님)는 뺍니다. "술과 함께 드시면 안 돼요"·"복용을 멈추고 상의해 주세요"·"중단한 후 상의하세요"는 계속 걸립니다. ⓑ 약 이름 바로 뒤에 병 이름이 오면("아스피린 천식") 약 이름으로 세지 않습니다. 원문에 나온 상호작용 약 이름과 약 종류 이름은 계속 거릅니다(#171·#180 결정 유지, 프롬프트 `guide_medication_v1` "지킬 것"과 같은 기준).
+  - `verify_rules_v3`(NFR-014 검증 성능): ⓑ `drug_names`(drugs 제품명 줄기, 예: "타이레놀정500mg" → "타이레놀", 제품 2개 이상이 같이 쓰는 앞부분 "판피린큐액"·"판피린티정" → "판피린")로 상표명을 찾습니다. 문장의 낱말이 줄기(3글자 이상)로 시작하면 처방에 없는 약 이름으로 보고, 처방 약 이름·성분명에 들어 있으면 허용합니다. 2글자 상표("탁센")는 낱말이 이름 그대로이거나 이름+조사일 때만 봅니다. 줄기와 겹치는 보통 낱말("콜레스테롤", "어린이", "마그네슘", 2글자는 "제일"·"안정" 등)은 뺍니다. ⓓ 한글 숫자 용량("두 알씩", "한 번에 세 캡슐")과 하루 횟수("하루 세 번", "하루에 두 번")를 숫자와 같이 겁니다. "한 번 더 확인"·"세포"는 걸리지 않습니다. 평가 방법과 결과는 `docs/verify_performance.md`에 적습니다.
 
 ### 6-4. 다른 파트가 부르는 AI A 함수
 
@@ -2150,7 +2152,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | `parse_dose_text(text)` | 6장 `PATCH /scans`·확정 API, 5장 `get_confirmed_prescription()`(설아) | `"1/2정"` → `{"text": "1/2정", "min": 0.5, "max": 0.5, "unit": "정", "parsed": true}` | 표현 사전(`dosage_dict_v1`)만 씁니다. ERD에는 `dose_text`만 저장되므로 조회할 때 이 함수로 다시 만듭니다(7-7 비고). 같은 글자면 항상 같은 결과입니다. 읽을 수 없으면 `min`·`max`·`unit`이 `null`, `parsed: false` |
 | `mask_text(text)` | 6장 OCR 글자(LLM에 넘기기 전), 7-6 챗봇 질문(저장 전) | 글자 → 가린 글자(`[주민번호]`, `[연락처]`, `[이메일]`, `[환자번호]`, `[면허번호]`) | 규칙(정규식)으로 가립니다. 이름은 처방전의 '성명' 칸처럼 위치로 알 수 있을 때만 `[이름]`으로 가리고, 챗봇 질문 속 이름은 1차에 가리지 않습니다 |
 | `has_sure_non_oral_word(name)` | 6장 인식 결과 `is_oral`, 4장 `create_prescription()` 입력 검사(민정) | `"후시딘 연 고"` → `true`, `"다올정 10mg"` → `false` | 단어 목록 `NOT_ORAL_NAME_SURE` 10개(12/2 회의 안건 5)와 함께 `app/services/text_rules.py`에 둡니다. 공백·탭을 빼고 비교합니다(#195). 처방 인식은 `is_oral: false`, 처방 저장은 422 "먹는 약만 등록할 수 있어요" |
-| `check_full(answer, *, question, current_drugs, user_conditions=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v2"}` | VERI-004 ⓐⓑⓒ 검사. 질문에 나온 약은 처방에 없어도 실패로 보지 않습니다. 결과는 **기록만** 하고 화면에는 보내지 않습니다(정정 안내는 2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v2"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 정정 안내(VERI-007)를 넣는 2차에 다시 정합니다. 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
+| `check_full(answer, *, question, current_drugs, user_conditions=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v3"}` | VERI-004 ⓐⓑⓒ 검사. 상표명 사전(`drug_names`)은 아직 넘기지 않습니다(챗봇 답변 검사는 2차 VERI-007). 질문에 나온 약은 처방에 없어도 실패로 보지 않습니다. 결과는 **기록만** 하고 화면에는 보내지 않습니다(정정 안내는 2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v3"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 정정 안내(VERI-007)를 넣는 2차에 다시 정합니다. 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
+| `load_drug_names()` | 7-7 `run_guide_generation()`(유정)이 `verify_guide()`를 부르기 전 | 없음 → `frozenset[str]`(drugs 제품명 줄기, 예: `"타이레놀"`, `"게보린"`) | `async`. 처음 부를 때 `drugs.item_name_norm`을 한 번 읽어 서버 메모리에 두고, 다음부터는 그 값을 돌려줍니다. drugs는 사전 적재라 서버가 떠 있는 동안 바뀌지 않습니다. `app/services/drug_names.py` |
 
 <!-- 채민 END -->
 
@@ -2672,3 +2675,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-08 | 설아 | 1-3·7-6 SSE 표 `error`: `error` 뒤에는 `done`을 보내지 않고 스트림을 닫는다고 적음(가짜 응답·실제 연결 같은 순서, #202 유정님 리뷰). 7-6에는 화면이 `done`·`error` 없이 끊긴 경우도 실패로 표시한다고 함께 적음 |
 | 2026-12-09 | 채민 | 6-2 `is_oral`: 약 이름에 먹는 약이 아닌 게 확실한 말이 있으면 매칭과 상관없이 `false`(B-2 회색), `PATCH`로 이름을 고치면 다시 판단. 6-4에 `has_sure_non_oral_word()` 추가, 단어 목록과 함께 `text_rules.py`로 옮김(12/7 회의 안건 4, #188·#195 민정님 리뷰) |
 | 2026-12-09 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v2`로 올리고 비고에 v2 규칙 변경(ⓐ 놓침·끊은 뒤 설명·술 오탐, ⓑ 병 이름 속 약 이름)을 적음(#208, PR #204 리뷰 후속) |
+| 2026-12-10 | 채민 | 6장 `verify_guide()`에 `drug_names` 입력(drugs 제품명 사전, VERI-004 ⓑ 상표명)과 ⓓ 한글 숫자 용량 규칙을 추가하고 `rules_version`을 `verify_rules_v3`으로 올림. 6-4에 `load_drug_names()` 추가, 7-7 호출에서 넘겨 달라고 적음(NFR-014 검증 성능) |
