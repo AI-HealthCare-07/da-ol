@@ -1,4 +1,4 @@
-import { api, getAccessToken, refreshAccessToken } from "@/shared/api/client";
+import { api, apiBlob } from "@/shared/api/client";
 import type { DoseTiming, Meal } from "@/shared/api/prescriptions";
 
 // 명세 6장 처방 등록(AI A, 채민). B-1 업로드·읽는 중, B-2 인식 결과 확인에서만 씁니다.
@@ -140,21 +140,7 @@ export const editScanDrugs = (scanId: number, drugs: { drug_name: string; drug_i
 /** 읽기 취소(원본 삭제) */
 export const deleteScan = (scanId: number) => api<void>(`/scans/${scanId}`, { method: "DELETE" });
 
-/**
- * 원본 페이지 이미지. 인증 헤더가 필요해서 <img src>로 바로 못 쓰고 blob URL로 만듭니다(명세 6장).
- * client.ts의 api()는 JSON만 돌려주므로 여기서 fetch를 직접 쓰되, 401이면 재발급 한 번은 같게 합니다.
- */
+/** 원본 페이지 이미지. 인증 헤더가 필요해서 <img src>로 바로 못 쓰고 blob URL로 만듭니다(명세 6장) */
 export async function fetchPageImage(scanId: number, pageNo: number, signal?: AbortSignal): Promise<string> {
-  const get = () =>
-    fetch(`/api/v1/scans/${scanId}/pages/${pageNo}/image`, {
-      headers: getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {},
-      signal,
-    });
-  let res = await get();
-  if (res.status === 401) {
-    await refreshAccessToken();
-    res = await get();
-  }
-  if (!res.ok) throw new Error(String(res.status));
-  return URL.createObjectURL(await res.blob());
+  return URL.createObjectURL(await apiBlob(`/scans/${scanId}/pages/${pageNo}/image`, { signal }));
 }

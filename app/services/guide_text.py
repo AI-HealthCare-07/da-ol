@@ -7,33 +7,13 @@
 """
 
 from app.dtos.prescription import ConfirmedDose, ConfirmedDrug
+from app.services.text_rules import has_non_oral_hint_word
 
 TIMES_KO = {1: "한 번", 2: "두 번", 3: "세 번", 4: "네 번"}
 MEAL_KO = {"breakfast": "아침", "lunch": "점심", "dinner": "저녁"}
 # 먹는 약이 분명할 때만 "드세요", 그 밖에는 "사용하세요"(AGENTS.md 7장 의료 안전)
 TAKE_WORDS = {"do": "드세요", "time": "드시는 시간은", "can": "드실 수 있어요"}
 USE_WORDS = {"do": "사용하세요", "time": "사용하시는 시간은", "can": "사용하실 수 있어요"}
-# 이름에 이 말이 있으면 먹지 않는 약으로 봐요. 공공데이터에 먹는 약으로 잘못 들어간 점안액이 있어서 is_oral보다 먼저 봐요
-# ('질정'은 도네페질정·세프로질정 같은 먹는 약에도 들어가서 이 목록에서 제외, 공공데이터와 일치하지 않은 약일 때만 따로 확인)
-NOT_ORAL_IN_NAME = (
-    "점안",
-    "점이",
-    "점비",
-    "외용",
-    "연고",
-    "크림",
-    "로션",
-    "패치",
-    "플라스타",
-    "좌제",
-    "좌약",
-    "스프레이",
-    "흡입",
-    "가글",
-    "주사",
-    "정주",
-    "의료용",
-)
 # 공공데이터에서 못 찾은 약은 이름이나 용량 단위에 이 말이 있을 때만 먹는 약으로 봐요("액"·"mL"는 시럽과 안약에 다 써서 빼요)
 ORAL_IN_NAME = ("정", "캡슐", "시럽", "과립", "내용액")
 ORAL_UNITS = ("정", "캡슐", "포", "알")
@@ -83,7 +63,8 @@ def _join_meals(meals: list[str]) -> str:
 def _taken_by_mouth(drug: ConfirmedDrug) -> bool:
     """먹는 약이 분명하면 True. 먹지 않는 약이거나 알 수 없으면 False."""
     names = f"{drug['drug_name']} {drug['drug_name_raw']}"
-    if any(word in names for word in NOT_ORAL_IN_NAME):
+    # 공공데이터에 먹는 약으로 잘못 들어간 점안액이 있어서 is_oral보다 이름을 먼저 봄(text_rules.py)
+    if has_non_oral_hint_word(drug["drug_name"]) or has_non_oral_hint_word(drug["drug_name_raw"]):
         return False
     if drug["has_public_data"]:
         return drug["is_oral"] is True
