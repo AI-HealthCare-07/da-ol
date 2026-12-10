@@ -58,6 +58,15 @@ def test_permit_sources_split_side_effects_and_skip_sections():
     assert "과량" not in caution and "습기" not in caution  # 과량투여·보관 문단 제외
 
 
+def test_permit_sources_exact_output():
+    # 문단 분류를 _permit_sections()로 옮긴 뒤에도 build_drug_sources() 결과가 같은지 고정 (#237 리뷰)
+    assert build_drug_sources(drug(1)) == DrugSources(
+        "1. 경고\n1) 이 약 복용 중 어지러움이 나타날 수 있다.\n2. 다음 환자에는 투여하지 말 것.\n1) 중증의 간장애 환자",
+        "3. 이상반응\n1) 소화기계: 구역, 속쓰림\n2) 드물게 발진이 나타날 수 있으며 이 경우 투여를 중지할 것.",
+        "2) 드물게 발진이 나타날 수 있으며 이 경우 투여를 중지할 것.",
+    )
+
+
 def test_easy_drug_sources_used_as_is():
     d = drug(
         1,
@@ -87,6 +96,12 @@ def test_split_side_effects_is_not_cut(monkeypatch):
     long_side = "3. 이상반응\n" + "\n".join(f"{n}) 구역" + "가" * 20 for n in range(1, 4))
     _, side = split_side_effects(DrugDataSource.PERMIT, long_side, None)
     assert side.count("구역") == 3  # LLM 입력용 길이 제한(MAX_SOURCE_CHARS)을 적용하지 않음
+
+
+def test_split_side_effects_drops_blank_and_edge_spaces():
+    # 허가정보 원문의 빈 줄은 표에서 남은 빈 칸('\u3000')이라 빼고, 줄 앞뒤 공백도 지움 (#237 리뷰)
+    text = "1. 경고\n  1) 어지러움\u3000\n\u3000\n\n3. 이상반응\n1) 구역\n\u3000"
+    assert split_side_effects(DrugDataSource.PERMIT, text, None) == ("1. 경고\n1) 어지러움", "3. 이상반응\n1) 구역")
 
 
 def test_split_side_effects_easy_drug_as_is():
