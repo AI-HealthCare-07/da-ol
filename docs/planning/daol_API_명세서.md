@@ -2564,6 +2564,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   5. `status = verifying`으로 바꾸고 `verify_guide()`(채민)로 검증합니다. 생활습관은 `text`·`my_situation`만 검사하고 `source_text`는 건너뜁니다.
   6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·30초 초과 → `failed`(`content = NULL`) / 약 단위 실패(`fail_reasons`의 `item_id`가 `null`)·검증 함수 오류(`VerifyError`)·문장 대체 중 오류 → `failed`(`content = NULL`)
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
+    - 복약 가이드는 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 30초 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
 - 비고:
   - 1차 실행 방식: `start_guide_generation(db, prescription_id, background_tasks)`로 인자를 받아 FastAPI `BackgroundTasks`로 돌립니다(민정님 질문 ①안). `asyncio.create_task()`(②안)는 트랜잭션 커밋 전에 작업이 시작돼 가이드 행을 못 읽을 수 있어서 쓰지 않습니다. 그래서 `create_prescription()`도 `background_tasks`를 받아 자기 `db` 세션과 함께 넘겨 주세요(OCR 확정·직접 입력 두 API 모두). 가이드 행은 넘겨받은 `db`로 만듭니다. `start_guide_generation()`은 커밋하지 않고, 커밋은 `create_prescription()`을 부른 API(`POST /prescriptions`, `POST /scans/{scan_id}/confirm`)가 합니다(4장과 같음). 2차에 `ai_worker`로 옮길 때 같은 `run_guide_generation(guide_id)`를 그대로 부릅니다(백엔드 전달사항 2-3).
@@ -2692,3 +2693,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-10 | 설아 | 4장 파트너 간단 가입·포인트 미지급 규칙을 3차 → 2차, 6장 근거 출처 대조(VERI-003)를 2차 → 3차로 표시 수정(12/9 회의 안건 3, 담당 섹션 밖이라 민정님·채민님께 공유) |
 | 2026-12-10 | 유정 | 7-1 `how_to_take`에 `as_needed` 추가: 필요시 약 여부, 조회 때 확정 처방의 `is_as_needed` 그대로 사용(12/09 회의 안건 5) |
 | 2026-12-10 | 설아 | 6-4에 `has_non_oral_hint_word()` 추가. 가이드 `NOT_ORAL_IN_NAME`과 drugs 만들기의 확실한 말 정규식을 `text_rules.py`의 `NOT_ORAL_NAME_SURE`·`NOT_ORAL_NAME_HINT`로 모음(12/3 회의 안건 7, 유정·채민 리뷰) |
+| 2026-12-10 | 유정 | 7-7 검증 호출: 복약 가이드에 `load_drug_names()` 결과를 `drug_names`로 넘김(30초 제한 안에서 조회, DB 오류 시 `failed`, #224 리뷰) |
