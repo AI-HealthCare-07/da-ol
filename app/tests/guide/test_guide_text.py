@@ -110,6 +110,11 @@ def test_not_oral_drug_says_use_not_take():
     eye_drop |= {"drug_name": "가상점안액", "drug_name_raw": "가상점안액", "has_public_data": True}
     assert build_easy_text(eye_drop) == "하루 한 번, 자기 전에 1방울씩 사용하세요."
 
+    # OCR이 띄어 읽은 이름도 공백을 빼고 봄(text_rules.has_non_oral_hint_word)
+    spaced = drug([dose(1, "bedtime")], dose_text="적당량", is_oral=None)
+    spaced |= {"drug_name": "가상크 림", "drug_name_raw": "가상크 림"}
+    assert build_easy_text(spaced) == "하루 한 번, 자기 전에 적당량 사용하세요."
+
 
 def test_unmatched_tablet_says_take():
     # OCR이 이름을 잘못 읽어 못 찾은 알약도 이름에 "정"이 있으면 "드세요"
