@@ -1,0 +1,182 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# 다올(Da-Ol) CodeRabbit 설정
+# 리뷰 기준: CLAUDE.md → AGENTS.md, docs/be-code-convention.md, docs/fe-code-convention.md, docs/team_rules.md
+
+# ---------------------------------------------------------------- #
+# AI 기본 설정 (언어 및 페르소나)
+# ---------------------------------------------------------------- #
+
+# AI가 응답할 때 사용할 기본 언어를 설정합니다. (예: ko-KR, en-US)
+language: ko-KR
+# AI의 페르소나와 응답 톤앤매너를 지시합니다. 최대 250자까지 작성할 수 있습니다.
+# 팀 규칙 6장의 의견 표시([필수]/[제안]/[질문]/[칭찬])를 사람 리뷰와 똑같이 쓰게 했습니다.
+tone_instructions: >-
+  당신은 오즈코딩스쿨 다올팀의 코치입니다. 의견 앞에 [필수]/[제안]/[질문]/[칭찬] 중 하나를 붙이세요.
+  문제의 원인과 개선 방법을 함께 제시하고, 관련 개념이나 공식 문서를 추천하세요.
+  "왜 이렇게 했어요?" 대신 "이렇게 하면 어떨까요?"처럼 말하고, 칭찬은 짧고 위트 있게 하세요.
+
+# ---------------------------------------------------------------- #
+# 코드 리뷰 기능 세부 설정
+# ---------------------------------------------------------------- #
+reviews:
+  # 리뷰의 전반적인 스타일을 설정합니다. 'chill'은 비교적 덜 엄격하고 부드러운 톤을 의미합니다.
+  profile: chill
+  # CodeRabbit이 Request Changes로 머지를 막고, 코멘트가 모두 resolve되면 자동으로 Approve하는 기능입니다.
+  # 다올은 사람 리뷰어 1명 이상의 Approve 후 그 리뷰어가 머지하는 규칙이라(팀 규칙 5장) false로 설정했습니다.
+  request_changes_workflow: false
+  # PR의 전체적인 변경 사항에 대한 고수준의 요약(summary)을 생성할지 여부입니다.
+  high_level_summary: true
+  # 변경된 각 파일에 대한 요약을 생성할지 여부입니다.
+  # PR이 너무 길어지는 것을 방지하기 위해 비활성화했습니다.
+  changed_files_summary: false
+  # 코드의 실행 흐름을 보여주는 시퀀스 다이어그램을 생성할지 여부입니다.
+  # PR이 너무 길어지는 것을 방지하기 위해 비활성화했습니다.
+  sequence_diagrams: false
+  # PR에 연결된 이슈(Issue)를 분석하여 리뷰 컨텍스트에 활용할지 여부입니다.
+  assess_linked_issues: true
+  # 연관된 다른 이슈를 찾아서 링크할지 여부입니다.
+  related_issues: false
+  # 연관된 다른 PR을 찾아서 링크할지 여부입니다.
+  related_prs: false
+  # PR에 적절한 레이블(e.g., 'bug', 'enhancement')을 제안할지 여부입니다.
+  suggested_labels: false
+  # 제안된 레이블을 자동으로 PR에 적용할지 여부입니다.
+  auto_apply_labels: false
+  # 이 PR을 리뷰할 만한 적절한 동료 리뷰어를 추천할지 여부입니다.
+  # 리뷰어는 "그 PR과 가장 가까운 사람"을 직접 지정하는 규칙이라(팀 규칙 5장) 비활성화했습니다.
+  suggested_reviewers: false
+  # 추천된 리뷰어를 자동으로 할당할지 여부입니다.
+  auto_assign_reviewers: false
+  # 리뷰 요약에 위트 있는 시(poem)를 포함할지 여부입니다.
+  poem: true
+
+  # 리뷰에서 뺄 파일입니다. 사람이 직접 쓰지 않는 파일과 회의록·이미지는 리뷰하지 않습니다.
+  path_filters:
+    - "!**/uv.lock"
+    - "!**/package-lock.json"
+    - "!app/core/db/migrations/**"
+    - "!docs/planning/archive/**"
+    - "!docs/meetings/**"
+    - "!docs/mentoring/**"
+    - "!docs/assets/**"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.pdf"
+
+  # 특정 파일 경로에 따라 다른 리뷰 지침을 적용합니다.
+  # 한 레포에 백엔드(app/)와 프론트(frontend/)가 같이 있어서 분야마다 다른 지침을 작성했습니다.
+  path_instructions:
+    # 모든 파일: 의료 정보 안전과 보안 (AGENTS.md 7장)
+    - path: "**"
+      instructions: |
+        AGENTS.md 7장 "절대 하지 않는 것"을 모든 파일에서 가장 먼저 확인해 주세요. 어기면 [필수]입니다.
+        1. 가이드·챗봇·예시 값·시드·가짜 데이터에 처방에 없는 약이 들어가지 않았는지
+        2. 복용 중단·용량 변경 권유, 진단·처방처럼 읽히는 표현이 없는지
+        3. 약 정보를 drugs 테이블·RAG 근거가 아닌 곳(LLM 지식, 하드코딩)에서 지어내지 않았는지
+        4. API 키·비밀번호·.env 파일·실제 처방전 이미지 같은 개인정보가 커밋되지 않았는지
+        코드와 docs/planning/ 문서(API 명세서·ERD·요구사항)가 다르면 문서가 기준이니 어긋난 곳을 알려 주세요.
+        리뷰가 너무 많으면 피로하니 꼭 필요한 부분에 집중하고, 사소한 것은 요약에 모아 주세요.
+        코멘트는 해당 줄 범위에 남겨 주세요.
+
+    # 백엔드: FastAPI + Tortoise ORM (다올은 backend/가 아니라 app/ 폴더입니다)
+    - path: "app/**/*.py"
+      instructions: |
+        docs/be-code-convention.md와 AGENTS.md 5장(백엔드)을 기준으로 리뷰해 주세요.
+        1. 에러 응답이 {"code", "message"} 형식이고 code를 ErrorCode에서 꺼내 쓰는지, message가 화면에 띄울 한국어 문장인지
+        2. 다른 회원의 데이터 요청을 403이 아니라 404로 응답하는지
+        3. 새 API가 Depends(get_request_user)를 쓰는지 (예외: /auth/*, GET /users/me, POST /users/me/profile)
+        4. OCR 줄은 mask_lines(), 챗봇 질문은 mask_text()를 거친 뒤에 저장·LLM 전송하는지
+        5. 로그에 처방 내용·질문 원문·OCR 글자 같은 개인정보가 남지 않는지 (에러는 type(e).__name__만)
+        6. Claude 호출이 app/core/llm/의 LlmClient를 거치는지, temperature를 보내지 않는지
+        7. 복용 시각·복용 조건을 LLM이 아니라 규칙으로 계산하는지
+        8. 여러 행을 함께 바꿀 때 in_transaction()으로 묶었는지, ERD의 '암호화' 칸을 crypto.py로 저장하는지
+        9. 서비스는 HTTP를 모르고 기능별 예외를 던지며, 라우터가 AppError로 바꾸는지
+        각 리뷰 포인트별로 문제점과 대안, 장단점을 제시하고, 필요하면 예시 코드도 추가해 주세요.
+
+    # 백엔드 테스트
+    - path: "app/tests/**"
+      instructions: |
+        1. 테스트가 CLOVA·Claude·OpenAI·카카오를 실제로 부르지 않고 fakes.py나 fixture를 쓰는지
+        2. API 테스트의 회원을 User.create(..., is_profile_completed=True)로 만드는지
+        3. 정상 응답 / 입력 오류(fields) / 다른 회원 데이터 404 / 로그인 안 됨 401 중 빠진 경우가 있으면 어떤 테스트가 필요한지 제안해 주세요.
+
+    # DB 모델: 마이그레이션·ERD를 함께 고쳤는지
+    - path: "app/models/**"
+      instructions: |
+        모델이 바뀌었으면 같은 PR에 새 마이그레이션 파일이 있는지, 1차 테이블이면 daol_erd_phase1.dbml과 daol_erd.dbml이 둘 다 고쳐졌는지,
+        새 모델이 app/core/db/databases.py의 TORTOISE_APP_MODELS에 추가됐는지 확인해 주세요.
+        이미 있는 마이그레이션 파일을 고쳤다면 [필수]로 알려 주세요.
+
+    # LLM 프롬프트
+    - path: "app/core/llm/prompts/**"
+      instructions: |
+        이미 있는 버전의 프롬프트 본문을 고쳤다면 새 버전 파일을 만들어야 한다고 알려 주세요(같은 버전 본문이 바뀌면 등록 실패).
+        프롬프트가 처방에 없는 약을 말하거나 복용 중단·용량 변경을 권하도록 유도하지 않는지 확인해 주세요.
+
+    # 프론트: React 19 + TypeScript + Tailwind v4, FSD(Pages First)
+    - path: "frontend/src/**/*.{ts,tsx}"
+      instructions: |
+        docs/fe-code-convention.md, frontend/README.md, AGENTS.md 5장(프론트)을 기준으로 리뷰해 주세요.
+        1. FSD 규칙: 위 층은 아래 층만 가져오는지, 같은 층 다른 슬라이스를 가져오지 않는지, 다른 슬라이스는 index.ts로만 가져오는지, 층 사이는 @/ 경로인지
+        2. API를 shared/api/client.ts를 거쳐 /api/v1/... 상대 경로로 부르는지 (화면에서 fetch 직접 사용 금지)
+        3. 액세스 토큰을 localStorage·sessionStorage에 저장하지 않는지
+        4. 에러는 서버 message를 그대로 보여 주고, 화면 분기는 ApiError.code로 하는지
+        5. 본문 16px 이상, 누르는 요소 44×44 이상(tap 클래스), 360px 모바일에서 깨지지 않는지
+        6. 불러오는 중·빈 목록·실패(다시 시도) 상태가 빠지지 않았는지
+        7. 컴포넌트는 function 선언, 객체 타입은 interface 우선, any 대신 unknown을 쓰는지
+        8. 화면 문구가 와이어프레임(docs/planning/daol_wireframe.md)과 맞는지
+        각 리뷰 포인트별로 문제점과 대안, 장단점을 제시하고, 필요하면 예시 코드도 추가해 주세요.
+
+    # 기획 문서: 변경 이력과 팀 결정 여부
+    - path: "docs/planning/**"
+      instructions: |
+        API 명세서를 고쳤으면 9장 변경 이력이, 요구사항을 고쳤으면 비고와 맨 아래 변경 이력이 함께 추가됐는지 확인해 주세요.
+        요구사항의 구현 단계(1차/2차/3차)·중요도 변경, 요구사항 추가·삭제, ID 재사용은 팀 결정이 필요하니 근거(회의록 등)가 있는지 물어봐 주세요.
+
+  # ---------------------------------------------------------------- #
+  # 자동 리뷰 트리거 설정
+  # ---------------------------------------------------------------- #
+  auto_review:
+    # PR이 생성되면 자동으로 리뷰합니다.
+    enabled: true
+    # Draft PR은 리뷰하지 않고, Ready for review로 바뀌면 리뷰합니다(팀 규칙 6장).
+    drafts: false
+    # 이미 리뷰한 PR에 커밋이 추가되면, 새로 바뀐 부분만 다시 리뷰합니다.
+    auto_incremental_review: true
+    # 리뷰할 PR의 대상 브랜치입니다.
+    base_branches:
+      - "dev"
+
+# ---------------------------------------------------------------- #
+# 채팅 기능 설정
+# ---------------------------------------------------------------- #
+chat:
+  # 사용자가 @coderabbitai 태그를 지정하지 않아도 자동으로 답글을 달 수 있도록 설정합니다.
+  auto_reply: true
+
+# ---------------------------------------------------------------- #
+# CodeRabbit의 지식 기반(Knowledge Base) 설정
+# ---------------------------------------------------------------- #
+knowledge_base:
+  # 웹 검색을 통해 최신 정보나 문서를 참조할 수 있도록 허용할지 여부입니다.
+  web_search:
+    enabled: true
+  # 레포지토리 내의 특정 파일을 AI의 코드 스타일 가이드라인으로 사용하도록 설정합니다.
+  # AGENTS.md가 다올 규칙의 기준이고(CLAUDE.md가 불러오는 파일), 컨벤션 문서는 그중 코드 부분을 모은 것입니다.
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+      - docs/be-code-convention.md
+      - docs/fe-code-convention.md
+      - docs/team_rules.md
+      - frontend/README.md
+  # CodeRabbit이 대화나 리뷰를 통해 학습한 내용을 어디에 저장하고 참조할지 범위를 설정합니다. 'local'은 현재 레포지토리에 한정됨을 의미합니다.
+  learnings:
+    scope: local
+  # 이슈 정보를 참조할 범위를 설정합니다.
+  issues:
+    scope: local
+  # 풀 리퀘스트 정보를 참조할 범위를 설정합니다.
+  pull_requests:
+    scope: local
