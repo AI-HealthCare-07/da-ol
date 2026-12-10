@@ -22,6 +22,7 @@ from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
+from app.services.drug_names import load_drug_names
 from app.services.guide_verify import VerifyError, verify_guide
 from app.services.medication_guide import MedicationDrug, MedicationWriter, apply_fallbacks, build_content
 
@@ -112,7 +113,11 @@ async def _write_medication(
 
 
 def _verify_medication(
-    guide_id: int, content: dict[str, Any], prescription: ConfirmedPrescription, drugs: list[MedicationDrug]
+    guide_id: int,
+    content: dict[str, Any],
+    prescription: ConfirmedPrescription,
+    drugs: list[MedicationDrug],
+    drug_names: frozenset[str],
 ) -> tuple[GuideStatus, dict[str, Any] | None]:
     """`verify_guide()` 검증 결과를 바탕으로 저장할 상태와 본문을 결정합니다(명세 7-7 처리 순서 5~6).
 
@@ -121,7 +126,7 @@ def _verify_medication(
     - 약 단위 실패(`item_id` 누락) 또는 검증 함수 예외: 오류 기록 후 `failed` 처리(`content`는 `NULL`)
     """
     try:
-        result = verify_guide(content, prescription, guide_id=guide_id, kind="medication")
+        result = verify_guide(content, prescription, guide_id=guide_id, kind="medication", drug_names=drug_names)
     except VerifyError as e:
         logger.error("verify_guide error: guide_id=%s error=%s", guide_id, e)
         return GuideStatus.FAILED, None
@@ -156,16 +161,18 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
 
     try:
         async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
+            drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
             content, prescription, drugs = await _write_medication(guide, writer or _medication_writer())
+
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
         return
-
+    drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
     if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
     try:
-        status, checked = _verify_medication(guide_id, content, prescription, drugs)
+        status, checked = _verify_medication(guide_id, content, prescription, drugs, drug_names)
     except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
         logger.error("guide verify step failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         status, checked = GuideStatus.FAILED, None

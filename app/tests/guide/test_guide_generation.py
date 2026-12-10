@@ -16,6 +16,7 @@ from app.models.enums import DrugDataSource, GuideStatus, GuideType, Prescriptio
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
+from app.services.drug_names import clear_drug_names_cache
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
 from app.services.guide_verify import VerifyError
 from app.services.prescription_query import PrescriptionNotFoundError
@@ -126,6 +127,7 @@ class MedicationGenerationTest(TestCase):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
+        clear_drug_names_cache()  # 다른 테스트에서 사용한 상표명 사전 데이터 제거
         self.user = await User.create(kakao_id="kakao-med-guide", nickname="복약가이드테스터")
         self.amozaltan = await Drug.create(
             item_seq="TEST_2001",
@@ -139,6 +141,10 @@ class MedicationGenerationTest(TestCase):
         rx = await seed.create_seed_prescription(self.user, 1, {"SEED_1001": self.amozaltan})
         async with in_transaction() as db:
             self.guide_id = (await start_guide_generation(db, rx.id, BackgroundTasks()))["medication"]
+
+    async def asyncTearDown(self):
+        clear_drug_names_cache()
+        await super().asyncTearDown()
 
     async def test_completed_with_llm_text(self):
         writer = FakeWriter(LLM_TEXT)
@@ -250,6 +256,45 @@ class MedicationGenerationTest(TestCase):
             patch("app.services.guide_service.verify_guide", return_value=result),
             patch("app.services.guide_service.apply_fallbacks", side_effect=ValueError("boom")),
         ):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
+
+    async def test_brand_name_sentence_replaced(self):
+        # 처방에 없는 상표명 문장은 drugs 제품명 사전으로 검출 및 대체 (VERI-004 ⓑ, #224 리뷰)
+        await Drug.create(
+            item_seq="TEST_2002",
+            item_name="타이레놀정500밀리그램",
+            item_name_norm="타이레놀정500mg",
+            data_fetched_at=date(2026, 11, 20),
+            data_source=DrugDataSource.EASY_DRUG,
+            is_oral=True,
+        )
+        brand_text = json.dumps(
+            {
+                "drugs": [
+                    {
+                        "drug_no": "d1",
+                        "cautions": ["타이레놀을 같이 드시면 어지러움이 심해질 수 있어요."],
+                        "side_effects": [],
+                        "see_doctor_if": [],
+                    }
+                ]
+            }
+        )
+
+        await run_guide_generation(self.guide_id, FakeWriter(brand_text))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED_WITH_REPLACEMENTS
+        caution = guide.content["drugs"][0]["cautions"][0]
+        assert (caution["text"], caution["check"]) == ("어지러움이 나타날 수 있습니다.", "fallback")
+
+    async def test_drug_names_error_marks_failed(self):
+        # 상표명 사전 조회 오류 시 failed 처리 ('만드는 중'에 멈춤 방지)
+        with patch("app.services.guide_service.load_drug_names", AsyncMock(side_effect=RuntimeError("db"))):
             await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
 
         guide = await Guide.get(id=self.guide_id)
