@@ -19,6 +19,16 @@ tone_instructions: >-
 # 코드 리뷰 기능 세부 설정
 # ---------------------------------------------------------------- #
 reviews:
+  # 자동 리뷰를 꺼 둔 상태라 "Review skipped" 안내 댓글을 달지 않습니다.
+  review_status: false
+  # Autofix 체크박스(코드래빗 지적 자동 수정·CI 수정·충돌 해결)를 쓰지 않습니다.
+  finishing_touches:
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
   # 리뷰의 전반적인 스타일을 설정합니다. 'chill'은 비교적 덜 엄격하고 부드러운 톤을 의미합니다.
   profile: assertive
   # CodeRabbit이 Request Changes로 머지를 막고, 코멘트가 모두 resolve되면 자동으로 Approve하는 기능입니다.
@@ -156,7 +166,7 @@ reviews:
     # Draft PR은 리뷰하지 않고, Ready for review로 바뀌면 리뷰합니다(팀 규칙 6장).
     drafts: false
     # 이미 리뷰한 PR에 커밋이 추가되면, 새로 바뀐 부분만 다시 리뷰합니다.
-    auto_incremental_review: true
+    auto_incremental_review: false
     # 리뷰할 PR의 대상 브랜치입니다.
     base_branches:
       - "dev"
