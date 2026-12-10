@@ -4,7 +4,8 @@ import { saveProfile, type ConsentType } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { ageOn, isValidDate, todayKST } from "@/shared/lib/date";
+import { ageOn, dotDate, isValidDate, todayKST } from "@/shared/lib/date";
+import { genderLabel } from "@/shared/lib/user";
 
 // A-1-2 추가 정보 입력 + 약관 동의 (REQ-USER-002, 명세 4장 POST /users/me/profile)
 // - 이름·생년월일·성별은 나중에 바꿀 수 없어서(REQ-USER-009) 저장 전에 한 번 더 보여 줍니다.
@@ -111,7 +112,7 @@ export default function ProfileSetupPage() {
                 aria-pressed={gender === g}
                 className={`tap rounded-xl border-[1.5px] text-lg ${gender === g ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`}
               >
-                {g === "female" ? "여성" : "남성"}
+                {genderLabel(g)}
               </button>
             ))}
           </div>
@@ -170,9 +171,9 @@ export default function ProfileSetupPage() {
             <dt className="text-ink-sub">이름</dt>
             <dd className="font-bold">{trimmed}</dd>
             <dt className="text-ink-sub">생년월일</dt>
-            <dd className="font-bold">{birth.replaceAll("-", ". ")}</dd>
+            <dd className="font-bold">{dotDate(birth)}</dd>
             <dt className="text-ink-sub">성별</dt>
-            <dd className="font-bold">{gender === "female" ? "여성" : "남성"}</dd>
+            <dd className="font-bold">{genderLabel(gender)}</dd>
           </dl>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-[#efe9de] py-3 font-bold">

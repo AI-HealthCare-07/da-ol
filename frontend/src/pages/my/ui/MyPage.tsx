@@ -1,8 +1,20 @@
+import { Fragment } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
+import type { Me } from "@/shared/api/types";
+import { dotDate } from "@/shared/lib/date";
+import { genderLabel } from "@/shared/lib/user";
 
-// E-1 내 정보 (와이어프레임 E-1, 1차: 조회만)
+// E-1 내 정보 (와이어프레임 E-1, REQ-USER-008: 조회만)
 // 내 정보는 AuthProvider가 앱 시작 때 GET /users/me로 받아 둔 값을 씁니다.
+
+// 값이 null이면 그 줄을 숨깁니다(이메일은 카카오에서 받은 경우에만 있음)
+const INFO_ROWS: { label: string; value: (me: Me) => string | null }[] = [
+  { label: "이메일", value: (me) => me.email },
+  { label: "이름", value: (me) => me.name },
+  { label: "생년월일", value: (me) => (me.birth_date ? dotDate(me.birth_date) : null) },
+  { label: "성별", value: (me) => (me.gender ? genderLabel(me.gender) : null) },
+];
 
 type MyTab =
   | { label: string; to: string }  // 누르면 이동하는 탭
@@ -66,6 +78,22 @@ export default function MyPage() {
           <p className="text-xl font-bold">{me.nickname}</p>
           <p className="mt-1 text-[16px] text-ink-sub">카카오 계정으로 로그인 중</p>
         </div>
+      </section>
+
+      {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
+      <section className="mt-4 rounded-2xl bg-white p-5 shadow-sm" aria-label="회원 정보">
+        <dl className="grid grid-cols-[88px_1fr] gap-y-3 text-lg">
+          {INFO_ROWS.map(({ label, value }) => {
+            const v = value(me);
+            if (v === null) return null;
+            return (
+              <Fragment key={label}>
+                <dt className="text-ink-sub">{label}</dt>
+                <dd className="break-all font-bold">{v}</dd>
+              </Fragment>
+            );
+          })}
+        </dl>
       </section>
     </div>
   );
