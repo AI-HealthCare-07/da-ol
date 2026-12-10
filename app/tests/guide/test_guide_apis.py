@@ -93,6 +93,7 @@ class GuideApiTest(TestCase):
         how_to_take = medication["content"]["drugs"][0]["how_to_take"]
         assert how_to_take["times_per_day"] == 1
         assert how_to_take["total_days"] == 30
+        assert how_to_take["as_needed"] is False
         assert how_to_take["dose_times"] == ["08:30"]
         assert how_to_take["easy_text"] == "하루 한 번, 아침 식사 후 30분에 1정씩 드세요."
 

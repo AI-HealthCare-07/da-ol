@@ -61,6 +61,7 @@ def _how_to_take(drug: ConfirmedDrug) -> dict[str, Any]:
         "dose_per_time": drug["dose_per_time"],
         "times_per_day": drug["times_per_day"],
         "total_days": drug["total_days"],
+        "as_needed": drug["is_as_needed"],  # 화면의 필요시 약 구분용 (12/09 회의 안건 5)
         # 필요시 약과 needs_check 회차는 시각이 없어 제외 (7-1 비고)
         "dose_times": [dose["dose_time"] for dose in drug["doses"] if dose["dose_time"]],
         "easy_text": build_easy_text(drug),
