@@ -6,7 +6,7 @@
     how_to_take는 7-1 조회 때 채우므로 없으면 건너뜁니다(#171, 12/3 회의 안건 5-5)
   - VERI-002 빠진 약: 가이드 drugs[]의 prescription_item_id가 처방과 같은지
   - VERI-003 1차: has_public_data가 처방과 같은지, 공공데이터 없는 약에 설명 문장이 있는지, 출처 drug_id가 처방 약인지
-  - VERI-004 ⓐⓑⓒⓓ: LLM이 쓴 cautions·side_effects·see_doctor_if 문장만. easy_text(코드 틀)는 검사하지 않습니다
+  - VERI-004 ⓐⓑⓒⓓ (ⓑ 상표명은 drug_names 사전, NFR-014): LLM이 쓴 cautions·side_effects·see_doctor_if 문장만. easy_text(코드 틀)는 검사하지 않습니다
 - kind="lifestyle" (#64): VERI-004만. LLM이 쓴 text·my_situation만 검사하고 source_text(공공데이터 원문)는 건너뜁니다.
   - 금기 카드(is_contraindication)는 "의사·약사에게 알려 주세요" 안내가 있어야 함 (11/27 회의 안건 7)
   - 신장·간 주제 카드의 my_situation은 user_conditions에 그 질환이 있을 때만 (ⓒ)
@@ -68,16 +68,22 @@ class _GuideShapeError(Exception):
 class _Rules:
     """한 번의 검사에서 같이 쓰는 값: 허용 약 이름(ⓑ)과 회원 기저질환(ⓒ)."""
 
-    def __init__(self, drugs: Iterable[Mapping[str, Any]], user_conditions: list[str] | None):
+    def __init__(
+        self,
+        drugs: Iterable[Mapping[str, Any]],
+        user_conditions: list[str] | None,
+        drug_names: frozenset[str] | None = None,
+    ):
         self.allowed = allowed_drug_names(drugs)
         self.conditions = set(user_conditions or ())
+        self.drug_names = drug_names
 
     def check_text(self, text: Any) -> list[tuple[str, str]]:
         """LLM이 쓴 문장 하나 → (type, detail) 목록. ⓐ → ⓑ → ⓒ → ⓓ 순서."""
         if not isinstance(text, str):
             return []
         found = [("forbidden", d) for d in find_forbidden(text)]
-        found += [("unknown_drug", name) for name in find_unknown_drugs(text, self.allowed)]
+        found += [("unknown_drug", name) for name in find_unknown_drugs(text, self.allowed, self.drug_names)]
         if find_condition_assertions(text, self.conditions):
             found.append(("forbidden", CONDITION_ASSERTION))
         if find_dose_numbers(text):
@@ -98,11 +104,15 @@ def verify_guide(
     guide_id: int,
     kind: str = "medication",
     user_conditions: list[str] | None = None,
+    drug_names: frozenset[str] | None = None,
 ) -> dict:
-    """가이드 하나를 규칙으로 검사합니다. prescription은 get_confirmed_prescription() 반환값."""
+    """가이드 하나를 규칙으로 검사합니다. prescription은 get_confirmed_prescription() 반환값.
+
+    drug_names는 load_drug_names()의 drugs 제품명 줄기(ⓑ 상표명). 없으면 상표명은 검사하지 않습니다.
+    """
     started = time.perf_counter()
     try:
-        rules = _Rules(prescription["drugs"], user_conditions)
+        rules = _Rules(prescription["drugs"], user_conditions, drug_names)
         if kind == "lifestyle":
             reasons = _check_lifestyle(guide, rules)
         elif kind == "medication":
