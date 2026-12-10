@@ -10,8 +10,7 @@ import { searchDrugs, type DrugSearchItem } from "@/shared/api/prescriptions";
 const MATCH_BADGE: Partial<Record<DrugSearchItem["matched_by"], { label: string; className: string }>> = {
   similar: { label: "이름이 비슷한 약", className: "bg-whitegold-light text-sun-ink" }, // 이름만 비슷해서 엉뚱한 약일 수 있음 -> 주의 색
   ingredient: { label: "성분으로 찾은 약", className: "border border-line bg-cream text-ink-sub" }, // 성분이 같은 약 -> 중립 색
-}
-
+};
 
 export interface PickedDrug {
   drug_id: number | null;
@@ -85,7 +84,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
                 <span className="block font-bold">
                   {d.item_name}
                   {MATCH_BADGE[d.matched_by] && (
-                    <span 
+                    <span
                       className={`ml-2 rounded-md px-1.5 py-0.5 align-middle text-[13px] font-normal ${MATCH_BADGE[d.matched_by]?.className}`}
                     >
                       {MATCH_BADGE[d.matched_by]?.label}
