@@ -69,16 +69,23 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
 
   return (
     <div>
-      <input
-        className="tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf"
-        value={q}
-        maxLength={50}
-        onChange={(e) => changeQuery(e.target.value)}
-        placeholder="약 이름·성분명 (2자 이상)"
-        aria-label="약 이름·성분명 검색"
-        autoFocus
-      />
-      {loading && <p className="mt-2 text-[15px] text-ink-sub">찾는 중…</p>}
+      {/* '찾는 중…'을 입력창 안에 겹쳐 띄움. 목록 위에 줄로 끼우면 글자마다 목록이 위아래로 흔들림 */}
+      <div className="relative">
+        <input
+          className="tap w-full rounded-xl border-[1.5px] border-line bg-white pl-4 pr-20 text-lg outline-none focus:border-leaf"
+          value={q}
+          maxLength={50}
+          onChange={(e) => changeQuery(e.target.value)}
+          placeholder="약 이름·성분명 (2자 이상)"
+          aria-label="약 이름·성분명 검색"
+          autoFocus
+        />
+        {loading && (
+          <span role="status" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[15px] text-ink-sub">
+            찾는 중…
+          </span>
+        )}
+      </div>
       {error && <p className="mt-2 text-[15px] text-[#c0502a]">{error}</p>}
 
       {items && items.length > 0 && (
@@ -109,7 +116,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
         </ul>
       )}
 
-      {items && items.length > 0 && !loading && (
+      {items && items.length > 0 && (
         <button
           type="button"
           className="tap mt-2 w-full rounded-xl px-4 py-2 text-left text-[15px] text-ink-sub"
@@ -119,7 +126,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
         </button>
       )}
 
-      {items && items.length === 0 && !loading && (
+      {items && items.length === 0 && (
         <div className="mt-2 rounded-xl bg-white p-4">
           <p className="text-ink-sub">검색 결과가 없어요. 약 이름 그대로 저장할 수도 있어요.</p>
           <p className="mt-1 text-[14px] text-ink-sub">먹는 약만 등록할 수 있어요. 연고·안약·주사는 검색되지 않아요.</p>
