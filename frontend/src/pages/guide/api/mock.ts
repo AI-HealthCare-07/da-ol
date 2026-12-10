@@ -71,8 +71,13 @@ const tablet = (time: string, meal: string) => ({
   easy_text: `하루 한 번, ${meal} 식사 후 30분에 1정씩 드세요.`,
 });
 
+// D-1 목록과 D-2 화면을 잇는 가짜 처방 번호
+const MOCK_COMPLETED_ID = 123;
+const MOCK_IN_PROGRESS_ID = 124;
+const MOCK_FAILED_ID = 125;
+
 const GUIDE_COMPLETED: GuideResponse = {
-  prescription_id: 123,
+  prescription_id: MOCK_COMPLETED_ID,
   is_outdated: false,
   used_default_profile: true,
   disclaimer: DISCLAIMER,
@@ -221,7 +226,7 @@ const GUIDE_COMPLETED: GuideResponse = {
 
 // 백엔드 GUIDE_IN_PROGRESS
 const GUIDE_IN_PROGRESS: GuideResponse = {
-  prescription_id: 124,
+  prescription_id: MOCK_IN_PROGRESS_ID,
   is_outdated: null,
   used_default_profile: null,
   disclaimer: null,
@@ -231,7 +236,7 @@ const GUIDE_IN_PROGRESS: GuideResponse = {
 
 // 백엔드 GUIDE_FAILED
 const GUIDE_FAILED: GuideResponse = {
-  prescription_id: 125,
+  prescription_id: MOCK_FAILED_ID,
   is_outdated: null,
   used_default_profile: null,
   disclaimer: DISCLAIMER,
@@ -257,7 +262,7 @@ const GUIDE_FAILED: GuideResponse = {
 const GUIDE_LIST: GuideListResponse = {
   items: [
     {
-      prescription_id: 123,
+      prescription_id: MOCK_COMPLETED_ID,
       hospital_name: "가상내과의원",
       prescribed_date: "2026-11-20",
       drug_count: 3,
@@ -266,7 +271,7 @@ const GUIDE_LIST: GuideListResponse = {
       created_at: "2026-11-20T09:01:10+09:00",
     },
     {
-      prescription_id: 124,
+      prescription_id: MOCK_IN_PROGRESS_ID,
       hospital_name: "가상정형외과",
       prescribed_date: null,
       drug_count: 1,
@@ -275,7 +280,7 @@ const GUIDE_LIST: GuideListResponse = {
       created_at: "2026-12-02T10:15:00+09:00",
     },
     {
-      prescription_id: 125,
+      prescription_id: MOCK_FAILED_ID,
       hospital_name: "가상가정의학과",
       prescribed_date: "2026-11-28",
       drug_count: 2,
@@ -293,7 +298,7 @@ export function mockGetGuides(): Promise<GuideListResponse> {
   return Promise.resolve(structuredClone(GUIDE_LIST));
 }
 
-// D-1 가짜 목록과 맞춥니다: 124 만드는 중, 125 실패, 나머지 완성
+// D-1 가짜 목록과 맞춥니다: 만드는 중·실패 번호만 따로, 나머지는 완성
 export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
   const guide = [GUIDE_IN_PROGRESS, GUIDE_FAILED].find((g) => g.prescription_id === id) ?? GUIDE_COMPLETED;
   return Promise.resolve({ ...structuredClone(guide), prescription_id: id });
