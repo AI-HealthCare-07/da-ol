@@ -19,6 +19,8 @@ RUN uv sync --group app --no-dev --frozen
 
 # 4. 로컬 소스 코드를 컨테이너 내부로 복사합니다.
 COPY ./app ./app
+# 배포 때 프롬프트 등록(scripts/는 이미지에 안 들어가서 이 파일만 복사)
+COPY ./scripts/llm/register_prompts.py ./scripts/llm/register_prompts.py
 
 # 스레드마다 메모리 영역을 따로 잡지 않게 해서, 사진 다시 저장(#201) 메모리가 스레드 수만큼 쌓이지 않게 합니다.
 ENV MALLOC_ARENA_MAX=2

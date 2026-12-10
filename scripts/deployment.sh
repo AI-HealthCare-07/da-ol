@@ -131,7 +131,9 @@ ssh -i ~/.ssh/${ssh_key_file} ubuntu@${ec2_ip} \
   echo "Deploying services: $DEPLOY_SERVICES"
   docker compose pull $DEPLOY_SERVICES
   docker compose up -d
-  docker compose exec -T fastapi uv run --no-sync aerich upgrade
+  # exec가 heredoc 나머지 줄을 먹지 않게 표준 입력을 막음
+  docker compose exec -T fastapi uv run --no-sync aerich upgrade < /dev/null
+  docker compose exec -T fastapi uv run --no-sync python scripts/llm/register_prompts.py < /dev/null
 
   docker image prune -af
 EOF
