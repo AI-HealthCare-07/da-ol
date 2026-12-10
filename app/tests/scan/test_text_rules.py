@@ -167,3 +167,9 @@ def test_non_oral_hint_word_includes_sure_words():
     assert not has_sure_non_oral_word("가상 크림")  # 확실한 말이 아니라 처방 저장은 막지 않음
     assert not has_non_oral_hint_word("다올정 10mg")
     assert not has_non_oral_hint_word("마스질정")
+
+
+def test_jeongju_keeps_spaces():
+    """'정주'는 공백을 빼면 "가상정 주1회"(주 1회 먹는 약)에 걸려서 원래 이름으로만 봄(#236 유정님 리뷰)."""
+    assert not has_non_oral_hint_word("가상정 주1회")
+    assert has_non_oral_hint_word("클래리시드정주500밀리그램")

@@ -115,6 +115,11 @@ def test_not_oral_drug_says_use_not_take():
     spaced |= {"drug_name": "가상크 림", "drug_name_raw": "가상크 림"}
     assert build_easy_text(spaced) == "하루 한 번, 자기 전에 적당량 사용하세요."
 
+    # 이름 뒤에 '주 1회'가 붙은 먹는 약은 '정주'로 보지 않아서 그대로 "드세요"
+    weekly = drug([dose(1, "after_meal", "breakfast", 30)], is_oral=None)
+    weekly |= {"drug_name": "가상정", "drug_name_raw": "가상정 주1회"}
+    assert build_easy_text(weekly) == "하루 한 번, 아침 식사 후 30분에 1정씩 드세요."
+
 
 def test_unmatched_tablet_says_take():
     # OCR이 이름을 잘못 읽어 못 찾은 알약도 이름에 "정"이 있으면 "드세요"

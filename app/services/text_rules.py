@@ -293,12 +293,23 @@ NOT_ORAL_NAME_SURE = ("점안", "점이", "점비", "주사", "연고", "스프�
 # 외용·흡입·로션 등 먹지 않는 약이라 가이드는 원래도 "사용하세요"
 # 두 목록에 말을 더하거나 빼면 scripts/drugs/check_non_oral_words.py로 다시 셈
 NOT_ORAL_NAME_HINT = (*NOT_ORAL_NAME_SURE, "외용", "크림", "로션", "플라스타", "흡입", "정주", "의료용")
+# 공백을 빼면 두 낱말이 이어져 먹는 약에 걸리는 말. 원래 이름으로만 봄("가상정 주1회" → '정주', #236 리뷰)
+KEEP_SPACE_WORDS = ("정주",)
+
+
+def name_has_word(name: str, word: str) -> bool:
+    """이름에 word가 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡게 공백·탭을 빼고 봄(#195).
+    KEEP_SPACE_WORDS만 원래 이름으로 봄.
+
+    >>> name_has_word("후시딘 연 고", "연고"), name_has_word("가상정 주1회", "정주")
+    (True, False)
+    """
+    target = name if word in KEEP_SPACE_WORDS else "".join(name.split())
+    return word in target
 
 
 def _has_any_word(name: str, words: tuple[str, ...]) -> bool:
-    """공백·탭을 뺀 이름에 words 중 하나라도 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡기 위함(#195)."""
-    compact = "".join(name.split())
-    return any(word in compact for word in words)
+    return any(name_has_word(name, word) for word in words)
 
 
 def has_sure_non_oral_word(name: str) -> bool:
@@ -318,7 +329,7 @@ def has_non_oral_hint_word(name: str) -> bool:
 
     가이드는 이 말이 있으면 공공데이터 is_oral보다 먼저 "사용하세요"로 씁니다(먹는 약으로 잘못 들어간 점안액 대비).
 
-    >>> has_non_oral_hint_word("가상 크림"), has_non_oral_hint_word("다올정 10mg")
-    (True, False)
+    >>> has_non_oral_hint_word("가상 크림"), has_non_oral_hint_word("다올정 10mg"), has_non_oral_hint_word("가상정 주1회")
+    (True, False, False)
     """
     return _has_any_word(name, NOT_ORAL_NAME_HINT)

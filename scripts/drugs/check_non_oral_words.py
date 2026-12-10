@@ -25,7 +25,7 @@ from tortoise import Tortoise
 
 from app.core.db.databases import TORTOISE_ORM
 from app.models.drugs import Drug
-from app.services.text_rules import NOT_ORAL_NAME_HINT, NOT_ORAL_NAME_SURE
+from app.services.text_rules import NOT_ORAL_NAME_HINT, NOT_ORAL_NAME_SURE, name_has_word
 
 EXAMPLES = 5  # 말·변화마다 보여 줄 약 이름 수
 
@@ -36,17 +36,18 @@ def oral_label(is_oral: bool | None) -> str:
 
 def count_word_hits(drugs: Iterable[tuple[str, bool | None]], words: Iterable[str]) -> dict[str, dict]:
     """말마다 먹는 약·모르는 약 이름에 걸린 건수. 먹지 않는 약(false)은 걸려도 되므로 세지 않습니다.
+    compact는 text_rules.name_has_word()와 같은 기준(공백 뺌, '정주'는 원래 이름)으로 셉니다.
 
     결과 예: {"크림": {"raw": Counter({"null": 1}), "compact": Counter({"null": 1}), "examples": ["아젤리아크림"]}}
     """
-    targets = [(name, "".join(name.split()), oral_label(is_oral)) for name, is_oral in drugs if is_oral is not False]
+    targets = [(name, oral_label(is_oral)) for name, is_oral in drugs if is_oral is not False]
     hits = {}
     for word in words:
         raw, compact, examples = Counter(), Counter(), []
-        for name, name_compact, label in targets:
+        for name, label in targets:
             if word in name:
                 raw[label] += 1
-            if word in name_compact:
+            if name_has_word(name, word):  # 실제 검사와 같은 기준(공백 뺌, KEEP_SPACE_WORDS는 원래 이름)
                 compact[label] += 1
                 if len(examples) < EXAMPLES:
                     examples.append(name)
