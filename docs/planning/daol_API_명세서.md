@@ -2339,7 +2339,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 만드는 중·실패 응답에도 `is_outdated`, `used_default_profile`, `disclaimer` 키를 항상 넣습니다(값이 없으면 `null`). 프론트 응답 타입을 하나로 쓰기 위함입니다.
   - 용량·횟수·일수·복용 시각은 확정 처방(`get_confirmed_prescription()`)에서 그대로 복사합니다. LLM이 만들지 않습니다.
   - `how_to_take` 전체(`dose_per_time`, `times_per_day`, `total_days`, `as_needed`, `dose_times`, `easy_text`)는 **조회할 때** `get_confirmed_prescription()`(5장) 값으로 채웁니다. 확정 후 복용 조건을 바꿔도(`PATCH /dose-conditions`) 가이드와 처방이 어긋나지 않게 하기 위함입니다(6장 채민님 제안, 11/23 설아 확장). 모두 코드 틀로 만드는 칸이라 LLM을 다시 부르지 않습니다. 필요시 약과 `needs_check` 회차의 `dose_times`는 빈 목록입니다. `easy_text`는 `build_easy_text()`(`app/services/guide_text.py`)로 만들고, `verify_guide()`(VERI-001)도 같은 함수로 비교합니다.
-    - `as_needed`는 필요시 약이면 `true`이고, 확정 처방의 `is_as_needed`를 그대로 씁니다. 화면은 이 값으로 필요시 약을 구분합니다(12/09 회의 안건 5, #190 채민님 리뷰).
+    - `as_needed`는 필요시 약이면 `true`이고, 확정 처방의 `is_as_needed`를 그대로 씁니다. 화면은 이 값으로 필요시 약을 구분합니다(12/09 회의 안건 5, #190 리뷰).
   - `has_public_data: false`(약품 매칭 실패)인 약은 복용 방법만 보여 주고 "이 약은 안내 정보가 없어요"를 표시합니다.
   - `side_effects[].symptom`은 대처(`what_to_do`)가 같은 증상을 쉼표로 묶어 한 항목에 쓸 수 있습니다(예: "어지러움, 두통"). 화면은 받은 그대로 한 줄로 보여 줍니다(12/03 설아님 #171리뷰 결정).
   - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. '출처 확인됨'(`verified`)은 2차(VERI-006)입니다.
