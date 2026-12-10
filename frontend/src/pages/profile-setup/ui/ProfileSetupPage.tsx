@@ -20,21 +20,29 @@ const TERMS = [
   "제5조 (회원 가입)\n만 14세 이상이면 카카오 계정으로 가입할 수 있어요. 이름·생년월일·성별은 본인 정보로 적어 주세요. 이 세 가지는 가입한 뒤 바꿀 수 없어요.",
   "제6조 (회원이 지킬 일)\n다른 사람의 계정이나 처방전을 동의 없이 쓰지 않아요. 서비스를 망가뜨리거나 다른 회원을 방해하지 않아요.",
   "제7조 (서비스 변경·중단)\n다올은 교육 과정에서 만든 서비스라 점검이나 과정 종료로 바뀌거나 멈출 수 있어요. 미리 알 수 있으면 서비스 안에서 먼저 알려 드려요.",
-  "제8조 (회원 탈퇴)\n회원은 언제든지 탈퇴할 수 있어요. 탈퇴하면 바로 로그인할 수 없고, 30일 뒤 모든 기록을 지워요. 그동안은 같은 카카오 계정으로 다시 가입할 수 없어요.",
+  "제8조 (회원 탈퇴)\n회원은 언제든지 탈퇴할 수 있어요. 탈퇴 기능은 준비 중이라, 그 전에는 다올 팀에 요청해 주세요. 탈퇴하면 바로 로그인할 수 없고, 30일 뒤 모든 기록을 지워요. 그동안은 같은 카카오 계정으로 다시 가입할 수 없어요.",
   "제9조 (책임의 한계)\n다올은 회원이 확인하지 않고 저장한 인식 결과나, 참고 정보인 안내(제3조)를 진단·처방으로 여겨 생긴 손해에는 책임지지 않아요. 다만 다올 팀의 고의나 중대한 잘못으로 생긴 손해는 예외예요.",
   "제10조 (개인정보 보호)\n개인정보와 건강정보는 '개인정보 수집·이용', '민감정보(건강정보) 수집·이용' 동의 내용과 개인정보 보호법에 따라 다뤄요.",
   "부칙\n이 약관은 2026년 12월 10일부터 적용해요.",
 ].join("\n\n");
 
 // 국외 이전 안내. 개인정보 보호법 제28조의8 제2항 항목(받는 자·연락처, 나라, 항목, 목적, 시기·방법, 보유 기간, 거부 방법·효과) 순서
+// - Anthropic: 처방 구조화(structurer), 가이드(medication_guide·lifestyle_guide의 build_user_content), 챗봇 답변
+// - OpenAI: 챗봇 질문 임베딩(근거 검색)만. 챗봇 RAG 연결 전이라 아직 호출 코드 없음
+// - 받는 곳의 보관 기간(2026-12-10 확인): 두 회사 모두 API 입력·출력 30일 뒤 삭제, 정책 위반·법적 의무 시 예외
+//   Anthropic https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data
+//   OpenAI https://developers.openai.com/api/docs/guides/your-data
 const OVERSEAS_TRANSFER = [
   "국외 이전",
-  "· 받는 곳: Anthropic, PBC(미국, privacy@anthropic.com), OpenAI OpCo, LLC(미국, dsar@openai.com)",
-  "· 보내는 항목: 이름 등을 가린 처방 글자, 건강 프로필 중 안내에 필요한 항목(음주·기저질환 등), 챗봇 질문",
-  "· 이용 목적: 인식한 처방 글자 정리, 가이드·챗봇 답변 만들기",
+  "· 받는 곳 ①: Anthropic, PBC(미국, privacy@anthropic.com)",
+  "  - 보내는 항목: 이름 등을 가린 처방 글자, 처방 약 이름과 약 공공데이터 원문, 건강 프로필 중 안내에 필요한 항목(음주·기저질환 등), 이름 등을 가린 챗봇 질문",
+  "  - 이용 목적: 인식한 처방 글자 정리, 가이드·챗봇 답변 만들기",
+  "· 받는 곳 ②: OpenAI OpCo, LLC(미국, dsar@openai.com)",
+  "  - 보내는 항목: 이름 등을 가린 챗봇 질문",
+  "  - 이용 목적: 챗봇 답변의 근거 자료 찾기(챗봇 근거 검색을 연결한 뒤부터 보내요)",
   "· 보내는 시기·방법: 처방 인식·가이드·챗봇을 쓸 때마다 암호화된 통신(HTTPS)으로 보내요",
-  "· 받는 곳의 보관 기간: 받은 내용을 최대 30일 보관한 뒤 지워요(법이나 이용 정책 위반 대응으로 더 오래 보관할 수 있어요)",
-  "· 거부 방법: 이 항목에 동의하지 않으면 돼요. 다만 처방 인식·가이드·챗봇을 쓸 수 없어서 가입할 수 없어요. 가입한 뒤에는 회원 탈퇴로 멈출 수 있어요",
+  "· 받는 곳의 보관 기간: 두 곳 모두 받은 내용을 최대 30일 보관한 뒤 지워요(법이나 이용 정책 위반 대응으로 더 오래 보관할 수 있어요)",
+  "· 거부 방법: 이 항목에 동의하지 않으면 돼요. 다만 처방 인식·가이드·챗봇을 쓸 수 없어서 가입할 수 없어요. 가입한 뒤 멈추려면 회원 탈퇴를 해 주세요. 탈퇴 기능은 준비 중이라, 그 전에는 다올 팀에 요청해 주세요",
 ].join("\n");
 
 const CONSENTS: { type: ConsentType; label: string; body: string }[] = [
@@ -195,7 +203,7 @@ export default function ProfileSetupPage() {
       {viewing && (
         <Modal title={viewing.label} onClose={() => setViewing(null)}>
           {/* 약관 전문이 화면보다 길어서 본문만 스크롤 */}
-          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-line text-[16px] leading-7 text-ink">{viewing.body}</p>
+          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
           <button onClick={() => setViewing(null)} className="tap mt-5 w-full rounded-xl bg-leaf py-3 font-bold text-white">
             확인
           </button>
