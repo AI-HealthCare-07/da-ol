@@ -269,7 +269,7 @@ Table drugs [headercolor: #3B82F6] {
   item_seq varchar(20) [not null, unique, note: '식약처 품목기준코드']
   item_name varchar(500) [not null, note: '상품명']
   item_name_norm varchar(500) [not null, note: "normalize_drug_name()으로 정규화한 이름. 적재할 때 함께 채움. 이름 유사도 검색(pg_trgm)용 GIN 인덱스 (채민 요청, 11/24)"]
-  ingredient_name varchar(500) [note: '화면 표시용 성분명 문자열 (예: 다이아벡스(메트포르민)). 성분명 검색(GET /drugs?q=)에도 사용']
+  ingredient_name varchar(500) [note: '화면 표시용 성분명 문자열. 성분을 ", "로 이어 붙임 (예: 로사르탄칼륨, 암로디핀베실산염). 성분명 검색(GET /drugs?q=, 2차 #112)에도 사용']
   company varchar(100)
   efficacy text
   usage_text text
