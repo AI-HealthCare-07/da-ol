@@ -7,9 +7,9 @@ import { searchDrugs, type DrugSearchItem } from "@/shared/api/prescriptions";
 // 검색은 이름 유사도(pg_trgm)라 내 약이 DB에 없어도 비슷한 다른 약이 나올 수 있어서, 엉뚱한 약을 고르지 않게 하려는 것(#148 리뷰).
 
 // 이름이 그대로 맞지 않는 결과에 붙이는 표시. 성분으로 찾은 약은 상품명이 검색어와 전혀 달라서 왜 나왔는지 알려 줍니다 (#220).
-const MATCH_BADGE: Partial<Record<DrugSearchItem["matched_by"], string>> = {
-  similar: "이름이 비슷한 약",
-  ingredient: "성분으로 찾은 약",
+const MATCH_BADGE: Partial<Record<DrugSearchItem["matched_by"], { label: string; className: string }>> = {
+  similar: { label: "이름이 비슷한 약", className: "bg-whitegold-light text-sun-ink" }, // 이름만 비슷해서 엉뚱한 약일 수 있음 -> 주의 색
+  ingredient: { label: "성분으로 찾은 약", className: "border border-line bg-cream text-ink-sub" }, // 성분이 같은 약 -> 중립 색
 }
 
 
@@ -85,8 +85,10 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
                 <span className="block font-bold">
                   {d.item_name}
                   {MATCH_BADGE[d.matched_by] && (
-                    <span className="ml-2 rounded-md bg-whitegold-light px-1.5 py-0.5 align-middle text-[13px] font-normal text-sun-ink">
-                      {MATCH_BADGE[d.matched_by]}
+                    <span 
+                      className={`ml-2 rounded-md px-1.5 py-0.5 align-middle text-[13px] font-normal ${MATCH_BADGE[d.matched_by]?.className}`}
+                    >
+                      {MATCH_BADGE[d.matched_by]?.label}
                     </span>
                   )}
                 </span>
