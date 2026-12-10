@@ -92,7 +92,7 @@ def test_lifestyle_pass_shape() -> None:
     assert result["passed"] is True
     assert result["fail_reasons"] == []
     assert result["item_checks"] == {}
-    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v2"
+    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v3"
     assert isinstance(result["duration_ms"], int)
     assert result["checked_at"].endswith("+09:00")
 
