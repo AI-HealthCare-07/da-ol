@@ -2,6 +2,7 @@
 
 - get_confirmed_prescription(): 가이드 생성·조회(유정)·검증(채민)이 같이 쓰는 처방 조회
 - format_condition_label/summary(): 복용 조건 표시 문구. 4장 홈·복용 기록(민정)과 같이 씀 (규칙은 명세 5-0)
+- get_prescription_item_detail(): 약 상세(C-2). 허가정보 약의 부작용 칸은 split_side_effects()(복약 가이드와 같은 문단 규칙)로 채움
 """
 
 from collections.abc import Iterable
@@ -37,6 +38,7 @@ from app.models.enums import (
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.guide_service import is_guide_timed_out
+from app.services.medication_guide import split_side_effects
 from app.services.text_rules import parse_dose_text
 
 NEEDS_CHECK_LABEL = "복용 조건 확인 필요"
@@ -436,6 +438,9 @@ async def get_prescription_item_detail(
     detail = build_item_detail(item, today or kst_today())
     prescription = item.prescription
     drug = item.drug
+    precautions, side_effects = (
+        split_side_effects(drug.data_source, drug.precautions, drug.side_effects) if drug else ("", "")
+    )
     return PrescriptionItemDetailResponse(
         **detail.model_dump(),
         prescription=PrescriptionBrief(
@@ -449,8 +454,8 @@ async def get_prescription_item_detail(
         drug_info=DrugInfo(
             efficacy=drug.efficacy,
             usage_text=drug.usage_text,
-            precautions=drug.precautions,
-            side_effects=drug.side_effects,
+            precautions=precautions or None,
+            side_effects=side_effects or None,
             storage_method=drug.storage_method,
             source_name=DRUG_SOURCE_NAMES.get(drug.data_source, "식품의약품안전처"),
             data_fetched_at=drug.data_fetched_at,

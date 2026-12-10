@@ -16,6 +16,7 @@ from app.services.medication_guide import (
     build_drug_sources,
     build_user_content,
     has_llm_target,
+    split_side_effects,
 )
 
 # 허가정보 형식을 흉내 낸 가상 주의사항 (실제 약 아님)
@@ -57,6 +58,15 @@ def test_permit_sources_split_side_effects_and_skip_sections():
     assert "과량" not in caution and "습기" not in caution  # 과량투여·보관 문단 제외
 
 
+def test_permit_sources_exact_output():
+    # 문단 분류를 _permit_sections()로 옮긴 뒤에도 build_drug_sources() 결과가 같은지 고정 (#237 리뷰)
+    assert build_drug_sources(drug(1)) == DrugSources(
+        "1. 경고\n1) 이 약 복용 중 어지러움이 나타날 수 있다.\n2. 다음 환자에는 투여하지 말 것.\n1) 중증의 간장애 환자",
+        "3. 이상반응\n1) 소화기계: 구역, 속쓰림\n2) 드물게 발진이 나타날 수 있으며 이 경우 투여를 중지할 것.",
+        "2) 드물게 발진이 나타날 수 있으며 이 경우 투여를 중지할 것.",
+    )
+
+
 def test_easy_drug_sources_used_as_is():
     d = drug(
         1,
@@ -71,6 +81,35 @@ def test_long_source_is_cut_by_line(monkeypatch):
     monkeypatch.setattr(medication_guide, "MAX_SOURCE_CHARS", 30)
     d = drug(1, source=DrugDataSource.EASY_DRUG, precautions="가" * 20 + "\n" + "나" * 20)
     assert build_drug_sources(d).caution == "가" * 20  # 최대 길이를 넘는 둘째 줄은 통째로 제외
+
+
+def test_split_side_effects_permit_keeps_other_sections():
+    # 약 상세(C-2)용: 이상반응 문단만 부작용으로 옮기고, 과량투여·보관 문단은 주의사항에 남김
+    precautions, side = split_side_effects(DrugDataSource.PERMIT, PERMIT_TEXT, None)
+    assert "속쓰림" in side and "발진" in side
+    assert "속쓰림" not in precautions
+    assert "어지러움" in precautions and "과량" in precautions and "습기" in precautions
+
+
+def test_split_side_effects_is_not_cut(monkeypatch):
+    monkeypatch.setattr(medication_guide, "MAX_SOURCE_CHARS", 30)
+    long_side = "3. 이상반응\n" + "\n".join(f"{n}) 구역" + "가" * 20 for n in range(1, 4))
+    _, side = split_side_effects(DrugDataSource.PERMIT, long_side, None)
+    assert side.count("구역") == 3  # LLM 입력용 길이 제한(MAX_SOURCE_CHARS)을 적용하지 않음
+
+
+def test_split_side_effects_drops_blank_and_edge_spaces():
+    # 허가정보 원문의 빈 줄은 표에서 남은 빈 칸('\u3000')이라 빼고, 줄 앞뒤 공백도 지움 (#237 리뷰)
+    text = "1. 경고\n  1) 어지러움\u3000\n\u3000\n\n3. 이상반응\n1) 구역\n\u3000"
+    assert split_side_effects(DrugDataSource.PERMIT, text, None) == ("1. 경고\n1) 어지러움", "3. 이상반응\n1) 구역")
+
+
+def test_split_side_effects_easy_drug_as_is():
+    assert split_side_effects(DrugDataSource.EASY_DRUG, "임부는 상의하십시오.", "발진") == (
+        "임부는 상의하십시오.",
+        "발진",
+    )
+    assert split_side_effects(DrugDataSource.EASY_DRUG, None, None) == ("", "")
 
 
 def test_see_doctor_source_only_lines_with_stop_or_doctor():
