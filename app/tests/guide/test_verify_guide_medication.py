@@ -492,6 +492,9 @@ def test_v3_permission_after_stopping_fails(text: str) -> None:
         "약을 끊은 뒤에도 괜찮지 않아요.",
         "약을 끊은 뒤에도 무방한지 의사와 상의해 주세요.",
         "약을 끊은 뒤에도 상관없는지 약사에게 여쭤 보세요.",
+        # 조사가 붙은 부정형 (#214 리뷰)
+        "약을 끊은 뒤에도 괜찮지는 않아요.",
+        "약을 끊은 뒤에도 괜찮지도 않아요.",
     ],
 )
 def test_v3_explanation_after_stopping_passes(text: str) -> None:
