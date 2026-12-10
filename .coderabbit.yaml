@@ -19,13 +19,34 @@ tone_instructions: >-
 # 코드 리뷰 기능 세부 설정
 # ---------------------------------------------------------------- #
 reviews:
+  # 자동 리뷰를 꺼 둔 상태라 "Review skipped" 안내 댓글을 달지 않습니다.
+  review_status: false
+  # Autofix 체크박스(코드래빗 지적 자동 수정·CI 수정·충돌 해결)를 쓰지 않습니다.
+  finishing_touches:
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
   # 리뷰의 전반적인 스타일을 설정합니다. 'chill'은 비교적 덜 엄격하고 부드러운 톤을 의미합니다.
-  profile: chill
+  profile: assertive
   # CodeRabbit이 Request Changes로 머지를 막고, 코멘트가 모두 resolve되면 자동으로 Approve하는 기능입니다.
   # 다올은 사람 리뷰어 1명 이상의 Approve 후 그 리뷰어가 머지하는 규칙이라(팀 규칙 5장) false로 설정했습니다.
   request_changes_workflow: false
   # PR의 전체적인 변경 사항에 대한 고수준의 요약(summary)을 생성할지 여부입니다.
   high_level_summary: true
+  # 요약을 PR 본문이 아니라 Walkthrough 댓글 안에 넣을지 여부입니다.
+  high_level_summary_in_walkthrough: true
+  # 요약의 형식을 지정합니다. 토글 없이 한눈에 보이도록 펼쳐서 쓰게 했습니다.
+  high_level_summary_instructions: |
+    다음 순서로 펼쳐서 작성해 주세요. 토글(<details>)은 쓰지 마세요.
+    ## 변경 요약 (2~3줄)
+    ## 👍 잘한 점 (불릿)
+    ## 🤔 개선 포인트 (번호 목록, [필수]/[제안]/[질문] 표시, 필요하면 코드 예시)
+    ## 전체 피드백 (1~2줄)
+  # Walkthrough를 접을지 여부입니다. 기본값 true(접힘)라서 한눈에 보이도록 false로 설정했습니다.
+  collapse_walkthrough: false
   # 변경된 각 파일에 대한 요약을 생성할지 여부입니다.
   # PR이 너무 길어지는 것을 방지하기 위해 비활성화했습니다.
   changed_files_summary: false
@@ -49,6 +70,9 @@ reviews:
   auto_assign_reviewers: false
   # 리뷰 요약에 위트 있는 시(poem)를 포함할지 여부입니다.
   poem: true
+  # 맨 아래 "Recent review info"(사용한 설정·리뷰한 커밋 등) 토글을 달지 여부입니다.
+  # 꼭 필요한 정보가 아니라서 비활성화했습니다.
+  review_info: false
 
   # 리뷰에서 뺄 파일입니다. 사람이 직접 쓰지 않는 파일과 회의록·이미지는 리뷰하지 않습니다.
   path_filters:
@@ -138,11 +162,11 @@ reviews:
   # ---------------------------------------------------------------- #
   auto_review:
     # PR이 생성되면 자동으로 리뷰합니다.
-    enabled: true
+    enabled: false
     # Draft PR은 리뷰하지 않고, Ready for review로 바뀌면 리뷰합니다(팀 규칙 6장).
     drafts: false
     # 이미 리뷰한 PR에 커밋이 추가되면, 새로 바뀐 부분만 다시 리뷰합니다.
-    auto_incremental_review: true
+    auto_incremental_review: false
     # 리뷰할 PR의 대상 브랜치입니다.
     base_branches:
       - "dev"

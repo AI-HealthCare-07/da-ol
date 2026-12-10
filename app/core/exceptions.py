@@ -42,6 +42,9 @@ class ErrorCode(StrEnum):
     DOCUMENT_ALREADY_CONFIRMED = "DOCUMENT_ALREADY_CONFIRMED"
     DOCUMENT_EXPIRED = "DOCUMENT_EXPIRED"
 
+    # 7 가이드·챗봇
+    GUIDE_NOT_FAILED = "GUIDE_NOT_FAILED"
+
 
 class AppError(Exception):
     """API에서 1-1 형식으로 응답할 에러. `extra`는 응답 본문에 그대로 더해집니다(예: `rejoin_available_date`)."""
