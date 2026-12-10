@@ -4,7 +4,6 @@ import type {
   GuideResponse,
   GuideRetryResponse,
   MedicationDrug,
-  MockState,
   Source,
   TextItem,
 } from "./guide";
@@ -222,7 +221,7 @@ const GUIDE_COMPLETED: GuideResponse = {
 
 // 백엔드 GUIDE_IN_PROGRESS
 const GUIDE_IN_PROGRESS: GuideResponse = {
-  prescription_id: 123,
+  prescription_id: 124,
   is_outdated: null,
   used_default_profile: null,
   disclaimer: null,
@@ -232,7 +231,7 @@ const GUIDE_IN_PROGRESS: GuideResponse = {
 
 // 백엔드 GUIDE_FAILED
 const GUIDE_FAILED: GuideResponse = {
-  prescription_id: 123,
+  prescription_id: 125,
   is_outdated: null,
   used_default_profile: null,
   disclaimer: DISCLAIMER,
@@ -253,12 +252,6 @@ const GUIDE_FAILED: GuideResponse = {
     },
   },
   lifestyle: { guide_id: 9002, status: "failed" },
-};
-
-const GUIDE_BY_STATE: Record<MockState, GuideResponse> = {
-  completed: GUIDE_COMPLETED,
-  in_progress: GUIDE_IN_PROGRESS,
-  failed: GUIDE_FAILED,
 };
 
 const GUIDE_LIST: GuideListResponse = {
@@ -300,8 +293,10 @@ export function mockGetGuides(): Promise<GuideListResponse> {
   return Promise.resolve(structuredClone(GUIDE_LIST));
 }
 
-export function mockGetPrescriptionGuides(id: number, state: MockState = "completed"): Promise<GuideResponse> {
-  return Promise.resolve({ ...structuredClone(GUIDE_BY_STATE[state]), prescription_id: id });
+// D-1 가짜 목록과 맞춥니다: 124 만드는 중, 125 실패, 나머지 완성
+export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
+  const guide = [GUIDE_IN_PROGRESS, GUIDE_FAILED].find((g) => g.prescription_id === id) ?? GUIDE_COMPLETED;
+  return Promise.resolve({ ...structuredClone(guide), prescription_id: id });
 }
 
 // 백엔드 GUIDE_RETRY
