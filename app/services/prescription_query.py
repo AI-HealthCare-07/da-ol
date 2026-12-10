@@ -211,6 +211,18 @@ def item_end_date(item: PrescriptionItem) -> date:
     return item.start_date + timedelta(days=item.total_days - 1)
 
 
+MAX_TOTAL_DAYS = 365  # 복용 일수 상한(명세 4장, create_prescription 검사)
+
+
+def earliest_ongoing_start(day: date) -> date:
+    """그날까지 복용 중일 수 있는 가장 이른 시작일.
+
+    일수가 최대 365일이라 이보다 먼저 시작한 약은 이미 끝났습니다. 쿼리에서 `start_date__gte`로 끝난 약을 먼저 거르고,
+    정확한 종료일 비교(item_end_date)는 그대로 파이썬에서 합니다. 시작 전인 약은 빠지지 않습니다(5-0 '복용 중').
+    """
+    return day - timedelta(days=MAX_TOTAL_DAYS - 1)
+
+
 def display_drug_name(item: PrescriptionItem) -> str:
     """5-0 표시 이름: drug_id가 있으면 drugs.item_name, 없으면 처방전 이름(drug_name_raw). item.drug를 미리 읽어 두세요."""
     return item.drug.item_name if item.drug else item.drug_name_raw
