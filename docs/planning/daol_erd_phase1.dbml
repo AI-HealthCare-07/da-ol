@@ -434,7 +434,7 @@ Table guides [headercolor: #3B82F6] {
   prescription_id bigint [not null, ref: > prescriptions.id]
   guide_type guide_type [not null]
   status guide_status [not null, default: 'generating', note: '진행 상태 표시용']
-  content jsonb [note: "약별 항목이 나뉜 JSON (VERI-001 대조용). 항목마다 check(1차는 fallback만: 기본 정보로 대체된 항목 → '확인이 필요해요' (VERI-005). verified·needs_check와 근거(drug_id 또는 rag_document_id) → '출처 확인됨 / 확인 필요'는 2차 (VERI-003·006)). 생성 중·실패 시 NULL"]
+  content jsonb [note: "약별 항목이 나뉜 JSON (VERI-001 대조용). 항목마다 check(1차는 fallback만: 기본 정보로 대체된 항목 → '확인이 필요해요' (VERI-005). verified·needs_check와 근거(drug_id 또는 rag_document_id) → '출처 확인됨 / 확인 필요'는 VERI-006(2차)·VERI-003(3차)). 생성 중·실패 시 NULL"]
   prompt_version_id bigint [ref: >? prompt_versions.id]
   used_default_profile boolean [not null, default: false, note: '건강 프로필 없이 생성 → 상단 표시']
   is_outdated boolean [not null, default: false, note: "처방 수정 시 true → '처방이 변경되었어요'"]
