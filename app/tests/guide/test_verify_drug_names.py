@@ -114,6 +114,10 @@ def test_brand_before_disease_name_is_not_drug():
         "한 번에 세 캡슐씩 드세요.",
         "매일 한 번 드세요.",
         "두 정씩 드세요.",
+        "일곱 알씩 드세요.",
+        "한 번에 열 알을 드세요.",
+        "여덟 캡슐씩 드세요.",
+        "하루 아홉 번 드세요.",
     ],
 )
 def test_korean_dose_numbers_are_found(text):
@@ -128,6 +132,10 @@ def test_korean_dose_numbers_are_found(text):
         "한 번 더 확인해 주세요.",
         "두 알아 두시면 좋아요.",
         "하루 30분 걷기를 해 보세요.",
+        "열이 나면 의사·약사에게 알려 주세요.",
+        "열 정도 지나면 괜찮아져요.",
+        "일곱 시에 드세요.",
+        "열심히 걷는 것이 좋아요.",
     ],
 )
 def test_non_dose_korean_numbers_pass(text):
