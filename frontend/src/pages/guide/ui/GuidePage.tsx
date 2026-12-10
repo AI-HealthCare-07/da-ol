@@ -1,18 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import {
   getPrescriptionGuides,
   isDone,
-  MOCK_STATES,
   type DatedSource,
   type GuideResponse,
-  type MockState,
 } from "../api/guide";
 import GuideFooter from "./GuideFooter";
 import LifestyleGuide from "./LifestyleGuide";
 import MedicationGuide from "./MedicationGuide";
-import MockStateSwitch from "./MockStateSwitch";
 import ProfileBanner from "./ProfileBanner";
 
 // D-2 복약·생활습관 가이드 (REQ-GUIDE-001·002·006·007, REQ-VERI-001·004, 명세 7-1)
@@ -21,10 +18,6 @@ import ProfileBanner from "./ProfileBanner";
 
 const POLL_MS = 2000;
 type Tab = "medication" | "lifestyle";
-
-function parseMockState(value: string | null): MockState | undefined {
-  return MOCK_STATES.find((s) => s === value);
-}
 
 /** 하단 출처는 지금 보고 있는 탭의 가이드가 완성됐을 때만 */
 function activeSources(data: GuideResponse, tab: Tab): DatedSource[] {
@@ -35,8 +28,6 @@ function activeSources(data: GuideResponse, tab: Tab): DatedSource[] {
 export default function GuidePage() {
   const { prescriptionId: param } = useParams();
   const prescriptionId = Number(param);
-  const [searchParams] = useSearchParams();
-  const mockState = parseMockState(searchParams.get("mock_state"));
   const navigate = useNavigate();
   const [data, setData] = useState<GuideResponse | null>(null);
   const [tab, setTab] = useState<Tab>("medication");
@@ -52,7 +43,7 @@ export default function GuidePage() {
 
     const tick = async () => {
       try {
-        const res = await getPrescriptionGuides(prescriptionId, mockState, ctrl.signal);
+        const res = await getPrescriptionGuides(prescriptionId, ctrl.signal);
         if (ctrl.signal.aborted) return;
         setData(res);
         if (!isDone(res.medication.status) || !isDone(res.lifestyle.status)) timer = window.setTimeout(tick, POLL_MS);
@@ -67,13 +58,12 @@ export default function GuidePage() {
       ctrl.abort();
       window.clearTimeout(timer);
     };
-  }, [prescriptionId, mockState, pollRound, navigate]);
+  }, [prescriptionId, pollRound, navigate]);
 
   const restartPolling = () => setPollRound((n) => n + 1);
 
   return (
     <div className="px-5 pt-2">
-      {import.meta.env.DEV && <MockStateSwitch current={mockState} />}
       {!data ? (
         <p className="py-10 text-center text-ink-sub">불러오는 중...</p>
       ) : (

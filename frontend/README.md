@@ -11,7 +11,8 @@ cp .env.example .env.local   # 값 채우기 (커밋 금지)
 npm run dev                  # http://localhost:5173
 ```
 
-- `VITE_USE_MOCK=true`: 백엔드 없이 가짜 데이터로 홈 화면을 띄웁니다. 로그인도 건너뜁니다.
+- `VITE_USE_MOCK=true`: 백엔드 없이 가짜 데이터로 홈·가이드·챗봇 화면을 띄웁니다. 로그인도 건너뜁니다.
+  - 챗봇은 질문에 "가슴"·"119"(신체 응급), "109"·"힘들"(자해 응급), "진단"(범위 밖), "오류"(답변 실패)가 있으면 그 상황 카드를 보여 주고, 나머지는 일반 답변을 보여 줍니다.
 - `VITE_USE_MOCK=false`: `/api` 요청을 `VITE_DEV_API_TARGET`(기본 `http://localhost:8000`)로 넘깁니다.
 - 지원 브라우저는 크롬입니다 (REQ-NFR-008).
 
@@ -52,7 +53,7 @@ src/
 3. **위 층은 아래 층만 가져옵니다.** `app` → `pages` → `widgets` → `features` → `entities` → `shared` 순서이고, 같은 층의 다른 슬라이스끼리는 가져오지 않습니다(예: `pages/home`이 `pages/login`을 가져오면 안 됨).
 4. **다른 층에서 가져올 때는 `@/`로 시작하는 경로를 씁니다.** 예: `import { api } from "@/shared/api/client";` 같은 슬라이스 안에서는 상대 경로(`./`, `../`)를 씁니다.
 5. **다른 슬라이스는 입구(`index.ts`)로만 가져옵니다.** 예: `import { HomePage } from "@/pages/home";`
-6. **슬라이스 이름은 백엔드 기능 이름과 맞춥니다.** 예: `scan`(처방 사진 인식), `prescription`, `guide`, `chat`
+6. **`pages` 슬라이스는 화면 단위로 나눕니다.** 기능과 1:1로 맞는 화면만 백엔드 기능 이름을 씁니다(예: `scan`(처방 사진 인식), `guide`, `chat`). 그 밖의 화면은 화면을 나타내는 이름을 씁니다(예: `home`, `login`, `profile-setup`).
 
 ## 정해 둔 규칙
 

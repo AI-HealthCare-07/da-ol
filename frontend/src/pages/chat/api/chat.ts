@@ -1,4 +1,6 @@
 import { api, apiStream } from "@/shared/api/client";
+import { USE_MOCK } from "@/shared/config/env";
+import { mockCreateSession, mockGetSuggestions, mockSendMessage } from "./mock";
 
 // 명세 7장 챗봇 API, F-1에서만 사용
 
@@ -18,11 +20,13 @@ export interface SessionResponse {
 
 // 7-4
 export function getSuggestions(): Promise<SuggestionResponse> {
+  if (USE_MOCK) return mockGetSuggestions();
   return api<SuggestionResponse>("/chat/suggestions");
 }
 
 // 7-5
 export function createSession(): Promise<SessionResponse> {
+  if (USE_MOCK) return mockCreateSession();
   return api<SessionResponse>("/chat/sessions", { method: "POST" });
 }
 
@@ -46,6 +50,7 @@ export async function sendMessage(
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  if (USE_MOCK) return mockSendMessage(body.content, onEvent, signal);
   const res = await apiStream(`/chat/sessions/${sessionId}/messages`, { method: "POST", body, signal });
   if (!res.body) throw new Error("응답 본문이 없어요.");
 

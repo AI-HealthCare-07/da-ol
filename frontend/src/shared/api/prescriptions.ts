@@ -33,6 +33,13 @@ export const MEAL_OPTIONS: readonly { value: Meal; label: string }[] = [
   { value: "dinner", label: "저녁" },
 ];
 
+// 1회 용량 단위 버튼(숫자 + 단위, 와이어프레임 B-1-3). 직접 입력과 B-2 [+ 약 추가하기] 줄이 같이 씁니다.
+export const DOSE_UNITS = ["정", "캡슐", "포", "mg", "mL"] as const;
+
+/** 1회 용량 숫자 검사(서버 _check_dose_amount와 같은 규칙). 맞으면 빈 글자 */
+export const doseAmountError = (amount: string) =>
+  /^\d+(\.\d{1,3})?$/.test(amount) && Number(amount) > 0 ? "" : "0보다 큰 숫자로, 소수 셋째 자리까지 입력해 주세요";
+
 export interface DoseInput {
   dose_no: number; // 1부터
   meal: Meal | null; // 식전·식후만, 취침 전은 null

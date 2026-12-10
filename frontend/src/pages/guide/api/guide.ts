@@ -130,10 +130,6 @@ export interface GuideRetryResponse {
   lifestyle: { guide_id: number; status: GuideStatus };
 }
 
-// [가짜 응답 전용] 백엔드 가짜 API의 mock_state. 실제 API가 들어오면 지웁니다.
-export const MOCK_STATES = ["completed", "in_progress", "failed"] as const;
-export type MockState = (typeof MOCK_STATES)[number];
-
 /** 폴링을 멈춰도 되는 상태 (명세 7-1 비고) */
 export function isDone(status: GuideStatus): boolean {
   return status === "completed" || status === "completed_with_replacements" || status === "failed";
@@ -146,11 +142,9 @@ export function getGuides(): Promise<GuideListResponse> {
 }
 
 // 7-1
-export function getPrescriptionGuides(id: number, mockState?: MockState, signal?: AbortSignal): Promise<GuideResponse> {
-  if (USE_MOCK) return mockGetPrescriptionGuides(id, mockState);
-  // mock_state는 가짜 API 전용이라 실제 API가 들어오면 지웁니다.
-  const query = mockState ? `?mock_state=${mockState}` : "";
-  return api<GuideResponse>(`/prescriptions/${id}/guides${query}`, { signal });
+export function getPrescriptionGuides(id: number, signal?: AbortSignal): Promise<GuideResponse> {
+  if (USE_MOCK) return mockGetPrescriptionGuides(id);
+  return api<GuideResponse>(`/prescriptions/${id}/guides`, { signal });
 }
 
 // 7-2 (202). 이후 진행 상태는 7-1로 확인
