@@ -5,7 +5,7 @@
 - 설명 글: e약은요에 있는 약은 e약은요, 없으면 허가 상세정보.
 - item_name_norm은 normalize_drug_name()(PR #25) 머지 후 적재할 때 채웁니다.
 
-실행: python3 scripts/drugs/build_drug_rows.py
+실행 (레포 맨 위에서): uv run python -m scripts.drugs.build_drug_rows
 """
 
 import html
@@ -14,6 +14,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from app.services.text_rules import has_sure_non_oral_word
 
 FETCHED = "20261124"  # 데이터를 받은 날 (파일 이름의 날짜)
 RAW_DIR = Path.home() / "Documents" / "final_project" / "data" / "raw"
@@ -35,8 +37,6 @@ NOT_ORAL_NAME = re.compile(
     r"|스프레이|에어로솔|에어로졸|가글|겔\d|겔\(|겔$"
 )
 ORAL_NAME = re.compile(r"정$|정\(|정\d|캡슐|캅셀|시럽|현탁|과립|세립|산$|산\(|환$|환\(|드링크")
-# 이름에 있으면 성상과 상관없이 먹지 않는 약이에요(점안액이 성상 '현탁액' 때문에 먹는 약으로 들어가던 문제, 12/1)
-NOT_ORAL_NAME_SURE = re.compile(r"점안|점이|점비|주사|스프레이")
 # 용법(먹는 법)에 넣거나 주사하는 말만 있으면 먹지 않는 약으로 판단. '정맥림프' 같은 병 이름에 걸리지 않게 '정맥 주사'·'정맥 내'로 씀
 NOT_ORAL_USAGE = re.compile(
     r"점안|점이|점비|질\s?내|질에|질안|삽입|흡입|분무|정맥\s?주사|정맥\s?내|근육\s?주사|근육\s?내|피하\s?주"
@@ -94,7 +94,8 @@ def guess_is_oral(name: str | None, chart: str | None, usage: str | None = None)
     name = (name or "").strip()
     chart = chart or ""
     usage = ORAL_USAGE_NOT.sub("", usage or "")
-    if NOT_ORAL_NAME_SURE.search(name):
+    # 이름에 확실한 말이 있으면 성상과 상관없이 먹지 않는 약(점안액이 성상 '현탁액' 때문에 먹는 약으로 들어가던 문제, 12/1)
+    if has_sure_non_oral_word(name):
         return False
     if NOT_ORAL_USAGE.search(usage) and not ORAL_USAGE.search(usage):  # 넣거나 주사하는 용법만 있음
         return None if ORAL_NAME.search(name) else False

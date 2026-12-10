@@ -1,6 +1,12 @@
 import pytest
 
-from app.services.text_rules import has_sure_non_oral_word, mask_text, normalize_drug_name, parse_dose_text
+from app.services.text_rules import (
+    has_non_oral_hint_word,
+    has_sure_non_oral_word,
+    mask_text,
+    normalize_drug_name,
+    parse_dose_text,
+)
 
 
 @pytest.mark.parametrize(
@@ -152,3 +158,18 @@ def test_has_sure_non_oral_word_ignores_spaces():
     assert has_sure_non_oral_word("점 안 액")
     assert not has_sure_non_oral_word("다올정 10mg")
     assert not has_sure_non_oral_word("마스질정")  # 먹는 약 이름에도 나오는 말(질정)은 넣지 않음
+
+
+def test_non_oral_hint_word_includes_sure_words():
+    """가이드용 말 목록은 확실한 말을 모두 포함하고, 먹는 약 이름에도 나오는 말(크림·흡입 등)을 더 봄."""
+    assert has_non_oral_hint_word("후시딘 연 고")
+    assert has_non_oral_hint_word("가상 크림")
+    assert not has_sure_non_oral_word("가상 크림")  # 확실한 말이 아니라 처방 저장은 막지 않음
+    assert not has_non_oral_hint_word("다올정 10mg")
+    assert not has_non_oral_hint_word("마스질정")
+
+
+def test_jeongju_keeps_spaces():
+    """'정주'는 공백을 빼면 "가상정 주1회"(주 1회 먹는 약)에 걸려서 원래 이름으로만 봄(#236 유정님 리뷰)."""
+    assert not has_non_oral_hint_word("가상정 주1회")
+    assert has_non_oral_hint_word("클래리시드정주500밀리그램")

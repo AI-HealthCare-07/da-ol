@@ -4,9 +4,10 @@ AI A 공용 함수 (API 명세서 6-4)
 - parse_dose_text(text): 1회 용량 글자 → {text, min, max, unit, parsed}
 - mask_text(text): 개인정보를 [주민번호]·[연락처]·[이메일]·[환자번호]·[면허번호]·[이름]으로 가림
 - normalize_drug_name(name): 약품명 매칭용 정규화 (OCR 매칭·GET /drugs·drugs 적재 공용)
-- has_sure_non_oral_word(name): 이름에 먹는 약이 아닌 게 확실한 말이 있는지 (처방 인식 is_oral·처방 저장 검사 공용)
+- has_sure_non_oral_word(name): 이름에 먹는 약이 아닌 게 확실한 말이 있는지 (처방 인식 is_oral·처방 저장 검사·drugs 만들기 공용)
+- has_non_oral_hint_word(name): 이름에 먹지 않는 약일 수 있는 말이 있는지 (가이드 "드세요"/"사용하세요" 고르기)
 
-두 함수 모두 DB·외부 호출이 없는 순수 함수입니다. 같은 입력이면 항상 같은 결과입니다.
+모든 함수가 DB·외부 호출이 없는 순수 함수입니다. 같은 입력이면 항상 같은 결과입니다.
 """
 
 from __future__ import annotations
@@ -281,20 +282,54 @@ def normalize_drug_name(name: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# has_sure_non_oral_word — 먹는 약이 아닌 게 확실한 이름 (처방 인식·처방 저장 공용)
+# has_sure_non_oral_word·has_non_oral_hint_word — 먹는 약이 아닌 이름 (처방 인식·처방 저장·drugs 만들기·가이드 공용)
 # ---------------------------------------------------------------------------
 # 이름에 있으면 먹는 약이 아닌 게 확실한 말(12/2 회의 안건 5). 약 데이터 35,192개에서 먹는 약·모르는 약 이름에
 # 한 번도 안 나오는 말만 넣었어요. 크림·로션·외용·흡입·정주·질정 등은 먹는 약 이름에도 있어 뺐어요(예: 마스질정)
 NOT_ORAL_NAME_SURE = ("점안", "점이", "점비", "주사", "연고", "스프레이", "좌제", "좌약", "패치", "가글")
+# 먹지 않는 약에 많이 쓰지만 먹는 약 이름에도 드물게 나오는 말. 막지는 않고 가이드에서 "드세요" 대신 "사용하세요"로만 씀
+# ('질정'은 도네페질정·세프로질정 같은 먹는 약에 많아서 여기에도 넣지 않음. 가이드가 매칭 안 된 약일 때만 따로 봄)
+# 약 데이터 35,194개에서 is_oral=true 이름에 걸리는 건수는 공백을 빼도 0건(#236 리뷰). 모르는 약(NULL) 63건은
+# 외용·흡입·로션 등 먹지 않는 약이라 가이드는 원래도 "사용하세요"
+# 두 목록에 말을 더하거나 빼면 scripts/drugs/check_non_oral_words.py로 다시 셈
+NOT_ORAL_NAME_HINT = (*NOT_ORAL_NAME_SURE, "외용", "크림", "로션", "플라스타", "흡입", "정주", "의료용")
+# 공백을 빼면 두 낱말이 이어져 먹는 약에 걸리는 말. 원래 이름으로만 봄("가상정 주1회" → '정주', #236 리뷰)
+KEEP_SPACE_WORDS = ("정주",)
+
+
+def name_has_word(name: str, word: str) -> bool:
+    """이름에 word가 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡게 공백·탭을 빼고 봄(#195).
+    KEEP_SPACE_WORDS만 원래 이름으로 봄.
+
+    >>> name_has_word("후시딘 연 고", "연고"), name_has_word("가상정 주1회", "정주")
+    (True, False)
+    """
+    target = name if word in KEEP_SPACE_WORDS else "".join(name.split())
+    return word in target
+
+
+def _has_any_word(name: str, words: tuple[str, ...]) -> bool:
+    return any(name_has_word(name, word) for word in words)
 
 
 def has_sure_non_oral_word(name: str) -> bool:
     """이름에 먹는 약이 아닌 게 확실한 말이 있는지. OCR이 "후시딘 연 고"처럼 띄어 읽어도 잡히게 공백을 빼고 봅니다(#188 리뷰).
 
     처방 인식은 이 말이 있으면 `is_oral: false`로 내려보내고(B-2 회색), 처방 저장은 422로 막습니다(12/7 회의 안건 4).
+    drugs 만들기(scripts/drugs/build_drug_rows.py)도 이 말이 있으면 성상과 상관없이 is_oral=false로 둡니다.
 
     >>> has_sure_non_oral_word("후시딘 연 고"), has_sure_non_oral_word("다올정 10mg")
     (True, False)
     """
-    compact = "".join(name.split())
-    return any(word in compact for word in NOT_ORAL_NAME_SURE)
+    return _has_any_word(name, NOT_ORAL_NAME_SURE)
+
+
+def has_non_oral_hint_word(name: str) -> bool:
+    """이름에 먹지 않는 약일 수 있는 말(NOT_ORAL_NAME_HINT)이 있는지. 확실한 말도 포함합니다.
+
+    가이드는 이 말이 있으면 공공데이터 is_oral보다 먼저 "사용하세요"로 씁니다(먹는 약으로 잘못 들어간 점안액 대비).
+
+    >>> has_non_oral_hint_word("가상 크림"), has_non_oral_hint_word("다올정 10mg"), has_non_oral_hint_word("가상정 주1회")
+    (True, False, False)
+    """
+    return _has_any_word(name, NOT_ORAL_NAME_HINT)
