@@ -4,9 +4,9 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
 import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
+import { DOSE_TIMING_OPTIONS, MEAL_OPTIONS, type DoseTiming } from "@/shared/api/prescriptions";
 import { todayKST } from "@/shared/lib/date";
 import {
-  ALLOWED_TIMINGS,
   confirmScan,
   editScanDrugs,
   fetchPageImage,
@@ -18,7 +18,6 @@ import {
   type ScanDone,
   type ScanDose,
   type ScanDrug,
-  type ScanMeal,
 } from "../api/scan";
 
 // B-2 인식 결과 확인 (REQ-OCR-004·005, MED-008·009, 명세 6장, 와이어프레임 B-2)
@@ -32,18 +31,6 @@ import {
 // - 같은 약이 두 번 읽히면 합칠지 묻고(자동으로 합치지 않음), 용량이나 복용 시각만 다르면 처방전 확인 안내만 합니다
 // - 문서 종류를 다시 고르면 고친 내용이 사라져서 먼저 묻습니다(명세 6장 PATCH ②)
 // - [확인 및 저장] 전에 건강 프로필이 없으면 먼저 묻습니다(직접 입력과 같은 팝업)
-
-type Timing = (typeof ALLOWED_TIMINGS)[number];
-const MEALS: { value: ScanMeal; label: string }[] = [
-  { value: "breakfast", label: "아침" },
-  { value: "lunch", label: "점심" },
-  { value: "dinner", label: "저녁" },
-];
-const TIMINGS: { value: Timing; label: string }[] = [
-  { value: "before_meal", label: "식전" },
-  { value: "after_meal", label: "식후" },
-  { value: "bedtime", label: "취침 전" },
-];
 
 interface Draft {
   key: number;
@@ -59,7 +46,7 @@ interface Draft {
   removed: boolean;
 }
 
-const isAllowed = (t: ScanDose["timing"]): t is Timing | null => t === null || (ALLOWED_TIMINGS as readonly string[]).includes(t);
+const isAllowed = (t: ScanDose["timing"]): t is DoseTiming | null => t === null || DOSE_TIMING_OPTIONS.some((o) => o.value === t);
 
 function toDraft(d: ScanDrug): Draft {
   return {
@@ -165,7 +152,7 @@ function toConfirm(d: Draft): ConfirmDrug {
     dosage: {
       parsed_by: touched ? "user" : d.src.dosage.parsed_by,
       as_needed: d.asNeeded,
-      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as Timing | null, offset_min: offsetToSend(x, d.src.dosage.doses[x.dose_no - 1], d.src.dosage.needs_confirm) })),
+      doses: d.asNeeded ? [] : d.doses.map((x) => ({ dose_no: x.dose_no, meal: x.timing === "bedtime" ? null : x.meal, timing: x.timing as DoseTiming | null, offset_min: offsetToSend(x, d.src.dosage.doses[x.dose_no - 1], d.src.dosage.needs_confirm) })),
       cycle: { type: "daily", start_date: d.startDate },
     },
   };
@@ -681,7 +668,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                 {dose.timing !== null && dose.timing !== "bedtime" && dose.meal === null && " · 끼니를 골라 주세요"}
               </p>
               <div className="flex flex-wrap gap-2">
-                {TIMINGS.map((t) => (
+                {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
                     key={t.value}
                     type="button"
@@ -695,7 +682,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
               </div>
               {dose.timing !== "bedtime" && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {MEALS.map((m) => (
+                  {MEAL_OPTIONS.map((m) => (
                     <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
                       {m.label}
                     </button>

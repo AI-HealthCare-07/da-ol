@@ -8,18 +8,30 @@ export interface DrugSearchItem {
   company: string | null;
   is_oral: boolean | null;
   has_public_data: boolean;
-  matched_by: "exact" | "prefix" | "similar";
+  matched_by: "exact" | "prefix" | "similar" | "ingredient";
   similarity: number;
 }
 
-/** 상품명 검색. 공백을 뺀 1~50자, 직접 입력은 최대 10개(명세 기본값). 입력마다 부르지 않게 화면에서 300ms 디바운스 */
+/** 상품명·성분명 검색. 성분명 결과는 상품명 결과 뒤에 matched_by "ingredient"로 붙음(명세 6장, #220). 공백을 뺀 1~50자, 직접 입력은 최대 10개(명세 기본값). 입력마다 부르지 않게 화면에서 300ms 디바운스 */
 export const searchDrugs = (q: string, signal?: AbortSignal) =>
   api<{ items: DrugSearchItem[] }>(`/drugs?q=${encodeURIComponent(q)}&limit=10`, { signal });
 
 // ---- 4장 POST /prescriptions (처방 직접 입력) ----
 // 6장 확정 API(POST /scans/{scan_id}/confirm)와 같은 모양이라 B-2 확인 화면도 이 타입을 같이 씁니다.
 export type DoseTiming = "after_meal" | "before_meal" | "bedtime";
+// 복용 조건 버튼 순서·문구 (식전 → 식후 → 취침 전, #176). 직접 입력·B-2·복용 조건 고르기가 같이 씁니다.
+export const DOSE_TIMING_OPTIONS: readonly { value: DoseTiming; label: string }[] = [
+  { value: "before_meal", label: "식전" },
+  { value: "after_meal", label: "식후" },
+  { value: "bedtime", label: "취침 전" },
+];
 export type Meal = "breakfast" | "lunch" | "dinner";
+// 끼니 버튼 순서·문구. 직접 입력·B-2·복용 조건 고르기가 같이 씁니다.
+export const MEAL_OPTIONS: readonly { value: Meal; label: string }[] = [
+  { value: "breakfast", label: "아침" },
+  { value: "lunch", label: "점심" },
+  { value: "dinner", label: "저녁" },
+];
 
 export interface DoseInput {
   dose_no: number; // 1부터

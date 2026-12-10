@@ -1,12 +1,11 @@
 import { api, getAccessToken, refreshAccessToken } from "@/shared/api/client";
+import type { DoseTiming, Meal } from "@/shared/api/prescriptions";
 
 // 명세 6장 처방 등록(AI A, 채민). B-1 업로드·읽는 중, B-2 인식 결과 확인에서만 씁니다.
 
 export type DocType = "prescription" | "pill_envelope";
-export type ScanMeal = "breakfast" | "lunch" | "dinner";
-// 인식 단계에서는 1차가 받지 않는 값(between_meals 등)도 올 수 있어요. 확정 때는 ALLOWED_TIMINGS만 보냅니다.
+// 인식 단계에서는 1차가 받지 않는 값(between_meals 등)도 올 수 있어요. 확정 때는 DoseTiming(공용 DOSE_TIMING_OPTIONS의 값)만 보냅니다.
 export type ScanTiming = "after_meal" | "before_meal" | "bedtime" | "between_meals" | "empty_stomach" | "interval";
-export const ALLOWED_TIMINGS = ["after_meal", "before_meal", "bedtime"] as const;
 
 export interface FieldValue<T> {
   value: T;
@@ -24,7 +23,7 @@ export interface DosePerTime {
 
 export interface ScanDose {
   dose_no: number;
-  meal: ScanMeal | null;
+  meal: Meal | null;
   timing: ScanTiming | null;
   offset_min: number | null;
 }
@@ -96,7 +95,7 @@ export interface ConfirmDrug {
   dosage: {
     parsed_by: "rule" | "user";
     as_needed: boolean;
-    doses: { dose_no: number; meal: ScanMeal | null; timing: (typeof ALLOWED_TIMINGS)[number] | null; offset_min: number | null }[];
+    doses: { dose_no: number; meal: Meal | null; timing: DoseTiming | null; offset_min: number | null }[];
     cycle: { type: "daily"; start_date: string };
   };
 }

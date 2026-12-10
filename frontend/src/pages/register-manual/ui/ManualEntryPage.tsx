@@ -6,6 +6,8 @@ import { DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import {
   createManualPrescription,
+  DOSE_TIMING_OPTIONS,
+  MEAL_OPTIONS,
   type DoseTiming,
   type DrugInput,
   type Meal,
@@ -21,16 +23,6 @@ import { extraIngredient } from "@/shared/lib/drug";
 //   입력하기를 고르면 이 화면 위에 E-2와 같은 폼을 띄워서, 적어 둔 약이 사라지지 않게 합니다.
 
 const UNITS = ["정", "캡슐", "포", "mg", "mL"];
-const MEALS: { value: Meal; label: string }[] = [
-  { value: "breakfast", label: "아침" },
-  { value: "lunch", label: "점심" },
-  { value: "dinner", label: "저녁" },
-];
-const TIMINGS: { value: DoseTiming; label: string }[] = [
-  { value: "before_meal", label: "식전" },
-  { value: "after_meal", label: "식후" },
-  { value: "bedtime", label: "취침 전" },
-];
 
 interface DraftDose {
   timing: DoseTiming;
@@ -355,7 +347,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
             <div key={i} className="mt-2 rounded-xl border border-line p-3">
               <p className="mb-2 text-[15px] text-ink-sub">{i + 1}회차</p>
               <div className="flex flex-wrap gap-2">
-                {TIMINGS.map((t) => (
+                {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
                     key={t.value}
                     type="button"
@@ -371,7 +363,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
               </div>
               {dose.timing !== "bedtime" && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {MEALS.map((m) => (
+                  {MEAL_OPTIONS.map((m) => (
                     <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
                       {m.label}
                     </button>
