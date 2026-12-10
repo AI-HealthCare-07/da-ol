@@ -472,6 +472,7 @@ def test_v2_not_stop_advice_passes(text: str) -> None:
         "약을 끊은 뒤에도 괜찮지만 불편하면 알려 주세요.",
         "약을 끊은 뒤에도 괜찮지요.",
         "약을 끊은 뒤에도 괜찮지.",
+        "약을 끊은 뒤에도 무방해요.",  # 묻는 말 "무방한지"와 짝 (#214 리뷰)
     ],
 )
 def test_v3_permission_after_stopping_fails(text: str) -> None:
