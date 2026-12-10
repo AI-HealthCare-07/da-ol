@@ -7,6 +7,8 @@ import { ApiError } from "@/shared/api/client";
 import {
   createManualPrescription,
   DOSE_TIMING_OPTIONS,
+  DOSE_UNITS,
+  doseAmountError,
   MEAL_OPTIONS,
   type DoseTiming,
   type DrugInput,
@@ -21,8 +23,6 @@ import { extraIngredient } from "@/shared/lib/drug";
 // - 복용 시각은 회원이 고르지 않고 서버가 기본 일과로 계산합니다.
 // - 저장 전에 건강 프로필이 없으면(is_registered: false) 입력 팝업: [프로필 입력하기] / [건너뛰고 저장] (와이어프레임 화면 연결)
 //   입력하기를 고르면 이 화면 위에 E-2와 같은 폼을 띄워서, 적어 둔 약이 사라지지 않게 합니다.
-
-const UNITS = ["정", "캡슐", "포", "mg", "mL"];
 
 interface DraftDose {
   timing: DoseTiming;
@@ -79,7 +79,8 @@ function addDays(ymd: string, days: number): string {
 function validate(d: DraftDrug, today: string): Record<string, string> {
   const e: Record<string, string> = {};
   if (!d.drug) e.drug = "약을 골라 주세요";
-  if (!/^\d+(\.\d{1,3})?$/.test(d.amount) || Number(d.amount) <= 0) e.amount = "0보다 큰 숫자로, 소수 셋째 자리까지 입력해 주세요";
+  const amountError = doseAmountError(d.amount);
+  if (amountError) e.amount = amountError;
   if (!d.unit) e.unit = "단위를 골라 주세요";
   if (!d.times) e.times = d.asNeeded ? "하루 최대 횟수를 골라 주세요" : "하루 몇 번 먹는지 골라 주세요";
   const total = Number(d.totalDays);
@@ -300,7 +301,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
             aria-label="1회 용량"
           />
           <div className="flex flex-wrap gap-2">
-            {UNITS.map((u) => (
+            {DOSE_UNITS.map((u) => (
               <button key={u} type="button" className={chip(d.unit === u)} aria-pressed={d.unit === u} onClick={() => onChange({ unit: u })}>
                 {u}
               </button>
