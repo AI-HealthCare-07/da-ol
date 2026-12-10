@@ -39,10 +39,11 @@ export default function HomePage() {
 
   useEffect(() => {
     loadHome();
-    return () => window.clearTimeout(advanceTimer.current);
+    const timer = advanceTimer; // 정리할 때의 최신 타이머를 지우려고 .current가 아니라 ref 객체를 받아 둠
+    return () => window.clearTimeout(timer.current);
   }, [loadHome]);
 
-  const slots = home?.slots ?? [];
+  const slots = useMemo(() => home?.slots ?? [], [home]); // ?? []가 렌더마다 새 배열을 만들어 아래 useMemo가 매번 다시 도는 것 방지
   const DONE = slots.length; // 빈 판 자리
   const slotDone = useMemo(() => slots.map(slotDoneOf), [slots]);
   const doneCount = slotDone.filter(Boolean).length;

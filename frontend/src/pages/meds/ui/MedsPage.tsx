@@ -34,12 +34,18 @@ export default function MedsPage() {
 
   // [tab]: 탭 버튼이 setTab으로 tab을 바꾸면 이 effect가 다시 실행돼서 그 탭의 목록을 새로 불러옵니다.
   useEffect(() => {
-    setData(null); // 이전 탭의 목록이 잠깐 보이지 않게 비우고 "불러오는 중"부터 보여 줌
-    setError("");
     getPrescriptions(tab)
       .then(setData)
       .catch(() => setError("내 약을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
   }, [tab]);
+
+  /** 탭 버튼: 이전 탭의 목록이 잠깐 보이지 않게 비우고 "불러오는 중"부터 보여 줌 */
+  const changeTab = (next: PrescriptionTab) => {
+    if (next === tab) return;
+    setData(null);
+    setError("");
+    setTab(next);
+  };
 
   /** 처방 묶음 헤더를 눌렀을 때: 펼친 걸 또 누르면 접고, 처음 펼칠 때만 GET /prescriptions/{id} */
   const toggle = (id: number) => {
@@ -69,7 +75,7 @@ export default function MedsPage() {
         <button
           key={t.value}
           type="button"
-          onClick={() => setTab(t.value)} // tab이 바뀌면 위 useEffect([tab])가 목록을 다시 불러옴
+          onClick={() => changeTab(t.value)} // tab이 바뀌면 위 useEffect([tab])가 목록을 다시 불러옴
           aria-pressed={tab === t.value} // 화면 읽기 프로그램에 "선택됨"을 알려 줌
           className={`tap rounded-xl border-[1.5px] ${
             tab === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"

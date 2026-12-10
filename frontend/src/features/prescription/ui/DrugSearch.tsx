@@ -12,6 +12,9 @@ const MATCH_BADGE: Partial<Record<DrugSearchItem["matched_by"], { label: string;
   ingredient: { label: "성분으로 찾은 약", className: "border border-line bg-cream text-ink-sub" }, // 성분이 같은 약 -> 중립 색
 };
 
+// 공백을 뺀 2자부터 검색 (서버 검사와 같은 기준). 한 글자는 결과가 너무 많고 유사도도 의미가 없습니다.
+const isTooShort = (query: string) => query.replace(/\s/g, "").length < 2;
+
 export interface PickedDrug {
   drug_id: number | null;
   drug_name: string;
@@ -21,24 +24,30 @@ export interface PickedDrug {
 export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => void }) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<DrugSearchItem[] | null>(null); // null = 아직 검색 전
-  const [loading, setLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState("");
 
   const query = q.trim();
-  // 공백을 뺀 2자부터 검색 (서버 검사와 같은 기준). 한 글자는 결과가 너무 많고 유사도도 의미가 없습니다.
-  const tooShort = query.replace(/\s/g, "").length < 2;
+  const tooShort = isTooShort(query);
+  // 짧아지는 순간 취소된 요청은 isFetching을 끄지 않으므로, 짧을 때는 '찾는 중'을 숨김
+  const loading = !tooShort && isFetching;
 
-  useEffect(() => {
-    if (tooShort) {
+  /** 입력: 검색어가 짧아지면 이전 결과·오류를 여기서 비움 (effect 안에서 비우면 렌더가 한 번 더 돎) */
+  const changeQuery = (next: string) => {
+    setQ(next);
+    if (isTooShort(next.trim())) {
       setItems(null);
       setError("");
-      return;
     }
+  };
+
+  useEffect(() => {
+    if (tooShort) return;
     // 300ms 디바운스 (명세 6장). 글자를 칠 때마다 부르지 않고 입력이 멈추면 검색합니다.
     // AbortController: 새 글자를 치면 이전 요청을 취소합니다. 늦게 도착한 옛 결과가 새 결과를 덮어쓰지 않게 하려는 것입니다.
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
-      setLoading(true);
+      setIsFetching(true);
       try {
         const res = await searchDrugs(query.slice(0, 50), ctrl.signal);
         setItems(res.items);
@@ -48,7 +57,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
         setItems(null);
         setError(e instanceof ApiError ? e.message : "검색하지 못했어요. 다시 시도해 주세요");
       } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
+        if (!ctrl.signal.aborted) setIsFetching(false);
       }
     }, 300);
     // 정리 함수: 다음 입력으로 이 effect가 다시 돌기 전에(또는 화면을 떠날 때) 예약·요청을 모두 취소
@@ -64,7 +73,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
         className="tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf"
         value={q}
         maxLength={50}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => changeQuery(e.target.value)}
         placeholder="약 이름·성분명 (2자 이상)"
         aria-label="약 이름·성분명 검색"
         autoFocus
