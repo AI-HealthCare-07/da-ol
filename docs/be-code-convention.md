@@ -20,7 +20,7 @@
 
 - 새 라우터는 `app/apis/v1/__init__.py`에 등록합니다.
 - 계산만 하는 로직은 서비스에 두지 말고 `*_rules.py`로 빼서 DB 없이 테스트합니다(`text_rules.py`, `verify_rules.py` 참고).
-- `auth`·`user`·`prescription` 서비스는 아직 `AppError`를 직접 올립니다(규칙을 정하기 전 코드). 새 코드는 기능별 예외를 쓰고, 이 세 곳은 따로 PR로 맞춥니다.
+- `auth`(`kakao_oauth.py` 포함)·`user`·`prescription` 서비스는 아직 `AppError`를 직접 올립니다(규칙을 정하기 전 코드). 새 코드는 기능별 예외를 쓰고, 이 세 곳은 따로 PR로 맞춥니다.
 - 레포지토리는 필요할 때만 만듭니다. 한 서비스에서만 쓰는 단순 조회는 서비스에서 바로 합니다.
 - 테스트는 `app/tests/기능이름/`, 가짜 객체는 같은 폴더의 `fakes.py`, 공용 코드 테스트는 `app/tests/core/`.
 - 기능 이름은 `auth`, `user`, `scan`, `prescription`, `guide`, `chat`, `drug`로 통일하고, 테스트 폴더와 프론트 `pages` 슬라이스 이름을 여기에 맞춥니다.
