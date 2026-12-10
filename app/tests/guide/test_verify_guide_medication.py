@@ -471,6 +471,7 @@ def test_v2_not_stop_advice_passes(text: str) -> None:
         # '~지만·~지요'는 묻는 말이 아니라 허락이라 계속 걸림 (#214 리뷰)
         "약을 끊은 뒤에도 괜찮지만 불편하면 알려 주세요.",
         "약을 끊은 뒤에도 괜찮지요.",
+        "약을 끊은 뒤에도 괜찮지.",
     ],
 )
 def test_v3_permission_after_stopping_fails(text: str) -> None:
@@ -489,6 +490,8 @@ def test_v3_permission_after_stopping_fails(text: str) -> None:
         "약을 끊은 뒤에도 괜찮은지 의사·약사와 상의해 주세요.",
         "약을 중단한 후에도 운동을 계속해도 되는지 의사와 상의하세요.",
         "약을 끊은 뒤에도 괜찮지 않아요.",
+        "약을 끊은 뒤에도 무방한지 의사와 상의해 주세요.",
+        "약을 끊은 뒤에도 상관없는지 약사에게 여쭤 보세요.",
     ],
 )
 def test_v3_explanation_after_stopping_passes(text: str) -> None:
