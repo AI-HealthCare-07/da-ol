@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import {
+  DOSE_TIMING_OPTIONS,
+  MEAL_OPTIONS,
   type DoseConditionUpdate,
   type DoseConditionUpdated,
   type DoseTiming,
@@ -15,17 +17,6 @@ import {
 // 저장에 실패하면 고른 칩을 되돌려, 저장된 것처럼 보이지 않게 합니다.
 // 저장 뒤 할 일(홈·약 상세 다시 불러오기, 홈으로 이동)은 화면마다 달라서 onSaved로 넘깁니다.
 // 칩 모양은 직접 입력(B-1-3)·B-2와 같습니다.
-
-const MEALS: { value: Meal; label: string }[] = [
-  { value: "breakfast", label: "아침" },
-  { value: "lunch", label: "점심" },
-  { value: "dinner", label: "저녁" },
-];
-const TIMINGS: { value: DoseTiming; label: string }[] = [
-  { value: "before_meal", label: "식전" },
-  { value: "after_meal", label: "식후" },
-  { value: "bedtime", label: "취침 전" },
-];
 
 const chip = (on: boolean) =>
   `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
@@ -89,7 +80,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
       {label && <p className="mb-2 text-[15px] text-ink-sub">{label}</p>}
       {mealOnly ? (
         <div className="flex flex-wrap gap-2">
-          {MEALS.map((m) => (
+          {MEAL_OPTIONS.map((m) => (
             <button key={m.value} type="button" className={chip(draft.meal === m.value)} aria-pressed={draft.meal === m.value} disabled={saving} onClick={() => {
               const prev = draft;
               setDraft({ ...draft, meal: m.value });
@@ -102,7 +93,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {TIMINGS.map((t) => (
+            {DOSE_TIMING_OPTIONS.map((t) => (
               <button key={t.value} type="button" className={chip(draft.timing === t.value)} aria-pressed={draft.timing === t.value} disabled={saving} onClick={() => change({ timing: t.value })}>
                 {t.label}
               </button>
@@ -110,7 +101,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
           </div>
           {draft.timing && draft.timing !== "bedtime" && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {MEALS.map((m) => (
+              {MEAL_OPTIONS.map((m) => (
                 <button key={m.value} type="button" className={chip(draft.meal === m.value)} aria-pressed={draft.meal === m.value} disabled={saving} onClick={() => change({ meal: m.value })}>
                   {m.label}
                 </button>
