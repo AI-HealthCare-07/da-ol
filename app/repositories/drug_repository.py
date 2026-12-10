@@ -122,13 +122,13 @@ class DrugRepository:
         oral_only=True(직접 입력 검색)면 먹는 약이 아닌 약(is_oral=false)을 뺍니다. 제형을 모르는 약(NULL)은
         확정 때도 막지 않으므로(명세 4장 확정 검사) 남겨 둡니다.
         """
+        items: list[DrugSearchItem] = []
         norm = normalize_drug_name(q)
-        if not norm:  # 괄호·공백만 있는 검색어
-            return []
-        threshold = SIMILARITY_THRESHOLD
-        sql = build_search_sql(oral_only=oral_only, threshold=threshold)
-        rows = await Drug._meta.db.execute_query_dict(sql, [norm, escape_like(norm) + "%", threshold, limit])
-        items = [_to_item(r) for r in rows]
+        if norm:  # 괄호·공백만 있는 검색어는 상품명 정규화 뒤 비어서 상품명 조회만 건너뜀(성분명은 따로 판단)
+            threshold = SIMILARITY_THRESHOLD
+            sql = build_search_sql(oral_only=oral_only, threshold=threshold)
+            rows = await Drug._meta.db.execute_query_dict(sql, [norm, escape_like(norm) + "%", threshold, limit])
+            items = [_to_item(r) for r in rows]
         if by_ingredient and len(items) < limit:
             items += await self._search_ingredient(q, limit - len(items), oral_only=oral_only, exclude=items)
         return items
@@ -138,7 +138,7 @@ class DrugRepository:
     ) -> list[DrugSearchItem]:
         """성분 하나가 검색어로 시작하는 약(명세 6장 GET /drugs 비고). exclude는 상품명으로 이미 찾은 약."""
         term = normalize_ingredient_query(q)
-        if not term:
+        if not term or "," in term:  # 쉼표가 있으면 성분 경계(', ')를 넘어 두 성분에 걸쳐 맞을 수 있어서 찾지 않음
             return []
         pattern = escape_like(term) + "%"
         exclude_ids = [it.drug_id for it in exclude]

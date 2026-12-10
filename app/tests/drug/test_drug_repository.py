@@ -233,3 +233,15 @@ class DrugIngredientSearchTest(TestCase):
     async def test_like_wildcards_are_plain_text(self):
         assert await self.search("다%") == []
         assert await self.search("_올디핀") == []
+
+    async def test_bracket_prefix_ingredient(self):
+        # 상품명 정규화는 괄호를 통째로 지워 비지만, 성분명은 그대로 찾음(PR #220 리뷰)
+        s_form = await add_drug("9", "달빛정", ingredient_name="(S)-다올프로펜")
+        assert [it.drug_id for it in await self.search("(S)")] == [s_form.id]
+        assert (
+            await self.repo.search("(S)", 10, oral_only=True) == []
+        )  # 성분명 검색을 안 켜면(OCR 매칭 등) 그대로 빈 결과
+
+    async def test_term_spanning_two_ingredients_is_not_a_match(self):
+        # '성분A, 성분B'에서 성분 하나가 아니라 경계를 넘어 맞는 검색어는 성분 일치가 아님(PR #220 리뷰)
+        assert await self.search("가상사르탄칼륨, 다올") == []
