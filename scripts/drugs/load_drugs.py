@@ -4,6 +4,7 @@
 - item_name_norm은 normalize_drug_name()(app/services/text_rules.py)으로 채웁니다.
 - 같은 품목기준코드(item_seq)가 이미 있으면 새 값으로 덮어씁니다. 그래서 다시 실행해도 됩니다.
 - 레포 맨 위 .env의 DB 설정을 씁니다. docker의 db가 켜져 있어야 합니다.
+- 다시 만든 줄 파일을 넣기 전에 check_non_oral_words.py --rows로 is_oral이 바뀐 약을 먼저 확인합니다.
 
 실행 (레포 맨 위에서): uv run python -m scripts.drugs.load_drugs
 """
