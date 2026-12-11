@@ -2607,8 +2607,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
       { "date": "2026-12-11", "state": "empty" }
     ],
     "adherence": {
-      "last_7_days": { "percent": 86, "taken_count": 12, "scheduled_count": 14 },
-      "last_30_days": { "percent": null, "taken_count": 0, "scheduled_count": 0 }
+      "last_7_days": { "percent": 86, "taken_count": 6, "scheduled_count": 7 },
+      "last_30_days": { "percent": 80, "taken_count": 8, "scheduled_count": 10 }
     }
   }
   ```
@@ -2623,11 +2623,11 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `adherence`: 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100
     - 기간: 어제까지 7일(오늘−7 ~ 오늘−1), 30일(오늘−30 ~ 오늘−1). 오늘은 아직 안 끝나서 뺍니다.
     - 필요시 약 기록(`is_as_needed = true`)은 셈에서 뺍니다(홈 일주일 줄과 같은 기준).
-    - `percent`는 0.5에서 올림한 정수. 예정이 0건이면 `null` → 화면은 "기록이 없어요"
+    - `percent`는 0.5에서 올림한 정수. 한 번이라도 놓쳤으면 올림으로 100이 되지 않게 최대 99(예: 209/210 → 99). 예정이 0건이면 `null` → 화면은 "기록이 없어요"
 - 에러: 1장 공통(401, 403 `PROFILE_REQUIRED`)만
 - 비고:
   - 조회만 합니다. 지난날 `pending`은 안 먹은 것으로 세지만 `missed`로 바꾸지 않습니다(바꾸는 것은 4장 `GET /intakes`).
-  - 쿼리: 날짜별 집계 한 번 + 꽃 조회 한 번. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
+  - 쿼리: 날짜별 집계 한 번(어제까지) + 꽃 조회 한 번. 조회만 해서 트랜잭션 없이 읽습니다. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
   - 화면 문구는 숫자와 "기록이 없어요"만 씁니다. 복용을 다그치거나 권하는 문장은 넣지 않습니다.
 
 <!-- 채민 END -->
@@ -2751,3 +2751,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-10 | 설아 | 6-4에 `has_non_oral_hint_word()` 추가. 가이드 `NOT_ORAL_IN_NAME`과 drugs 만들기의 확실한 말 정규식을 `text_rules.py`의 `NOT_ORAL_NAME_SURE`·`NOT_ORAL_NAME_HINT`로 모음(12/3 회의 안건 7, 유정·채민 리뷰) |
 | 2026-12-10 | 설아 | 5장 `GET /prescriptions?tab=` 약 카드에 `start_date` 추가. 시작 전인 약은 `remaining_days`가 총 일수라 화면이 "○월 ○일부터"로 보여 줌(#157 민정 리뷰) |
 | 2026-12-11 | 채민 | 7-A `GET /gardens/me` 추가(REQ-MED-006): 이번 달 날짜 칸(`flower`·`soil`·`empty`)과 어제까지 7일·30일 순응도. 복약 통계(MED-021) 3차로 순응도를 화단 위쪽에 표시(채민 제안, 재경 확인 대기) |
+| 2026-12-11 | 채민 | 7-A 순응도: 놓친 회차가 있으면 최대 99, 응답 예시 숫자를 7일·30일이 서로 맞게 고침(#249 리뷰) |
