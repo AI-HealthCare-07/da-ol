@@ -39,6 +39,11 @@ SPEC_ROUTES = {
     ("POST", "/chat/sessions/{session_id}/messages"),
 }
 
+# 2차 API (명세 7-A 등)
+PHASE2_ROUTES = {
+    ("GET", "/gardens/me"),
+}
+
 PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh")}
 
 
@@ -52,11 +57,11 @@ def registered_routes() -> set[tuple[str, str]]:
 
 
 def test_all_spec_routes_registered() -> None:
-    assert registered_routes() == SPEC_ROUTES
+    assert registered_routes() == SPEC_ROUTES | PHASE2_ROUTES
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("method", "path"), sorted(SPEC_ROUTES - PUBLIC_ROUTES))
+@pytest.mark.parametrize(("method", "path"), sorted((SPEC_ROUTES | PHASE2_ROUTES) - PUBLIC_ROUTES))
 async def test_routes_require_login(method: str, path: str) -> None:
     url = "/api/v1" + path.format(
         intake_id=1, prescription_item_id=1, prescription_id=1, scan_id=1, page_no=1, condition_id=1, session_id=1

@@ -20,6 +20,7 @@ from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
 from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
 from app.services.intake_service import VIEW_DAYS, get_daily_intakes
+from app.services.prescription_query import earliest_ongoing_start
 
 BEDTIME = "bedtime"
 SLOT_LABELS: dict[str, str] = {
@@ -214,7 +215,9 @@ async def _week(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[Week
 async def _has_active_prescription(conn: BaseDBAsyncClient, user_id: int, today: date) -> bool:
     """5-0 '복용 중': 종료일(시작일 + 일수 − 1)이 오늘 이후인 약이 하나라도 있으면 True."""
     rows = await (
-        PrescriptionItem.filter(prescription__user_id=user_id).using_db(conn).values_list("start_date", "total_days")
+        PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
+        .using_db(conn)
+        .values_list("start_date", "total_days")
     )
     return any(start + timedelta(days=days - 1) >= today for start, days in rows)
 

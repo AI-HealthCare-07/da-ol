@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { monthDay } from "@/shared/lib/date";
-import { extraIngredient } from "@/shared/lib/drug";
+import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import {
   getPrescription,
   getPrescriptions,
@@ -123,7 +123,7 @@ export default function MedsPage() {
               )}
             </p>
             <p className="text-[15px] text-ink-sub">
-              {it.condition_summary} · {it.remaining_days > 0 ? `${it.remaining_days}일 남음` : "복용 끝"}
+              {it.condition_summary} · {remainingLabel(it.start_date, it.remaining_days)}
             </p>
             {/* 펼친 처방이면 회차별 시각. 처방 상세 속에서 이 카드(it)와 같은 약을 약 번호로 찾음.
             주의: p(처방)·it(약 카드)·x(상세 속 약) 세 층이라 번호를 섞지 않기. 처방 번호와 비교하면 다른 약의 회차가 붙을 수 있음
