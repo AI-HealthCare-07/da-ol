@@ -17,15 +17,19 @@ build_and_push () {
   local tag=$4
   local dockerfile=$5
   local context=$6
+  shift 6
+  local build_args=("$@")  # 나머지 인자는 docker build에 그대로 넘김(프론트 --build-arg)
   local tag_base=""
 
   if [[ "$name" == "FastAPI" ]]; then
     tag_base="app"
+  elif [[ "$name" == "Frontend" ]]; then
+    tag_base="web"
   else
     tag_base="ai"
   fi
   echo "${COLOR_BLUE}${name} Docker Image Build Start.${COLOR_NC}"
-  docker build --platform linux/amd64 -t ${docker_user}/${docker_repo}:${tag_base}-${tag} -f ${dockerfile} ${context}
+  docker build --platform linux/amd64 "${build_args[@]}" -t ${docker_user}/${docker_repo}:${tag_base}-${tag} -f ${dockerfile} ${context}
 
   echo "${COLOR_BLUE}${name} Docker Image Push Start.${COLOR_NC}"
   docker push ${docker_user}/${docker_repo}:${tag_base}-${tag}
@@ -57,7 +61,8 @@ echo ""
 # ---------- Select Prompt ----------
 echo "${COLOR_BLUE}배포 전 빌드 & 푸시할 이미지를 선택하세요${COLOR_NC}"
 echo "1) fastapi (cleanup 포함)"
-read -p "선택 (예: 1): " selections
+echo "2) frontend (nginx)"
+read -p "선택 (여러 개는 띄어 쓰기, 예: 1 2): " selections
 echo ""
 
 
@@ -71,6 +76,16 @@ for choice in $selections; do
       read -p "FastAPI 앱 버젼: " fastapi_version
       build_and_push ${docker_user} ${docker_repo} "FastAPI" ${fastapi_version} "app/Dockerfile" "."
       DEPLOY_SERVICES+=("fastapi" "cleanup")
+      ;;
+    2)
+      # 서버 compose가 .prod.env의 WEB_VERSION 태그를 받으므로 따로 묻지 않고 같은 값으로 빌드
+      web_version="${WEB_VERSION:?envs/.prod.env에 WEB_VERSION을 넣어 주세요}"
+      echo "${COLOR_BLUE}프론트 배포 버젼: ${web_version} (.prod.env의 WEB_VERSION)${COLOR_NC}"
+      # Vite는 빌드 시점에 값이 들어감. 카카오 client_id는 REST API 키와 같은 값
+      build_and_push ${docker_user} ${docker_repo} "Frontend" ${web_version} "frontend/Dockerfile" "frontend" \
+        --build-arg VITE_KAKAO_CLIENT_ID="${KAKAO_REST_API_KEY}" \
+        --build-arg VITE_KAKAO_REDIRECT_URI="${KAKAO_REDIRECT_URI}"
+      DEPLOY_SERVICES+=("nginx")
       ;;
     *)
       echo "${COLOR_RED}잘못된 선택입니다: $choice${COLOR_NC}"
@@ -134,6 +149,8 @@ ssh -i ~/.ssh/${ssh_key_file} ubuntu@${ec2_ip} \
   # exec가 heredoc 나머지 줄을 먹지 않게 표준 입력을 막음
   docker compose exec -T fastapi uv run --no-sync aerich upgrade < /dev/null
   docker compose exec -T fastapi uv run --no-sync python scripts/llm/register_prompts.py < /dev/null
+  # 새로 복사한 nginx 설정(default.conf)을 적용. 컨테이너를 새로 띄우지 않은 배포에서도 반영되게
+  docker compose exec -T nginx nginx -s reload < /dev/null
 
   docker image prune -af
 EOF

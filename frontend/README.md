@@ -66,4 +66,7 @@ src/
 ## 배포 (EC2 Nginx)
 
 - `npm run build`로 만든 `dist`를 EC2의 Nginx가 내보냅니다(모든 주소 → `index.html`, ARCHITECTURE D2·6장).
+- 이미지는 `frontend/Dockerfile`(빌드 → nginx)로 만들고, `scripts/deployment.sh`에서 `2) frontend`를 고르면 빌드·푸시·배포까지 합니다.
+  - 버전은 따로 묻지 않고, 배포하는 사람 Mac의 `envs/.prod.env`에 있는 `WEB_VERSION`을 씁니다. 배포할 때마다 이 파일이 서버 `.env`를 덮어쓰므로 서버에서 직접 고치지 않습니다.
+  - `WEB_VERSION`을 처음 넣거나 올린 뒤의 배포는 꼭 `2`(또는 `1 2`)를 같이 고릅니다. 그 태그의 이미지가 Docker Hub에 없으면 서버의 `docker compose up -d`가 이미지를 못 받아 멈추고, fastapi 마이그레이션도 돌지 않습니다.
 - 빌드할 때 넣는 환경 변수(Vite는 빌드 시점에 값이 들어감): `VITE_KAKAO_CLIENT_ID`, `VITE_KAKAO_REDIRECT_URI`(`https://daol.site/auth/kakao/callback`), `VITE_USE_MOCK=false`
