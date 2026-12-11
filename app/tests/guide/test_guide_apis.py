@@ -171,7 +171,7 @@ class GuideApiTest(TestCase):
         medication = await self.make_guide(GuideType.MEDICATION, GuideStatus.FAILED)
         lifestyle = await self.make_guide(GuideType.LIFESTYLE, GuideStatus.COMPLETED, {"items": []})
 
-        with patch("app.services.guide_query.run_guide_generation", new=AsyncMock()) as run:
+        with patch("app.services.guide_query.enqueue_guide", new=AsyncMock()) as run:
             response = await self.request("POST", f"{URL}/{self.rx.id}/guides/retry")
 
         assert response.status_code == status.HTTP_202_ACCEPTED
@@ -193,7 +193,7 @@ class GuideApiTest(TestCase):
         assert response.json()["code"] == "GUIDE_NOT_FAILED"
 
     async def test_retry_creates_missing_rows(self):
-        with patch("app.services.guide_query.run_guide_generation", new=AsyncMock()) as run:
+        with patch("app.services.guide_query.enqueue_guide", new=AsyncMock()) as run:
             response = await self.request("POST", f"{URL}/{self.rx.id}/guides/retry")
 
         assert response.status_code == status.HTTP_202_ACCEPTED
