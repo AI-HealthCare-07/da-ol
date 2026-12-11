@@ -405,7 +405,7 @@ Table document_pages [headercolor: #3B82F6] {
   file_path varchar(500) [not null, note: '원본 파일 경로. PDF는 페이지마다 같은 경로']
   source_page_no int [not null, default: 1, note: '원본 파일 안의 페이지 (PDF), 이미지는 1']
   image_path varchar(500) [not null, note: 'OCR·원본 보기용 페이지 이미지 (PDF는 변환본, 6-8·6-9)']
-  ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화']
+  ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화. 지금은 저장하지 않음(같은 내용이 masked_lines에 있고 확정·만료 때 비워짐). 평문이 있으면 앱이 시작하지 않고 scripts/encrypt_scan_rows.py로 암호화 (#125)']
   ocr_status varchar(20) [not null, default: 'pending', note: 'pending / done / failed']
   deleted_at timestamptz [note: '원본 파일·변환 이미지 삭제 시각 (NFR-004)']
 
