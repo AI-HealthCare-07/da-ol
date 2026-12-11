@@ -242,6 +242,14 @@ class DailyIntakesTest(TestCase):
         assert (await self.get(date(2026, 11, 16))).as_needed_items != []
         assert (await self.get(TODAY)).as_needed_items == []
 
+    async def test_as_needed_items_keeps_365_day_drug_on_last_day(self):
+        """쿼리에서 끝난 약을 먼저 걸러도(earliest_ongoing_start) 365일째인 약은 남음."""
+        await self.create([as_needed_line("긴약", total_days=365)])
+        item = await PrescriptionItem.get(prescription__user_id=self.user.id)
+        await PrescriptionItem.filter(id=item.id).update(start_date=TODAY - timedelta(days=364))
+
+        assert [i.drug_name for i in (await self.get(TODAY)).as_needed_items] == ["긴약"]
+
     # ---- schedule_check_items ----------------------------------------------------------
     async def test_meal_unknown_item_with_conditions(self):
         created = await self.create([meal_unknown_line("물방울정")])
@@ -312,6 +320,17 @@ class DailyIntakesTest(TestCase):
         names = [i.drug_name for i in (await self.get(TODAY)).schedule_check_items]
 
         assert names == ["내일부터"]  # 복용 중 = 시작일과 상관없이 종료일이 오늘 이후(5-0)
+
+    async def test_schedule_check_items_keeps_365_day_drug_until_last_day(self):
+        """쿼리에서 끝난 약을 먼저 걸러도(earliest_ongoing_start) 365일째인 약은 남고, 다음 날 빠짐."""
+        await self.create([meal_unknown_line("긴약", total_days=365)])
+        item = await PrescriptionItem.get(prescription__user_id=self.user.id)
+
+        await PrescriptionItem.filter(id=item.id).update(start_date=TODAY - timedelta(days=364))
+        assert [i.drug_name for i in (await self.get(TODAY)).schedule_check_items] == ["긴약"]
+
+        await PrescriptionItem.filter(id=item.id).update(start_date=TODAY - timedelta(days=365))
+        assert (await self.get(TODAY)).schedule_check_items == []
 
     async def test_meal_unknown_item_keeps_meal_conditions(self):
         """meal_unknown 회차 dump에는 conditions 칸이 들어감."""
