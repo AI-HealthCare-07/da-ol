@@ -43,6 +43,18 @@ def test_existing_symptom_of_patient_is_not_picked():
     assert find_drowsiness_lines(text) == []
 
 
+def test_experienced_symptom_is_not_picked():
+    """'경험한 적이 있는 환자'·금단증상처럼 이 약 때문에 생기는 졸음·어지러움이 아닌 줄은 빠짐 (#254 채민 리뷰)."""
+    text = (
+        "현기증을 경험한 적이 있는 환자는 의사와 상의하십시오.\n"
+        "갑작스러운 투여중단으로 어지러움, 수면장애 등 금단증상을 경험할 위험이 있다."
+    )
+    assert find_drowsiness_lines(text) == []
+    # '경험'이 있어도 운전 주의가 함께 있으면 고름
+    line = "19) 이 약을 복용하고 어지러움, 졸음 등을 경험한 환자들은 운전이나 기계를 다루는 일은 피해야 한다."
+    assert find_drowsiness_lines(line) == [line]
+
+
 def test_stroke_is_not_drowsiness():
     """'뇌졸중'의 '졸'은 졸음이 아님."""
     assert find_drowsiness_lines("뇌졸중의 위험이 증가하며 위장관 출혈이 나타날 수 있습니다.") == []
