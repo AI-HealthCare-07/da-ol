@@ -70,7 +70,7 @@ services:
   # 4. Nginx (프론트 빌드 파일 서빙 + /api/ 리버스 프록시). 이미지는 frontend/Dockerfile로 빌드
   nginx:
     container_name: nginx
-    image: ${DOCKER_USER}/${DOCKER_REPOSITORY}:web-${WEB_VERSION}
+    image: ${DOCKER_USER}/${DOCKER_REPOSITORY}:web-${WEB_VERSION:?WEB_VERSION 값을 .env에 넣어 주세요}
     restart: always
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
