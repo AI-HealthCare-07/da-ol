@@ -25,12 +25,18 @@ from app.services.lifestyle_rules import SECTION_TITLE
 
 MEDICATION_MAX_TOKENS = 4096
 
+# 복약 가이드 프롬프트. 작성기(MedicationWriter)와 캐시 키(guide_service, NFR-013)가 함께 참조하므로 버전은 여기서만 올림
+MEDICATION_PROMPT = GUIDE_MEDICATION_V1
+
 # 약 1개당 LLM 입력 원문 최대 길이 지정. 허가정보 주의사항이 중앙값 약 3,500자, 최대 5만 자에 달해 앞부분만 사용.
 # 30초 이내 생성·검증 완료를 위한 조치 (7-1 비고).
 MAX_SOURCE_CHARS = 3000
 
 # 칸별 최대 항목 수 (프롬프트 기준 적용). 초과 출력 시 앞에서부터 제한된 개수만 반영.
 MAX_ITEMS = {"cautions": 3, "side_effects": 3, "see_doctor_if": 2}
+
+# 가이드 내용 규칙(이 파일의 항목 수·출처 이름·문장 자르기 등) 버전. 규칙을 바꾸면 올려야 같은 입력 캐시가 새로 만들어짐 (NFR-013)
+MEDICATION_CONTENT_VERSION = "1"
 
 # 검사에서 틀린 문장을 바꿀 고정 문구 (명세 7-1 비고 표)
 FALLBACK_TEXT = "이 부분은 의사·약사에게 확인해 주세요"
@@ -327,7 +333,7 @@ class MedicationWriter:
             return None
         return await self._client.complete(
             purpose=LlmPurpose.GUIDE,
-            prompt=GUIDE_MEDICATION_V1,
+            prompt=MEDICATION_PROMPT,
             user_content=build_user_content(drugs),
             user_id=user_id,
             max_tokens=MEDICATION_MAX_TOKENS,
