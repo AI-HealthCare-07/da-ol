@@ -193,7 +193,7 @@ uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 | 언제 | 검사 |
 | --- | --- |
 | 커밋 | Ruff 검사·포맷, `frontend/`가 바뀌면 `tsc` + ESLint |
-| 푸시 | 백엔드 pytest (`app/`, `ai_worker/`, `pyproject.toml`, `uv.lock`, `.py`가 바뀔 때만. DB 컨테이너 필요: `docker compose up -d db`) |
+| 푸시 | 백엔드 pytest (`app/`, `ai_worker/`, `pyproject.toml`, `uv.lock`, `.py`가 바뀔 때만. DB 컨테이너 필요: `docker compose up -d db`. 전체 테스트라 1~2분 걸림) |
 
 훅을 켜기 전에 만든 브랜치는 최신 `dev`를 먼저 받아 주세요. `.pre-commit-config.yaml`이 없는 브랜치에서는 커밋이 막힙니다.
 

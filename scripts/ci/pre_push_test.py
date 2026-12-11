@@ -36,7 +36,7 @@ def main() -> int:
     found = find_db()
     if found is None:
         print(
-            "✖ DB에 연결할 수 없어 푸시를 멈춥니다. `docker compose up -d db`로 DB를 켠 뒤 다시 푸시해 주세요.",
+            "[실패] DB에 연결할 수 없어 푸시를 멈춥니다. `docker compose up -d db`로 DB를 켠 뒤 다시 푸시해 주세요.",
             file=sys.stderr,
         )
         return 1
