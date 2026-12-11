@@ -42,7 +42,7 @@ flowchart LR
 | 백그라운드 작업 | FastAPI BackgroundTasks | OCR 파이프라인(`run_scan_job`). 워커로 옮길 예정(D3) |
 | 작업 큐 | Redis 7(compose 안, 포트 미공개) + arq | API가 오래 걸리는 일을 넣어 두는 곳(`app/core/queue.py`) |
 | 워커 | API와 같은 이미지, 별도 compose 서비스 | 큐에서 꺼내 가이드 생성(`app/worker.py` → `run_guide_generation`). D3 |
-| 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`) |
+| 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`), 만료·무효화된 지 30일 지난 리프레시 토큰 행 삭제(#51) |
 | DB | PostgreSQL 16 + pgvector | 서비스 데이터 + RAG 문서 조각 벡터 검색을 한 DB에서 |
 | 파일 저장 | `FileStore` (로컬 폴더 / S3) | 처방전 원본. 로컬 개발은 폴더, 배포는 S3 |
 | 외부 API | 카카오 OAuth, CLOVA OCR(General V2), Claude API(개발 `claude-haiku-5-5`), OpenAI `text-embedding-3-small`, 식약처 e약은요·의약품 허가정보 | 로그인, 글자 인식, 구조화·가이드·챗봇, 임베딩, 약 정보 |
@@ -127,6 +127,7 @@ flowchart LR
 | 액세스 토큰 | JWT(HS256), 30분. 응답 본문으로 받고 **프론트 메모리에만** 둠(localStorage 안 씀 → 새로고침·다른 탭에 남지 않아 오래 두고 쓰는 탈취를 줄임. XSS 자체는 React 기본 이스케이프로 막음) |
 | 리프레시 토큰 | JWT가 아닌 무작위 문자열(48바이트), 14일. **HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth** 쿠키 → 자바스크립트로 읽을 수 없고, 인증 주소로만 전송 |
 | 서버 저장 | 리프레시 토큰 원문은 저장하지 않고 SHA-256 해시만 `refresh_tokens`에 저장 → DB가 새도 토큰을 쓸 수 없음 |
+| 행 정리 | 만료(`expires_at`)되거나 무효화(`revoked_at`)된 지 30일 지난 행을 정리 작업(D4)이 10분마다 지움. 바로 지우지 않는 이유는 무효화된 토큰 재사용 감지(회원 토큰 전체 무효화)를 그동안 유지하기 위해서 (#51) |
 | 재발급 | 쓸 때마다 새 토큰으로 바꾸고 옛 토큰은 무효화(회전). **이미 무효화된 토큰이 다시 오면 탈취로 보고 그 회원의 모든 토큰을 무효화** |
 | 새로고침 | 메모리의 액세스 토큰은 사라지므로 쿠키로 `POST /auth/refresh` → 새 액세스 토큰 |
 | 로그아웃 | 이 기기의 리프레시 토큰만 무효화 |
@@ -265,3 +266,4 @@ flowchart LR
 | 2026-12-11 | D3·6장에 NFR-013 가이드 캐시를 Redis 없이 `guides.input_hash`로 만든 결정과 키 구성 반영 |
 | 2026-12-11 | D8에 `document_pages.ocr_text`는 저장하지 않고 평문만 막는다는 내용 추가 (#125) |
 | 2026-12-11 | D3을 12/9 결정(B안: 워커·Redis를 같은 EC2 컨테이너로)으로 다시 씀. 가이드 생성을 워커로 옮긴 구현(arq, 30초 다시 세기), 원래는 EC2를 나눈다는 점(4주차 멘토링 3-2). 1·2장 그림·구성 요소, D1, 6·7장 반영 |
+| 2026-12-11 | 정리 작업·인증 표에 만료·무효화된 지 30일 지난 `refresh_tokens` 행 정리 추가 (#51) |
