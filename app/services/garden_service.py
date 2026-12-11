@@ -7,8 +7,8 @@ import calendar
 from datetime import date, datetime, timedelta
 
 from tortoise.backends.base.client import BaseDBAsyncClient
-from tortoise.functions import Count
 from tortoise.expressions import Q
+from tortoise.functions import Count
 
 from app.core import config
 from app.dtos.garden import Adherence, AdherenceWindow, DayState, GardenDay, GardenResponse
@@ -39,7 +39,6 @@ def adherence_window(taken: int, scheduled: int) -> AdherenceWindow:
     """percent는 0.5 올림 정수. 예정이 0건이면 None(화면은 '기록이 없어요')."""
     percent = None if scheduled == 0 else (taken * 200 + scheduled) // (scheduled * 2)
     return AdherenceWindow(percent=percent, taken_count=taken, scheduled_count=scheduled)
-
 
 
 async def get_garden(conn: BaseDBAsyncClient, user_id: int, *, now: datetime | None = None) -> GardenResponse:
@@ -76,7 +75,9 @@ async def get_garden(conn: BaseDBAsyncClient, user_id: int, *, now: datetime | N
         month=today.strftime("%Y-%m"),
         today=today,
         days=[
-            GardenDay(date=d, state=day_state(d, today, bloomed=d in bloomed, has_scheduled=counts.get(d, (0, 0))[1] > 0))
+            GardenDay(
+                date=d, state=day_state(d, today, bloomed=d in bloomed, has_scheduled=counts.get(d, (0, 0))[1] > 0)
+            )
             for d in days
         ],
         adherence=Adherence(last_7_days=window(WINDOW_7), last_30_days=window(WINDOW_30)),
