@@ -36,6 +36,24 @@ def test_clean_paragraphs_keeps_news_without_header():
     ]
 
 
+def test_clean_paragraphs_drops_contact_table():
+    paragraphs = [
+        "□ 본문",
+        "담당 부서",
+        "<총괄>",
+        "식생활영양안전정책과",
+        "책임자",
+        "홍길동",
+        "<협조>",
+        "의약품관리과",
+        "담당자",
+        "김철수",
+        "붙임 1",
+        "붙임 내용",
+    ]
+    assert clean_paragraphs(paragraphs) == ["□ 본문", "붙임 1", "붙임 내용"]
+
+
 def test_make_chunks_sets_section_and_numbers():
     chunks = make_chunks(clean_paragraphs(PRESS))
     assert chunks == [

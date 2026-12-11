@@ -33,10 +33,11 @@ CHUNK_SIZE = 500  # 조각 목표 길이(글자)
 CHUNK_MAX = 800  # 문단 하나가 이보다 길면 문장 단위로 나눔
 
 PHONE = re.compile(r"(?<!\d)0\d{1,3}\s?[-)]\s?\d{3,4}\s?-\s?\d{4}")  # 지역번호(0으로 시작) 전화번호
-SECTION_LINE = re.compile(r"^(\[.+\]|<.+>|【.+】|붙임\s*\d*.*)$")
+SECTION_LINE = re.compile(r"^(\[.+\]|<.+>|【.+】|붙\s?임\s*\d*.*)$")
 BODY_START = re.compile(r"^[□○]")
 SKIP_LINE = re.compile(r"^[=\-_─━·.\s]+$")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+CONTACT_START = re.compile(r"^담당 ?부서$")  # 보도자료 끝 담당 부서·책임자·담당자 표 시작
 
 
 class ParagraphParser(HTMLParser):
@@ -75,9 +76,20 @@ def paragraphs_of(page_html: str) -> list[str]:
 
 
 def clean_paragraphs(paragraphs: list[str]) -> list[str]:
-    """보도자료 헤더(첫 `□`·`○` 문단 이전)와 연락처·구분선 행을 제외합니다. 헤더가 없는 정책뉴스는 원문 그대로 유지합니다."""
+    """보도자료 헤더(첫 `□`·`○` 문단 이전), 담당 부서 표, 연락처·구분선 행을 제외합니다. 헤더가 없는 정책뉴스는 원문 그대로 유지합니다."""
     start = next((i for i, p in enumerate(paragraphs) if BODY_START.match(p)), 0)
-    return [p for p in paragraphs[start:] if not PHONE.search(p) and not SKIP_LINE.match(p)]
+    kept: list[str] = []
+    in_contact = False  # '담당 부서' 표 안 (다음 제목·본문 문단 전까지, 표 안 `<총괄>`·`<협조>` 줄 제외)
+    for p in paragraphs[start:]:
+        if CONTACT_START.match(p):
+            in_contact = True
+            continue
+        if in_contact and not p.startswith("<") and (SECTION_LINE.match(p) or BODY_START.match(p)):
+            in_contact = False
+        if in_contact or PHONE.search(p) or SKIP_LINE.match(p):
+            continue
+        kept.append(p)
+    return kept
 
 
 def split_long(paragraph: str) -> list[str]:
