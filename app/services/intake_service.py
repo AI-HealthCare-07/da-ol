@@ -35,6 +35,7 @@ from app.services.prescription_query import (
     dose_reason,
     dose_schedule_status,
     drug_reason,
+    earliest_ongoing_start,
     format_condition_label,
     format_condition_summary,
     item_end_date,
@@ -150,6 +151,7 @@ async def _as_needed_items(conn: BaseDBAsyncClient, user_id: int, log_date: date
     items = await (
         PrescriptionItem.filter(
             prescription__user_id=user_id,
+            start_date__gte=earliest_ongoing_start(log_date),
             start_date__lte=log_date,
             conditions__condition_type=DoseConditionType.AS_NEEDED,
         )
@@ -185,7 +187,7 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
     """오늘 복용 중(종료일 ≥ 오늘, 5-0)이면서 확인 필요 회차가 있는 약."""
     items = await (
         # 시간표 행이 없는 회차도 확인 필요라(5-0) 시간표 상태로 미리 거르지 않고 파이썬에서 거릅니다
-        PrescriptionItem.filter(prescription__user_id=user_id)
+        PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
         .using_db(conn)
         .prefetch_related("drug", "conditions__schedules")
     )
