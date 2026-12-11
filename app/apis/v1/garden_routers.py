@@ -3,7 +3,6 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
-from tortoise.transactions import in_transaction
 
 from app.dependencies.security import get_request_user
 from app.dtos.garden import GardenResponse
@@ -17,7 +16,6 @@ garden_router = APIRouter(prefix="/gardens", tags=["gardens"])
 async def get_my_garden(user: Annotated[User, Depends(get_request_user)]) -> GardenResponse:
     """이번 달 날짜 칸(꽃·빈 흙·빈 칸)과 어제까지 7일·30일 순응도 (REQ-MED-006, A-3). 구현: 채민
 
-    조회만 하므로 커밋할 변경은 없습니다.
+    조회만 하므로 트랜잭션 없이 기본 연결로 읽습니다.
     """
-    async with in_transaction() as conn:
-        return await garden_service.get_garden(conn, user.id)
+    return await garden_service.get_garden(None, user.id)

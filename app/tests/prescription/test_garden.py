@@ -30,6 +30,7 @@ KST = config.TIMEZONE
 # ---- 날짜 칸·순응도 계산 (DB 없음) ----
 def test_month_days():
     assert len(month_days(date(2027, 2, 10))) == 28
+    assert len(month_days(date(2028, 2, 10))) == 29  # 윤년
     days = month_days(date(2026, 12, 11))
     assert (days[0], days[-1], len(days)) == (date(2026, 12, 1), date(2026, 12, 31), 31)
 
@@ -50,6 +51,12 @@ def test_adherence_window():
     assert adherence_window(1, 8).percent == 13  # 12.5 → 13 (0.5 올림)
     assert adherence_window(0, 3).percent == 0
     assert adherence_window(0, 0) == AdherenceWindow(percent=None, taken_count=0, scheduled_count=0)
+
+
+def test_adherence_window_not_100_when_missed():
+    """한 번이라도 놓쳤으면 반올림으로 100%가 되지 않음 (99.5% 이상이어도 99)"""
+    assert adherence_window(209, 210).percent == 99
+    assert adherence_window(210, 210).percent == 100
 
 
 # ---- get_garden() (DB) ----

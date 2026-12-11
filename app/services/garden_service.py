@@ -36,13 +36,23 @@ def day_state(d: date, today: date, *, bloomed: bool, has_scheduled: bool) -> Da
 
 
 def adherence_window(taken: int, scheduled: int) -> AdherenceWindow:
-    """percent는 0.5 올림 정수. 예정이 0건이면 None(화면은 '기록이 없어요')."""
-    percent = None if scheduled == 0 else (taken * 200 + scheduled) // (scheduled * 2)
+    """percent는 0.5 올림 정수. 예정이 0건이면 None(화면은 '기록이 없어요').
+
+    한 번이라도 놓쳤으면 올림으로 100%가 되지 않게 99에서 멈춥니다(예: 209/210 → 99).
+    """
+    if scheduled == 0:
+        return AdherenceWindow(percent=None, taken_count=taken, scheduled_count=scheduled)
+    percent = (taken * 200 + scheduled) // (scheduled * 2)
+    if taken < scheduled:
+        percent = min(percent, 99)
     return AdherenceWindow(percent=percent, taken_count=taken, scheduled_count=scheduled)
 
 
-async def get_garden(conn: BaseDBAsyncClient, user_id: int, *, now: datetime | None = None) -> GardenResponse:
+async def get_garden(conn: BaseDBAsyncClient | None, user_id: int, *, now: datetime | None = None) -> GardenResponse:
     """이번 달 날짜 칸 + 어제까지 7일·30일 순응도. 쿼리는 날짜별 집계 한 번 + 꽃 조회 한 번.
+
+    - 조회만 하므로 conn은 None이어도 됩니다(기본 연결, API는 트랜잭션 없이 부름).
+    - 기록은 어제까지만 읽습니다. 오늘·미래 칸은 기록과 상관없이 꽃이 없으면 빈 칸이기 때문입니다.
 
     - 필요시 약 기록(is_as_needed)은 빼고 셉니다(홈 _week와 같은 기준).
     - 지난날 pending은 안 먹은 것으로 세지만 missed로 바꾸지 않습니다(조회만).
@@ -54,7 +64,7 @@ async def get_garden(conn: BaseDBAsyncClient, user_id: int, *, now: datetime | N
     start = min(days[0], today - timedelta(days=WINDOW_30))
 
     rows = await (
-        IntakeLog.filter(user_id=user_id, log_date__gte=start, log_date__lte=days[-1], is_as_needed=False)
+        IntakeLog.filter(user_id=user_id, log_date__gte=start, log_date__lt=today, is_as_needed=False)
         .using_db(conn)
         .annotate(total=Count("id"), done=Count("id", _filter=Q(status=IntakeStatus.TAKEN)))
         .group_by("log_date")
