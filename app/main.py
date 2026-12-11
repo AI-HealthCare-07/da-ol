@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,7 +9,13 @@ from app.apis.v1 import v1_routers
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import initialize_tortoise
 from app.core.exceptions import register_exception_handlers
+from app.core.middleware import RequestLoggingMiddleware
 from app.repositories.scan_repository import check_stored_rows_readable
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
 
 
 @asynccontextmanager
@@ -32,5 +39,6 @@ app = FastAPI(
 )
 initialize_tortoise(app)
 register_exception_handlers(app)
+app.add_middleware(RequestLoggingMiddleware)
 
 app.include_router(v1_routers)
