@@ -141,11 +141,12 @@ function validate(d: Draft): string[] {
   if (d.times !== null && !(d.times >= 1 && d.times <= 4)) e.push("하루 복용 횟수는 1~4회로 골라 주세요");
   if (!d.asNeeded && d.times === null) e.push("하루 몇 번 먹는지 골라 주세요");
   const days = Number(d.days);
-  if (!/^\d+$/.test(d.days) || days < 1 || days > 365) e.push("총 복용 일수를 1~365일로 입력해 주세요");
+  if (d.days === "") e.push("총 복용 일수를 골라 주세요");
+  else if (!/^\d+$/.test(d.days) || days < 1 || days > 365) e.push("총 복용 일수는 1~365일로 골라 주세요");
   if (!d.asNeeded && d.doses.some((x) => !isAllowed(x.timing))) e.push("복용 조건을 골라 주세요");
-  // 손대지 않은 확인 필요 줄의 식전·식후 회차에 분이 비어 있으면('식후 2시간' 등 서버가 일부러 비워 둠) 저장 전에 막음(직접 입력과 같은 문구)
+  // 손대지 않은 확인 필요 줄의 식전·식후 회차에 분이 비어 있으면('식후 2시간' 등 서버가 일부러 비워 둠) 저장 전에 막음. 버튼으로 고르는 칸이라 '골라 주세요'(REQ-NFR-016)
   if (!d.asNeeded && d.doses.some((x) => (x.timing === "before_meal" || x.timing === "after_meal") && offsetToSend(x, d.src.dosage.doses[x.dose_no - 1], d.src.dosage.needs_confirm) === null))
-    e.push("몇 분인지 입력해 주세요");
+    e.push("몇 분인지 골라 주세요");
   return e;
 }
 
@@ -206,10 +207,10 @@ export default function ScanReviewForm({
 
   useEffect(() => {
     if (focusKey === null) return;
+    // key는 서버 줄 번호라 새 줄마다 달라서 null로 되돌리지 않아도 같은 칸으로 다시 이동하지 않음
     const el = document.getElementById(`dose-${focusKey}`);
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
     el?.focus({ preventScroll: true });
-    setFocusKey(null);
   }, [focusKey]);
 
   const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
@@ -535,23 +536,24 @@ function Check({ text = "확인이 필요해요" }: { text?: string }) {
 function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
   const [open, setOpen] = useState(true);
   const [index, setIndex] = useState(0);
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  // 불러온 결과를 어느 쪽(pageKey) 것인지와 묶어 둠. 쪽을 넘기면 키가 달라져 effect에서 비우지 않아도 "불러오는 중"이 보임
+  const [loaded, setLoaded] = useState<{ pageKey: string; src: string | null; failed: boolean } | null>(null);
   const pageNo = pages[index];
+  const pageKey = `${scanId}:${pageNo}`;
+  const src = loaded?.pageKey === pageKey ? loaded.src : null;
+  const failed = loaded?.pageKey === pageKey && loaded.failed;
 
   useEffect(() => {
     if (!open || pageNo === undefined) return;
     const ctrl = new AbortController();
     let url: string | null = null;
-    setSrc(null);
-    setFailed(false);
     fetchPageImage(scanId, pageNo, ctrl.signal)
       .then((u) => {
         url = u;
-        setSrc(u);
+        setLoaded({ pageKey: `${scanId}:${pageNo}`, src: u, failed: false });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setFailed(true);
+        if (!ctrl.signal.aborted) setLoaded({ pageKey: `${scanId}:${pageNo}`, src: null, failed: true });
       });
     return () => {
       ctrl.abort();
@@ -559,9 +561,15 @@ function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
     };
   }, [scanId, pageNo, open]);
 
+  // 접으면 effect 정리에서 이미지 URL이 풀려서, 다시 펼칠 때 "불러오는 중"부터 보이게 결과도 비움
+  const toggleOpen = () => {
+    setOpen((v) => !v);
+    setLoaded(null);
+  };
+
   return (
     <section className="rounded-2xl bg-white p-3 shadow-sm">
-      <button type="button" className="tap flex w-full items-center justify-between font-bold" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button type="button" className="tap flex w-full items-center justify-between font-bold" onClick={toggleOpen} aria-expanded={open}>
         <span>올린 원본 {pages.length > 1 && `(${index + 1}/${pages.length})`}</span>
         <span className="text-ink-sub">{open ? "접기 ▲" : "펼치기 ▼"}</span>
       </button>
@@ -586,10 +594,99 @@ function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
   );
 }
 
+const base = "tap rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+const chip = (on: boolean) => `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+
+// 입력 최소화(REQ-NFR-016): 자주 쓰는 값은 버튼으로 고르고, 드문 값만 [직접 입력]으로 받습니다
+// 28·56·84일: 만성질환 4주 단위 처방이 많아서 함께 둠
+const DAY_PRESETS = [3, 5, 7, 14, 28, 30, 56, 60, 84, 90].map((n) => ({ value: n, label: `${n}일` }));
+const OFFSET_PRESETS = [
+  { value: 0, label: "바로" },
+  { value: 30, label: "30분" },
+  { value: 60, label: "1시간" },
+  { value: 120, label: "2시간" },
+];
+
+/**
+ * 값 버튼 + [직접 입력]. value가 버튼에 없는 값이면 직접 입력 칸을 펼친 채로 보여 줍니다.
+ * value: 저장될 값(버튼 표시용), inputValue: 입력 칸에 그대로 보일 값(비우면 placeholder). 분 칸은 비우면 30분으로 저장돼서 둘이 다릅니다
+ */
+function PresetPicker({
+  options,
+  value,
+  inputValue = value,
+  placeholder,
+  onChange,
+  max,
+  unit,
+  ariaLabel,
+}: {
+  options: { value: number; label: string }[];
+  value: number | null;
+  inputValue?: number | null;
+  placeholder?: string;
+  onChange: (v: number | null) => void;
+  max: number;
+  unit: string;
+  ariaLabel: string;
+}) {
+  const isPreset = value !== null && options.some((o) => o.value === value);
+  const [custom, setCustom] = useState(value !== null && !isPreset);
+  const open = custom || (value !== null && !isPreset);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // 회원이 [직접 입력]을 눌렀을 때만 칸으로 옮겨 감(화면을 열 때 키패드가 뜨지 않게)
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    if (focusTick > 0) inputRef.current?.focus();
+  }, [focusTick]);
+  const openCustom = () => {
+    setCustom(true);
+    setFocusTick((n) => n + 1);
+  };
+  return (
+    <div role="group" aria-label={ariaLabel}>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            className={`${chip(!open && value === o.value)} py-2`}
+            aria-pressed={!open && value === o.value}
+            onClick={() => {
+              setCustom(false);
+              onChange(o.value);
+            }}
+          >
+            {o.label}
+          </button>
+        ))}
+        <button type="button" className={`${chip(open)} py-2`} aria-pressed={open} onClick={openCustom}>
+          직접 입력
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 flex items-center gap-2">
+          <input
+            className={`${base} w-24 flex-none text-center`}
+            inputMode="numeric"
+            ref={inputRef}
+            value={inputValue ?? ""}
+            placeholder={placeholder}
+            onChange={(e) => {
+              const v = e.target.value.replace(/\D/g, "");
+              onChange(v === "" ? null : Math.min(max, Number(v)));
+            }}
+            aria-label={`${ariaLabel} 직접 입력`}
+          />
+          <span>{unit}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string[]; onChange: (p: Partial<Draft>) => void }) {
   const s = d.src;
-  const base = "tap rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
-  const chip = (on: boolean) => `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
   const yellow = (on: boolean) => (on ? "rounded-xl bg-whitegold-light p-2 -mx-2" : "");
   const setDose = (i: number, patch: Partial<ScanDose>) => onChange({ doses: d.doses.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
@@ -730,18 +827,21 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                       {m.label}
                     </button>
                   ))}
-                  <input
-                    className={`${base} w-20 flex-none text-center`}
-                    inputMode="numeric"
-                    value={dose.offset_min ?? ""}
-                    placeholder={dose === d.src.dosage.doses[i] && d.src.dosage.needs_confirm ? undefined : "30"} /* 비우면 30분으로 저장(offsetToSend). 손대지 않은 확인 필요 줄은 빼고 */
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, "");
-                      setDose(i, { offset_min: v === "" ? null : Math.min(120, Number(v)) });
-                    }}
-                    aria-label={`${i + 1}회차 몇 분`}
+                </div>
+              )}
+              {dose.timing !== "bedtime" && (
+                <div className="mt-2">
+                  {/* 저장될 값을 그대로 보여 줌: 비면 30분으로 저장(offsetToSend). 손대지 않은 확인 필요 줄은 비운 채로 */}
+                  <PresetPicker
+                    options={OFFSET_PRESETS}
+                    value={offsetToSend(dose, d.src.dosage.doses[i], d.src.dosage.needs_confirm)}
+                    inputValue={dose.offset_min}
+                    placeholder={dose === d.src.dosage.doses[i] && d.src.dosage.needs_confirm ? undefined : "30"}
+                    onChange={(v) => setDose(i, { offset_min: v })}
+                    max={120}
+                    unit="분"
+                    ariaLabel={`${i + 1}회차 몇 분`}
                   />
-                  <span>분</span>
                 </div>
               )}
             </div>
@@ -750,19 +850,21 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
       )}
 
       {/* 기간 */}
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <label>
-          <span className="mb-1 block font-bold">복용 시작일</span>
-          <input className={`${base} w-full`} type="date" value={d.startDate} onChange={(e) => onChange({ startDate: e.target.value })} />
-        </label>
-        <label className={yellow(s.total_days.needs_check && d.days === String(s.total_days.value ?? ""))}>
-          <span className="mb-1 block font-bold">총 복용 일수</span>
-          <div className="flex items-center gap-2">
-            <input className={`${base} w-full min-w-0 text-center`} inputMode="numeric" value={d.days} onChange={(e) => onChange({ days: e.target.value.trim() })} placeholder="예: 30" />
-            <span>일</span>
-          </div>
-          {s.total_days.needs_check && d.days === String(s.total_days.value ?? "") && <Check />}
-        </label>
+      <label className="mt-4 block">
+        <span className="mb-1 block font-bold">복용 시작일</span>
+        <input className={`${base} w-full`} type="date" value={d.startDate} onChange={(e) => onChange({ startDate: e.target.value })} />
+      </label>
+      <div className={`mt-4 ${yellow(s.total_days.needs_check && d.days === String(s.total_days.value ?? ""))}`}>
+        <span className="mb-1 block font-bold">총 복용 일수</span>
+        <PresetPicker
+          options={DAY_PRESETS}
+          value={/^\d+$/.test(d.days) ? Number(d.days) : null}
+          onChange={(v) => onChange({ days: v === null ? "" : String(v) })}
+          max={365}
+          unit="일"
+          ariaLabel="총 복용 일수"
+        />
+        {s.total_days.needs_check && d.days === String(s.total_days.value ?? "") && <Check />}
       </div>
 
       {errors.length > 0 && (

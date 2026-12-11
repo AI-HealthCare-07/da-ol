@@ -7,6 +7,7 @@
 //   - 1차 꽃: 기본 꽃 1종 (꽃 종류 테이블 없음)
 //   - 11/26: drugs를 PR #27(전체 ERD)과 맞춤(item_name_norm, 길이 500, CHECK·GIN 표기), rag_chunks 추가(유정) → 20개 → 21개
 //   - 12/01: medical_documents를 전체 ERD·마이그레이션과 맞춤(processing_started_at·fail_reason·step·masked_lines 추가, #63)
+//   - 12/11: prescription_items.drug_name_raw 길이를 전체 ERD·마이그레이션(0_init)과 맞춤(200 → 500)
 // 공통 규칙
 //   - 날짜·시각은 한국 시간(KST) 기준
 //   - '암호화' 표시 컬럼은 AES-256 으로 저장 (REQ-NFR-004)
@@ -250,7 +251,7 @@ Table document_pages [headercolor: #3B82F6] {
   file_path varchar(500) [not null, note: '원본 파일 경로. PDF는 페이지마다 같은 경로']
   source_page_no int [not null, default: 1, note: '원본 파일 안의 페이지 (PDF), 이미지는 1']
   image_path varchar(500) [not null, note: 'OCR·원본 보기용 페이지 이미지 (PDF는 변환본, 6-8·6-9)']
-  ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화']
+  ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화. 지금은 저장하지 않음(같은 내용이 masked_lines에 있고 확정·만료 때 비워짐). 평문이 있으면 앱이 시작하지 않고 scripts/encrypt_scan_rows.py로 암호화 (#125)']
   ocr_status varchar(20) [not null, default: 'pending', note: 'pending / done / failed']
   deleted_at timestamptz [note: '원본 파일·변환 이미지 삭제 시각 (NFR-004)']
 
@@ -344,7 +345,7 @@ Table prescription_items [headercolor: #3B82F6] {
   id bigint [pk, increment]
   prescription_id bigint [not null, ref: > prescriptions.id]
   drug_id bigint [ref: >? drugs.id, note: "회원이 고르지 않거나 매칭 실패면 NULL → '이 약은 안내 정보가 없습니다'"]
-  drug_name_raw varchar(200) [not null, note: '처방전에 적힌 약품명']
+  drug_name_raw varchar(500) [not null, note: '처방전에 적힌 약품명']
   source_text varchar(500) [note: '처방전 원문 줄. 확인 화면에서 변환 결과와 나란히 표시. parsed_result와 같은 마스킹 적용']
   dose_text varchar(50) [not null, note: "처방전 표기 그대로 ('1정', '0.5정', '1포')"]
   dose_amount decimal(8,3) [note: '숫자 용량. 숫자 없으면 NULL']

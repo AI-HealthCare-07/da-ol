@@ -1,4 +1,4 @@
-"""암호화 전에 평문 JSON으로 저장된 medical_documents.parsed_result·masked_lines를 암호화합니다(#104, NFR-004).
+"""평문으로 저장된 medical_documents.parsed_result·masked_lines(#104)와 document_pages.ocr_text(#125)를 암호화합니다(NFR-004).
 
 - 언제: 암호화가 들어간 뒤 처음 앱을 켰을 때 "암호화되지 않은 값이에요(평문 행)"로 시작이 멈추면 한 번 실행합니다.
 - 사전 조건: .env에 DATA_ENCRYPTION_KEY가 있어야 합니다(앱과 같은 키).
@@ -30,7 +30,7 @@ async def main() -> None:
     try:
         changed = await encrypt_plain_rows()
         await check_stored_rows_readable()
-        print(f"암호화한 문서 {changed}건. 이제 앱을 켤 수 있어요.")
+        print(f"암호화한 행(문서·페이지) {changed}건. 이제 앱을 켤 수 있어요.")
     finally:
         await Tortoise.close_connections()
 

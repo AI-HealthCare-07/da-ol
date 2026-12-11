@@ -4,6 +4,7 @@
   같은 트랜잭션에서 guides 2행(복약·생활습관)을 '만드는 중'으로 만들고, 실제 생성은 응답을 보낸 뒤 백그라운드에서 합니다.
 - run_guide_generation(): 가이드 하나를 실제로 만드는 작업입니다. 7-2 [다시 시도]도 이 함수를 다시 부릅니다.
   1차는 복약 가이드만 연결합니다(12/03 회의 안건 5). 생활습관 가이드는 아직 '실패'로 바꿉니다.
+  같은 입력으로 다 만든 복약 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(NFR-013, `guide_cache.py`).
 """
 
 import asyncio
@@ -22,8 +23,16 @@ from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
+from app.services.drug_names import load_drug_names
+from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
 from app.services.guide_verify import VerifyError, verify_guide
-from app.services.medication_guide import MedicationDrug, MedicationWriter, apply_fallbacks, build_content
+from app.services.medication_guide import (
+    MEDICATION_PROMPT,
+    MedicationDrug,
+    MedicationWriter,
+    apply_fallbacks,
+    build_content,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +105,7 @@ async def _medication_drug(drug: ConfirmedDrug) -> MedicationDrug:
 
 
 async def _write_medication(
-    guide: Guide, writer: MedicationWriter
+    guide: Guide, writer: MedicationWriter | None, *, use_cache: bool, drug_names: frozenset[str]
 ) -> tuple[dict[str, Any], ConfirmedPrescription, list[MedicationDrug]]:
     """확정 처방의 의약품 정보를 바탕으로 복약 가이드 본문을 생성합니다(명세 7-7 처리 순서 2~4). 처방이 없으면 `PrescriptionNotFoundError`를 발생시킵니다.
 
@@ -107,12 +116,54 @@ async def _write_medication(
 
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
-    llm_text = await writer.write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
+    # 캐시 키는 적중 여부와 상관없이 저장 (다음 가이드가 이 행을 찾을 수 있게, NFR-013)
+    input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=config.LLM_MODEL)
+    await Guide.filter(id=guide.id).update(input_hash=input_hash)
+    cached = await find_cached_content(input_hash, exclude_guide_id=guide.id) if use_cache else None
+    reused = _reuse_cached(guide.id, cached, prescription, drugs, drug_names) if cached is not None else None
+    if reused is not None:
+        return reused, prescription, drugs
+    logger.info("guide cache miss: guide_id=%s", guide.id)
+    # 작성기는 캐시가 안 걸릴 때만 만듦 (API 키가 없어도 적중이면 완성)
+    llm_text = await (writer or _medication_writer()).write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
     return build_content(drugs, llm_text), prescription, drugs
 
 
+def _reuse_cached(
+    guide_id: int,
+    cached: tuple[int, dict[str, Any]],
+    prescription: ConfirmedPrescription,
+    drugs: list[MedicationDrug],
+    drug_names: frozenset[str],
+) -> dict[str, Any] | None:
+    """저장된 가이드 내용을 지금 처방에 맞게 옮겨 씁니다(NFR-013).
+
+    지금 처방·상표명 사전으로 미리 검증해 실패 사유가 하나라도 있으면(예: 캐시 저장 뒤 검증 규칙이 바뀐 경우) 버리고 None을 돌려줍니다.
+    그러면 LLM으로 새로 만듭니다. 버리지 않으면 [다시 시도]도 같은 내용을 다시 써서 계속 실패합니다.
+    """
+    source_id, content = cached
+    try:
+        candidate = reuse_content(content, drugs)
+        result = verify_guide(candidate, prescription, guide_id=guide_id, kind="medication", drug_names=drug_names)
+    except Exception as e:  # 옮겨 쓰기·검증 오류는 캐시만 포기하고 새로 만듦
+        logger.warning(
+            "guide cache rejected: guide_id=%s source_guide_id=%s error=%s", guide_id, source_id, type(e).__name__
+        )
+        return None
+    if result["fail_reasons"]:
+        types = sorted({r["type"] for r in result["fail_reasons"]})
+        logger.info("guide cache rejected: guide_id=%s source_guide_id=%s types=%s", guide_id, source_id, types)
+        return None
+    logger.info("guide cache hit: guide_id=%s source_guide_id=%s", guide_id, source_id)
+    return candidate
+
+
 def _verify_medication(
-    guide_id: int, content: dict[str, Any], prescription: ConfirmedPrescription, drugs: list[MedicationDrug]
+    guide_id: int,
+    content: dict[str, Any],
+    prescription: ConfirmedPrescription,
+    drugs: list[MedicationDrug],
+    drug_names: frozenset[str],
 ) -> tuple[GuideStatus, dict[str, Any] | None]:
     """`verify_guide()` 검증 결과를 바탕으로 저장할 상태와 본문을 결정합니다(명세 7-7 처리 순서 5~6).
 
@@ -121,7 +172,7 @@ def _verify_medication(
     - 약 단위 실패(`item_id` 누락) 또는 검증 함수 예외: 오류 기록 후 `failed` 처리(`content`는 `NULL`)
     """
     try:
-        result = verify_guide(content, prescription, guide_id=guide_id, kind="medication")
+        result = verify_guide(content, prescription, guide_id=guide_id, kind="medication", drug_names=drug_names)
     except VerifyError as e:
         logger.error("verify_guide error: guide_id=%s error=%s", guide_id, e)
         return GuideStatus.FAILED, None
@@ -135,7 +186,9 @@ def _verify_medication(
     return GuideStatus.COMPLETED, content
 
 
-async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = None) -> None:
+async def run_guide_generation(
+    guide_id: int, writer: MedicationWriter | None = None, *, use_cache: bool = True
+) -> None:
     """가이드를 생성합니다. 백그라운드에서 실행되므로 요청(Request)의 DB 세션을 사용하지 않습니다.
 
     - 복약 가이드: 확정 처방 → LLM 설명 생성 → `build_content()` → `verifying` → `verify_guide()` 검증 →
@@ -143,6 +196,7 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
     LLM 오류·응답 형식 오류·처방 미존재·30초 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
     - 생활습관 가이드: 생성 로직 미연동 상태이므로 `failed`로 처리합니다. 화면이 생성 중 상태에 머무르지 않도록 하기 위함입니다.
     - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 `_medication_writer()`를 사용합니다.
+    - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)를 만들면 False로 부릅니다.
     """
     guide = await Guide.get_or_none(id=guide_id)
     # '만드는 중'인 행만 진행 (이미 끝난 가이드를 늦게 실행된 작업이 덮어쓰지 않도록 조치)
@@ -156,7 +210,10 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
 
     try:
         async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
-            content, prescription, drugs = await _write_medication(guide, writer or _medication_writer())
+            drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
+            content, prescription, drugs = await _write_medication(
+                guide, writer, use_cache=use_cache, drug_names=drug_names
+            )
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
@@ -165,7 +222,7 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
     if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
     try:
-        status, checked = _verify_medication(guide_id, content, prescription, drugs)
+        status, checked = _verify_medication(guide_id, content, prescription, drugs, drug_names)
     except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
         logger.error("guide verify step failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         status, checked = GuideStatus.FAILED, None
