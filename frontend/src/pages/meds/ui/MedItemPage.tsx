@@ -4,6 +4,7 @@ import { DoseConditionPicker } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
+import DrowsinessBadge from "./DrowsinessBadge";
 import ScrollTopButton from "./ScrollTopButton";
 
 // C-2 약 상세 (REQ-MED-002, 명세 5장 GET /prescription-items/{prescription_item_id})
@@ -68,6 +69,19 @@ export default function MedItemPage() {
           {item.company && <p className="text-[14px] text-ink-sub">{item.company}</p>}
         </div>
       </section>
+
+      {/* 졸음·어지러움 주의 (이슈 #77): 배지 + 근거가 된 주의사항 원문 줄. 문구를 지어내지 않고 원문을 그대로 보여 줌 */}
+      {item.drowsiness_label && (
+        <section className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+          <DrowsinessBadge label={item.drowsiness_label} />
+          <p className="mt-2 text-[15px]">약 주의사항에 이런 내용이 있어요</p>
+          <ul className="mt-1 space-y-1 text-[15px] leading-7 text-ink-sub">
+            {item.drowsiness_lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* 2. 내 복용 정보 */}
       <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm">

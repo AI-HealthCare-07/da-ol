@@ -99,6 +99,7 @@ export interface PrescriptionListItem {
   is_as_needed: boolean;
   schedule_status: "ok" | "needs_check" | null; // 필요시 약은 시간표가 없어서 null
   reason: "meal_unknown" | "timing_unknown" | null; // 확인 필요 이유: 끼니만 모름 / 복용법 자체를 모름
+  drowsiness_label: string | null; // 졸음·어지러움 주의 배지 문구 (예: "졸릴 수 있어요"). 해당 없으면 null (이슈 #77)
 }
 
 export interface PrescriptionSummary {
@@ -162,11 +163,12 @@ export interface PrescriptionItemBase extends PrescriptionListItem {
   doses: DoseDetail[]; // 필요시 약은 []
 }
 
-// 약 상세 = 공통 모양 + 처방 정보·공공데이터. 처방 상세의 items에는 이 4칸이 없음
+// 약 상세 = 공통 모양 + 처방 정보·공공데이터. 처방 상세의 items에는 이 5칸이 없음
 export interface PrescriptionItemDetail extends PrescriptionItemBase {
   prescription: { prescription_id: number; hospital_name: string | null; prescribed_date: string | null; created_at: string };
   company: string | null; // 공공데이터에 없는 약은 null
   image_url: string | null; // 낱알 이미지. 없으면 null이고 화면은 기본 약 그림
+  drowsiness_lines: string[]; // 배지의 근거 줄(주의사항 원문 그대로). 배지가 없으면 []
   drug_info: DrugInfo | null; // 공공데이터에 없는 약은 통째로 null → "이 약은 안내 정보가 없어요"
 }
 

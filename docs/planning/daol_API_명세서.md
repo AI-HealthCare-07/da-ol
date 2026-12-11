@@ -913,6 +913,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 그래도 `offset_min`이 비어 있는 식전·식후가 오면 끼니 시각 그대로 씁니다(예: 아침 식전 → 08:00, 문구도 `아침 식전`처럼 분 없이, 5-0).
   - 1일 1·2회인데 식전·식후의 `meal`이 비어 있으면 임의로 정하지 않고 `calculated_time = NULL`, `status = needs_check`, `conditions_to_confirm`에 `meal_unknown`으로 넣습니다(REQ-MED-009, 11/20 결정).
   - 한 약에서 회차 하나라도 `needs_check`이면 그 약은 복용 기록을 만들지 않습니다(일부 회차만 체크되는 것을 막기 위함). 모두 고르면 `recalculate_schedule()`이 만듭니다.
+  - 끼니 ± n분이 자정을 넘으면 24시간 안으로 돌린 시각을 씁니다(00:10 식전 30분 → 23:40, 23:40 식후 30분 → 00:10). 복용 기록은 그 시각으로 같은 `log_date`에 만들고, 자정을 넘는 일과에서 날짜를 앞뒤로 옮기는 처리는 2차 회원 일과(REQ-MED-011)에서 정합니다. 기본 일과에서는 생기지 않습니다(#250).
   - 2차: 회원 일과(`day_type`별 계산), 간격 조건, 매일이 아닌 주기, 일과로 처방 조건을 지킬 수 없을 때 처리. 30분 묶음은 시간표 계산이 아니라 표시 규칙이라 여기서 다루지 않습니다(1차 홈 표시 묶음은 5장 `GET /home`, 병용 주의 확인 뒤 묶기는 2차).
 - 예시: 2026-11-20 18:00에 '1일 3회 식후 30분, 3일'을 등록하면 `calculated_time`은 08:30 / 13:00 / 19:00이고, 복용 기록은 11/20 19:00 1개 + 11/21 3개 + 11/22 3개 = 7개입니다.
 - 비고:
@@ -1091,6 +1092,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | `condition_summary` | `format_condition_summary()`. 약 한 줄의 문구: `1일 3회 식후 30분`, `1일 2회 · 아침 식후 30분, 취침 전`, `필요시 (하루 최대 3회)`, `복용 조건 확인 필요`. 회차 조건이 모두 같으면 묶어서, 다르면 회차 문구를 이어서 씁니다. 식전·식후를 묶을 때 세 끼니를 다 먹는 게 아니면 끼니를 붙입니다: `1일 2회 아침·저녁 식후 30분`, `1일 1회 아침 식후 30분`(세 끼니 모두면 `1일 3회 식후 30분`) |
 | `schedule_status` | 약 단위 `ok / needs_check / null(필요시)`(4-9 12) |
 | `reason` | 회차: `condition_type`이 `NULL`이면 `timing_unknown`, 식전·식후인데 `meal`이 `NULL`이면 `meal_unknown`, 조건은 다 아는데 시간표가 `needs_check`이거나 시간표 행이 없으면 `timing_unknown`, 그 외 `null`(필요시 회차 포함). 판단은 `dose_reason()`·`dose_schedule_status()`(`app/services/prescription_query.py`) 한 곳에서 합니다. 약: 회차 하나라도 `timing_unknown`이면 `timing_unknown`, 아니면 `meal_unknown`, `ok`이면 `null`(4장 `GET /intakes`와 같음) |
+| `drowsiness_label` | 졸음·어지러움 주의 배지 문구(이슈 #77, 11/27 회의 안건 7). `drugs.precautions` 원문에서 고른 근거 줄에 졸음이 있으면 `졸릴 수 있어요`, 어지러움·현기증이 있으면 `어지러울 수 있어요`, 둘 다 있으면 `졸리거나 어지러울 수 있어요`, 근거 줄이 없거나 매칭되지 않은 약은 `null`. 근거 줄은 증상 낱말과 '나타날·일어날·유발' 같은 말 또는 운전·기계 조작 주의가 함께 있는 줄이고, 허가정보의 이상반응·과량투여·소아 문단과 `○○계 :` 이상반응 목록 줄은 보지 않습니다. 판단은 `app/services/drowsiness_caution.py` 한 곳에서 합니다. 화면(C-1 약 카드, C-2)은 받은 문구를 그대로 배지로 보여 줍니다 |
 | 복용 중 | 시작일과 상관없이 종료일이 오늘 이후인 약. 처방은 복용 중인 약이 하나라도 있으면 복용 중입니다(7-4 '복용 중인 약' 공용 함수와 같은 기준). 1차는 `prescriptions.status`를 바꾸는 작업이 없어서 목록은 날짜로 계산합니다 |
 
 **에러 코드**: 이 섹션은 조회 API만 있어서 1-1 공통 코드(`NOT_FOUND`, `VALIDATION_ERROR` 등)만 씁니다.
@@ -1240,9 +1242,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "needs_check_count": 0,
         "guide_status": "generating",
         "items": [
-          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
-          { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
-          { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "start_date": "2026-11-20", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null }
+          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": null },
+          { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": "졸릴 수 있어요" },
+          { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "start_date": "2026-11-20", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null, "drowsiness_label": null }
         ]
       }
     ],
@@ -1304,6 +1306,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "condition_summary": "1일 3회 식후 30분",
         "schedule_status": "ok",
         "reason": null,
+        "drowsiness_label": null,
         "doses": [
           { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null },
           { "condition_id": 5002, "dose_no": 2, "timing": "after_meal", "meal": "lunch", "offset_min": 30, "condition_label": "점심 식후 30분", "dose_time": "13:00", "schedule_status": "ok", "reason": null },
@@ -1327,6 +1330,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "condition_summary": "복용 조건 확인 필요",
         "schedule_status": "needs_check",
         "reason": "timing_unknown",
+        "drowsiness_label": null,
         "doses": [
           { "condition_id": 5016, "dose_no": 1, "timing": null, "meal": null, "offset_min": null, "condition_label": "복용 조건 확인 필요", "dose_time": null, "schedule_status": "needs_check", "reason": "timing_unknown" },
           { "condition_id": 5017, "dose_no": 2, "timing": null, "meal": null, "offset_min": null, "condition_label": "복용 조건 확인 필요", "dose_time": null, "schedule_status": "needs_check", "reason": "timing_unknown" }
@@ -1375,11 +1379,13 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     "condition_summary": "1일 3회 식후 30분",
     "schedule_status": "ok",
     "reason": null,
+    "drowsiness_label": "졸리거나 어지러울 수 있어요",
     "doses": [
       { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null },
       { "condition_id": 5002, "dose_no": 2, "timing": "after_meal", "meal": "lunch", "offset_min": 30, "condition_label": "점심 식후 30분", "dose_time": "13:00", "schedule_status": "ok", "reason": null },
       { "condition_id": 5003, "dose_no": 3, "timing": "after_meal", "meal": "dinner", "offset_min": 30, "condition_label": "저녁 식후 30분", "dose_time": "19:00", "schedule_status": "ok", "reason": null }
     ],
+    "drowsiness_lines": ["(18) 졸음, 어지러움 또는 시각장애를 경험한 환자는 운전이나 기계를 다루는 일을 피한다."],
     "drug_info": {
       "efficacy": "…",
       "usage_text": "…",
@@ -1391,7 +1397,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     }
   }
   ```
-  공공데이터에 없는 약(`drug_id: null`)은 `has_public_data: false`이고 `ingredient_name`·`company`·`image_url`·`drug_info`가 `null`입니다.
+  공공데이터에 없는 약(`drug_id: null`)은 `has_public_data: false`이고 `ingredient_name`·`company`·`image_url`·`drug_info`가 `null`, `drowsiness_label`이 `null`, `drowsiness_lines`가 `[]`입니다.
 - 에러: `NOT_FOUND`(404) 없는 약·다른 회원의 약 → "약 정보를 찾을 수 없어요" 후 내 약 목록으로 이동
 - 비고:
   - 처방 상세와 같은 조회 함수로 읽고, 약 한 줄만 골라 `drugs` 칸을 더합니다.
@@ -1399,6 +1405,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - `drug_info: null`이면 "이 약은 안내 정보가 없어요" + 내 복용 정보 카드만 보여 줍니다.
   - `schedule_status = needs_check`이면 내 복용 정보 카드에서 `reason`이 있는 회차마다 고르기 칩을 보여 주고, 그 회차의 `condition_id`로 6장 `PATCH /dose-conditions/{condition_id}`를 부릅니다. `timing_unknown` 회차는 식전·식후·취침 전과 끼니·분을, `meal_unknown` 회차는 끼니만 고릅니다(B-2 이어서 고르기와 같은 칩). 저장할 때마다 이 API를 다시 불러 화면을 갱신합니다.
   - 하루 횟수·필요시 여부·용량·일수는 B-2에서 저장 전에 확인한 값이라 1차에서는 고치지 않습니다. 확인이 끝난 약의 복용 시각·복용법 수정(REQ-MED-010, REQ-MED-004)은 2차입니다.
+  - `drowsiness_lines`는 `drowsiness_label`(5-0)의 근거 줄을 주의사항 원문 그대로, 원문 순서대로 담습니다. 배지가 없으면 `[]`입니다. 화면은 배지 아래에 "약 주의사항에 이런 내용이 있어요"와 이 줄들을 보여 줍니다. 문구를 새로 만들지 않고 원문만 보여 줍니다(AGENTS.md 7장). 허가정보의 이상반응 문단에서는 고르지 않아서 근거 줄은 항상 `drug_info.precautions` 안에 있습니다(이슈 #77)
   - `image_url`은 공공데이터의 낱알 이미지 주소이며, 없으면 `null`이고 화면은 기본 약 그림을 씁니다.
 
 ### [내부] get_confirmed_prescription()
@@ -2755,3 +2762,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-11 | 채민 | 7-A `GET /gardens/me` 추가(REQ-MED-006): 이번 달 날짜 칸(`flower`·`soil`·`empty`)과 어제까지 7일·30일 순응도. 복약 통계(MED-021) 3차로 순응도를 화단 위쪽에 표시(채민 제안, 재경 확인 대기) |
 | 2026-12-11 | 채민 | 7-A 순응도: 놓친 회차가 있으면 최대 99, 응답 예시 숫자를 7일·30일이 서로 맞게 고침(#249 리뷰) |
 | 2026-12-11 | 채민 | 7-A 인용문을 재경 동의로 정리, REQ-MED-006 본문 반영(재경 동의, #249 리뷰). 응답 예시 빈 흙 날짜를 목 데이터와 맞춤 |
+| 2026-12-11 | 설아 | 5장 졸음·어지러움 주의 배지(이슈 #77, 11/27 회의 안건 7 Backlog): 약 한 줄에 `drowsiness_label`(5-0, 목록·처방 상세·약 상세), 약 상세에 근거 줄 `drowsiness_lines` 추가 |
+| 2026-12-11 | 채민 | 4장 시간표 계산: 자정을 넘는 식전·식후는 24시간 안으로 돌린 시각을 쓰고, 날짜 처리는 2차 회원 일과(REQ-MED-011)에서 정함(#250 리뷰, 담당 섹션 밖이라 민정에게 공유) |

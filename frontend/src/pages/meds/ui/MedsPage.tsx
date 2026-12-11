@@ -10,6 +10,7 @@ import {
   type PrescriptionTab,
   type PrescriptionSummary,
 } from "@/shared/api/prescriptions";
+import DrowsinessBadge from "./DrowsinessBadge";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
 
@@ -131,6 +132,11 @@ export default function MedsPage() {
             <p className="text-[15px] text-ink-sub">
               {it.condition_summary} · {remainingLabel(it.start_date, it.remaining_days)}
             </p>
+            {it.drowsiness_label && (
+              <p className="mt-1">
+                <DrowsinessBadge label={it.drowsiness_label} />
+              </p>
+            )}
             {/* 펼친 처방이면 회차별 시각. 처방 상세 속에서 이 카드(it)와 같은 약을 약 번호로 찾음.
             주의: p(처방)·it(약 카드)·x(상세 속 약) 세 층이라 번호를 섞지 않기. 처방 번호와 비교하면 다른 약의 회차가 붙을 수 있음
             ?.와 ?? []: 상세를 아직 불러오는 중이면 아무것도 그리지 않음 */}

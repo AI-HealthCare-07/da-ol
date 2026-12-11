@@ -25,6 +25,9 @@ node_modules
 # 로컬 FileStore 저장 폴더 (처방전 원본·페이지 이미지, 개인정보)
 uploads/
 
+# AI 작업 계획 (개인 메모, AGENTS.md 3장)
+/todo.md
+
 # Claude Code 개인 설정 (local scope 플러그인 등)
 .claude/settings.local.json
 .claude/skills/
