@@ -14,7 +14,7 @@ from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
-from app.services.medication_guide import MedicationDrug
+from app.services.medication_guide import MedicationDrug, MedicationWriter
 
 MODEL = "claude-haiku-5-5"
 
@@ -194,3 +194,23 @@ def test_hash_changes_with_content_rules_version():
     before = hash_of([drug()])
     with patch("app.services.guide_cache.MEDICATION_CONTENT_VERSION", "test-next"):
         assert hash_of([drug()]) != before
+
+
+class _PromptClient:
+    """작성기가 보낸 프롬프트만 기록하는 가짜 LLM 클라이언트."""
+
+    def __init__(self):
+        self.prompt = None
+
+    async def complete(self, *, prompt, **kw):
+        self.prompt = prompt
+        return "{}"
+
+
+async def test_writer_uses_shared_medication_prompt():
+    # 캐시 키와 작성기가 같은 상수를 봐야 프롬프트를 올릴 때 한쪽만 바뀌지 않음 (#253 리뷰)
+    v2 = PromptRef(PromptKind.GUIDE_MEDICATION, "v2")
+    client = _PromptClient()
+    with patch("app.services.medication_guide.MEDICATION_PROMPT", v2):
+        await MedicationWriter(client).write([drug()], user_id=None)
+    assert client.prompt == v2

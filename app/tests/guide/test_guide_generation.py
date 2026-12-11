@@ -11,8 +11,9 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
+from app.core.llm.prompts import PromptRef
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource
+from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource, PromptKind
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import User
@@ -270,6 +271,19 @@ class MedicationGenerationTest(TestCase):
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.input_hash is not None and len(guide.input_hash) == 64
+
+    async def test_hash_uses_shared_medication_prompt(self):
+        # 프롬프트를 올리면 같은 약 구성이라도 키가 달라져 앞 가이드를 다시 쓰지 않음 (#253 리뷰)
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v2")):
+            await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        assert second.input_hash != (await Guide.get(id=self.guide_id)).input_hash
+        assert writer.drugs != []
 
     async def test_cache_hit_skips_llm(self):
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))

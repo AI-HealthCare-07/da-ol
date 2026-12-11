@@ -18,7 +18,6 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
-from app.core.llm.prompts import GUIDE_MEDICATION_V1
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
@@ -26,7 +25,13 @@ from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
 from app.services.guide_verify import VerifyError, verify_guide
-from app.services.medication_guide import MedicationDrug, MedicationWriter, apply_fallbacks, build_content
+from app.services.medication_guide import (
+    MEDICATION_PROMPT,
+    MedicationDrug,
+    MedicationWriter,
+    apply_fallbacks,
+    build_content,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +116,7 @@ async def _write_medication(
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
     # 캐시 키는 적중 여부와 상관없이 저장 (다음 가이드가 이 행을 찾을 수 있게, NFR-013)
-    input_hash = guide_input_hash(drugs, prompt=GUIDE_MEDICATION_V1, model=config.LLM_MODEL)
+    input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=config.LLM_MODEL)
     await Guide.filter(id=guide.id).update(input_hash=input_hash)
     cached = await find_cached_content(input_hash, exclude_guide_id=guide.id) if use_cache else None
     reused = _reuse_cached(guide.id, cached, prescription, drugs) if cached is not None else None
@@ -128,7 +133,7 @@ def _reuse_cached(
 ) -> dict[str, Any] | None:
     """저장된 가이드 내용을 지금 처방에 맞게 옮겨 씁니다(NFR-013).
 
-    지금 처방으로 미리 검증해 실패 사유가 하나라도 있으면(예: 앞 처방의 용량 숫자) 버리고 None을 돌려줍니다.
+    지금 처방으로 미리 검증해 실패 사유가 하나라도 있으면(예: 캐시 저장 뒤 검증 규칙이 바뀐 경우) 버리고 None을 돌려줍니다.
     그러면 LLM으로 새로 만듭니다. 버리지 않으면 [다시 시도]도 같은 내용을 다시 써서 계속 실패합니다.
     """
     source_id, content = cached
