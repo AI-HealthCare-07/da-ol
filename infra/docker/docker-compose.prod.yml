@@ -33,6 +33,7 @@ services:
       AWS_S3_BUCKET: ${AWS_S3_BUCKET:?AWS_S3_BUCKET 값을 .env에 넣어 주세요}
       AWS_S3_PREFIX: ${AWS_S3_PREFIX:-}
       AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+      REDIS_HOST: redis  # 작업 큐 (app/core/queue.py)
     volumes:
       - static_volume:/app/templates
     restart: always
@@ -42,6 +43,47 @@ services:
       - ws
     depends_on:
       db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # 2-1. Redis (작업 큐, NFR-002·12/9 회의 B안) — 외부 포트 미개방(ws 내부 네트워크 전용)
+  # 큐만 쓰고 데이터를 보관하지 않습니다. 재시작으로 기다리던 작업이 사라지면 가이드는 30초 뒤 실패로 보이고 회원이 다시 시도합니다.
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: always
+    networks:
+      - ws
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2-2. 워커 (Redis 큐에서 가이드 생성 작업을 꺼내 실행, app/worker.py). fastapi와 같은 이미지·환경
+  # 원래는 워커를 다른 EC2에 두지만, 크레딧 때문에 같은 EC2 안 컨테이너로 둡니다(12/9 회의 안건 1, 4주차 멘토링 3-2)
+  worker:
+    container_name: worker
+    image: ${DOCKER_USER}/${DOCKER_REPOSITORY}:app-${APP_VERSION}
+    env_file: .env
+    environment:
+      ENV: prod
+      DB_HOST: db
+      DB_PORT: 5432
+      FILE_STORE_BACKEND: s3
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:?AWS_S3_BUCKET 값을 .env에 넣어 주세요}
+      AWS_S3_PREFIX: ${AWS_S3_PREFIX:-}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+      REDIS_HOST: redis
+    command: uv run --no-sync arq app.worker.WorkerSettings
+    restart: always
+    networks:
+      - ws
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   # 3. 만료 처방전 정리 작업 (10분마다 3시간 지난 미확정 스캔 DB·S3 원본 삭제)

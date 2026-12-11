@@ -12,9 +12,12 @@ flowchart LR
     subgraph EC2["AWS EC2 · Docker Compose (80/443만 공개)"]
         N -->|정적 파일| FE[React 빌드<br/>Vite · three.js]
         N -->|/api/ 프록시| API[FastAPI<br/>uvicorn workers 3]
-        API -->|BackgroundTasks| BG[OCR 파이프라인<br/>가이드 생성]
+        API -->|BackgroundTasks| BG[OCR 파이프라인]
+        API -->|작업 넣기| RQ[(Redis<br/>작업 큐)]
+        RQ -->|꺼내기| WK[워커 · arq<br/>가이드 생성 · 같은 이미지]
         API --> DB[(PostgreSQL 16<br/>+ pgvector)]
         BG --> DB
+        WK --> DB
         CL[정리 작업<br/>10분마다 · 같은 이미지] --> DB
         CB[Certbot] -.인증서.-> N
     end
@@ -22,7 +25,8 @@ flowchart LR
     CL -->|만료 파일 삭제| S3
     API -->|OAuth| K[카카오]
     BG -->|페이지 이미지| OCR[CLOVA OCR]
-    BG -->|구조화·가이드| LLM[Claude API]
+    BG -->|구조화| LLM[Claude API]
+    WK -->|가이드| LLM
     API -->|챗봇 SSE| LLM
     API -->|질문 임베딩| EMB[OpenAI Embeddings]
     PD[식약처 공공데이터] -.drugs 적재.-> DB
@@ -35,7 +39,9 @@ flowchart LR
 | 프론트 | React 19, Vite, TypeScript, Tailwind v4, three.js | 화면(A~F). 빌드 파일을 nginx가 내보냄. API는 상대 경로 `/api/v1/...` |
 | 웹 서버 | Nginx + Certbot(Let's Encrypt) | HTTPS, 프론트 정적 파일, `/api/` → FastAPI 프록시. 업로드 30MB, SSE 대기 시간 |
 | API 서버 | FastAPI, Tortoise ORM(aerich), Pydantic | `/api/v1` 라우터(auth·user·scan·drug·prescription·intake·home·guide·chat). 인증·에러 형식 공통 처리 |
-| 백그라운드 작업 | FastAPI BackgroundTasks | OCR 파이프라인(`run_scan_job`), 가이드 생성(`run_guide_generation`) |
+| 백그라운드 작업 | FastAPI BackgroundTasks | OCR 파이프라인(`run_scan_job`). 워커로 옮길 예정(D3) |
+| 작업 큐 | Redis 7(compose 안, 포트 미공개) + arq | API가 오래 걸리는 일을 넣어 두는 곳(`app/core/queue.py`) |
+| 워커 | API와 같은 이미지, 별도 compose 서비스 | 큐에서 꺼내 가이드 생성(`app/worker.py` → `run_guide_generation`). D3 |
 | 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`) |
 | DB | PostgreSQL 16 + pgvector | 서비스 데이터 + RAG 문서 조각 벡터 검색을 한 DB에서 |
 | 파일 저장 | `FileStore` (로컬 폴더 / S3) | 처방전 원본. 로컬 개발은 폴더, 배포는 S3 |
@@ -53,7 +59,7 @@ flowchart LR
 
 ### 가이드 생성
 
-처방이 확정되면 복약 가이드와 생활습관 가이드를 따로, 동시에 만듭니다(명세 7-7).
+처방이 확정되면 복약 가이드와 생활습관 가이드를 따로, 동시에 만듭니다(명세 7-7). API는 응답 뒤 작업을 Redis 큐에 넣고, 워커가 꺼내 만듭니다(D3).
 
 - **입력**: 복약 가이드는 `get_confirmed_prescription()`(확정 처방 + 회차별 조건) + 건강 프로필 + RAG 근거. 생활습관 가이드는 RAG 대신 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 맞는 항목만** 골라 넣습니다(11/27 회의).
 - **검증**: Claude로 생성 → `verify_guide()`(`kind="medication"` / `"lifestyle"`)가 처방과 숫자 대조·빠진 약·금지 표현 검사 → **통과한 것만** 저장·표시.
@@ -76,7 +82,7 @@ flowchart LR
 - **알려진 한계**: 서버 한 대라 EC2가 멈추면 서비스 전체가 멈추는 단일 장애점입니다. DB 백업 방식은 [6장](#6-아직-할-일정할-것)에서 정합니다.
 - **사양·비용**: 모델을 서버에서 돌리지 않고 API로만 호출하므로 운영진 가이드상 t3.micro~t3.medium 권장 범위입니다. 같은 서버에 DB·uvicorn 프로세스 3개·PDF 처리가 있어 **t3.medium(2 vCPU, 4GB)으로 시작**하고 12/9 메모리 측정으로 확정합니다. 비용은 새 계정 크레딧(20만) 안에서 쓰고, 부족하면 운영진과 상의합니다.
 - **메모리 측정(12/3, #66)**: uvicorn 프로세스 3개 기본 약 0.35~0.42 GiB, 가장 무거운 PDF 10쪽 3건 동시에 최대 0.8 GiB. DB·OS까지 더해도 약 2 GiB 이하로 추정해 t3.medium 유지를 제안합니다(12/9 확정). 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
-- **다시 볼 때**: 무거운 작업(OCR·LLM)만 떼어 내야 하면 D3의 AI 워커로 먼저 분리합니다.
+- **다시 볼 때**: 무거운 작업(OCR·LLM)은 D3의 워커로 옮기는 중입니다(12/9 결정). 워커를 넣은 뒤 다시 재서 사양을 판단합니다.
 
 ### D2. nginx가 프론트까지 내보냄 (Vercel 안 씀)
 
@@ -86,14 +92,21 @@ flowchart LR
 - **바뀌지 않는 것**: 프론트 상대 경로 `/api/v1/...`, 쿠키 `SameSite=Lax`·호스트 전용, 카카오 Redirect URI `https://daol.site/auth/kakao/callback`.
 - **구현**: `frontend/Dockerfile`이 빌드 파일을 담은 nginx 이미지(`web-버전` 태그)를 만들고, 설정(`infra/nginx/prod_http.conf`·`prod_https.conf`)은 compose에서 붙입니다. 화면 주소로 새로고침해도 뜨게 없는 주소는 `index.html`로 보내고, 챗봇 SSE가 끊기지 않게 `/api/` 응답 대기 시간을 300초로 늘렸습니다. 카카오 값은 Vite가 빌드 시점에 넣으므로 `deployment.sh`가 `.prod.env`의 `KAKAO_REST_API_KEY`·`KAKAO_REDIRECT_URI`를 빌드 인자로 넘깁니다.
 
-### D3. AI 워커·Redis는 첫 배포에서 뺌 (12/9 재결정)
+### D3. 워커·Redis를 같은 EC2에 넣음 (12/9 재결정, B안)
 
-- **정한 것**: OCR·가이드 생성은 FastAPI BackgroundTasks로 돌리고, `ai-worker`·`redis`는 compose에서 뺍니다. (11/27 안건 2)
-- **왜**: 지금 두 서비스를 쓰는 코드가 없고(`ai_worker/`는 템플릿), 1차 요구사항에도 없습니다(비동기 처리 NFR-002는 2차). BackgroundTasks는 서버가 재시작되면 돌던 작업이 사라지는 대신, 시간이 지난 작업을 실패로 바꾸고 회원이 다시 시도하게 합니다. OCR은 구현됨(조회할 때 90초가 지났으면 실패 처리), 가이드(30초)는 같은 방식으로 구현 예정입니다.
-- **멘토님 의견**: AI 작업이 API 서버 메모리를 차지해 다른 요청까지 같이 죽는 걸 막으려면 워커 분리가 좋고, "아키텍처까지 고려했다"는 어필도 됨. 그래서 **무조건 빼지 않고**, 로컬에서 `docker stats`로 OCR·가이드 생성 중 메모리를 재서 12/9까지 AI 워커 여부와 uvicorn 프로세스 수를 정합니다.
-- **측정 결과(12/3, #66)**: OCR·LLM 단계는 외부 API를 기다리기만 해서 메모리가 거의 늘지 않았고(사진 1건 +15 MiB), 메모리·CPU를 쓰는 건 `POST /scans` 요청 안의 PDF 그리기였습니다(워커를 나눠도 API 서버에 남음). 그래서 **1차는 AI 워커를 두지 않고 uvicorn 프로세스 3개를 유지**하자고 제안합니다. 가이드 생성은 아직 LLM을 부르지 않아 재지 못했습니다(박유정, LLM 연결 뒤 측정). 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
-- **옮기는 길**: `run_guide_generation(guide_id)`, `run_scan_job()`을 그대로 워커에서 부르면 되도록 함수 단위로 나눠 둠(명세 7-7).
-- **Redis**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
+- **정한 것**: Redis(작업 큐)와 워커를 같은 EC2 안 컨테이너로 넣고, PDF 그리기·OCR·가이드 생성을 워커로 옮깁니다. 비동기 처리(NFR-002) 담당 최민정. (12/9 회의 안건 2)
+- **처음 결정과 바뀐 이유**: 11/27·12/3·12/7에는 "1차엔 안 둠"이었습니다. 두 서비스를 쓰는 코드가 없었고(`ai_worker/`는 템플릿), 측정(12/3, #66)에서 OCR·LLM 단계는 외부 API를 기다리기만 해 메모리가 거의 늘지 않았기 때문입니다(사진 1건 +15 MiB). 12/9에는 멘토님 의견("넣을 수 있는 건 다 넣어 보라", "메모리가 확 오르는 작업은 워커로")과, AI 작업이 API 서버 자원을 차지해 다른 요청까지 같이 느려지거나 죽는 걸 막는 구조를 발표에서 설명할 수 있다는 점으로 B를 골랐습니다. 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
+- **고르지 않은 안**: A. 워커·Redis 없이 PDF 그리기만 202 뒤 백그라운드로, C. 지금 그대로 두고 EC2에서 직접 재 보고 정함 (12/9 안건 2).
+- **원래는 EC2를 나눔**: 실무에서는 백엔드 서버와 워커 서버를 EC2 두 대로 나눕니다. 한쪽이 메모리·CPU를 다 써도 다른 쪽은 살아 있기 때문입니다(4주차 멘토링 3-2). 우리는 크레딧을 지키려고 "EC2·탄력적 IP·S3 말고는 새로 만들지 않기"로 해서(12/9 안건 1) 같은 EC2에 컨테이너로 둡니다. 멘토님도 "지금은 자원이 많이 들어가지 않아서 한 대여도 상관없음". 대신 EC2가 멈추면 둘 다 멈추고, 두 컨테이너가 메모리를 나눠 씁니다(D1 단일 장애점과 같음).
+- **구현 (가이드 생성부터)**: API는 처방 저장·[다시 시도] 응답과 커밋이 끝난 뒤(BackgroundTasks) `enqueue_guide(guide_id)`로 Redis에 작업을 넣고, `worker` 컨테이너(API와 같은 이미지, `arq app.worker.WorkerSettings`)가 꺼내 `run_guide_generation()`을 부릅니다.
+  - **30초 제한**: 워커가 꺼낸 때부터 다시 셉니다(`updated_at`을 새로 찍음). 큐에서 30초 넘게 기다리면 조회할 때 실패로 바뀌고, 그 뒤에 꺼낸 작업은 건너뜁니다 → 회원이 [다시 시도](7-2). (12/11 박유정 리뷰)
+  - **Redis가 꺼져 있을 때**: 넣기에 실패해도 API 응답(202)은 그대로이고 에러 종류만 로그에 남깁니다. 가이드는 30초 뒤 실패로 보이고 다시 시도합니다. Redis는 큐로만 쓰고 데이터를 보관하지 않아서, 컨테이너가 새로 만들어져 기다리던 작업이 사라져도 같은 방식으로 처리됩니다.
+  - **한 번만 시도**: 실패는 회원의 [다시 시도]로 합니다(`max_tries=1`). 같은 가이드가 두 번 들어와도 '만드는 중'이 아니면 건너뛰어 안전합니다.
+  - **로그**: 워커 함수는 에러를 밖으로 던지지 않고 종류 이름만 남깁니다. 던지면 arq가 메시지와 스택을 그대로 찍는데, 처방 내용이 섞일 수 있습니다(be-code-convention 5장).
+  - **arq를 고른 이유**: asyncio 기반이라 지금 async 코드(Tortoise ORM·httpx·Claude SDK)를 그대로 부릅니다. Celery는 동기 작업 기준이라 async 함수를 감싸야 합니다. arq(0.28)가 `redis` 파이썬 패키지 6 미만을 요구해서 `redis` 패키지를 5로 맞췄습니다(우리 코드는 `redis`를 직접 쓰지 않음).
+  - **로컬 Windows**: arq가 Windows에 없는 신호를 써서 워커는 Docker(`docker compose up worker`)로 띄웁니다.
+- **아직 BackgroundTasks**: OCR(`run_scan_job`)·PDF 그리기는 다음 PR에서 워커로 옮깁니다. 넣은 뒤 같은 시나리오(측정 3-6)로 다시 재서 EC2 사양을 낮출 수 있는지 판단합니다(6장).
+- **Redis 캐시**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 지금 큐로만 쓰고, 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
   - 복약 가이드를 만들 때 입력 해시(`guides.input_hash`: 프롬프트 버전·모델·가이드 내용 규칙 버전·약 순서대로 약과 공공데이터 원문)를 저장하고, 같은 해시로 검증까지 통과한(`completed`) 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(`app/services/guide_cache.py`). 대체(`completed_with_replacements`)는 그 처방의 검증 결과가 섞여 있어서 다시 쓰지 않습니다.
   - 용량·횟수·날짜와 회원 정보는 키에 넣지 않습니다(가이드 문장에 들어가지 않음). 그래서 회원 구분 없이 다시 쓰고, 다시 쓰기 전에 지금 처방으로 검증해 실패 사유가 하나라도 있으면 버리고 LLM으로 새로 만듭니다.
   - '다시 만들기'(GUIDE-005, 아직 없음)는 만들 때 `run_guide_generation(..., use_cache=False)`로 불러 캐시를 거치지 않게 합니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
@@ -205,7 +218,8 @@ flowchart LR
 
 | 항목 | 언제 | 누가 |
 | --- | --- | --- |
-| 메모리 측정 → AI 워커 분리·uvicorn 프로세스 수·t3.medium 유지 여부 (OCR 측정 끝, 가이드 생성 측정 남음 — `docs/memory_measurement.md`) | 12/9 | 전원 (가이드 생성 박유정, 3D 홈 메모리는 김설아) |
+| OCR·PDF 그리기를 워커로 옮기기 (가이드 생성은 옮김, D3) | ~12/18 | 최민정 |
+| 워커·Redis를 넣은 뒤 같은 시나리오로 다시 재기 + 작업 여러 개 몰기 → EC2 사양을 낮출 수 있는지 판단 (`docs/memory_measurement.md`) | 워커 넣은 뒤 | 이채민 |
 | DB 백업 방식 (예: `pg_dump` 주기 실행, EBS 스냅샷) | 12/2 멘토링 질문 후 | — |
 | 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
 | 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
@@ -218,7 +232,9 @@ flowchart LR
 | 질문 | 답의 근거 |
 | --- | --- |
 | 왜 MSA가 아니라 모놀리식인가요? | D1 |
-| MVP에 AI 워커·Redis가 왜 필요한가요? / 왜 안 썼나요? | D3 (측정 결과로 결정) |
+| MVP에 워커·Redis가 왜 필요한가요? | D3 (12/9 B안) |
+| 워커를 왜 다른 서버로 나누지 않았나요? | D3 (원래는 EC2를 나눔, 크레딧) |
+| 큐에 넣었는데 워커가 죽어 있거나 밀리면요? | D3 (30초 뒤 실패 → 다시 시도) |
 | 토큰은 어디에 저장하고, 탈취되면 어떻게 되나요? | D5 |
 | 왜 Vercel이 아니라 nginx인가요? | D2 |
 | LLM이 틀린 복약 정보를 만들면요? | D7 |
@@ -248,3 +264,4 @@ flowchart LR
 | 2026-12-11 | D9에 1·2차 ERD(`daol_erd_phase2.dbml`)를 함께 관리하는 ERD로 추가 |
 | 2026-12-11 | D3·6장에 NFR-013 가이드 캐시를 Redis 없이 `guides.input_hash`로 만든 결정과 키 구성 반영 |
 | 2026-12-11 | D8에 `document_pages.ocr_text`는 저장하지 않고 평문만 막는다는 내용 추가 (#125) |
+| 2026-12-11 | D3을 12/9 결정(B안: 워커·Redis를 같은 EC2 컨테이너로)으로 다시 씀. 가이드 생성을 워커로 옮긴 구현(arq, 30초 다시 세기), 원래는 EC2를 나눈다는 점(4주차 멘토링 3-2). 1·2장 그림·구성 요소, D1, 6·7장 반영 |

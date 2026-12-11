@@ -30,6 +30,10 @@ class Config(BaseSettings):
     DB_CONNECT_TIMEOUT: int = 5
     DB_CONNECTION_POOL_MAXSIZE: int = 10
 
+    # 작업 큐 (Redis + arq 워커, NFR-002, 12/9 회의 B안). compose 안에서는 서비스 이름(redis)으로 덮어씀
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
+
     COOKIE_DOMAIN: str = "localhost"
 
     # DB 민감 정보 암호화 키 (AES-256, app/core/crypto.py). 32바이트 base64. 비어 있으면 앱이 시작하지 않음

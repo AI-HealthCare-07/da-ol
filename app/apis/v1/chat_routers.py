@@ -1,13 +1,14 @@
-"""7장 챗봇 API (가짜 응답). 명세서 7-4 ~ 7-6의 응답 예시를 그대로 돌려줍니다.
+"""7장 챗봇 API (가짜 응답 + CHAT-006 일일 사용량 제한). 명세서 7-4 ~ 7-6.
 
 - 아직 DB·AI와 연결하지 않았습니다. 프론트가 화면을 먼저 붙일 수 있게 하려는 임시 API예요.
-- 모든 API에 로그인·추가 정보 입력 확인(Depends(get_request_user))을 붙였습니다. 테스트에서는 가짜 회원으로 바꿔서 확인합니다.
+- 모든 API에 로그인·추가 정보 입력 확인(Depends(get_request_user))을 붙였습니다.
+- POST /sessions/{session_id}/messages 는 스트림을 열기 전에 하루 50회 제한(CHAT-006)을 먼저 검사합니다.
 - mock_case는 가짜 응답 전용 값입니다. 실제 구현에서는 지웁니다.
 """
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field
 from app.apis.v1.examples import guide_chat_examples as examples
 from app.dependencies.security import get_request_user
 from app.models.users import User
+from app.services.chat_quota import ensure_daily_chat_quota
 
 chat_router = APIRouter(prefix="/chat", tags=["chat (가짜 응답)"])
 
@@ -24,6 +26,11 @@ chat_router = APIRouter(prefix="/chat", tags=["chat (가짜 응답)"])
 class ChatMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=500)
     is_recommended_question: bool = False
+
+
+async def get_chat_quota_checker() -> Callable[[int], Awaitable[int]]:
+    """회원별 하루 50회 챗봇 사용량 검사 함수를 반환합니다(테스트에서 교체 가능)."""
+    return ensure_daily_chat_quota
 
 
 def sse(event: str, data: dict) -> str:
@@ -47,12 +54,14 @@ async def create_session(_user: Annotated[User, Depends(get_request_user)]) -> d
 async def send_message(
     session_id: int,
     request: ChatMessageRequest,
-    _user: Annotated[User, Depends(get_request_user)],
+    user: Annotated[User, Depends(get_request_user)],
+    check_quota: Annotated[Callable[[int], Awaitable[int]], Depends(get_chat_quota_checker)],
     mock_case: Literal["normal", "physical", "self_harm", "out_of_scope", "error"] = Query(
         "normal", description="[가짜 응답 전용] 보고 싶은 상황"
     ),
 ) -> StreamingResponse:
-    """7-6 질문 보내기. 답변을 SSE(text/event-stream)로 조금씩 내려줍니다."""
+    """7-6 질문 보내기. 하루 50회 한도 검사 후 답변을 SSE(text/event-stream)로 조금씩 내려줍니다."""
+    await check_quota(user.id)
 
     async def events() -> AsyncIterator[str]:
         yield sse("meta", {"user_message_id": 811, "masked_content": request.content})

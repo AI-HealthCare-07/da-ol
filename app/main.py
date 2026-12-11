@@ -8,6 +8,7 @@ from app.apis.v1 import v1_routers
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import initialize_tortoise
 from app.core.exceptions import register_exception_handlers
+from app.core.queue import close_queue
 from app.repositories.scan_repository import check_stored_rows_readable
 
 
@@ -21,6 +22,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     check_encryption_key()
     await check_stored_rows_readable()
     yield
+    await close_queue()  # 작업 큐 연결 닫기 (연결은 처음 넣을 때 생김, app/core/queue.py)
 
 
 app = FastAPI(

@@ -1,7 +1,7 @@
 # 프론트엔드 코드 컨벤션
 
-> React 19 + Vite + TypeScript + Tailwind CSS v4 프론트(`frontend/`)에서 지키는 규칙입니다. 기준은 `CLAUDE.md`가 불러오는 [`AGENTS.md`](../AGENTS.md)와 [`frontend/README.md`](../frontend/README.md)이고, 이 문서는 코드 리뷰(사람·CodeRabbit)에서 바로 쓸 수 있게 모은 것입니다.
-> 위 두 문서와 이 문서가 다르면 위 두 문서가 기준입니다.
+> React 19 + Vite + TypeScript + Tailwind CSS v4 프론트(`frontend/`)의 코드 규칙입니다. **코드를 짜기 전에(사람·AI) 읽고, 리뷰할 때(사람·CodeRabbit)도 같은 기준으로 봅니다.**
+> 기준은 [`AGENTS.md`](../AGENTS.md)와 [`frontend/README.md`](../frontend/README.md)이고, 위 두 문서와 이 문서가 다르면 위 두 문서가 기준입니다.
 
 ## 1. 폴더 (FSD, Pages First)
 
