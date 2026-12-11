@@ -23,6 +23,23 @@ from app.services.guide_service import run_guide_generation
 
 logger = logging.getLogger(__name__)
 
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"  # app/jobs/cleanup.py와 같은 형식
+
+
+def setup_app_logging() -> None:
+    """app.* 로거(guide_service 등)의 INFO를 워커 로그에 찍습니다(12/11 유정 리뷰).
+
+    arq는 자기 로거(arq)만 설정해서, 이게 없으면 app 쪽은 WARNING 이상만 시각 없이 나옵니다.
+    루트(basicConfig)에 붙이면 루트로도 넘어가는 arq 로그가 두 번 찍혀서 app 로거에만 붙입니다.
+    """
+    app_logger = logging.getLogger("app")
+    if app_logger.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    app_logger.addHandler(handler)
+    app_logger.setLevel(logging.INFO)
+
 
 async def restart_guide_timer(guide_id: int) -> None:
     """'만드는 중'인 가이드의 updated_at을 지금으로 바꿔, 30초 제한(7-1)을 큐에서 꺼낸 때부터 다시 세게 합니다.
@@ -47,6 +64,7 @@ async def generate_guide(_ctx: dict[str, Any], guide_id: int, use_cache: bool = 
 
 
 async def startup(_ctx: dict[str, Any]) -> None:
+    setup_app_logging()
     check_encryption_key()  # 처방을 풀어 읽으므로 앱과 같은 키가 필요 (app/jobs/cleanup.py와 같음)
     await Tortoise.init(config=TORTOISE_ORM)
 

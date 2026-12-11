@@ -13,7 +13,7 @@ from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.services.guide_service import is_guide_timed_out
-from app.worker import WorkerSettings, generate_guide, restart_guide_timer
+from app.worker import WorkerSettings, generate_guide, restart_guide_timer, setup_app_logging
 
 
 class GenerateGuideJobTest(TestCase):
@@ -69,14 +69,15 @@ class GenerateGuideJobTest(TestCase):
 
 @pytest.mark.asyncio
 async def test_job_passes_use_cache() -> None:
-    """큐에 넣을 때의 use_cache를 run_guide_generation에 그대로 넘김 (2차 '다시 만들기', 12/11 유정 리뷰)."""
+    """30초 타이머를 다시 시작하고, 큐에 넣을 때의 use_cache를 run_guide_generation에 그대로 넘김 (12/11 유정 리뷰)."""
     with (
-        patch("app.worker.restart_guide_timer", new=AsyncMock()),
+        patch("app.worker.restart_guide_timer", new=AsyncMock()) as restart,
         patch("app.worker.run_guide_generation", new=AsyncMock()) as run,
     ):
         await generate_guide({}, 7, use_cache=False)
 
     run.assert_awaited_once_with(7, use_cache=False)
+    restart.assert_awaited_once_with(7)
 
 
 @pytest.mark.asyncio
@@ -99,3 +100,23 @@ def test_worker_settings() -> None:
     assert WorkerSettings.job_timeout == 60
     assert WorkerSettings.on_startup is not None
     assert WorkerSettings.on_shutdown is not None
+
+
+def test_setup_app_logging() -> None:
+    """워커에서도 app.* 로거의 INFO가 찍히게 함. arq는 자기 로거만 설정해서 없으면 WARNING 이상만 나옴 (12/11 유정 리뷰).
+
+    루트가 아닌 app 로거에만 붙여, 루트로도 넘어가는 arq 로그가 두 번 찍히지 않게 함. 두 번 불러도 하나만 붙음."""
+    app_logger = logging.getLogger("app")
+    saved_handlers, saved_level = app_logger.handlers[:], app_logger.level
+    app_logger.handlers.clear()
+    root_handlers = logging.getLogger().handlers[:]
+    try:
+        setup_app_logging()
+        setup_app_logging()
+
+        assert len(app_logger.handlers) == 1
+        assert logging.getLogger("app.services.guide_service").isEnabledFor(logging.INFO)
+        assert logging.getLogger().handlers == root_handlers  # 루트는 그대로
+    finally:
+        app_logger.handlers[:] = saved_handlers
+        app_logger.setLevel(saved_level)
