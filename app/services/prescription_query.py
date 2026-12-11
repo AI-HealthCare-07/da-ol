@@ -213,7 +213,7 @@ def item_end_date(item: PrescriptionItem) -> date:
     return item.start_date + timedelta(days=item.total_days - 1)
 
 
-MAX_TOTAL_DAYS = 365  # 복용 일수 상한(명세 4장, create_prescription 검사)
+MAX_TOTAL_DAYS = 365  # 복용 일수 상한(명세 4장). create_prescription 검사와 earliest_ongoing_start가 같이 씁니다
 
 
 def earliest_ongoing_start(day: date) -> date:
