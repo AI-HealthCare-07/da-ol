@@ -21,6 +21,7 @@ export interface HowToTake {
   dose_per_time: DosePerTime;
   times_per_day: number | null;
   total_days: number | null;
+  as_needed: boolean; // 필요시 약이면 true. times_per_day는 하루 최대 횟수 (명세 7-1, 12/09 회의 안건 5)
   dose_times: string[]; // 필요시 약·확인 필요 회차는 빈 목록
   easy_text: string;
 }

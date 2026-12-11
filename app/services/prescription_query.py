@@ -2,6 +2,7 @@
 
 - get_confirmed_prescription(): 가이드 생성·조회(유정)·검증(채민)이 같이 쓰는 처방 조회
 - format_condition_label/summary(): 복용 조건 표시 문구. 4장 홈·복용 기록(민정)과 같이 씀 (규칙은 명세 5-0)
+- get_prescription_item_detail(): 약 상세(C-2). 허가정보 약의 부작용 칸은 split_side_effects()(복약 가이드와 같은 문단 규칙)로 채움
 """
 
 from collections.abc import Iterable
@@ -37,6 +38,7 @@ from app.models.enums import (
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.guide_service import is_guide_timed_out
+from app.services.medication_guide import split_side_effects
 from app.services.text_rules import parse_dose_text
 
 NEEDS_CHECK_LABEL = "복용 조건 확인 필요"
@@ -209,6 +211,18 @@ def _build_dose(condition: DoseCondition) -> ConfirmedDose:
 def item_end_date(item: PrescriptionItem) -> date:
     """약 한 줄의 종료일 = 시작일 + 총 일수 − 1 (명세 5-0, ERD에 칸 없음)."""
     return item.start_date + timedelta(days=item.total_days - 1)
+
+
+MAX_TOTAL_DAYS = 365  # 복용 일수 상한(명세 4장). create_prescription 검사와 earliest_ongoing_start가 같이 씁니다
+
+
+def earliest_ongoing_start(day: date) -> date:
+    """그날까지 복용 중일 수 있는 가장 이른 시작일.
+
+    일수가 최대 365일이라 이보다 먼저 시작한 약은 이미 끝났습니다. 쿼리에서 `start_date__gte`로 끝난 약을 먼저 거르고,
+    정확한 종료일 비교(item_end_date)는 그대로 파이썬에서 합니다. 시작 전인 약은 빠지지 않습니다(5-0 '복용 중').
+    """
+    return day - timedelta(days=MAX_TOTAL_DAYS - 1)
 
 
 def display_drug_name(item: PrescriptionItem) -> str:
@@ -436,6 +450,9 @@ async def get_prescription_item_detail(
     detail = build_item_detail(item, today or kst_today())
     prescription = item.prescription
     drug = item.drug
+    precautions, side_effects = (
+        split_side_effects(drug.data_source, drug.precautions, drug.side_effects) if drug else ("", "")
+    )
     return PrescriptionItemDetailResponse(
         **detail.model_dump(),
         prescription=PrescriptionBrief(
@@ -449,8 +466,8 @@ async def get_prescription_item_detail(
         drug_info=DrugInfo(
             efficacy=drug.efficacy,
             usage_text=drug.usage_text,
-            precautions=drug.precautions,
-            side_effects=drug.side_effects,
+            precautions=precautions or None,
+            side_effects=side_effects or None,
             storage_method=drug.storage_method,
             source_name=DRUG_SOURCE_NAMES.get(drug.data_source, "식품의약품안전처"),
             data_fetched_at=drug.data_fetched_at,
