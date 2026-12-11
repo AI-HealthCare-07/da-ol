@@ -1,20 +1,30 @@
 # 백엔드 코드 컨벤션
 
-> FastAPI + Tortoise ORM 백엔드(`app/`)에서 지키는 규칙입니다. 기준은 `CLAUDE.md`가 불러오는 [`AGENTS.md`](../AGENTS.md)이고, 이 문서는 그중 백엔드 코드에 해당하는 내용을 코드 리뷰(사람·CodeRabbit)에서 바로 쓸 수 있게 모은 것입니다.
-> `AGENTS.md`와 이 문서가 다르면 `AGENTS.md`가 기준입니다.
+> FastAPI + Tortoise ORM 백엔드(`app/`)의 코드 규칙입니다. **코드를 짜기 전에(사람·AI) 읽고, 리뷰할 때(사람·CodeRabbit)도 같은 기준으로 봅니다.** 누가 짜도 같은 모양의 코드가 나오게 하는 것이 목적입니다.
+> 의료 안전·레포 보안처럼 꼭 지킬 규칙은 [`AGENTS.md`](../AGENTS.md)에 있고, 여기에는 같은 내용을 다시 적지 않고 링크만 겁니다. `AGENTS.md`와 이 문서가 다르면 `AGENTS.md`가 기준입니다.
+> 여기 적힌 규칙은 지금 `dev` 코드가 하고 있는 모양입니다(12/11 기준). 코드가 이 문서와 다르면 기능 PR에 섞지 말고 따로 PR로 맞춥니다.
 
-## 1. 폴더와 역할
+## 1. 계층별로 하는 일과 하지 않는 일
 
-| 폴더 | 하는 일 |
-| --- | --- |
-| `app/apis/v1/` | 라우터. 요청을 받아 서비스를 부르고, 서비스 예외를 `AppError`로 바꿔 응답합니다. 새 라우터는 `app/apis/v1/__init__.py`에 등록합니다. |
-| `app/dtos/` | 요청·응답 모양(Pydantic). 이름은 `...Request`, `...Response`로 끝납니다. |
-| `app/services/` | 업무 로직. 실패는 기능별 예외(`PrescriptionValidationError` 등)로 알리고 HTTP를 모릅니다. |
-| `app/repositories/` | DB 조회를 모아 두는 곳. |
-| `app/models/` | Tortoise 모델. 새 모델은 `app/core/db/databases.py`의 `TORTOISE_APP_MODELS`에 추가합니다. |
-| `app/core/` | 공용 코드(설정, 에러 형식, 암호화, LLM 호출 모듈 등). |
-| `app/tests/기능이름/` | 기능별 pytest. 가짜 객체는 같은 폴더의 `fakes.py`. 공용 코드 테스트는 `app/tests/core/`. |
+요청은 라우터 → 서비스 → (규칙·레포지토리) → 모델 순서로 내려갑니다. 각 층은 아래 층만 부릅니다. 서비스끼리는 서로 불러도 되지만(`home`→`intake`, `prescription`→`guide` 등) **공개 함수(이름이 `_`로 시작하지 않는 것)만** 가져다 씁니다.
 
+| 층 | 위치 | 하는 일 | 하지 않는 일 |
+| --- | --- | --- | --- |
+| 라우터 | `app/apis/v1/*_routers.py` | 요청 받기, `Depends`로 회원 확인, 트랜잭션 열기(`in_transaction()`), 서비스 호출, 서비스 예외를 `AppError`로 바꾸기 | 업무 판단, ORM 조회·저장 직접 하기 |
+| 서비스 | `app/services/<기능>_service.py` (조회만 모은 것은 `*_query.py`) | 유스케이스 하나당 함수 하나, DB 읽기·쓰기, 실패는 기능별 예외(`IntakeNotFoundError` 등)로 알림 | `AppError`·`HTTPException`·HTTP 상태 코드 다루기 (HTTP를 모름) |
+| 규칙 | `app/services/*_rules.py` | 순수 계산·검사 (DB 없이 단위 테스트 가능) | DB·파일·네트워크, `await` |
+| 레포지토리 | `app/repositories/` | 여러 서비스가 같이 쓰거나 복잡한 조회(유사도 검색 등) | 업무 규칙, HTTP 에러 |
+| 모델 | `app/models/` | ERD에 있는 칸. 새 모델은 `app/core/db/databases.py`의 `TORTOISE_APP_MODELS`에 추가 | ERD에 없는 칸 만들기 |
+| DTO | `app/dtos/` | 요청·응답 모양(Pydantic). 이름은 `...Request`, `...Response` | 로직 |
+| 공용 | `app/core/` | 설정, 에러 형식, 암호화, LLM 호출 모듈 등 | 특정 기능의 업무 로직 |
+
+- 새 라우터는 `app/apis/v1/__init__.py`에 등록합니다.
+- 계산만 하는 로직은 서비스에 두지 말고 `*_rules.py`로 빼서 DB 없이 테스트합니다(`text_rules.py`, `verify_rules.py` 참고).
+- `auth`(`kakao_oauth.py` 포함)·`user`·`prescription` 서비스는 아직 `AppError`를 직접 올립니다(규칙을 정하기 전 코드). 새 코드는 기능별 예외를 쓰고, 이 세 곳은 따로 PR로 맞춥니다.
+- 트랜잭션은 라우터가 여는 것이 기본입니다. 서비스가 직접 여는 것은 두 경우만 허용합니다: ① 라우터 없이 도는 작업(`scan_service`의 백그라운드 인식), ② 서비스 안에서 실패를 잡아 다시 시도해야 하는 곳(`auth_service._create_user`의 닉네임 중복 재시도).
+- 지금 코드와 다른 곳(따로 PR로 맞춤): `auth_service` 90줄·`user_service`·`dose_condition_service`가 트랜잭션을 직접 열고, `guide_query`가 `guide_service._change_status`(비공개)를 가져다 씁니다.
+- 레포지토리는 필요할 때만 만듭니다. 한 서비스에서만 쓰는 단순 조회는 서비스에서 바로 합니다.
+- 테스트는 `app/tests/기능이름/`, 가짜 객체는 같은 폴더의 `fakes.py`, 공용 코드 테스트는 `app/tests/core/`.
 - 기능 이름은 `auth`, `user`, `scan`, `prescription`, `guide`, `chat`, `drug`로 통일하고, 테스트 폴더와 프론트 `pages` 슬라이스 이름을 여기에 맞춥니다.
 
 ## 2. API 규칙 (명세서 1장)
@@ -37,22 +47,27 @@
 
 ## 4. 의료 정보 안전 (가장 중요)
 
-1. 가이드·챗봇·예시 값·시드 데이터에 **처방에 없는 약**을 넣지 않습니다.
-2. **복용 중단·용량 변경 권유**, 진단·처방처럼 읽히는 표현을 만들지 않습니다.
-3. 약 정보는 `drugs` 테이블(식약처 공공데이터)과 RAG 근거에서만 가져옵니다. LLM이 알고 있는 지식으로 효능·주의사항을 지어내지 않습니다.
-4. 가이드에는 출처와 면책 문구를 반드시 넣고, `verify_guide()`를 통과한 것만 저장·표시합니다.
-5. 챗봇은 응급 안내를 AI 답변보다 먼저 보여 주고, 처방 변경 질문에는 답하지 않습니다.
-6. 회원이 확인하기 전에는 처방을 저장하거나 시간표를 계산하지 않습니다.
-7. 복용 시각 계산·복용 조건 변환은 **규칙 기반**입니다. LLM은 문서 구조화·가이드 문장·챗봇 답변에만 씁니다.
+공통 규칙(처방에 없는 약 금지, 복용 중단·용량 변경 권유 금지, 출처·면책, 응급 안내, 회원 확인 전 저장 금지, `drugs` 테이블·RAG 근거만 사용, 마스킹)은 [`AGENTS.md` 7장](../AGENTS.md#7-절대-하지-않는-것)을 따릅니다. 백엔드 코드에서는 아래를 더 지킵니다.
 
-## 5. 개인정보·보안
+1. 가이드는 `verify_guide()`를 통과한 것만 저장·표시합니다.
+2. 복용 시각 계산·복용 조건 변환은 **규칙 기반**입니다. LLM은 문서 구조화·가이드 문장·챗봇 답변에만 씁니다.
 
-1. OCR 줄은 `mask_lines()`, 챗봇 질문은 `mask_text()`를 거친 뒤에만 저장하거나 LLM에 보냅니다.
-2. 로그에는 개인정보(처방 내용, 질문 원문, OCR 글자)를 남기지 않습니다. 에러는 종류 이름만 남깁니다.
+## 5. 로깅
+
+1. 모듈 맨 위에서 `logger = logging.getLogger(__name__)`로 만들어 씁니다. `app/`·`ai_worker/` 코드에서 `print()`를 쓰지 않습니다(`scripts/`의 사람용 출력은 예외).
+2. 메시지는 `영어 사건 이름: key=value` 모양으로 씁니다.
    ```python
    logger.warning("scan retry failed: reason=%s error=%s", fail.value, type(e).__name__)
    ```
-3. API 키·비밀번호·`.env`·실제 처방전 이미지는 커밋하지 않습니다. 키 이름은 `envs/example.*.env`를 봅니다.
+3. 레벨
+   | 레벨 | 언제 |
+   | --- | --- |
+   | `info` | 정상 처리 결과를 남길 때 (정리 작업 건수 등) |
+   | `warning` | 실패했지만 대체값·건너뛰기로 계속 갈 때 |
+   | `error` | 저장된 결과가 틀렸을 수 있는 실패 (가이드 검증 단계 실패 등) |
+4. **ID와 개수만** 남깁니다(`scan_id`, `guide_id`, `count`). 처방 내용·약 이름·질문 원문·OCR 글자는 남기지 않습니다.
+5. 에러는 메시지 대신 **종류 이름**(`type(e).__name__`)만 남깁니다. 메시지와 스택에 개인정보가 섞일 수 있어 `logger.exception`·`exc_info=True`는 쓰지 않습니다.
+   - 예외: 메시지에 개인정보가 들어가지 않게 직접 만든 예외(`VerifyError`처럼 종류 이름만 담음)는 메시지를 남겨도 됩니다.
 
 ## 6. LLM·외부 API
 
