@@ -45,6 +45,9 @@ class ErrorCode(StrEnum):
     # 7 가이드·챗봇
     GUIDE_NOT_FAILED = "GUIDE_NOT_FAILED"
 
+    # 7-B 만족도 평가 (2차)
+    FEEDBACK_NOT_ALLOWED = "FEEDBACK_NOT_ALLOWED"
+
 
 class AppError(Exception):
     """API에서 1-1 형식으로 응답할 에러. `extra`는 응답 본문에 그대로 더해집니다(예: `rejoin_available_date`)."""

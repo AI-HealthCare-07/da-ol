@@ -2642,6 +2642,97 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+## 7-B. 만족도 평가 (2차)
+
+<!-- 채민 START -->
+
+담당: 채민(REQ-GUIDE-008) · 관련 화면: D-2(가이드), F-1(챗봇 답변, 실제 챗봇 연결 뒤) · 관련 테이블: `feedbacks`(읽기·쓰기), `guides`·`chat_messages`·`chat_sessions`(읽기)
+
+> 12/11 채민 결정(팀 확인 대기). 가이드·답변 하나에 회원 1명이 평가 1개를 남기고, 다시 누르면 같은 행을 덮어씁니다. '아쉬움' 사유에서 '기타'를 고르면 100자까지 짧은 글을 받습니다. 7-1(유정 섹션)은 고치지 않고, 화면이 평가를 따로 불러옵니다.
+
+### 7-B-0. 공통 모양
+
+- 요청 본문 (`PUT`)
+
+  ```json
+  { "rating": "not_helpful", "reason": "etc", "reason_text": "글씨가 너무 작아요" }
+  ```
+
+  | 칸 | 값 | 규칙 |
+  | --- | --- | --- |
+  | `rating` | `helpful`(도움됨) / `not_helpful`(아쉬움) | 필수 |
+  | `reason` | `hard_terms`(용어가 어려워요) / `lack_info`(정보가 부족해요) / `inaccurate`(정확하지 않아요) / `etc`(기타) / `null` | `not_helpful`일 때만 고를 수 있고, 안 골라도 됨 |
+  | `reason_text` | 문자열 / `null` | `reason = etc`일 때만. 앞뒤 공백을 지우고 1~100자, 빈 글은 `null`. 저장 전에 `mask_text()`로 개인정보를 가림(NFR-004) |
+
+- 응답 본문 (`GET`·`PUT` 공통, 200)
+
+  ```json
+  { "rating": "not_helpful", "reason": "etc", "reason_text": "글씨가 너무 작아요", "updated_at": "2026-12-11T15:20:00+09:00" }
+  ```
+  - 아직 평가가 없으면 네 칸 모두 `null`입니다(404가 아님).
+  - `reason_text`는 가린 뒤 저장된 글을 그대로 돌려줍니다.
+- 에러 코드 (이 섹션에서 추가)
+
+  | code | HTTP | 언제 |
+  | --- | --- | --- |
+  | `FEEDBACK_NOT_ALLOWED` | 409 | 아직 평가할 수 없는 대상(만드는 중·실패한 가이드, 끝나지 않았거나 실패한 답변)에 `PUT`을 보냄 |
+
+- 저장할 때 대상의 `prompt_version_id`를 함께 적습니다(프롬프트 버전별 만족도, REQ-VERI-006). 다시 누르면 그때의 버전으로 바뀝니다.
+- `(user_id, guide_id)`, `(user_id, chat_message_id)`가 각각 유일합니다. 동시에 두 번 눌러도 행은 하나만 남고 나중 값이 이깁니다.
+
+### [GET] /api/v1/guides/{guide_id}/feedback
+- 설명: 이 가이드에 내가 남긴 평가를 돌려줍니다. D-2가 탭을 열 때 부릅니다.
+- 인증: 필요 (`get_request_user`)
+- 관련 요구사항: REQ-GUIDE-008
+- 관련 화면: D-2
+- Path: `guide_id` — 7-1 응답의 `medication.guide_id`·`lifestyle.guide_id`
+- Response Body (200): 7-B-0 응답 본문
+- 에러: `NOT_FOUND`(404) 없는 가이드·다른 회원의 가이드("가이드를 찾을 수 없어요")
+- 비고: 가이드 상태와 상관없이 부를 수 있습니다(만드는 중이면 보통 `null`).
+
+### [PUT] /api/v1/guides/{guide_id}/feedback
+- 설명: 이 가이드에 '도움됨 / 아쉬움'과 사유를 남깁니다. 이미 있으면 덮어씁니다.
+- 인증: 필요 (`get_request_user`)
+- 관련 요구사항: REQ-GUIDE-008
+- 관련 화면: D-2 하단 `이 가이드가 도움이 되었나요?`
+- 관련 테이블: `feedbacks`(쓰기, `target_type = guide`), `guides`(읽기)
+- Request Body: 7-B-0 요청 본문
+- Response Body (200): 7-B-0 응답 본문
+- 에러:
+  - `NOT_FOUND`(404) 없는 가이드·다른 회원의 가이드
+  - `FEEDBACK_NOT_ALLOWED`(409) 가이드 상태가 `completed`·`completed_with_replacements`가 아님("가이드를 다 만든 뒤에 평가할 수 있어요")
+  - `VALIDATION_ERROR`(422) 7-B-0 규칙 위반. `fields` 예: `{"reason": "'아쉬움'을 골랐을 때만 사유를 고를 수 있어요"}`, `{"reason_text": "'기타'를 골랐을 때만 적을 수 있어요"}`
+- 비고: 가이드 다시 만들기(REQ-GUIDE-005, 유정)는 같은 가이드 행을 덮어써서 평가도 그대로 남습니다. 다시 만든 뒤 평가를 지울지는 GUIDE-005와 맞춥니다.
+
+### [GET] /api/v1/chat/messages/{message_id}/feedback
+- 설명: 이 챗봇 답변에 내가 남긴 평가를 돌려줍니다.
+- 인증: 필요 (`get_request_user`)
+- 관련 요구사항: REQ-GUIDE-008(챗봇에도 같은 방식)
+- 관련 화면: F-1 (실제 챗봇 연결 뒤. 지금 7-6은 가짜 응답이라 메시지 번호가 실제 행이 아님)
+- Path: `message_id` — 7-6 `done` 이벤트의 `message_id`(답변 행)
+- Response Body (200): 7-B-0 응답 본문
+- 에러: `NOT_FOUND`(404) 없는 답변·다른 회원의 대화·지운 대화방(`deleted_at`)·회원 질문 행(`role = user`)("답변을 찾을 수 없어요")
+
+### [PUT] /api/v1/chat/messages/{message_id}/feedback
+- 설명: 이 챗봇 답변에 '도움됨 / 아쉬움'과 사유를 남깁니다. 이미 있으면 덮어씁니다.
+- 인증: 필요 (`get_request_user`)
+- 관련 요구사항: REQ-GUIDE-008
+- 관련 화면: F-1 답변 말풍선 아래
+- 관련 테이블: `feedbacks`(쓰기, `target_type = chat_message`), `chat_messages`·`chat_sessions`(읽기)
+- Request Body: 7-B-0 요청 본문
+- Response Body (200): 7-B-0 응답 본문
+- 에러:
+  - `NOT_FOUND`(404) GET과 같음
+  - `FEEDBACK_NOT_ALLOWED`(409) 답변 상태가 `completed`가 아님(`streaming`·`failed`, "답변이 끝난 뒤에 평가할 수 있어요")
+  - `VALIDATION_ERROR`(422) 7-B-0 규칙 위반
+- 비고: 109 안내만 나가는 자해 위험 답변(`emergency_self_harm`)에는 화면에서 버튼을 띄우지 않습니다.
+
+구현: `app/services/feedback_service.py`, 응답 모양 `app/dtos/feedback.py`, 라우터 `app/apis/v1/feedback_routers.py`.
+
+<!-- 채민 END -->
+
+---
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -2763,4 +2854,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-11 | 채민 | 7-A 순응도: 놓친 회차가 있으면 최대 99, 응답 예시 숫자를 7일·30일이 서로 맞게 고침(#249 리뷰) |
 | 2026-12-11 | 채민 | 7-A 인용문을 재경 동의로 정리, REQ-MED-006 본문 반영(재경 동의, #249 리뷰). 응답 예시 빈 흙 날짜를 목 데이터와 맞춤 |
 | 2026-12-11 | 설아 | 5장 졸음·어지러움 주의 배지(이슈 #77, 11/27 회의 안건 7 Backlog): 약 한 줄에 `drowsiness_label`(5-0, 목록·처방 상세·약 상세), 약 상세에 근거 줄 `drowsiness_lines` 추가 |
+| 2026-12-11 | 채민 | 7-B 만족도 평가 추가(REQ-GUIDE-008): 가이드·챗봇 답변 `GET`·`PUT .../feedback`, 1회 + 덮어쓰기, '기타' 100자 글(`mask_text()`), `FEEDBACK_NOT_ALLOWED`(409) |
 | 2026-12-11 | 채민 | 4장 시간표 계산: 자정을 넘는 식전·식후는 24시간 안으로 돌린 시각을 쓰고, 날짜 처리는 2차 회원 일과(REQ-MED-011)에서 정함(#250 리뷰, 담당 섹션 밖이라 민정에게 공유) |
