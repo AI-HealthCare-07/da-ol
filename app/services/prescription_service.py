@@ -49,7 +49,7 @@ from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, 
 from app.models.users import User
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
-from app.services.prescription_query import dose_schedule_status, format_condition_label
+from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
 from app.services.text_rules import has_sure_non_oral_word
 
 # ---------------------------------------------------------------------------
@@ -161,8 +161,8 @@ def _check_counts(drug: DrugIn, errors: _Errors) -> None:
             errors.add("times_per_day", "하루 복용 횟수를 입력해 주세요")
     elif not 1 <= drug.times_per_day <= 4:
         errors.add("times_per_day", "하루 복용 횟수는 1~4회로 입력해 주세요")
-    if not 1 <= drug.total_days <= 365:
-        errors.add("total_days", "복용 일수는 1~365일로 입력해 주세요")
+    if not 1 <= drug.total_days <= MAX_TOTAL_DAYS:
+        errors.add("total_days", f"복용 일수는 1~{MAX_TOTAL_DAYS}일로 입력해 주세요")
 
 
 def _check_dosage(drug: DrugIn, errors: _Errors, *, manual: bool) -> None:

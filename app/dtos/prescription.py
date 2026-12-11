@@ -284,6 +284,7 @@ class PrescriptionListItem(BaseModel):
     ingredient_name: str | None
     has_public_data: bool
     condition_summary: str
+    start_date: date
     remaining_days: int
     is_as_needed: bool
     schedule_status: str | None

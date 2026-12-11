@@ -2,7 +2,7 @@ import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { DoseConditionPicker } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
-import { extraIngredient } from "@/shared/lib/drug";
+import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
 import ScrollTopButton from "./ScrollTopButton";
 
@@ -76,7 +76,7 @@ export default function MedItemPage() {
           {item.dose_per_time.text} · {item.condition_summary}
         </p>
         <p className="text-[15px] text-ink-sub">
-          {item.remaining_days > 0 ? `${item.remaining_days}일 남음` : "복용 끝"} ({item.start_date} ~ {item.end_date})
+          {remainingLabel(item.start_date, item.remaining_days)} ({item.start_date} ~ {item.end_date})
         </p>
         <ul className="mt-3 space-y-1.5">
           {item.doses.map((d) => (

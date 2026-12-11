@@ -1240,9 +1240,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "needs_check_count": 0,
         "guide_status": "generating",
         "items": [
-          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
-          { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
-          { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null }
+          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
+          { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
+          { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "start_date": "2026-11-20", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null }
         ]
       }
     ],
@@ -1256,6 +1256,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 탭 기준은 5-0 '복용 중'입니다. `active`는 복용 중인 약이 하나라도 있는 처방, `ended`는 모든 약이 끝난 처방입니다. `active` 탭의 약 카드에는 끝난 약도 함께 보여 주고 `remaining_days: 0`으로 내려줍니다.
   - 정렬은 처방일(없으면 등록일 `created_at`) 최근 순입니다.
   - `start_date`·`end_date`는 처방 안 약들 중 가장 빠른 시작일·가장 늦은 종료일입니다.
+  - 약 카드의 `start_date`는 그 약의 시작일입니다. 시작일이 오늘보다 뒤면 `remaining_days`가 총 일수라서, 화면은 "○일 남음" 대신 "○월 ○일부터"로 보여 줍니다(C-1·C-2 공통).
   - 헤더 표시: 처방일이 `null`이면 "○월 ○일 등록"으로 보여 줍니다(7-3과 같음). 병원명이 `null`이면 "병원 이름 없음"입니다.
   - `needs_check_count`는 `schedule_status = needs_check`인 약 수입니다. 0보다 크면 헤더에 "복용 조건 확인 필요"를 보여 줍니다.
   - `guide_status`는 복약 가이드 상태(7-1 값)이고, 행이 없으면 `null`입니다. [가이드 보기]는 상태와 상관없이 D-2로 보냅니다.
@@ -2564,6 +2565,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   5. `status = verifying`으로 바꾸고 `verify_guide()`(채민)로 검증합니다. 생활습관은 `text`·`my_situation`만 검사하고 `source_text`는 건너뜁니다.
   6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·30초 초과 → `failed`(`content = NULL`) / 약 단위 실패(`fail_reasons`의 `item_id`가 `null`)·검증 함수 오류(`VerifyError`)·문장 대체 중 오류 → `failed`(`content = NULL`)
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
+    - 복약 가이드는 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 30초 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
 - 비고:
   - 1차 실행 방식: `start_guide_generation(db, prescription_id, background_tasks)`로 인자를 받아 FastAPI `BackgroundTasks`로 돌립니다(민정님 질문 ①안). `asyncio.create_task()`(②안)는 트랜잭션 커밋 전에 작업이 시작돼 가이드 행을 못 읽을 수 있어서 쓰지 않습니다. 그래서 `create_prescription()`도 `background_tasks`를 받아 자기 `db` 세션과 함께 넘겨 주세요(OCR 확정·직접 입력 두 API 모두). 가이드 행은 넘겨받은 `db`로 만듭니다. `start_guide_generation()`은 커밋하지 않고, 커밋은 `create_prescription()`을 부른 API(`POST /prescriptions`, `POST /scans/{scan_id}/confirm`)가 합니다(4장과 같음). 2차에 `ai_worker`로 옮길 때 같은 `run_guide_generation(guide_id)`를 그대로 부릅니다(백엔드 전달사항 2-3).
@@ -2575,6 +2577,61 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v1`, `guide_lifestyle_v1`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
 
 <!-- 유정 END -->
+
+---
+
+## 7-A. 내 화단 (2차)
+
+<!-- 채민 START -->
+
+담당: 채민(날짜 칸·순응도, REQ-MED-006) · 재경(연속 기록 칸 추가 예정, REQ-MED-018·019) · 관련 화면: A-3 · 관련 테이블: `intake_logs`, `daily_flowers`
+
+> 12/11 채민 제안, 재경 동의(#249 리뷰). 순응도를 보여 줄 복약 통계(MED-021)가 12/9 회의에서 3차로 내려가, 화단 위쪽에 7일·30일 순응도를 함께 보여 줍니다. 연속 기록(`streak`)·포인트(`point_balance`)는 각 담당이 이 응답에 칸을 더합니다.
+
+### [GET] /api/v1/gardens/me
+- 설명: 이번 달 화단의 날짜 칸(꽃·빈 흙·빈 칸)과 어제까지 최근 7일·30일 복약 순응도를 돌려줍니다.
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-MED-006, REQ-MED-019
+- 관련 화면: A-3 내 화단
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`(읽기)
+- Path / Query: 없음. 항상 이번 달(KST). 지난달 화단(화단 앨범, MED-020)은 3차
+- Request Body: 없음
+- Response Body (200):
+
+  ```json
+  {
+    "month": "2026-12",
+    "today": "2026-12-11",
+    "days": [
+      { "date": "2026-12-01", "state": "flower" },
+      { "date": "2026-12-03", "state": "soil" },
+      { "date": "2026-12-11", "state": "empty" }
+    ],
+    "adherence": {
+      "last_7_days": { "percent": 86, "taken_count": 6, "scheduled_count": 7 },
+      "last_30_days": { "percent": 80, "taken_count": 8, "scheduled_count": 10 }
+    }
+  }
+  ```
+  - `days`: 이번 달 1일 ~ 말일 전부. 달력 앞뒤 빈칸(요일 맞추기)은 화면이 그립니다.
+  - `state`
+
+    | 조건 | state |
+    | --- | --- |
+    | 그날 `daily_flowers` 행이 있음 | `flower` |
+    | 오늘보다 앞선 날, 꽃 없음, 그날 필요시 약이 아닌 기록이 1건 이상 | `soil` (빈 흙) |
+    | 그 밖: 기록 없는 날, 오늘(아직 안 끝남), 미래 | `empty` (빈 칸) |
+  - `adherence`: 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100
+    - 기간: 어제까지 7일(오늘−7 ~ 오늘−1), 30일(오늘−30 ~ 오늘−1). 오늘은 아직 안 끝나서 뺍니다.
+    - 필요시 약 기록(`is_as_needed = true`)은 셈에서 뺍니다(홈 일주일 줄과 같은 기준).
+    - `percent`는 0.5에서 올림한 정수. 한 번이라도 놓쳤으면 올림으로 100이 되지 않게 최대 99(예: 209/210 → 99). 예정이 0건이면 `null` → 화면은 "기록이 없어요"
+- 에러: 1장 공통(401, 403 `PROFILE_REQUIRED`)만
+- 비고:
+  - 조회만 합니다. 지난날 `pending`은 안 먹은 것으로 세지만 `missed`로 바꾸지 않습니다(바꾸는 것은 4장 `GET /intakes`).
+  - 쿼리: 날짜별 집계 한 번(어제까지) + 꽃 조회 한 번. 조회만 해서 트랜잭션 없이 읽습니다. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
+  - 화면 문구는 숫자와 "기록이 없어요"만 씁니다. 복용을 다그치거나 권하는 문장은 넣지 않습니다.
+
+<!-- 채민 END -->
 
 ---
 
@@ -2693,3 +2750,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-10 | 설아 | 5장 약 상세 `drug_info`: 허가정보 약은 `precautions`의 '이상반응·부작용' 문단을 `side_effects`로 옮기고 `precautions`에서 뺌(복약 가이드와 같은 문단 규칙, 3,000자 제한 없음, 12/3 회의 안건 6, #171 후속) |
 | 2026-12-10 | 유정 | 7-1 `how_to_take`에 `as_needed` 추가: 필요시 약 여부, 조회 때 확정 처방의 `is_as_needed` 그대로 사용(12/09 회의 안건 5) |
 | 2026-12-10 | 설아 | 6-4에 `has_non_oral_hint_word()` 추가. 가이드 `NOT_ORAL_IN_NAME`과 drugs 만들기의 확실한 말 정규식을 `text_rules.py`의 `NOT_ORAL_NAME_SURE`·`NOT_ORAL_NAME_HINT`로 모음(12/3 회의 안건 7, 유정·채민 리뷰) |
+| 2026-12-10 | 설아 | 5장 `GET /prescriptions?tab=` 약 카드에 `start_date` 추가. 시작 전인 약은 `remaining_days`가 총 일수라 화면이 "○월 ○일부터"로 보여 줌(#157 민정 리뷰) |
+| 2026-12-10 | 유정 | 7-7 검증 호출: 복약 가이드에 `load_drug_names()` 결과를 `drug_names`로 넘김(30초 제한 안에서 조회, DB 오류 시 `failed`, #224 리뷰) |
+| 2026-12-11 | 채민 | 7-A `GET /gardens/me` 추가(REQ-MED-006): 이번 달 날짜 칸(`flower`·`soil`·`empty`)과 어제까지 7일·30일 순응도. 복약 통계(MED-021) 3차로 순응도를 화단 위쪽에 표시(채민 제안, 재경 확인 대기) |
+| 2026-12-11 | 채민 | 7-A 순응도: 놓친 회차가 있으면 최대 99, 응답 예시 숫자를 7일·30일이 서로 맞게 고침(#249 리뷰) |
+| 2026-12-11 | 채민 | 7-A 인용문을 재경 동의로 정리, REQ-MED-006 본문 반영(재경 동의, #249 리뷰). 응답 예시 빈 흙 날짜를 목 데이터와 맞춤 |
