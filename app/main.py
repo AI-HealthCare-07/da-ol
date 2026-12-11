@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import ORJSONResponse
 
-from app.apis.v1 import v1_routers
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import initialize_tortoise
 from app.core.exceptions import register_exception_handlers
@@ -16,6 +15,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
