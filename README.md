@@ -177,7 +177,11 @@ docker compose up -d --build
 # FastAPI 서버
 uv run uvicorn app.main:app --reload
 
-# AI Worker
+# 워커 + Redis (가이드 생성은 워커가 함. 안 띄우면 가이드가 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# arq가 Windows에 없는 신호를 써서 워커는 Docker로 띄웁니다. 앱 코드를 바꾸면 docker compose restart worker
+docker compose up -d redis worker
+
+# (템플릿) AI Worker
 uv run python -m ai_worker.main
 
 # 정리 작업 (10분마다 3시간 지난 처방전 원본 삭제. compose에서는 cleanup 서비스)

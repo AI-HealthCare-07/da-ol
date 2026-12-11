@@ -9,17 +9,24 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 
+from app.apis.v1.chat_routers import get_chat_quota_checker
 from app.dependencies.security import get_request_user
 from app.main import app
 from app.models.users import User
+
+
+async def _allow_quota(_user_id: int) -> int:
+    return 50
 
 
 @pytest.fixture(autouse=True)
 def logged_in():
     """로그인한 것처럼: 진짜 토큰 대신 가짜 회원을 돌려주게 바꿔 두고, 테스트가 끝나면 되돌립니다."""
     app.dependency_overrides[get_request_user] = lambda: User(id=1)
+    app.dependency_overrides[get_chat_quota_checker] = lambda: _allow_quota
     yield
     app.dependency_overrides.pop(get_request_user, None)
+    app.dependency_overrides.pop(get_chat_quota_checker, None)
 
 
 def parse_sse(text: str) -> list[tuple[str, dict]]:
