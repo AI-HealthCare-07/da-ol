@@ -69,6 +69,13 @@ class TestPrescriptionList(TestCase):
         assert celebrex.remaining_days == 3  # 11/30 - 11/28 + 1
         assert tylenol.remaining_days == 0  # 11/26에 끝남
 
+    async def test_item_start_date_for_not_started_drug(self):
+        """시작 전인 약은 remaining_days가 총 일수라서, 화면이 "○월 ○일부터"로 보이도록 약 카드에 start_date를 내려줌."""
+        result = await list_prescriptions(self.user.id, tab="active", today=date(2026, 11, 19))
+
+        case03 = next(p for p in result.items if p.prescription_id == self.case03.id)
+        assert [i.start_date for i in case03.items] == [date(2026, 11, 20), date(2026, 11, 20)]
+
     async def test_sorted_by_prescribed_date(self):
         """처방일이 늦은 Case 06(11/24)이 Case 01·03(11/20)보다 먼저."""
         result = await list_prescriptions(self.user.id, tab="active", today=date(2026, 11, 25))
@@ -127,6 +134,7 @@ class TestPrescriptionList(TestCase):
             "ingredient_name",
             "has_public_data",
             "condition_summary",
+            "start_date",
             "remaining_days",
             "is_as_needed",
             "schedule_status",
