@@ -92,12 +92,15 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 
 ## 6. 확인 명령 (설치·서버 실행은 README.md)
 
-- 처음이면 README 3장대로 의존성부터 설치해요. 백엔드 테스트에는 `uv sync --group app`이면 충분해요(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
-- `run_test.sh`는 DB 컨테이너가 켜져 있어야 테스트를 돌려요. 먼저 `docker compose up -d db`를 실행해 주세요(꺼져 있으면 테스트를 건너뛰고 끝나요).
+- 처음이면 README 3장대로 의존성과 훅을 설치합니다. 백엔드 테스트에는 `uv sync --group app`이면 충분합니다(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
+- **훅이 검사를 강제합니다(`.pre-commit-config.yaml`).** 커밋하면 Ruff와 (`frontend/`가 바뀌면) `tsc`·ESLint, 푸시하면 백엔드 pytest가 돌고, 통과하지 못하면 막힙니다. 사람이 시키지 않는 한 `--no-verify`로 건너뛰지 않습니다.
+- 푸시와 `run_test.sh`는 DB 컨테이너가 꺼져 있으면 실패합니다. 먼저 `docker compose up -d db`를 실행합니다.
 
 ```bash
 ./scripts/ci/run_test.sh              # 테스트
 ./scripts/ci/code_formatting.sh       # Ruff 자동 수정 + 포맷 (CI: ruff check, ruff format --check)
+npm --prefix frontend run typecheck   # 프론트 타입 검사
+npm --prefix frontend run lint        # 프론트 ESLint
 cd frontend && npm run dev            # 프론트 (VITE_USE_MOCK=true면 백엔드 없이 확인)
 ```
 
