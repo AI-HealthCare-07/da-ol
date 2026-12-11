@@ -591,7 +591,8 @@ const base = "tap rounded-xl border-[1.5px] border-line bg-white px-3 text-lg ou
 const chip = (on: boolean) => `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
 
 // 입력 최소화(REQ-NFR-016): 자주 쓰는 값은 버튼으로 고르고, 드문 값만 [직접 입력]으로 받습니다
-const DAY_PRESETS = [3, 5, 7, 14, 30, 60, 90].map((n) => ({ value: n, label: `${n}일` }));
+// 28·56·84일: 만성질환 4주 단위 처방이 많아서 함께 둠
+const DAY_PRESETS = [3, 5, 7, 14, 28, 30, 56, 60, 84, 90].map((n) => ({ value: n, label: `${n}일` }));
 const OFFSET_PRESETS = [
   { value: 0, label: "바로" },
   { value: 30, label: "30분" },
