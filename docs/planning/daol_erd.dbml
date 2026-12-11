@@ -25,6 +25,8 @@
 //       + 11/27 추가: medical_documents.step·masked_lines (채민 요청, 마이그레이션 2_scan_step_masked_lines)
 //       + 12/9 결정: 파트너 미복용 알림(NOTI-006)·포인트(MED-022)·꽃 상점(MED-023) 3차 → 2차,
 //         투여 주기(MED-025)·근거 출처(VERI-003)·통계(MED-021) 2차 → 3차. 표시와 헤더 색만 바꿈 (12/9 회의록 안건 3)
+//       + 12/11: 꽃 상점·포인트 칸(flower_types 가격·계절·해금·칸 수, daily_flowers.flower_type_id·points_awarded,
+//         garden_profiles.next_flower_type_id) 표시도 [3차] → [2차]. 1·2차 ERD daol_erd_phase2.dbml 추가
 // dbdiagram.io 에 그대로 붙여넣어 사용 / DB: PostgreSQL 가정
 //
 // 헤더 색상 = 구현 단계 (결정 사항 5-1)
@@ -742,11 +744,11 @@ Table flower_types [headercolor: #F97316] {
   name varchar(50) [not null]
   image_path varchar(500) [not null, note: '꽃 SVG (다올 로고 새싹 기반)']
   is_default boolean [not null, default: false, note: '기본 꽃 표시']
-  price_points int [note: '[3차] 상점 가격 (예: 100P). 기본 꽃은 NULL']
-  available_from date [note: '[3차] 계절 한정 시작일']
-  available_to date [note: '[3차] 계절 한정 종료일']
-  unlock_streak_days int [note: '[3차] 해금 조건 (예: 연속 기록 7일)']
-  size_cells int [not null, default: 1, note: '[3차] 특별 상품이 차지하는 꾸미기 공간 칸 수 (소나무 분재 10칸)']
+  price_points int [note: '[2차] 상점 가격 (예: 100P). 기본 꽃은 NULL']
+  available_from date [note: '[2차] 계절 한정 시작일']
+  available_to date [note: '[2차] 계절 한정 종료일']
+  unlock_streak_days int [note: '[2차] 해금 조건 (예: 연속 기록 7일)']
+  size_cells int [not null, default: 1, note: '[2차] 특별 상품이 차지하는 꾸미기 공간 칸 수 (소나무 분재 10칸)']
   Note: '[2차] MED-023 꽃 상점과 함께 도입 (11/20 축소안). 1차는 기본 꽃 1종만 쓰므로 테이블 없이 daily_flowers.flower_type_id = NULL 로 표현. 사전 적재 (데모데이: 꽃 3~4종 + 특별 상품 1종)'
 }
 
@@ -754,9 +756,9 @@ Table daily_flowers [headercolor: #3B82F6] {
   id bigint [pk, increment]
   user_id bigint [not null, ref: > users.id]
   log_date date [not null, note: '일과 기준 하루 (intake_logs.log_date 와 같은 기준)']
-  flower_type_id bigint [ref: >? flower_types.id, note: '[3차] 핀 꽃 종류. 1차는 항상 NULL = 기본 꽃']
+  flower_type_id bigint [ref: >? flower_types.id, note: '[2차] 핀 꽃 종류 (MED-023). 1차는 항상 NULL = 기본 꽃']
   is_rest_day boolean [not null, default: false, note: '[3차] 쉼표로 지킨 날 (꽃·포인트 없음, 연속 기록 유지). 쉼표 날은 꽃이 없으므로 화면에서 is_rest_day 로 구분']
-  points_awarded int [not null, default: 0, note: '[3차] 5P. 지난 날짜 수정으로 완료되면 0. 1차는 0']
+  points_awarded int [not null, default: 0, note: '[2차] 5P (MED-022). 지난 날짜 수정으로 완료되면 0. 1차는 0']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
@@ -769,7 +771,7 @@ Table garden_profiles [headercolor: #F97316] {
   user_id bigint [pk, ref: - users.id]
   longest_streak int [not null, default: 0, note: '[2차] 최장 연속 기록 (MED-018, 통계 표시)']
   point_balance int [not null, default: 0, note: '[2차] 현재 포인트 (MED-022)']
-  next_flower_type_id bigint [ref: >? flower_types.id, note: "[3차] '다음에 키울 꽃'. NULL이면 기본 꽃"]
+  next_flower_type_id bigint [ref: >? flower_types.id, note: "[2차] '다음에 키울 꽃' (MED-023). NULL이면 기본 꽃"]
   rest_token_week date [note: '[3차] 쉼표를 쓴 주의 월요일. 이번 주 월요일과 같으면 이미 사용 (MED-024)']
   updated_at timestamptz [not null, default: `now()`]
   Note: '회원당 1개. 화단 상단 표시값'
