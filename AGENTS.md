@@ -23,7 +23,9 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 | 화면 번호(A~F)와 구성 | [`docs/planning/daol_wireframe.md`](docs/planning/daol_wireframe.md) |
 | API 모양·에러 코드·담당 | [`docs/planning/daol_API_명세서.md`](docs/planning/daol_API_명세서.md) |
 | DB 테이블 (1차 구현 기준) | [`docs/planning/daol_erd_phase1.dbml`](docs/planning/daol_erd_phase1.dbml) |
+| DB 테이블 (1·2차 구현 기준) | [`docs/planning/daol_erd_phase2.dbml`](docs/planning/daol_erd_phase2.dbml) |
 | DB 테이블 (1·2·3차 전체) | [`docs/planning/daol_erd.dbml`](docs/planning/daol_erd.dbml) |
+| 2차 기능 담당·2차 DB 변경 | [`docs/planning/daol_2차_담당.md`](docs/planning/daol_2차_담당.md) |
 | 결정이 내려진 맥락 | [`docs/meetings/`](docs/meetings/), [`docs/mentoring/`](docs/mentoring/) |
 | 팀 협업 규칙 (브랜치·커밋·PR·리뷰) | [`docs/team_rules.md`](docs/team_rules.md) |
 | 코드 리뷰용 컨벤션 (백엔드·프론트) | [`docs/be-code-convention.md`](docs/be-code-convention.md), [`docs/fe-code-convention.md`](docs/fe-code-convention.md) |
@@ -60,15 +62,16 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 | 바뀐 것 | 함께 고칠 문서 |
 | --- | --- |
 | API 주소·요청·응답·에러 코드 | `daol_API_명세서.md` (+ 9장 변경 이력) |
-| DB 테이블·칸 (1차) | `daol_erd_phase1.dbml` **과** `daol_erd.dbml` **둘 다** + 마이그레이션 |
-| DB 테이블·칸 (2·3차) | `daol_erd.dbml`만 + 마이그레이션 |
+| DB 테이블·칸 (1차) | `daol_erd_phase1.dbml`·`daol_erd_phase2.dbml`·`daol_erd.dbml` **세 개 모두** + 마이그레이션 |
+| DB 테이블·칸 (2차) | `daol_erd_phase2.dbml` **과** `daol_erd.dbml` **둘 다** + 마이그레이션 |
+| DB 테이블·칸 (3차) | `daol_erd.dbml`만 + 마이그레이션 |
 | 구조·기술 선택 (서버 구성, 저장소, 인증, 배포 등) | `ARCHITECTURE.md`의 결정 기록 |
 | 요구사항 내용·예외·비고 | `requirements.md` (+ 비고 한 줄, 맨 아래 변경 이력) |
 | 기능 범위·타겟 | `PRD.md` |
 | 실행·설치 방법 | `README.md` |
 | 작업 방식·팀 규칙 결정 (AI가 지킬 규칙 포함) | `AGENTS.md` (9장) |
 
-전체 ERD(`daol_erd.dbml`)에서 2·3차 테이블·칸·enum 값은 `[2차]`·`[3차]`로 표시하고, 2·3차 기능은 전체 ERD를 기준으로 마이그레이션을 추가합니다.
+전체 ERD(`daol_erd.dbml`)에서 2·3차 테이블·칸·enum 값은 `[2차]`·`[3차]`로 표시합니다. 2차 기능은 1·2차 ERD(`daol_erd_phase2.dbml`), 3차 기능은 전체 ERD를 기준으로 마이그레이션을 추가합니다. 구현 단계가 바뀌면(예: 12/9 2·3차 조정) 세 ERD의 표시와 포함 여부를 같이 맞춥니다.
 
 ### 요구사항을 AI가 고칠 때
 
@@ -105,12 +108,15 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 
 ## 6. 확인 명령 (설치·서버 실행은 README.md)
 
-- 처음이면 README 3장대로 의존성부터 설치해요. 백엔드 테스트에는 `uv sync --group app`이면 충분해요(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
-- `run_test.sh`는 DB 컨테이너가 켜져 있어야 테스트를 돌려요. 먼저 `docker compose up -d db`를 실행해 주세요(꺼져 있으면 테스트를 건너뛰고 끝나요).
+- 처음이면 README 3장대로 의존성과 훅을 설치합니다. 백엔드 테스트에는 `uv sync --group app`이면 충분합니다(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
+- **훅이 검사를 강제합니다(`.pre-commit-config.yaml`).** 커밋하면 Ruff와 (`frontend/`가 바뀌면) `tsc`·ESLint, 푸시하면 백엔드 pytest가 돌고, 통과하지 못하면 막힙니다. 사람이 시키지 않는 한 `--no-verify`로 건너뛰지 않습니다.
+- 푸시와 `run_test.sh`는 DB 컨테이너가 꺼져 있으면 실패합니다. 먼저 `docker compose up -d db`를 실행합니다.
 
 ```bash
 ./scripts/ci/run_test.sh              # 테스트
 ./scripts/ci/code_formatting.sh       # Ruff 자동 수정 + 포맷 (CI: ruff check, ruff format --check)
+npm --prefix frontend run typecheck   # 프론트 타입 검사
+npm --prefix frontend run lint        # 프론트 ESLint
 cd frontend && npm run dev            # 프론트 (VITE_USE_MOCK=true면 백엔드 없이 확인)
 ```
 

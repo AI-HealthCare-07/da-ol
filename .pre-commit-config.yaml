@@ -1,0 +1,48 @@
+# 통과하지 못하면 커밋·푸시가 막힘. CI(.github/workflows/checks.yml)와 같은 검사를 로컬에서 먼저 돌림
+# 설치 (한 줄씩, Windows PowerShell 5.1은 && 안 됨): uv sync --group app --frozen / npm --prefix frontend ci / uv run pre-commit install
+# 버전은 uv.lock, frontend/package-lock.json을 그대로 써서 CI와 같은 결과가 나옴
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: local
+    hooks:
+      # 커밋: 몇 초 안에 끝나는 검사만
+      - id: ruff-check
+        name: ruff check (자동 수정)
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+        stages: [pre-commit]
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+        stages: [pre-commit]
+
+      - id: frontend-typecheck
+        name: frontend tsc
+        entry: npm --prefix frontend run typecheck
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: frontend-lint
+        name: frontend eslint
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+        stages: [pre-commit]
+
+      # 푸시: 백엔드 테스트 (DB 컨테이너 필요)
+      - id: backend-test
+        name: backend pytest
+        entry: uv run --group app python -m scripts.ci.pre_push_test
+        language: system
+        # .py 말고도 테스트 결과를 바꾸는 것: 의존성 잠금, app/ 안의 프롬프트·JSON 등
+        files: (\.py$|^(app|ai_worker)/|^(pyproject\.toml|uv\.lock)$)
+        pass_filenames: false
+        stages: [pre-push]

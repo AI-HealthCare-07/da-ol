@@ -202,6 +202,43 @@ class ScanRepositoryTest(TestCase):
         assert (await self.repo.get(doc.scan_id)).parsed_result == {"drugs": [1]}
         assert await self.repo.load_masked_lines(doc.scan_id) == []
 
+    async def test_plain_ocr_text_blocked_and_encrypted(self):
+        # document_pages.ocr_text는 지금 저장하지 않지만(#125), 평문이 들어오면 시작 확인이 막고 변환 스크립트가 암호화
+        # 오래된 행(1페이지)은 평문, 최신 행(2페이지)은 암호문 → 최신 행만 보면 못 잡는 경우 (#252 리뷰)
+        doc = await self.create(pages=2)
+        await DocumentPage.filter(document_id=doc.scan_id, page_no=1).update(ocr_text="[이름] 가상정 1정")
+        await DocumentPage.filter(document_id=doc.scan_id, page_no=2).update(
+            ocr_text=crypto.encrypt_text("[이름] 다올정 1정")
+        )
+        with pytest.raises(DecryptionError, match="encrypt_scan_rows"):
+            await check_stored_rows_readable()
+
+        assert await encrypt_plain_rows() == 1
+        assert await encrypt_plain_rows() == 0  # 이미 암호화된 값은 건너뜀
+        await check_stored_rows_readable()
+        raw = (await DocumentPage.get(document_id=doc.scan_id, page_no=1)).ocr_text
+        assert raw.startswith("v1:") and "가상정" not in raw
+        assert crypto.decrypt_text(raw) == "[이름] 가상정 1정"
+        latest = (await DocumentPage.get(document_id=doc.scan_id, page_no=2)).ocr_text
+        assert crypto.decrypt_text(latest) == "[이름] 다올정 1정"  # 이미 암호문이던 행은 그대로
+
+    async def test_old_plain_document_blocked_under_newer_encrypted(self):
+        # 오래된 문서는 평문 parsed_result·masked_lines, 새 문서는 finish_ocr_done()으로 암호화 (#252 리뷰)
+        old = await self.create()
+        await MedicalDocument.filter(id=old.scan_id).update(
+            status=DocumentStatus.OCR_DONE, parsed_result='{"drugs": []}', masked_lines="[]"
+        )
+        new = await self.create()
+        await self.repo.save_masked_lines(new.scan_id, [])
+        await self.repo.finish_ocr_done(new.scan_id, {"drugs": [1]})
+        with pytest.raises(DecryptionError, match="encrypt_scan_rows"):
+            await check_stored_rows_readable()
+
+        assert await encrypt_plain_rows() == 1
+        await check_stored_rows_readable()
+        assert (await self.repo.get(old.scan_id)).parsed_result == {"drugs": []}
+        assert (await self.repo.get(new.scan_id)).parsed_result == {"drugs": [1]}
+
     async def test_page_images_in_order_and_skip_deleted(self):
         doc = await self.create(pages=3)
         self.files = {"scans/1.png": b"one", "scans/2.png": b"two", "scans/3.png": b"three"}

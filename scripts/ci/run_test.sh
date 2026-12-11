@@ -40,7 +40,9 @@ if [ "$HAS_TESTS" = true ]; then
       exit 1
     fi
   else
-    echo "${COLOR_RED} PostgreSQL Docker Container Not Found. Run docker compose up db.${COLOR_NC}"
+    echo "${COLOR_RED}✖ PostgreSQL Docker Container Not Found. Run docker compose up -d db.${COLOR_NC}"
+    # 건너뛰고 성공으로 끝나면 테스트를 안 돌린 걸 모르고 넘어가서, 실패로 끝냄
+    exit 1
   fi
 else
   echo "${COLOR_BLUE}No tests found. Skipping tests.${COLOR_NC}"

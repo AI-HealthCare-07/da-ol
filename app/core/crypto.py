@@ -1,6 +1,7 @@
 """DB에 저장하는 민감 정보 암호화 (NFR-004, ERD 공통 규칙 '암호화 표시 컬럼은 AES-256').
 
-어디에 쓰나: ERD에 '암호화'로 표시된 text 칸. 지금은 medical_documents.parsed_result·masked_lines(#104)이고,
+어디에 쓰나: ERD에 '암호화'로 표시된 text 칸. 지금은 medical_documents.parsed_result·masked_lines(#104)이고
+(document_pages.ocr_text는 저장하지 않고 평문만 막음, #125),
 건강 프로필(allergies, condition_text)·챗봇 질문(chat_messages.content)도 같은 함수를 쓰면 됩니다.
 
 방식
