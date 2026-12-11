@@ -4,9 +4,20 @@ intake_logs·daily_flowers를 읽기만 합니다(새 테이블 없음, 상태 �
 """
 
 import calendar
-from datetime import date
+from datetime import date, datetime, timedelta
 
-from app.dtos.garden import AdherenceWindow, DayState
+from tortoise.backends.base.client import BaseDBAsyncClient
+from tortoise.functions import Count
+from tortoise.expressions import Q
+
+from app.core import config
+from app.dtos.garden import Adherence, AdherenceWindow, DayState, GardenDay, GardenResponse
+from app.models.enums import IntakeStatus
+from app.models.garden import DailyFlower
+from app.models.intake import IntakeLog
+
+WINDOW_7 = 7
+WINDOW_30 = 30
 
 
 def month_days(today: date) -> list[date]:
@@ -29,3 +40,44 @@ def adherence_window(taken: int, scheduled: int) -> AdherenceWindow:
     percent = None if scheduled == 0 else (taken * 200 + scheduled) // (scheduled * 2)
     return AdherenceWindow(percent=percent, taken_count=taken, scheduled_count=scheduled)
 
+
+
+async def get_garden(conn: BaseDBAsyncClient, user_id: int, *, now: datetime | None = None) -> GardenResponse:
+    """이번 달 날짜 칸 + 어제까지 7일·30일 순응도. 쿼리는 날짜별 집계 한 번 + 꽃 조회 한 번.
+
+    - 필요시 약 기록(is_as_needed)은 빼고 셉니다(홈 _week와 같은 기준).
+    - 지난날 pending은 안 먹은 것으로 세지만 missed로 바꾸지 않습니다(조회만).
+    - now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
+    """
+    now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+    today = now.date()
+    days = month_days(today)
+    start = min(days[0], today - timedelta(days=WINDOW_30))
+
+    rows = await (
+        IntakeLog.filter(user_id=user_id, log_date__gte=start, log_date__lte=days[-1], is_as_needed=False)
+        .using_db(conn)
+        .annotate(total=Count("id"), done=Count("id", _filter=Q(status=IntakeStatus.TAKEN)))
+        .group_by("log_date")
+        .values("log_date", "total", "done")
+    )
+    counts: dict[date, tuple[int, int]] = {row["log_date"]: (row["done"], row["total"]) for row in rows}
+    bloomed = set(
+        await DailyFlower.filter(user_id=user_id, log_date__gte=days[0], log_date__lte=days[-1])
+        .using_db(conn)
+        .values_list("log_date", flat=True)
+    )
+
+    def window(size: int) -> AdherenceWindow:
+        picked = [counts.get(today - timedelta(days=i), (0, 0)) for i in range(1, size + 1)]
+        return adherence_window(sum(done for done, _ in picked), sum(total for _, total in picked))
+
+    return GardenResponse(
+        month=today.strftime("%Y-%m"),
+        today=today,
+        days=[
+            GardenDay(date=d, state=day_state(d, today, bloomed=d in bloomed, has_scheduled=counts.get(d, (0, 0))[1] > 0))
+            for d in days
+        ],
+        adherence=Adherence(last_7_days=window(WINDOW_7), last_30_days=window(WINDOW_30)),
+    )
