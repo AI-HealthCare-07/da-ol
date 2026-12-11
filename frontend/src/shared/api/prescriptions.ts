@@ -94,6 +94,7 @@ export interface PrescriptionListItem {
   ingredient_name: string | null; // 공공데이터에 없는 약은 null
   has_public_data: boolean;
   condition_summary: string; // 서버가 만든 문구 그대로 표시 (예: "1일 3회 식후 30분")
+  start_date: string; // 이 약의 시작일. 오늘보다 뒤면 "○월 ○일부터"로 표시
   remaining_days: number; // 끝난 약은 0, 시작 전이면 총 일수
   is_as_needed: boolean;
   schedule_status: "ok" | "needs_check" | null; // 필요시 약은 시간표가 없어서 null
