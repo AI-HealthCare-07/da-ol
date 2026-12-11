@@ -5,6 +5,8 @@
   조건부 UPDATE라서, 그사이 회원이 취소(expired)하거나 시간 초과로 바뀐 문서를 덮어쓰지 않습니다.
 - parsed_result·masked_lines는 마스킹한 JSON을 AES-256으로 암호화해 저장합니다(NFR-004, #104).
   암호화·복호화는 _encode/_decode 두 곳에서만 합니다(app/core/crypto.py). DB에서 직접 보면 "v1:..." 글자만 보여요.
+- document_pages.ocr_text(ERD '암호화' 칸)는 지금 저장하지 않습니다. 같은 내용은 masked_lines에 있고 확정·만료 때
+  비워지기 때문입니다(#125). 혹시 평문이 들어오면 앱 시작 확인이 막고 encrypt_plain_rows가 암호화합니다.
 - 시각은 tortoise.timezone.now()와 같은 기준으로 넘겨 주세요(Deps.now).
 """
 
@@ -19,7 +21,7 @@ from typing import Any
 from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
-from app.core.crypto import decrypt_json, encrypt_json, encrypt_text, is_encrypted
+from app.core.crypto import TOKEN_PREFIX, decrypt_json, decrypt_text, encrypt_json, encrypt_text, is_encrypted
 from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
@@ -65,12 +67,21 @@ async def check_stored_rows_readable() -> None:
         row = await MedicalDocument.filter(**{f"{name}__isnull": False}).order_by("-id").first().values(name)
         if row is not None:
             _decode(row[name])
+    # ocr_text(#125): 평문 행이 하나라도 있으면 막고, 최신 행으로 키를 확인. 지금은 저장하지 않아 보통 행이 없음
+    pages = DocumentPage.filter(ocr_text__isnull=False)
+    plain = await pages.exclude(ocr_text__startswith=TOKEN_PREFIX).first().values_list("ocr_text", flat=True)
+    latest = await pages.order_by("-id").first().values_list("ocr_text", flat=True)
+    for text in (plain, latest):
+        if text is not None:
+            decrypt_text(text)
 
 
 async def encrypt_plain_rows() -> int:
-    """암호화 전에 평문 JSON으로 저장된 parsed_result·masked_lines를 암호화합니다(#104). 바꾼 행 수를 돌려줌.
+    """평문으로 저장된 parsed_result·masked_lines(#104)와 document_pages.ocr_text(#125)를 암호화합니다.
+    바꾼 행 수(문서 + 페이지)를 돌려줌.
 
-    이미 암호화된 값("v1:")은 건너뛰므로 여러 번 실행해도 됩니다. 평문은 JSON인지 확인한 뒤 글자 그대로 암호화합니다.
+    이미 암호화된 값("v1:")은 건너뛰므로 여러 번 실행해도 됩니다. parsed_result·masked_lines는 JSON인지 확인한 뒤,
+    ocr_text는 글자 그대로 암호화합니다.
     """
     changed = 0
     q = Q(parsed_result__isnull=False) | Q(masked_lines__isnull=False)
@@ -84,6 +95,10 @@ async def encrypt_plain_rows() -> int:
         if updates:
             await MedicalDocument.filter(id=doc.id).update(**updates)
             changed += 1
+    plain_pages = DocumentPage.filter(ocr_text__isnull=False).exclude(ocr_text__startswith=TOKEN_PREFIX)
+    for page_id, text in await plain_pages.values_list("id", "ocr_text"):
+        await DocumentPage.filter(id=page_id).update(ocr_text=encrypt_text(text))
+        changed += 1
     return changed
 
 

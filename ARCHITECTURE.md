@@ -164,7 +164,7 @@ flowchart LR
   - 비용: 사진을 픽셀로 풀어 다시 압축하므로 `POST /scans` 요청 안에서 아이폰 원본 1장에 약 0.3초, 약 +190 MiB를 씁니다. 업로드는 스레드에서 돌아 동시 요청 수만큼 겹쳐서(동시 5개 +936 MiB), **프로세스 안에서 한 번에 1장만** 다시 저장하고 `app/Dockerfile`에 `MALLOC_ARENA_MAX=2`를 둡니다. 그러면 동시 요청 수와 상관없이 프로세스당 최대 약 +375 MiB이고, 동시 요청은 차례로 처리됩니다(동시 10개면 약 3.6초, `docs/memory_measurement.md` 3-5).
   - JPEG 주석(COM)은 Pillow가 원본 것을 다시 쓰므로 `comment=b""`로 따로 지웁니다.
 - **알려진 한계**: `User.name`이 NULL인 회원(추가 정보 입력 전)이나 회원과 다른 이름(가족 처방), OCR이 잘못 읽은 이름(`김다울`)은 이름표가 없으면 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
-- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
+- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), `document_pages.ocr_text`는 같은 내용이 `masked_lines`에 있어 저장하지 않되 평문이 있으면 앱 시작 확인이 막고 `scripts/encrypt_scan_rows.py`가 암호화합니다(#125). 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
 
 ### D9. DB 마이그레이션
@@ -241,3 +241,4 @@ flowchart LR
 | 2026-12-09 | D8에 사진 EXIF 지우기 결정(세운 뒤 다시 저장, ICC 유지, 해시는 원본 기준) 반영(#201) |
 | 2026-12-10 | D11에 시드니 리전을 쓰는 이유, 7장에 예상 질문 한 줄 추가 (12/9 회의 안건 1) |
 | 2026-12-10 | D11에 팀 밖 가입자 정보의 호주 보관을 국외 이전으로 안내한다는 내용 추가 (#234 리뷰) |
+| 2026-12-11 | D8에 `document_pages.ocr_text`는 저장하지 않고 평문만 막는다는 내용 추가 (#125) |

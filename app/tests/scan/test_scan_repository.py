@@ -202,6 +202,21 @@ class ScanRepositoryTest(TestCase):
         assert (await self.repo.get(doc.scan_id)).parsed_result == {"drugs": [1]}
         assert await self.repo.load_masked_lines(doc.scan_id) == []
 
+    async def test_plain_ocr_text_blocked_and_encrypted(self):
+        # document_pages.ocr_text는 지금 저장하지 않지만(#125), 평문이 들어오면 시작 확인이 막고 변환 스크립트가 암호화
+        doc = await self.create(pages=2)
+        await DocumentPage.filter(document_id=doc.scan_id, page_no=2).update(ocr_text="[이름] 가상정 1정")
+        with pytest.raises(DecryptionError, match="encrypt_scan_rows"):
+            await check_stored_rows_readable()
+
+        assert await encrypt_plain_rows() == 1
+        assert await encrypt_plain_rows() == 0  # 이미 암호화된 값은 건너뜀
+        await check_stored_rows_readable()
+        raw = (await DocumentPage.get(document_id=doc.scan_id, page_no=2)).ocr_text
+        assert raw.startswith("v1:") and "가상정" not in raw
+        assert crypto.decrypt_text(raw) == "[이름] 가상정 1정"
+        assert (await DocumentPage.get(document_id=doc.scan_id, page_no=1)).ocr_text is None
+
     async def test_page_images_in_order_and_skip_deleted(self):
         doc = await self.create(pages=3)
         self.files = {"scans/1.png": b"one", "scans/2.png": b"two", "scans/3.png": b"three"}
