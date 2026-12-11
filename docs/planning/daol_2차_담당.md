@@ -156,13 +156,13 @@
 
 ## 7. 31개 밖의 2차 부분
 
-1차 요구사항 안에 `(2차)`로 적힌 부분 중 위 31개에 들어가지 않은 것입니다. 전체 ERD에 `[2차]`로 있어 phase2 ERD에도 넣었습니다. 담당이 `—`인 것은 누가 할지 정해야 합니다.
+1차 요구사항 안에 `(2차)`로 적힌 부분 중 위 31개에 들어가지 않은 것입니다. 전체 ERD에 `[2차]`로 있어 phase2 ERD에도 넣었습니다. 담당이 `—`인 것은 누가 할지 정해야 하고, '제안'은 회의에서 확정되면 2장 표에 넣습니다.
 
 | 요구사항 | 2차 부분 | DB | 담당 |
 | --- | --- | --- | --- |
-| MED-008 | 식간·공복·n시간 간격 조건, 규칙에 안 맞는 문장을 LLM으로 해석 | `dose_condition_type` 3개, `parsed_by.llm`, `dose_conditions.interval_hours` | — |
+| MED-008 | 식간·공복·n시간 간격 조건, 규칙에 안 맞는 문장을 LLM으로 해석 | `dose_condition_type` 3개, `parsed_by.llm`, `dose_conditions.interval_hours` | 채민 제안 (복용법 해석 1차 담당, 회의에서 확정) |
 | MED-009 | 병용 주의 확인 뒤 30분 묶기, 평일·주말, 지킬 수 없는 경우 | `dose_schedules.group_key` | — |
 | MED-005 | 필요시 약 체크 기록 | `intake_logs.is_as_needed`(1차에 이미 칸 있음) | — |
-| OCR-001 | 다른 처방전 섞임 안내, 같은 파일 재업로드 감지 | `document_pages.file_hash`(1차에 이미 칸 있음) | — |
+| OCR-001 | 다른 처방전 섞임 안내, 같은 파일 재업로드 감지 | `document_pages.file_hash`(1차에 이미 칸 있음) | 채민 제안 (처방 인식 쪽, 회의에서 확정) |
 | GUIDE-003 | 키워드 + 임베딩 하이브리드 검색, reranker 재정렬 (PR #41에서 2차로 정함) | `rag_chunks.search_text` | 유정 (1차 RAG·챗봇 연결 뒤, #245 리뷰) |
 | NFR-006 | 월 크레딧 80% 도달 알림 | 없음 | — |
