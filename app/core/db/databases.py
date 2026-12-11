@@ -15,6 +15,7 @@ TORTOISE_APP_MODELS = [
     "app.models.rag",
     "app.models.guides",
     "app.models.chats",
+    "app.models.feedbacks",
     "app.models.llm_logs",
 ]
 
