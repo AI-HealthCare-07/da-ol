@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from tortoise.exceptions import IntegrityError
 from tortoise.transactions import in_transaction
 
@@ -88,6 +90,7 @@ def _values(request: FeedbackRequest, prompt_version_id: int | None) -> dict:
         "reason": request.reason,
         "reason_text": masked_reason_text(request.reason_text),
         "prompt_version_id": prompt_version_id,
+        "updated_at": datetime.now(config.TIMEZONE),  # update()는 auto_now를 채우지 않음 (#260 리뷰)
     }
 
 

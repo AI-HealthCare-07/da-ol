@@ -695,7 +695,7 @@ Table feedbacks [headercolor: #F97316] {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (user_id, guide_id) [unique, note: '1회 + 다시 누르면 덮어쓰기 (12/11 채민 결정, 명세 7-B)']
+    (user_id, guide_id) [unique, note: '1회 + 다시 누르면 덮어쓰기 (12/11 #260 리뷰 팀장 확인, 명세 7-B)']
     (user_id, chat_message_id) [unique]
   }
   Note: '[2차] GUIDE-008 (가이드·챗봇 공통). guide_id / chat_message_id 중 정확히 하나만 값 (CHECK 제약)'

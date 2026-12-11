@@ -4,6 +4,7 @@
 회원 1명이 대상 하나에 1행이고, 다시 누르면 덮어씁니다.
 """
 
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -111,12 +112,16 @@ class FeedbackApiTest(TestCase):
         assert (await self.call("GET", self.guide_url())).json() == body
 
     async def test_put_again_overwrites_one_row(self):
-        await self.call("PUT", self.guide_url(), {"rating": "helpful"})
+        first = (await self.call("PUT", self.guide_url(), {"rating": "helpful"})).json()
+        # 첫 평가를 하루 전으로 돌려 두고 다시 보냄 → updated_at이 새로 찍혀야 함 (update()는 auto_now를 안 채움, #260 리뷰)
+        day_before = datetime.fromisoformat(first["updated_at"]) - timedelta(days=1)
+        await Feedback.filter(user_id=self.user.id, guide_id=self.guide.id).update(updated_at=day_before)
         response = await self.call(
             "PUT", self.guide_url(), {"rating": "not_helpful", "reason": "etc", "reason_text": "글씨가 작아요"}
         )
 
         assert response.json()["rating"] == "not_helpful"
+        assert datetime.fromisoformat(response.json()["updated_at"]) > datetime.fromisoformat(first["updated_at"])
         assert await Feedback.filter(user_id=self.user.id, guide_id=self.guide.id).count() == 1
         row = await Feedback.get(user_id=self.user.id, guide_id=self.guide.id)
         assert (row.reason, row.reason_text) == ("etc", "글씨가 작아요")
