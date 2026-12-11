@@ -300,3 +300,10 @@ class MedicationGenerationTest(TestCase):
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.FAILED
         assert guide.content is None
+
+    async def test_drug_names_called_once(self):
+        # 상표명 사전 조회 `30초` 제한 안에서 `1회`만 실행 (try 밖 중복 호출 방지, #243 리뷰)
+        mock = AsyncMock(return_value=frozenset())
+        with patch("app.services.guide_service.load_drug_names", mock):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        mock.assert_awaited_once()

@@ -163,12 +163,11 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
         async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
             drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
             content, prescription, drugs = await _write_medication(guide, writer or _medication_writer())
-
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
         return
-    drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
+
     if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
     try:
