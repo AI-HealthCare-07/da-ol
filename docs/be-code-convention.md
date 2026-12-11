@@ -6,7 +6,7 @@
 
 ## 1. 계층별로 하는 일과 하지 않는 일
 
-요청은 라우터 → 서비스 → (규칙·레포지토리) → 모델 순서로 내려갑니다. 각 층은 아래 층만 부릅니다.
+요청은 라우터 → 서비스 → (규칙·레포지토리) → 모델 순서로 내려갑니다. 각 층은 아래 층만 부릅니다. 서비스끼리는 서로 불러도 되지만(`home`→`intake`, `prescription`→`guide` 등) **공개 함수(이름이 `_`로 시작하지 않는 것)만** 가져다 씁니다.
 
 | 층 | 위치 | 하는 일 | 하지 않는 일 |
 | --- | --- | --- | --- |
@@ -21,6 +21,8 @@
 - 새 라우터는 `app/apis/v1/__init__.py`에 등록합니다.
 - 계산만 하는 로직은 서비스에 두지 말고 `*_rules.py`로 빼서 DB 없이 테스트합니다(`text_rules.py`, `verify_rules.py` 참고).
 - `auth`(`kakao_oauth.py` 포함)·`user`·`prescription` 서비스는 아직 `AppError`를 직접 올립니다(규칙을 정하기 전 코드). 새 코드는 기능별 예외를 쓰고, 이 세 곳은 따로 PR로 맞춥니다.
+- 트랜잭션은 라우터가 여는 것이 기본입니다. 서비스가 직접 여는 것은 두 경우만 허용합니다: ① 라우터 없이 도는 작업(`scan_service`의 백그라운드 인식), ② 서비스 안에서 실패를 잡아 다시 시도해야 하는 곳(`auth_service._create_user`의 닉네임 중복 재시도).
+- 지금 코드와 다른 곳(따로 PR로 맞춤): `auth_service` 90줄·`user_service`·`dose_condition_service`가 트랜잭션을 직접 열고, `guide_query`가 `guide_service._change_status`(비공개)를 가져다 씁니다.
 - 레포지토리는 필요할 때만 만듭니다. 한 서비스에서만 쓰는 단순 조회는 서비스에서 바로 합니다.
 - 테스트는 `app/tests/기능이름/`, 가짜 객체는 같은 폴더의 `fakes.py`, 공용 코드 테스트는 `app/tests/core/`.
 - 기능 이름은 `auth`, `user`, `scan`, `prescription`, `guide`, `chat`, `drug`로 통일하고, 테스트 폴더와 프론트 `pages` 슬라이스 이름을 여기에 맞춥니다.
