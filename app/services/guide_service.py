@@ -114,13 +114,38 @@ async def _write_medication(
     input_hash = guide_input_hash(drugs, prompt=GUIDE_MEDICATION_V1, model=config.LLM_MODEL)
     await Guide.filter(id=guide.id).update(input_hash=input_hash)
     cached = await find_cached_content(input_hash, exclude_guide_id=guide.id) if use_cache else None
-    if cached is not None:
-        logger.info("guide cache hit: guide_id=%s source_guide_id=%s", guide.id, cached[0])
-        return reuse_content(cached[1], drugs), prescription, drugs
+    reused = _reuse_cached(guide.id, cached, prescription, drugs) if cached is not None else None
+    if reused is not None:
+        return reused, prescription, drugs
     logger.info("guide cache miss: guide_id=%s", guide.id)
     # 작성기는 캐시가 안 걸릴 때만 만듦 (API 키가 없어도 적중이면 완성)
     llm_text = await (writer or _medication_writer()).write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
     return build_content(drugs, llm_text), prescription, drugs
+
+
+def _reuse_cached(
+    guide_id: int, cached: tuple[int, dict[str, Any]], prescription: ConfirmedPrescription, drugs: list[MedicationDrug]
+) -> dict[str, Any] | None:
+    """저장된 가이드 내용을 지금 처방에 맞게 옮겨 씁니다(NFR-013).
+
+    지금 처방으로 미리 검증해 실패 사유가 하나라도 있으면(예: 앞 처방의 용량 숫자) 버리고 None을 돌려줍니다.
+    그러면 LLM으로 새로 만듭니다. 버리지 않으면 [다시 시도]도 같은 내용을 다시 써서 계속 실패합니다.
+    """
+    source_id, content = cached
+    try:
+        candidate = reuse_content(content, drugs)
+        result = verify_guide(candidate, prescription, guide_id=guide_id, kind="medication")
+    except Exception as e:  # 옮겨 쓰기·검증 오류는 캐시만 포기하고 새로 만듦
+        logger.warning(
+            "guide cache rejected: guide_id=%s source_guide_id=%s error=%s", guide_id, source_id, type(e).__name__
+        )
+        return None
+    if result["fail_reasons"]:
+        types = sorted({r["type"] for r in result["fail_reasons"]})
+        logger.info("guide cache rejected: guide_id=%s source_guide_id=%s types=%s", guide_id, source_id, types)
+        return None
+    logger.info("guide cache hit: guide_id=%s source_guide_id=%s", guide_id, source_id)
+    return candidate
 
 
 def _verify_medication(
@@ -157,7 +182,7 @@ async def run_guide_generation(
     LLM 오류·응답 형식 오류·처방 미존재·30초 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
     - 생활습관 가이드: 생성 로직 미연동 상태이므로 `failed`로 처리합니다. 화면이 생성 중 상태에 머무르지 않도록 하기 위함입니다.
     - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 `_medication_writer()`를 사용합니다.
-    - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)는 False로 부릅니다.
+    - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)를 만들면 False로 부릅니다.
     """
     guide = await Guide.get_or_none(id=guide_id)
     # '만드는 중'인 행만 진행 (이미 끝난 가이드를 늦게 실행된 작업이 덮어쓰지 않도록 조치)

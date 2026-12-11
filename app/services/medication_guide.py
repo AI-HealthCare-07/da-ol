@@ -30,6 +30,8 @@ MEDICATION_MAX_TOKENS = 4096
 MAX_SOURCE_CHARS = 3000
 
 # 칸별 최대 항목 수 (프롬프트 기준 적용). 초과 출력 시 앞에서부터 제한된 개수만 반영.
+# 가이드 내용 규칙(이 파일의 항목 수·출처 이름·문장 자르기 등) 버전. 규칙을 바꾸면 올려야 같은 입력 캐시가 새로 만들어짐 (NFR-013)
+MEDICATION_CONTENT_VERSION = "1"
 MAX_ITEMS = {"cautions": 3, "side_effects": 3, "see_doctor_if": 2}
 
 # 검사에서 틀린 문장을 바꿀 고정 문구 (명세 7-1 비고 표)

@@ -3,6 +3,7 @@
 import copy
 import re
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from tortoise.contrib.test import TestCase
 
@@ -148,9 +149,7 @@ class FindCachedContentTest(TestCase):
 
     async def test_find_returns_latest_finished(self):
         await self.make_guide(content=content_for([1]), minutes_ago=10)
-        newest = await self.make_guide(
-            status=GuideStatus.COMPLETED_WITH_REPLACEMENTS, content=content_for([2]), minutes_ago=1
-        )
+        newest = await self.make_guide(content=content_for([2]), minutes_ago=1)
         me = await self.make_guide(status=GuideStatus.GENERATING)
 
         found = await find_cached_content(self.hash, exclude_guide_id=me.id)
@@ -164,6 +163,13 @@ class FindCachedContentTest(TestCase):
         for status in (GuideStatus.GENERATING, GuideStatus.VERIFYING, GuideStatus.FAILED):
             await self.make_guide(status=status, content=content_for([3]))
         await self.make_guide(content=None)
+
+        assert await find_cached_content(self.hash, exclude_guide_id=me.id) is None
+
+    async def test_find_skips_replaced_guide(self):
+        # 대체(completed_with_replacements)는 그 처방 검증 결과가 섞여 있어서 다시 쓰지 않음 (리뷰 2)
+        await self.make_guide(status=GuideStatus.COMPLETED_WITH_REPLACEMENTS, content=content_for([1]))
+        me = await self.make_guide(status=GuideStatus.GENERATING)
 
         assert await find_cached_content(self.hash, exclude_guide_id=me.id) is None
 
@@ -181,3 +187,10 @@ class FindCachedContentTest(TestCase):
         found = await find_cached_content(self.hash, exclude_guide_id=me.id)
 
         assert found is not None and found[0] == theirs.id
+
+
+def test_hash_changes_with_content_rules_version():
+    # 가이드 내용 규칙(항목 수·출처 이름 등)을 바꾸면 예전 가이드를 다시 쓰지 않도록 키가 바뀜 (리뷰 1)
+    before = hash_of([drug()])
+    with patch("app.services.guide_cache.MEDICATION_CONTENT_VERSION", "test-next"):
+        assert hash_of([drug()]) != before

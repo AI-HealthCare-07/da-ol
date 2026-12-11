@@ -93,9 +93,9 @@ flowchart LR
 - **측정 결과(12/3, #66)**: OCR·LLM 단계는 외부 API를 기다리기만 해서 메모리가 거의 늘지 않았고(사진 1건 +15 MiB), 메모리·CPU를 쓰는 건 `POST /scans` 요청 안의 PDF 그리기였습니다(워커를 나눠도 API 서버에 남음). 그래서 **1차는 AI 워커를 두지 않고 uvicorn 프로세스 3개를 유지**하자고 제안합니다. 가이드 생성은 아직 LLM을 부르지 않아 재지 못했습니다(박유정, LLM 연결 뒤 측정). 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
 - **옮기는 길**: `run_guide_generation(guide_id)`, `run_scan_job()`을 그대로 워커에서 부르면 되도록 함수 단위로 나눠 둠(명세 7-7).
 - **Redis**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
-  - 복약 가이드를 만들 때 입력 해시(`guides.input_hash`: 프롬프트 버전·모델·약 순서대로 약과 공공데이터 원문)를 저장하고, 같은 해시로 다 만든 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(`app/services/guide_cache.py`).
-  - 용량·횟수·날짜와 회원 정보는 키에 넣지 않습니다(가이드 문장에 들어가지 않음). 그래서 회원 구분 없이 다시 쓰고, 다시 쓴 내용도 지금 처방으로 검증을 다시 거칩니다.
-  - '다시 만들기'(GUIDE-005)는 `run_guide_generation(..., use_cache=False)`로 캐시를 거치지 않습니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
+  - 복약 가이드를 만들 때 입력 해시(`guides.input_hash`: 프롬프트 버전·모델·가이드 내용 규칙 버전·약 순서대로 약과 공공데이터 원문)를 저장하고, 같은 해시로 검증까지 통과한(`completed`) 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(`app/services/guide_cache.py`). 대체(`completed_with_replacements`)는 그 처방의 검증 결과가 섞여 있어서 다시 쓰지 않습니다.
+  - 용량·횟수·날짜와 회원 정보는 키에 넣지 않습니다(가이드 문장에 들어가지 않음). 그래서 회원 구분 없이 다시 쓰고, 다시 쓰기 전에 지금 처방으로 검증해 실패 사유가 하나라도 있으면 버리고 LLM으로 새로 만듭니다.
+  - '다시 만들기'(GUIDE-005, 아직 없음)는 만들 때 `run_guide_generation(..., use_cache=False)`로 불러 캐시를 거치지 않게 합니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
 
 ### D4. 처방전 원본: FileStore(로컬/S3) + 10분 정리 작업
 

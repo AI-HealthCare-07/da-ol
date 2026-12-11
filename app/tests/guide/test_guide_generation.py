@@ -297,8 +297,9 @@ class MedicationGenerationTest(TestCase):
         with patch("app.services.guide_service.verify_guide", wraps=verify_guide) as spy:
             await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
 
-        assert spy.call_count == 1
-        assert spy.call_args.kwargs["guide_id"] == second_id
+        # 다시 쓰기 전 미리 검증 1번 + 저장 전 검증 1번, 둘 다 지금 처방·지금 가이드 기준
+        assert spy.call_count == 2
+        assert all(c.kwargs["guide_id"] == second_id for c in spy.call_args_list)
 
     async def test_cache_hit_without_api_key(self):
         # 다시 쓸 가이드가 있으면 작성기(API 키)가 없어도 완성됨
@@ -333,3 +334,31 @@ class MedicationGenerationTest(TestCase):
         await run_guide_generation(second_id, writer)
 
         assert writer.drugs != []
+
+    async def test_cache_rejected_when_verify_fails_for_this_prescription(self):
+        # 다시 쓸 내용이 지금 처방 검증(예: 용량 숫자)에서 약 단위로 실패하면 버리고 LLM으로 새로 만듦 (리뷰 3)
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        drug_level_fail = {"fail_reasons": [{"type": "dose_mismatch", "item_id": None}], "item_checks": {}}
+        calls = iter([drug_level_fail])
+
+        def verify_once_failing(*args, **kwargs):
+            return next(calls, None) or verify_guide(*args, **kwargs)
+
+        writer = FakeWriter(LLM_TEXT)
+        with patch("app.services.guide_service.verify_guide", side_effect=verify_once_failing):
+            await run_guide_generation(second_id, writer)
+
+        assert writer.drugs != []
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_cache_rejected_when_reuse_raises(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        with patch("app.services.guide_service.reuse_content", side_effect=ValueError("boom")):
+            await run_guide_generation(second_id, writer)
+
+        assert writer.drugs != []
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
