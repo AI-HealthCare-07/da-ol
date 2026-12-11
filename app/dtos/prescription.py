@@ -222,6 +222,7 @@ class PrescriptionItemDetail(BaseModel):
     condition_summary: str
     schedule_status: str | None
     reason: str | None
+    drowsiness_label: str | None  # 졸음·어지러움 주의 배지 문구, 해당 없으면 null (이슈 #77)
     doses: list[DoseDetail]
 
 
@@ -271,6 +272,7 @@ class PrescriptionItemDetailResponse(PrescriptionItemDetail):
     prescription: PrescriptionBrief
     company: str | None
     image_url: str | None
+    drowsiness_lines: list[str]  # 배지의 근거 줄(주의사항 원문 그대로). 배지가 없으면 []
     drug_info: DrugInfo | None
 
 
@@ -289,6 +291,7 @@ class PrescriptionListItem(BaseModel):
     is_as_needed: bool
     schedule_status: str | None
     reason: str | None
+    drowsiness_label: str | None
 
 
 class PrescriptionSummary(BaseModel):

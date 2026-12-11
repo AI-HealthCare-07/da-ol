@@ -3,6 +3,7 @@
 - get_confirmed_prescription(): 가이드 생성·조회(유정)·검증(채민)이 같이 쓰는 처방 조회
 - format_condition_label/summary(): 복용 조건 표시 문구. 4장 홈·복용 기록(민정)과 같이 씀 (규칙은 명세 5-0)
 - get_prescription_item_detail(): 약 상세(C-2). 허가정보 약의 부작용 칸은 split_side_effects()(복약 가이드와 같은 문단 규칙)로 채움
+- 졸음·어지러움 주의 배지(drowsiness_label·drowsiness_lines)는 drowsiness_caution.py 규칙으로 만듦 (이슈 #77)
 """
 
 from collections.abc import Iterable
@@ -37,6 +38,7 @@ from app.models.enums import (
 )
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.services.drowsiness_caution import drowsiness_label, find_drowsiness_lines
 from app.services.guide_service import is_guide_timed_out
 from app.services.medication_guide import split_side_effects
 from app.services.text_rules import parse_dose_text
@@ -342,6 +344,7 @@ def build_item_detail(item: PrescriptionItem, today: date) -> PrescriptionItemDe
         condition_summary=drug["condition_summary"],
         schedule_status=drug["schedule_status"],
         reason=drug_reason(d["reason"] for d in drug["doses"]),
+        drowsiness_label=drowsiness_label(find_drowsiness_lines(item.drug.precautions if item.drug else None)),
         doses=doses,
     )
 
@@ -463,6 +466,7 @@ async def get_prescription_item_detail(
         ),
         company=drug.company if drug else None,
         image_url=drug.image_url if drug else None,
+        drowsiness_lines=find_drowsiness_lines(drug.precautions if drug else None),
         drug_info=DrugInfo(
             efficacy=drug.efficacy,
             usage_text=drug.usage_text,
