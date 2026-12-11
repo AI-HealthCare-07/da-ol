@@ -12,6 +12,7 @@ from tortoise.transactions import in_transaction
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
 from app.core.llm.prompts import PromptRef
+from app.core.queue import enqueue_guide
 from app.models.drugs import Drug
 from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource, PromptKind
 from app.models.guides import Guide
@@ -70,8 +71,8 @@ class GuideGenerationTest(TestCase):
             guide_ids = await start_guide_generation(db, self.prescription.id, tasks)
 
         assert [(task.func, task.args) for task in tasks.tasks] == [
-            (run_guide_generation, (guide_ids["medication"],)),
-            (run_guide_generation, (guide_ids["lifestyle"],)),
+            (enqueue_guide, (guide_ids["medication"],)),
+            (enqueue_guide, (guide_ids["lifestyle"],)),
         ]
 
     async def test_start_rolls_back_with_prescription(self):
