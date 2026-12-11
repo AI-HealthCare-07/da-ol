@@ -3,6 +3,7 @@
 10분마다 `cleanup_candidates(now)`로 대상을 고르고 `run_cleanup()`으로 정리합니다.
 - 3시간 지난 미확정 문서 → `expired`로 바꾸고 원본·페이지 이미지 삭제
 - 확정·만료됐는데 사진이 남은 문서(지우다 실패한 경우 등) → 남은 사진 삭제
+- 만료·무효화된 지 30일 지난 refresh_tokens 행 삭제 (#51, `delete_stale_refresh_tokens`)
 
 uvicorn이 프로세스 3개라 API 안에서 돌리면 세 번 실행되므로, 같은 이미지로 이 작업만 도는 compose 서비스
 (`cleanup`)를 따로 둡니다(ARCHITECTURE D4). 한 번 실패해도 멈추지 않고 다음 주기에 다시 시도합니다.
@@ -17,6 +18,7 @@ import argparse
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 from tortoise import Tortoise, timezone
 
@@ -28,6 +30,7 @@ from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
 from app.services.file_store import FileStore, get_file_store
 from app.services.instruction_parser import RuleInstructionParser
+from app.services.refresh_token_cleanup import delete_stale_refresh_tokens
 from app.services.scan_files import ScanPageFiles
 from app.services.scan_service import Deps, run_cleanup
 
@@ -63,8 +66,10 @@ async def run_forever(
     interval: float = INTERVAL_SECONDS,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     cycles: int | None = None,
+    purge_tokens: Callable[[datetime], Awaitable[int]] = delete_stale_refresh_tokens,
 ) -> None:
-    """interval초마다 run_once. 실패해도 에러 종류만 남기고 다음 주기에 다시 시도합니다(cycles는 테스트용)."""
+    """interval초마다 run_once와 토큰 정리(#51). 하나가 실패해도 다른 하나는 돌고, 에러 종류만 남기고
+    다음 주기에 다시 시도합니다(cycles는 테스트용)."""
     done = 0
     while cycles is None or done < cycles:
         try:
@@ -73,6 +78,12 @@ async def run_forever(
                 logger.info("scan cleanup done: candidates=%d", count)
         except Exception as e:
             logger.warning("scan cleanup failed: error=%s", type(e).__name__)
+        try:
+            deleted = await purge_tokens(deps.now())
+            if deleted:
+                logger.info("refresh token cleanup done: deleted=%d", deleted)
+        except Exception as e:
+            logger.warning("refresh token cleanup failed: error=%s", type(e).__name__)
         done += 1
         if cycles is None or done < cycles:
             await sleep(interval)

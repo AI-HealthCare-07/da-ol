@@ -194,6 +194,25 @@ class ChatVerifyStatus(StrEnum):
     CORRECTED = "corrected"  # 답변 아래 정정 안내
 
 
+# ---- [2차] 만족도 평가 (GUIDE-008, 명세 7-B) ----
+class FeedbackTarget(StrEnum):
+    GUIDE = "guide"
+    CHAT_MESSAGE = "chat_message"
+
+
+class FeedbackRating(StrEnum):
+    HELPFUL = "helpful"  # 도움됨
+    NOT_HELPFUL = "not_helpful"  # 아쉬움
+
+
+class FeedbackReason(StrEnum):
+    # '아쉬움'일 때만
+    HARD_TERMS = "hard_terms"  # 용어가 어려움
+    LACK_INFO = "lack_info"  # 정보가 부족함
+    INACCURATE = "inaccurate"  # 부정확함
+    ETC = "etc"  # 기타 (짧은 글 reason_text)
+
+
 class LlmPurpose(StrEnum):
     GUIDE = "guide"
     CHAT = "chat"
