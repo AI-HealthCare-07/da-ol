@@ -14,10 +14,10 @@ from app.core.llm.client import LlmCallFailed, get_llm_client
 from app.models.drugs import Drug
 from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource
 from app.models.guides import Guide
-from app.models.prescriptions import Prescription
+from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import User
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
-from app.services.guide_verify import VerifyError
+from app.services.guide_verify import VerifyError, verify_guide
 from app.services.prescription_query import PrescriptionNotFoundError
 from app.tests.prescription import test_confirmed_prescription as seed
 
@@ -255,3 +255,81 @@ class MedicationGenerationTest(TestCase):
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.FAILED
         assert guide.content is None
+
+    # ── 같은 입력 캐시 (REQ-NFR-013) ──
+
+    async def _second_guide(self) -> int:
+        """다른 회원이 같은 약 구성(Case 01)으로 처방을 저장했을 때의 복약 가이드 id."""
+        other = await User.create(kakao_id="kakao-med-guide-2", nickname="두번째회원")
+        rx = await seed.create_seed_prescription(other, 1, {"SEED_1001": self.amozaltan})
+        async with in_transaction() as db:
+            return (await start_guide_generation(db, rx.id, BackgroundTasks()))["medication"]
+
+    async def test_saves_input_hash(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.input_hash is not None and len(guide.input_hash) == 64
+
+    async def test_cache_hit_skips_llm(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LlmCallFailed("api"))  # 불리면 실패하도록
+
+        await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        item_ids = (
+            await PrescriptionItem.filter(prescription_id=second.prescription_id)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        assert writer.drugs == []
+        assert second.status == GuideStatus.COMPLETED
+        assert second.input_hash == (await Guide.get(id=self.guide_id)).input_hash
+        assert second.content["drugs"][0]["cautions"][0]["text"] == "어지러울 수 있어요."
+        assert [d["prescription_item_id"] for d in second.content["drugs"]] == list(item_ids)
+
+    async def test_cache_hit_runs_verify_again(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+
+        with patch("app.services.guide_service.verify_guide", wraps=verify_guide) as spy:
+            await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
+
+        assert spy.call_count == 1
+        assert spy.call_args.kwargs["guide_id"] == second_id
+
+    async def test_cache_hit_without_api_key(self):
+        # 다시 쓸 가이드가 있으면 작성기(API 키)가 없어도 완성됨
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        _medication_writer.cache_clear()
+        get_llm_client.cache_clear()
+        try:
+            with patch.object(config, "ANTHROPIC_API_KEY", ""):
+                await run_guide_generation(second_id)
+        finally:
+            _medication_writer.cache_clear()
+            get_llm_client.cache_clear()
+
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_use_cache_false_calls_llm(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        await run_guide_generation(second_id, writer, use_cache=False)
+
+        assert writer.drugs != []
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_failed_guide_not_reused(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        await run_guide_generation(second_id, writer)
+
+        assert writer.drugs != []

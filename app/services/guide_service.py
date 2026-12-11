@@ -4,6 +4,7 @@
   같은 트랜잭션에서 guides 2행(복약·생활습관)을 '만드는 중'으로 만들고, 실제 생성은 응답을 보낸 뒤 백그라운드에서 합니다.
 - run_guide_generation(): 가이드 하나를 실제로 만드는 작업입니다. 7-2 [다시 시도]도 이 함수를 다시 부릅니다.
   1차는 복약 가이드만 연결합니다(12/03 회의 안건 5). 생활습관 가이드는 아직 '실패'로 바꿉니다.
+  같은 입력으로 다 만든 복약 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(NFR-013, `guide_cache.py`).
 """
 
 import asyncio
@@ -17,11 +18,13 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
+from app.core.llm.prompts import GUIDE_MEDICATION_V1
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
+from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
 from app.services.guide_verify import VerifyError, verify_guide
 from app.services.medication_guide import MedicationDrug, MedicationWriter, apply_fallbacks, build_content
 
@@ -96,7 +99,7 @@ async def _medication_drug(drug: ConfirmedDrug) -> MedicationDrug:
 
 
 async def _write_medication(
-    guide: Guide, writer: MedicationWriter
+    guide: Guide, writer: MedicationWriter | None, *, use_cache: bool
 ) -> tuple[dict[str, Any], ConfirmedPrescription, list[MedicationDrug]]:
     """확정 처방의 의약품 정보를 바탕으로 복약 가이드 본문을 생성합니다(명세 7-7 처리 순서 2~4). 처방이 없으면 `PrescriptionNotFoundError`를 발생시킵니다.
 
@@ -107,7 +110,16 @@ async def _write_medication(
 
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
-    llm_text = await writer.write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
+    # 캐시 키는 적중 여부와 상관없이 저장 (다음 가이드가 이 행을 찾을 수 있게, NFR-013)
+    input_hash = guide_input_hash(drugs, prompt=GUIDE_MEDICATION_V1, model=config.LLM_MODEL)
+    await Guide.filter(id=guide.id).update(input_hash=input_hash)
+    cached = await find_cached_content(input_hash, exclude_guide_id=guide.id) if use_cache else None
+    if cached is not None:
+        logger.info("guide cache hit: guide_id=%s source_guide_id=%s", guide.id, cached[0])
+        return reuse_content(cached[1], drugs), prescription, drugs
+    logger.info("guide cache miss: guide_id=%s", guide.id)
+    # 작성기는 캐시가 안 걸릴 때만 만듦 (API 키가 없어도 적중이면 완성)
+    llm_text = await (writer or _medication_writer()).write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
     return build_content(drugs, llm_text), prescription, drugs
 
 
@@ -135,7 +147,9 @@ def _verify_medication(
     return GuideStatus.COMPLETED, content
 
 
-async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = None) -> None:
+async def run_guide_generation(
+    guide_id: int, writer: MedicationWriter | None = None, *, use_cache: bool = True
+) -> None:
     """가이드를 생성합니다. 백그라운드에서 실행되므로 요청(Request)의 DB 세션을 사용하지 않습니다.
 
     - 복약 가이드: 확정 처방 → LLM 설명 생성 → `build_content()` → `verifying` → `verify_guide()` 검증 →
@@ -143,6 +157,7 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
     LLM 오류·응답 형식 오류·처방 미존재·30초 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
     - 생활습관 가이드: 생성 로직 미연동 상태이므로 `failed`로 처리합니다. 화면이 생성 중 상태에 머무르지 않도록 하기 위함입니다.
     - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 `_medication_writer()`를 사용합니다.
+    - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)는 False로 부릅니다.
     """
     guide = await Guide.get_or_none(id=guide_id)
     # '만드는 중'인 행만 진행 (이미 끝난 가이드를 늦게 실행된 작업이 덮어쓰지 않도록 조치)
@@ -156,7 +171,7 @@ async def run_guide_generation(guide_id: int, writer: MedicationWriter | None = 
 
     try:
         async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
-            content, prescription, drugs = await _write_medication(guide, writer or _medication_writer())
+            content, prescription, drugs = await _write_medication(guide, writer, use_cache=use_cache)
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
