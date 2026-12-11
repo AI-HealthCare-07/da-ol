@@ -599,11 +599,42 @@ const OFFSET_PRESETS = [
   { value: 120, label: "2시간" },
 ];
 
-/** 값 버튼 + [직접 입력]. value가 버튼에 없는 값이면 직접 입력 칸을 펼친 채로 보여 줍니다 */
-function PresetPicker({ options, value, onChange, max, unit, ariaLabel }: { options: { value: number; label: string }[]; value: number | null; onChange: (v: number | null) => void; max: number; unit: string; ariaLabel: string }) {
+/**
+ * 값 버튼 + [직접 입력]. value가 버튼에 없는 값이면 직접 입력 칸을 펼친 채로 보여 줍니다.
+ * value: 저장될 값(버튼 표시용), inputValue: 입력 칸에 그대로 보일 값(비우면 placeholder). 분 칸은 비우면 30분으로 저장돼서 둘이 다릅니다
+ */
+function PresetPicker({
+  options,
+  value,
+  inputValue = value,
+  placeholder,
+  onChange,
+  max,
+  unit,
+  ariaLabel,
+}: {
+  options: { value: number; label: string }[];
+  value: number | null;
+  inputValue?: number | null;
+  placeholder?: string;
+  onChange: (v: number | null) => void;
+  max: number;
+  unit: string;
+  ariaLabel: string;
+}) {
   const isPreset = value !== null && options.some((o) => o.value === value);
   const [custom, setCustom] = useState(value !== null && !isPreset);
   const open = custom || (value !== null && !isPreset);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // 회원이 [직접 입력]을 눌렀을 때만 칸으로 옮겨 감(화면을 열 때 키패드가 뜨지 않게)
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    if (focusTick > 0) inputRef.current?.focus();
+  }, [focusTick]);
+  const openCustom = () => {
+    setCustom(true);
+    setFocusTick((n) => n + 1);
+  };
   return (
     <div role="group" aria-label={ariaLabel}>
       <div className="flex flex-wrap gap-2">
@@ -621,7 +652,7 @@ function PresetPicker({ options, value, onChange, max, unit, ariaLabel }: { opti
             {o.label}
           </button>
         ))}
-        <button type="button" className={`${chip(open)} py-2`} aria-pressed={open} onClick={() => setCustom(true)}>
+        <button type="button" className={`${chip(open)} py-2`} aria-pressed={open} onClick={openCustom}>
           직접 입력
         </button>
       </div>
@@ -630,8 +661,9 @@ function PresetPicker({ options, value, onChange, max, unit, ariaLabel }: { opti
           <input
             className={`${base} w-24 flex-none text-center`}
             inputMode="numeric"
-            autoFocus={custom}
-            value={value ?? ""}
+            ref={inputRef}
+            value={inputValue ?? ""}
+            placeholder={placeholder}
             onChange={(e) => {
               const v = e.target.value.replace(/\D/g, "");
               onChange(v === "" ? null : Math.min(max, Number(v)));
@@ -795,6 +827,8 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                   <PresetPicker
                     options={OFFSET_PRESETS}
                     value={offsetToSend(dose, d.src.dosage.doses[i], d.src.dosage.needs_confirm)}
+                    inputValue={dose.offset_min}
+                    placeholder={dose === d.src.dosage.doses[i] && d.src.dosage.needs_confirm ? undefined : "30"}
                     onChange={(v) => setDose(i, { offset_min: v })}
                     max={120}
                     unit="분"
