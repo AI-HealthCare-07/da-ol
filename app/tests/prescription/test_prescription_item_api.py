@@ -75,6 +75,38 @@ class TestPrescriptionItemDetail(TestCase):
 
         assert data["drug_info"]["source_name"] == "식품의약품안전처 의약품 허가정보"
 
+    async def test_permit_side_effects_from_precautions(self):
+        """허가정보 약은 부작용 칸이 비어 있어서 주의사항의 '이상반응' 문단을 부작용 칸으로 옮김 (12/3 회의 안건 6)."""
+        self.amozaltan.data_source = DrugDataSource.PERMIT
+        self.amozaltan.precautions = "1. 경고\n1) 어지러움이 나타날 수 있다.\n2. 이상반응\n1) 구역, 속쓰림\n3. 저장상의 주의사항\n1) 습기를 피할 것."
+        self.amozaltan.side_effects = None
+        await self.amozaltan.save()
+
+        info = (await self.get(self.matched_id)).json()["drug_info"]
+
+        assert info["side_effects"] == "2. 이상반응\n1) 구역, 속쓰림"
+        assert info["precautions"] == "1. 경고\n1) 어지러움이 나타날 수 있다.\n3. 저장상의 주의사항\n1) 습기를 피할 것."
+
+    async def test_permit_without_side_effect_section_is_null(self):
+        self.amozaltan.data_source = DrugDataSource.PERMIT
+        self.amozaltan.precautions = "1. 경고\n1) 어지러움이 나타날 수 있다."
+        await self.amozaltan.save()
+
+        info = (await self.get(self.matched_id)).json()["drug_info"]
+
+        assert info["side_effects"] is None  # 화면은 부작용 섹션을 숨김
+        assert info["precautions"] == "1. 경고\n1) 어지러움이 나타날 수 있다."
+
+    async def test_easy_drug_side_effects_as_is(self):
+        self.amozaltan.precautions = "3. 이상반응 문단처럼 보여도 그대로"
+        self.amozaltan.side_effects = "발진이 나타나면 상의하십시오."
+        await self.amozaltan.save()
+
+        info = (await self.get(self.matched_id)).json()["drug_info"]
+
+        assert info["precautions"] == "3. 이상반응 문단처럼 보여도 그대로"
+        assert info["side_effects"] == "발진이 나타나면 상의하십시오."
+
     async def test_unmatched_drug(self):
         """공공데이터에 없는 약: has_public_data false, 공공데이터 칸은 모두 null."""
         data = (await self.get(self.unmatched_id)).json()

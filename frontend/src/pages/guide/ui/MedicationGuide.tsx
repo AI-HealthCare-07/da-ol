@@ -64,18 +64,22 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
   );
 }
 
+/**
+ * 필요시 약(as_needed)은 시각이 원래 없어서 '복용 시간 확인 필요' 대신 '필요할 때 복용'(홈 영역 이름과 같음)을 보이고,
+ * times_per_day는 하루 최대 횟수로 씁니다(12/09 회의 안건 5, #190 리뷰)
+ */
 function HowToTakeText({ how }: { how: HowToTake }) {
   const summary = [
     how.dose_per_time.text,
-    how.times_per_day !== null && `하루 ${how.times_per_day}회`,
+    how.times_per_day !== null && (how.as_needed ? `하루 최대 ${how.times_per_day}회` : `하루 ${how.times_per_day}회`),
     how.total_days !== null && `${how.total_days}일`,
   ].filter(Boolean);
+  const needsCheck = !how.as_needed && how.dose_times.length === 0;
+  const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : how.dose_times.join(" · ");
   return (
     <div className="mt-1.5 rounded-xl bg-[#faf6ee] px-4 py-3">
       <p className="font-bold">{summary.join(" · ")}</p>
-      <p className={`text-[15px] ${how.dose_times.length > 0 ? "text-ink-sub" : "text-sun-ink"}`}>
-        {how.dose_times.length > 0 ? how.dose_times.join(" · ") : "복용 시간 확인 필요"}
-      </p>
+      <p className={`text-[15px] ${needsCheck ? "text-sun-ink" : "text-ink-sub"}`}>{when}</p>
       <p className="mt-1.5 text-[15px] leading-7">{how.easy_text}</p>
     </div>
   );
