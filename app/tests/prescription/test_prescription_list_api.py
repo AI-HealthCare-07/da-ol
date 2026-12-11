@@ -13,7 +13,8 @@ from tortoise.contrib.test import TestCase
 from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
-from app.models.enums import GuideStatus, GuideType
+from app.models.drugs import Drug
+from app.models.enums import DrugDataSource, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.users import User
 from app.services.prescription_query import list_prescriptions
@@ -114,6 +115,23 @@ class TestPrescriptionList(TestCase):
         case01 = next(p for p in result.items if p.prescription_id == self.case01.id)
         assert case01.guide_status == "failed"
 
+    async def test_drowsiness_label_on_card(self):
+        """약 카드에 졸음·어지러움 주의 배지 문구 (이슈 #77). 매칭 안 된 약은 null."""
+        drug = await Drug.create(
+            item_seq="TEST_6001",
+            item_name="가상정",
+            item_name_norm="가상정",
+            precautions="1. 일반적 주의\n1) 어지러움이 나타날 수 있으므로 자동차 운전 등은 주의한다.",
+            data_fetched_at=date(2026, 11, 20),
+            data_source=DrugDataSource.PERMIT,
+        )
+        rx = await create_seed_prescription(self.user, 1, {"SEED_1001": drug})
+
+        result = await list_prescriptions(self.user.id, tab="active", today=TODAY)
+
+        cards = next(p for p in result.items if p.prescription_id == rx.id).items
+        assert [c.drowsiness_label for c in cards] == ["어지러울 수 있어요", None]
+
     # ---- API ----
     async def get(self, params: dict, user: User | None = None):
         token = AccessToken.for_user(user or self.user)
@@ -139,6 +157,7 @@ class TestPrescriptionList(TestCase):
             "is_as_needed",
             "schedule_status",
             "reason",
+            "drowsiness_label",
         }
 
     async def test_other_user_sees_empty_list(self):

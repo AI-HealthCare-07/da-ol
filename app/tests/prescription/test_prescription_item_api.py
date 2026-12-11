@@ -107,6 +107,24 @@ class TestPrescriptionItemDetail(TestCase):
         assert info["precautions"] == "3. 이상반응 문단처럼 보여도 그대로"
         assert info["side_effects"] == "발진이 나타나면 상의하십시오."
 
+    async def test_drowsiness_badge(self):
+        """주의사항에 졸음·어지러움 줄이 있으면 배지 문구와 근거 줄을 내려줌 (이슈 #77)."""
+        self.amozaltan.precautions = (
+            "복용 후 졸음이 나타날 수 있으므로 운전 및 기계조작 시 주의하십시오.\n식후에 드십시오."
+        )
+        await self.amozaltan.save()
+
+        data = (await self.get(self.matched_id)).json()
+
+        assert data["drowsiness_label"] == "졸릴 수 있어요"
+        assert data["drowsiness_lines"] == ["복용 후 졸음이 나타날 수 있으므로 운전 및 기계조작 시 주의하십시오."]
+
+    async def test_no_drowsiness_badge(self):
+        data = (await self.get(self.matched_id)).json()  # 주의사항이 비어 있음
+
+        assert data["drowsiness_label"] is None
+        assert data["drowsiness_lines"] == []
+
     async def test_unmatched_drug(self):
         """공공데이터에 없는 약: has_public_data false, 공공데이터 칸은 모두 null."""
         data = (await self.get(self.unmatched_id)).json()
@@ -118,6 +136,8 @@ class TestPrescriptionItemDetail(TestCase):
         assert data["company"] is None
         assert data["image_url"] is None
         assert data["drug_info"] is None
+        assert data["drowsiness_label"] is None
+        assert data["drowsiness_lines"] == []
 
     # ---- 404 ----
     async def test_other_users_item_is_404(self):
