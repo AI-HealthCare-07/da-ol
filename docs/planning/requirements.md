@@ -1116,7 +1116,7 @@ LLM이 회원의 처방 약, 기저질환, 건강 프로필을 바탕으로 생�
 - 벡터 DB: PostgreSQL pgvector (제공 가이드의 Chroma 대신, 11/23 결정)
 - 수집할 가이드라인 문서 목록 정리 필요
 - 11/23 API 명세 교차 검증 반영: 벡터 DB는 PostgreSQL pgvector로 결정(11/23). 임베딩 모델은 text-embedding-3-small(REQ-NFR-006 비고)
-- 12/11 결정 반영: 하이브리드 검색·reranker 재정렬은 2차, 1차는 임베딩 검색 상위 5개. ERD `rag_chunks.search_text`([2차])와 맞춤 (출처: 12/11 설아 확인, 2차 ERD PR)
+- 11/26 결정 반영: 하이브리드 검색은 2차, 1차는 임베딩 검색 상위 5개. 같은 문장의 reranker 재정렬도 함께 2차로 표시 (출처: PR #41 `rag_chunks` ERD, `search_text` [2차])
 
 ---
 
@@ -2383,4 +2383,4 @@ Access Token이 만료되면 프론트엔드는 Refresh Token으로 새 Access T
 | 2026-12-10 | REQ-VERI-003, REQ-MED-021, REQ-MED-025 | 2차 → 3차, 중요도 중간 → 낮음 | 12/9 회의록 안건 3 |
 | 2026-12-10 | REQ-NFR-019 | PWA 매니페스트·앱 아이콘을 새 ID로 2차 추가(담당 김설아), 요약 표 80개(2차 31개)로 고침 | 12/9 회의록 안건 3 |
 | 2026-12-10 | REQ-OCR-001 | 촬영 가이드에 종이 방향 안내(옆으로·거꾸로 돌리지 않기) 추가. 돌린 종이는 자동 회전하지 않음 | 12/8 회의록 안건 1, PR #198 리뷰 |
-| 2026-12-11 | REQ-GUIDE-003 | 하이브리드 검색(BM25 + Kiwi)·BGE reranker 재정렬을 (2차)로 표시, 1차는 임베딩 검색 상위 5개. ERD `rag_chunks.search_text`([2차])와 맞춤 | 12/11 설아 확인 |
+| 2026-12-11 | REQ-GUIDE-003 | 하이브리드 검색(BM25 + Kiwi)·BGE reranker 재정렬을 (2차)로 표시, 1차는 임베딩 검색 상위 5개. PR #41에서 정한 ERD `rag_chunks.search_text`([2차])와 맞춤 | PR #41 (11/26) |
