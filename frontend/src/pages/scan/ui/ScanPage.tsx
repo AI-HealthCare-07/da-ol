@@ -23,18 +23,18 @@ export default function ScanPage() {
   const scanId = Number(param);
   const navigate = useNavigate();
   const [scan, setScan] = useState<ScanStatus | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [scanMissing, setScanMissing] = useState(false);
+  const notFound = scanMissing || !Number.isInteger(scanId); // 주소의 번호가 숫자가 아니면 조회 없이 바로 '찾을 수 없음'
   const [timedOut, setTimedOut] = useState(false);
   const [busy, setBusy] = useState(false);
   // 안전장치를 세기 시작한 시각: 이 화면을 연 시각, 문서 종류를 다시 고르면 그때부터
-  const startedAt = useRef(Date.now());
+  // 0 = 아직 시작 전. 렌더 중에 Date.now()를 부르면 렌더마다 값이 달라져서 첫 effect에서 기록
+  const startedAt = useRef(0);
   const [pollRound, setPollRound] = useState(0); // 문서 종류를 다시 고르면 조회를 다시 시작
 
   useEffect(() => {
-    if (!Number.isInteger(scanId)) {
-      setNotFound(true);
-      return;
-    }
+    if (!Number.isInteger(scanId)) return;
+    if (startedAt.current === 0) startedAt.current = Date.now();
     const ctrl = new AbortController();
     let timer: number | undefined;
 
@@ -54,7 +54,7 @@ export default function ScanPage() {
         timer = window.setTimeout(tick, POLL_MS);
       } catch (e) {
         if (ctrl.signal.aborted) return;
-        if (e instanceof ApiError && e.status === 404) setNotFound(true);
+        if (e instanceof ApiError && e.status === 404) setScanMissing(true);
         else if (Date.now() - startedAt.current > SAFETY_MS) setTimedOut(true);
         else timer = window.setTimeout(tick, POLL_MS); // 잠깐 끊긴 것일 수 있어 계속 조회
       }

@@ -39,7 +39,7 @@
 
 1. 칸·테이블 변경은 **새 마이그레이션 파일로만** 합니다(`uv run aerich migrate --name 설명`).
 2. 이미 있는 마이그레이션 파일(`0_..._init.py` 등)은 고치지 않습니다. 번호가 겹치면 나중에 머지되는 쪽이 다시 생성합니다.
-3. 1차 테이블을 바꾸면 `daol_erd_phase1.dbml`과 `daol_erd.dbml`을 **둘 다** 고칩니다. 2·3차는 `daol_erd.dbml`만 고칩니다.
+3. 1차 테이블을 바꾸면 `daol_erd_phase1.dbml`·`daol_erd_phase2.dbml`·`daol_erd.dbml`을 **모두** 고칩니다. 2차는 `daol_erd_phase2.dbml`과 `daol_erd.dbml`, 3차는 `daol_erd.dbml`만 고칩니다.
 4. 여러 행을 함께 만들거나 바꿀 때는 `in_transaction()` 안에서 처리해, 실패하면 모두 취소되게 합니다.
 5. ERD에서 '암호화'로 표시된 칸은 `app/core/crypto.py`의 `encrypt_text`/`decrypt_text`로 저장·읽기합니다.
 

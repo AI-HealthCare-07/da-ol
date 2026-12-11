@@ -21,6 +21,7 @@ from app.models.enums import GuideStatus, GuideType, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
+from app.models.prescriptions import PrescriptionItem
 from app.models.users import User
 from app.services.home_service import get_home, group_slots, slot_label, slot_status
 from app.services.prescription_service import create_prescription
@@ -211,6 +212,17 @@ class HomeTest(TestCase):
         assert (await self.home()).has_active_prescription is True
         ended = await self.home(now=datetime(2026, 11, 24, 10, 0, tzinfo=KST), log_date=date(2026, 11, 24))
         assert ended.has_active_prescription is False
+
+    async def test_active_prescription_365_day_drug_until_last_day(self):
+        """쿼리에서 끝난 약을 먼저 걸러도(earliest_ongoing_start) 365일째까지 복용 중."""
+        await self.create([drug_line("긴약", total_days=365)])
+        item = await PrescriptionItem.get(prescription__user_id=self.user.id)
+
+        await PrescriptionItem.filter(id=item.id).update(start_date=TODAY - timedelta(days=364))
+        assert (await self.home()).has_active_prescription is True
+
+        await PrescriptionItem.filter(id=item.id).update(start_date=TODAY - timedelta(days=365))
+        assert (await self.home()).has_active_prescription is False
 
     # ---- 가이드 안내 ----
     async def test_generating_guides(self):
