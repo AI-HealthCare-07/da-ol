@@ -53,7 +53,8 @@ services:
     environment:  # .env는 로컬 실행용(localhost)이므로 컨테이너 안에서는 db 서비스로 접속하도록 덮어씁니다.
       DB_HOST: db
       DB_PORT: 5432
-    command: | 
+      REDIS_HOST: redis  # 작업 큐 (app/core/queue.py)
+    command: |
       sh -c "uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     volumes:
       - ./app:/app/app  # 로컬의 app 디렉토리를 컨테이너의 /app/app에 마운트(수정사항 즉시 반영)
@@ -91,6 +92,31 @@ services:
         condition: service_healthy
       fastapi:
         condition: service_started  # 같은 이미지를 fastapi가 먼저 빌드
+
+  # 3-2. 워커 (Redis 큐에서 가이드 생성 작업을 꺼내 실행, NFR-002·12/9 회의 B안, app/worker.py)
+  # API와 같은 이미지로 따로 돕니다. arq가 Windows에 없는 신호를 써서 Windows에서도 이 컨테이너로 띄웁니다.
+  worker:
+    container_name: worker
+    build:  # fastapi와 같은 이미지. 로컬에서 uvicorn을 직접 띄워도 이 서비스만 따로 뜨도록 fastapi에 기대지 않고 직접 빌드
+      context: .
+      dockerfile: app/Dockerfile
+    image: ${DOCKER_USER}/${DOCKER_REPOSITORY}:app-${APP_VERSION}
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      REDIS_HOST: redis
+    command: uv run --no-sync arq app.worker.WorkerSettings
+    volumes:
+      - ./app:/app/app
+    restart: always
+    networks:
+      - ws
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   # 4. AI Worker (Model 학습 및 추론)
   ai-worker:

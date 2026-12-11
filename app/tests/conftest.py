@@ -3,7 +3,7 @@ import base64
 import os
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 import pytest_asyncio
@@ -54,6 +54,24 @@ async def generate_schemas_with_extensions(*args: Any, **kwargs: Any) -> None:
     sql = "".join(f"CREATE EXTENSION IF NOT EXISTS {name};" for name in TEST_DB_EXTENSIONS)
     await connections.get(TEST_DB_LABEL).execute_script(sql)
     await _generate_schemas(*args, **kwargs)
+
+
+class FakeQueue:
+    """작업 큐(arq `ArqRedis`) 대역. 넣은 작업을 (함수 이름, 인자, 키워드 인자) 목록으로 기록합니다."""
+
+    def __init__(self) -> None:
+        self.jobs: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+
+    async def enqueue_job(self, function: str, *args: Any, **kwargs: Any) -> None:
+        self.jobs.append((function, args, kwargs))
+
+
+@pytest.fixture(autouse=True)
+def fake_queue() -> Generator[FakeQueue]:
+    """API 테스트가 응답 뒤 작업을 넣을 때 진짜 Redis에 접속하거나 작업을 쌓지 않게 큐를 가짜로 바꿉니다(app/core/queue.py, NFR-002)."""
+    fake = FakeQueue()
+    with patch("app.core.queue.get_queue", new=AsyncMock(return_value=fake)):
+        yield fake
 
 
 @pytest.fixture(scope="session", autouse=True)
