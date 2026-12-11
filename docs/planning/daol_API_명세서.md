@@ -1240,9 +1240,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "needs_check_count": 0,
         "guide_status": "generating",
         "items": [
-          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
-          { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
-          { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null }
+          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
+          { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null },
+          { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "start_date": "2026-11-20", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null }
         ]
       }
     ],
@@ -1256,6 +1256,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 탭 기준은 5-0 '복용 중'입니다. `active`는 복용 중인 약이 하나라도 있는 처방, `ended`는 모든 약이 끝난 처방입니다. `active` 탭의 약 카드에는 끝난 약도 함께 보여 주고 `remaining_days: 0`으로 내려줍니다.
   - 정렬은 처방일(없으면 등록일 `created_at`) 최근 순입니다.
   - `start_date`·`end_date`는 처방 안 약들 중 가장 빠른 시작일·가장 늦은 종료일입니다.
+  - 약 카드의 `start_date`는 그 약의 시작일입니다. 시작일이 오늘보다 뒤면 `remaining_days`가 총 일수라서, 화면은 "○일 남음" 대신 "○월 ○일부터"로 보여 줍니다(C-1·C-2 공통).
   - 헤더 표시: 처방일이 `null`이면 "○월 ○일 등록"으로 보여 줍니다(7-3과 같음). 병원명이 `null`이면 "병원 이름 없음"입니다.
   - `needs_check_count`는 `schedule_status = needs_check`인 약 수입니다. 0보다 크면 헤더에 "복용 조건 확인 필요"를 보여 줍니다.
   - `guide_status`는 복약 가이드 상태(7-1 값)이고, 행이 없으면 `null`입니다. [가이드 보기]는 상태와 상관없이 D-2로 보냅니다.
@@ -2693,3 +2694,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-10 | 설아 | 5장 약 상세 `drug_info`: 허가정보 약은 `precautions`의 '이상반응·부작용' 문단을 `side_effects`로 옮기고 `precautions`에서 뺌(복약 가이드와 같은 문단 규칙, 3,000자 제한 없음, 12/3 회의 안건 6, #171 후속) |
 | 2026-12-10 | 유정 | 7-1 `how_to_take`에 `as_needed` 추가: 필요시 약 여부, 조회 때 확정 처방의 `is_as_needed` 그대로 사용(12/09 회의 안건 5) |
 | 2026-12-10 | 설아 | 6-4에 `has_non_oral_hint_word()` 추가. 가이드 `NOT_ORAL_IN_NAME`과 drugs 만들기의 확실한 말 정규식을 `text_rules.py`의 `NOT_ORAL_NAME_SURE`·`NOT_ORAL_NAME_HINT`로 모음(12/3 회의 안건 7, 유정·채민 리뷰) |
+| 2026-12-10 | 설아 | 5장 `GET /prescriptions?tab=` 약 카드에 `start_date` 추가. 시작 전인 약은 `remaining_days`가 총 일수라 화면이 "○월 ○일부터"로 보여 줌(#157 민정 리뷰) |
