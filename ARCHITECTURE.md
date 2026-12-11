@@ -1,7 +1,7 @@
 # ARCHITECTURE.md — 다올 시스템 구조와 결정 이유
 
 > 시스템이 **어떤 조각으로 이루어져 있고, 왜 그렇게 정했는지** 적는 문서입니다. 기준은 **12/23 첫 배포 목표 구조**(11/27 회의 결정)입니다.
-> 레포의 배포 틀 중 아직 남은 작업(nginx 프론트 서빙·SSE 대기 시간 등)은 [6. 아직 할 일·정할 것](#6-아직-할-일정할-것)에 적었습니다.
+> 레포의 배포 틀 중 아직 남은 작업은 [6. 아직 할 일·정할 것](#6-아직-할-일정할-것)에 적었습니다.
 > 그림으로 보기: [`docs/planning/다올_목표_아키텍처.html`](docs/planning/다올_목표_아키텍처.html), [`docs/planning/다올_목표_기술스택.html`](docs/planning/다올_목표_기술스택.html)
 
 ## 1. 한눈에 보기
@@ -84,6 +84,7 @@ flowchart LR
 - **왜**: 30MB 업로드·챗봇 SSE가 Vercel 프록시를 통과하는지 걱정할 필요 없이 nginx 설정으로 직접 해결합니다. 화면과 API가 같은 주소라 쿠키가 퍼스트파티이고 CORS 설정이 필요 없습니다. 멘토님도 Vercel 비추천.
 - **고르지 않은 안**: Vercel + rewrites(원래 계획), Vercel·EC2 두 주소 직접 호출(CORS credentials 필요).
 - **바뀌지 않는 것**: 프론트 상대 경로 `/api/v1/...`, 쿠키 `SameSite=Lax`·호스트 전용, 카카오 Redirect URI `https://daol.site/auth/kakao/callback`.
+- **구현**: `frontend/Dockerfile`이 빌드 파일을 담은 nginx 이미지(`web-버전` 태그)를 만들고, 설정(`infra/nginx/prod_http.conf`·`prod_https.conf`)은 compose에서 붙입니다. 화면 주소로 새로고침해도 뜨게 없는 주소는 `index.html`로 보내고, 챗봇 SSE가 끊기지 않게 `/api/` 응답 대기 시간을 300초로 늘렸습니다. 카카오 값은 Vite가 빌드 시점에 넣으므로 `deployment.sh`가 `.prod.env`의 `KAKAO_REST_API_KEY`·`KAKAO_REDIRECT_URI`를 빌드 인자로 넘깁니다.
 
 ### D3. AI 워커·Redis는 첫 배포에서 뺌 (12/9 재결정)
 
@@ -92,7 +93,10 @@ flowchart LR
 - **멘토님 의견**: AI 작업이 API 서버 메모리를 차지해 다른 요청까지 같이 죽는 걸 막으려면 워커 분리가 좋고, "아키텍처까지 고려했다"는 어필도 됨. 그래서 **무조건 빼지 않고**, 로컬에서 `docker stats`로 OCR·가이드 생성 중 메모리를 재서 12/9까지 AI 워커 여부와 uvicorn 프로세스 수를 정합니다.
 - **측정 결과(12/3, #66)**: OCR·LLM 단계는 외부 API를 기다리기만 해서 메모리가 거의 늘지 않았고(사진 1건 +15 MiB), 메모리·CPU를 쓰는 건 `POST /scans` 요청 안의 PDF 그리기였습니다(워커를 나눠도 API 서버에 남음). 그래서 **1차는 AI 워커를 두지 않고 uvicorn 프로세스 3개를 유지**하자고 제안합니다. 가이드 생성은 아직 LLM을 부르지 않아 재지 못했습니다(박유정, LLM 연결 뒤 측정). 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
 - **옮기는 길**: `run_guide_generation(guide_id)`, `run_scan_job()`을 그대로 워커에서 부르면 되도록 함수 단위로 나눠 둠(명세 7-7).
-- **Redis**: 캐싱(NFR-013, 2차)을 고도화 주간에 만들 때 다시 검토합니다.
+- **Redis**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
+  - 복약 가이드를 만들 때 입력 해시(`guides.input_hash`: 프롬프트 버전·모델·가이드 내용 규칙 버전·약 순서대로 약과 공공데이터 원문)를 저장하고, 같은 해시로 검증까지 통과한(`completed`) 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(`app/services/guide_cache.py`). 대체(`completed_with_replacements`)는 그 처방의 검증 결과가 섞여 있어서 다시 쓰지 않습니다.
+  - 용량·횟수·날짜와 회원 정보는 키에 넣지 않습니다(가이드 문장에 들어가지 않음). 그래서 회원 구분 없이 다시 쓰고, 다시 쓰기 전에 지금 처방으로 검증해 실패 사유가 하나라도 있으면 버리고 LLM으로 새로 만듭니다.
+  - '다시 만들기'(GUIDE-005, 아직 없음)는 만들 때 `run_guide_generation(..., use_cache=False)`로 불러 캐시를 거치지 않게 합니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
 
 ### D4. 처방전 원본: FileStore(로컬/S3) + 10분 정리 작업
 
@@ -206,9 +210,8 @@ flowchart LR
 | 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
 | 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
 | 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
-| nginx: 프론트 서빙(모든 주소 → `index.html`), SSE 대기 시간 + 프론트 Dockerfile | 12/11 | 이재경·김설아 |
 | `FileStore` 로컬·S3 구현, 정리 작업 10분 실행 | 1차 | 이재경·이채민 |
-| 배포용 Claude 모델, Redis 캐싱 | 고도화 주간 | 박유정 |
+| 배포용 Claude 모델, Redis·시맨틱 캐시 필요 여부 (같은 입력 캐시는 DB로 만듦, D3) | 고도화 주간 | 박유정 |
 
 ## 7. 발표 예상 질문
 
@@ -241,4 +244,6 @@ flowchart LR
 | 2026-12-09 | D8에 사진 EXIF 지우기 결정(세운 뒤 다시 저장, ICC 유지, 해시는 원본 기준) 반영(#201) |
 | 2026-12-10 | D11에 시드니 리전을 쓰는 이유, 7장에 예상 질문 한 줄 추가 (12/9 회의 안건 1) |
 | 2026-12-10 | D11에 팀 밖 가입자 정보의 호주 보관을 국외 이전으로 안내한다는 내용 추가 (#234 리뷰) |
+| 2026-12-10 | D2에 프론트 배포 방식(`frontend/Dockerfile` nginx 이미지, 없는 주소 → `index.html`, SSE 대기 시간 300초) 추가, 6장에서 해당 할 일 삭제 |
+| 2026-12-11 | D3·6장에 NFR-013 가이드 캐시를 Redis 없이 `guides.input_hash`로 만든 결정과 키 구성 반영 |
 | 2026-12-11 | D8에 `document_pages.ocr_text`는 저장하지 않고 평문만 막는다는 내용 추가 (#125) |
