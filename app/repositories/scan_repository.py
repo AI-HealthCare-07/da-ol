@@ -63,11 +63,15 @@ async def check_stored_rows_readable() -> None:
     키가 암호화할 때와 다르거나, 암호화 전에 저장된 평문 행이 남아 있으면 DecryptionError로 시작을 멈춥니다.
     평문 행은 scripts/encrypt_scan_rows.py(encrypt_plain_rows)로 바꿀 수 있어요.
     """
+    # 칸마다 평문 행이 하나라도 있으면 막고(오래된 평문 위에 새 암호문이 있어도), 최신 행으로 키를 확인 (#252 리뷰)
     for name in ENCRYPTED_FIELDS:
-        row = await MedicalDocument.filter(**{f"{name}__isnull": False}).order_by("-id").first().values(name)
-        if row is not None:
-            _decode(row[name])
-    # ocr_text(#125): 평문 행이 하나라도 있으면 막고, 최신 행으로 키를 확인. 지금은 저장하지 않아 보통 행이 없음
+        docs = MedicalDocument.filter(**{f"{name}__isnull": False})
+        plain = await docs.exclude(**{f"{name}__startswith": TOKEN_PREFIX}).first().values_list(name, flat=True)
+        latest = await docs.order_by("-id").first().values_list(name, flat=True)
+        for text in (plain, latest):
+            if text is not None:
+                _decode(text)
+    # ocr_text(#125)도 같은 방식. 지금은 저장하지 않아 보통 행이 없음
     pages = DocumentPage.filter(ocr_text__isnull=False)
     plain = await pages.exclude(ocr_text__startswith=TOKEN_PREFIX).first().values_list("ocr_text", flat=True)
     latest = await pages.order_by("-id").first().values_list("ocr_text", flat=True)
