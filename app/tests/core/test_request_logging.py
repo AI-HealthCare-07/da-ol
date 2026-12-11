@@ -74,4 +74,5 @@ async def test_unhandled_500_logs_error_and_returns_generic_message(caplog: pyte
 
     error_records = [r for r in caplog.records if r.name == "daol.error" and r.levelno == logging.ERROR]
     assert len(error_records) == 1
-    assert "GET /api/v1/boom" in error_records[0].getMessage()
+    assert "unhandled server error: GET /api/v1/boom error=RuntimeError at=" in error_records[0].getMessage()
+    assert "unexpected failure" not in caplog.text
