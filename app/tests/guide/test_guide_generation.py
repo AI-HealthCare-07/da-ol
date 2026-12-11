@@ -11,14 +11,15 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
+from app.core.llm.prompts import PromptRef
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource
+from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource, PromptKind
 from app.models.guides import Guide
-from app.models.prescriptions import Prescription
+from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import User
 from app.services.drug_names import clear_drug_names_cache
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
-from app.services.guide_verify import VerifyError
+from app.services.guide_verify import VerifyError, verify_guide
 from app.services.prescription_query import PrescriptionNotFoundError
 from app.tests.prescription import test_confirmed_prescription as seed
 
@@ -261,6 +262,161 @@ class MedicationGenerationTest(TestCase):
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.FAILED
         assert guide.content is None
+
+    # ── 같은 입력 캐시 (REQ-NFR-013) ──
+
+    async def _second_guide(self) -> int:
+        """다른 회원이 같은 약 구성(Case 01)으로 처방을 저장했을 때의 복약 가이드 id."""
+        other = await User.create(kakao_id="kakao-med-guide-2", nickname="두번째회원")
+        rx = await seed.create_seed_prescription(other, 1, {"SEED_1001": self.amozaltan})
+        async with in_transaction() as db:
+            return (await start_guide_generation(db, rx.id, BackgroundTasks()))["medication"]
+
+    async def test_saves_input_hash(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.input_hash is not None and len(guide.input_hash) == 64
+
+    async def test_hash_uses_shared_medication_prompt(self):
+        # 프롬프트를 올리면 같은 약 구성이라도 키가 달라져 앞 가이드를 다시 쓰지 않음 (#253 리뷰)
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v2")):
+            await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        assert second.input_hash != (await Guide.get(id=self.guide_id)).input_hash
+        assert writer.drugs != []
+
+    async def test_cache_hit_skips_llm(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LlmCallFailed("api"))  # 불리면 실패하도록
+
+        await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        item_ids = (
+            await PrescriptionItem.filter(prescription_id=second.prescription_id)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        assert writer.drugs == []
+        assert second.status == GuideStatus.COMPLETED
+        assert second.input_hash == (await Guide.get(id=self.guide_id)).input_hash
+        assert second.content["drugs"][0]["cautions"][0]["text"] == "어지러울 수 있어요."
+        assert [d["prescription_item_id"] for d in second.content["drugs"]] == list(item_ids)
+
+    async def test_cache_hit_runs_verify_again(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+
+        with patch("app.services.guide_service.verify_guide", wraps=verify_guide) as spy:
+            await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
+
+        # 다시 쓰기 전 미리 검증 1번 + 저장 전 검증 1번, 둘 다 지금 처방·지금 가이드 기준
+        assert spy.call_count == 2
+        assert all(c.kwargs["guide_id"] == second_id for c in spy.call_args_list)
+
+    async def test_cache_hit_without_api_key(self):
+        # 다시 쓸 가이드가 있으면 작성기(API 키)가 없어도 완성됨
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        _medication_writer.cache_clear()
+        get_llm_client.cache_clear()
+        try:
+            with patch.object(config, "ANTHROPIC_API_KEY", ""):
+                await run_guide_generation(second_id)
+        finally:
+            _medication_writer.cache_clear()
+            get_llm_client.cache_clear()
+
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_use_cache_false_calls_llm(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        await run_guide_generation(second_id, writer, use_cache=False)
+
+        assert writer.drugs != []
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_failed_guide_not_reused(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        await run_guide_generation(second_id, writer)
+
+        assert writer.drugs != []
+
+    async def test_cache_rejected_when_verify_fails_for_this_prescription(self):
+        # 다시 쓸 내용이 지금 처방 검증(예: 용량 숫자)에서 약 단위로 실패하면 버리고 LLM으로 새로 만듦 (리뷰 3)
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        drug_level_fail = {"fail_reasons": [{"type": "dose_mismatch", "item_id": None}], "item_checks": {}}
+        calls = iter([drug_level_fail])
+
+        def verify_once_failing(*args, **kwargs):
+            return next(calls, None) or verify_guide(*args, **kwargs)
+
+        writer = FakeWriter(LLM_TEXT)
+        with patch("app.services.guide_service.verify_guide", side_effect=verify_once_failing):
+            await run_guide_generation(second_id, writer)
+
+        assert writer.drugs != []
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_cache_rejected_when_reuse_raises(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        with patch("app.services.guide_service.reuse_content", side_effect=ValueError("boom")):
+            await run_guide_generation(second_id, writer)
+
+        assert writer.drugs != []
+        assert (await Guide.get(id=second_id)).status == GuideStatus.COMPLETED
+
+    async def test_cache_rejected_when_brand_name_added_later(self):
+        # 캐시 저장 뒤 상표명 사전에 들어온 이름이 있으면 미리 검증에서 걸러 LLM으로 새로 만듦 (#253 리뷰 참고 1)
+        brand_text = json.dumps(
+            {
+                "drugs": [
+                    {
+                        "drug_no": "d1",
+                        "cautions": ["타이레놀을 같이 드시면 어지러움이 심해질 수 있어요."],
+                        "side_effects": [],
+                        "see_doctor_if": [],
+                    }
+                ]
+            }
+        )
+        await run_guide_generation(self.guide_id, FakeWriter(brand_text))
+        assert (await Guide.get(id=self.guide_id)).status == GuideStatus.COMPLETED
+        await Drug.create(
+            item_seq="TEST_2003",
+            item_name="타이레놀정500밀리그램",
+            item_name_norm="타이레놀정500mg",
+            data_fetched_at=date(2026, 11, 20),
+            data_source=DrugDataSource.EASY_DRUG,
+            is_oral=True,
+        )
+        clear_drug_names_cache()  # 사전은 처음 한 번만 읽으므로 서버를 다시 띄운 것처럼 다시 읽게 함
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        assert writer.drugs != []
+        assert second.status == GuideStatus.COMPLETED
+        assert second.content["drugs"][0]["cautions"][0]["text"] == "어지러울 수 있어요."
 
     async def test_brand_name_sentence_replaced(self):
         # 처방에 없는 상표명 문장은 drugs 제품명 사전으로 검출 및 대체 (VERI-004 ⓑ, #224 리뷰)
