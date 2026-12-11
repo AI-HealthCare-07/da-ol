@@ -7,11 +7,15 @@ from datetime import date, datetime
 from typing import Any
 
 from fastapi import BackgroundTasks
+from httpx import ASGITransport, AsyncClient
+from starlette import status
 from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
+from app.core.jwt.tokens import AccessToken
 from app.dtos.garden import AdherenceWindow
+from app.main import app
 from app.models.enums import IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
@@ -133,3 +137,26 @@ class GardenTest(TestCase):
         assert self.states(result)[date(2026, 12, 10)] == "soil"
         assert result.adherence.last_7_days.taken_count == 0
         assert result.adherence.last_7_days.scheduled_count == 7
+
+    # ---- API ----
+    async def get(self, user: User | None = None):
+        token = AccessToken.for_user(user or self.user)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/api/v1/gardens/me", headers={"Authorization": f"Bearer {token}"})
+
+    async def test_api_shape(self):
+        response = await self.get()
+
+        assert response.status_code == status.HTTP_200_OK
+        body = response.json()
+        assert set(body) == {"month", "today", "days", "adherence"}
+        assert set(body["adherence"]) == {"last_7_days", "last_30_days"}
+        assert set(body["adherence"]["last_7_days"]) == {"percent", "taken_count", "scheduled_count"}
+        assert set(body["days"][0]) == {"date", "state"}
+
+    async def test_api_profile_required(self):
+        newbie = await User.create(kakao_id="kakao-garden-new", nickname="새회원")
+        response = await self.get(newbie)
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.json()["code"] == "PROFILE_REQUIRED"
