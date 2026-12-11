@@ -137,8 +137,8 @@ export default function ManualEntryPage() {
   // [+ 약 추가하기]로 생긴 카드를 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않게
   useEffect(() => {
     if (scrollKey === null) return;
+    // key는 매번 새 번호(nextKey++)라 null로 되돌리지 않아도 같은 카드로 다시 스크롤하지 않음
     document.getElementById(`drug-${scrollKey}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setScrollKey(null);
   }, [scrollKey]);
 
   const { me } = useAuth();

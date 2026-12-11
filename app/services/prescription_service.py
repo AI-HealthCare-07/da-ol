@@ -308,8 +308,10 @@ def calculate_schedule(doses: list[DoseIn], routine: Routine = DEFAULT_ROUTINE) 
         else:
             minutes = d.offset_min or 0
             sign = 1 if d.timing == DoseConditionType.AFTER_MEAL.value else -1
-            base = datetime.combine(date.min, routine.meal_time(d.meal))
-            result.append(SlotSchedule(d.dose_no, (base + timedelta(minutes=sign * minutes)).time(), None))
+            meal_at = routine.meal_time(d.meal)
+            # 분으로 바꿔 하루(1440분) 안으로 돌립니다. 자정을 넘으면 앞뒤 날의 시각이 됩니다(교대 근무 일과, 2차)
+            total = (meal_at.hour * 60 + meal_at.minute + sign * minutes) % (24 * 60)
+            result.append(SlotSchedule(d.dose_no, time(total // 60, total % 60), None))
     return result
 
 

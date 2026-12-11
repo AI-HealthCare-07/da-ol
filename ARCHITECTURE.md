@@ -174,7 +174,7 @@ flowchart LR
 ### D9. DB 마이그레이션
 
 - aerich(Tortoise) 사용. 11/27 이후 칸·테이블 추가는 배포 전이어도 **새 마이그레이션 파일**로 합니다(init 파일 수정 금지). 번호가 겹치면 나중에 머지되는 쪽이 다시 생성합니다. (11/27 안건 6)
-- ERD는 `docs/planning/daol_erd.dbml`(전체)과 `daol_erd_phase1.dbml`(1차)을 함께 관리합니다(AGENTS.md 3장).
+- ERD는 `docs/planning/daol_erd.dbml`(전체), `daol_erd_phase1.dbml`(1차), `daol_erd_phase2.dbml`(1·2차)을 함께 관리합니다(AGENTS.md 3장).
 
 ### D10. 외부 서비스를 고른 이유
 
@@ -245,5 +245,6 @@ flowchart LR
 | 2026-12-10 | D11에 시드니 리전을 쓰는 이유, 7장에 예상 질문 한 줄 추가 (12/9 회의 안건 1) |
 | 2026-12-10 | D11에 팀 밖 가입자 정보의 호주 보관을 국외 이전으로 안내한다는 내용 추가 (#234 리뷰) |
 | 2026-12-10 | D2에 프론트 배포 방식(`frontend/Dockerfile` nginx 이미지, 없는 주소 → `index.html`, SSE 대기 시간 300초) 추가, 6장에서 해당 할 일 삭제 |
+| 2026-12-11 | D9에 1·2차 ERD(`daol_erd_phase2.dbml`)를 함께 관리하는 ERD로 추가 |
 | 2026-12-11 | D3·6장에 NFR-013 가이드 캐시를 Redis 없이 `guides.input_hash`로 만든 결정과 키 구성 반영 |
 | 2026-12-11 | D8에 `document_pages.ocr_text`는 저장하지 않고 평문만 막는다는 내용 추가 (#125) |

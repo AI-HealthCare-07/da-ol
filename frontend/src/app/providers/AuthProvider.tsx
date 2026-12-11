@@ -72,14 +72,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       onSessionExpired: goGuest,
       onProfileRequired: () => setMe((m) => (m ? { ...m, is_profile_completed: false } : m)),
     });
-    if (DEV_TOKEN) {
-      setAccessToken(DEV_TOKEN);
-      void reloadMe();
-      return;
-    }
-    refreshAccessToken()
-      .then(() => reloadMe())
-      .catch(goGuest);
+    // 개발용 토큰이 있으면 재발급을 건너뜀. 두 경로 모두 promise 뒤에서 reloadMe를 불러 effect 안에서 바로 setState하지 않음
+    if (DEV_TOKEN) setAccessToken(DEV_TOKEN);
+    const ready = DEV_TOKEN ? Promise.resolve() : refreshAccessToken();
+    ready.then(() => reloadMe()).catch(goGuest);
   }, [goGuest, reloadMe]);
 
   const signIn = useCallback(async (token: string) => {

@@ -207,10 +207,10 @@ export default function ScanReviewForm({
 
   useEffect(() => {
     if (focusKey === null) return;
+    // key는 서버 줄 번호라 새 줄마다 달라서 null로 되돌리지 않아도 같은 칸으로 다시 이동하지 않음
     const el = document.getElementById(`dose-${focusKey}`);
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
     el?.focus({ preventScroll: true });
-    setFocusKey(null);
   }, [focusKey]);
 
   const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
@@ -536,23 +536,24 @@ function Check({ text = "확인이 필요해요" }: { text?: string }) {
 function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
   const [open, setOpen] = useState(true);
   const [index, setIndex] = useState(0);
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  // 불러온 결과를 어느 쪽(pageKey) 것인지와 묶어 둠. 쪽을 넘기면 키가 달라져 effect에서 비우지 않아도 "불러오는 중"이 보임
+  const [loaded, setLoaded] = useState<{ pageKey: string; src: string | null; failed: boolean } | null>(null);
   const pageNo = pages[index];
+  const pageKey = `${scanId}:${pageNo}`;
+  const src = loaded?.pageKey === pageKey ? loaded.src : null;
+  const failed = loaded?.pageKey === pageKey && loaded.failed;
 
   useEffect(() => {
     if (!open || pageNo === undefined) return;
     const ctrl = new AbortController();
     let url: string | null = null;
-    setSrc(null);
-    setFailed(false);
     fetchPageImage(scanId, pageNo, ctrl.signal)
       .then((u) => {
         url = u;
-        setSrc(u);
+        setLoaded({ pageKey: `${scanId}:${pageNo}`, src: u, failed: false });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setFailed(true);
+        if (!ctrl.signal.aborted) setLoaded({ pageKey: `${scanId}:${pageNo}`, src: null, failed: true });
       });
     return () => {
       ctrl.abort();
@@ -560,9 +561,15 @@ function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
     };
   }, [scanId, pageNo, open]);
 
+  // 접으면 effect 정리에서 이미지 URL이 풀려서, 다시 펼칠 때 "불러오는 중"부터 보이게 결과도 비움
+  const toggleOpen = () => {
+    setOpen((v) => !v);
+    setLoaded(null);
+  };
+
   return (
     <section className="rounded-2xl bg-white p-3 shadow-sm">
-      <button type="button" className="tap flex w-full items-center justify-between font-bold" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button type="button" className="tap flex w-full items-center justify-between font-bold" onClick={toggleOpen} aria-expanded={open}>
         <span>올린 원본 {pages.length > 1 && `(${index + 1}/${pages.length})`}</span>
         <span className="text-ink-sub">{open ? "접기 ▲" : "펼치기 ▼"}</span>
       </button>
