@@ -78,8 +78,9 @@ for choice in $selections; do
       DEPLOY_SERVICES+=("fastapi" "cleanup")
       ;;
     2)
-      echo "${COLOR_BLUE}프론트 배포 버젼을 입력하세요(ex. v1.0.0). .prod.env의 WEB_VERSION과 같아야 합니다${COLOR_NC}"
-      read -p "프론트 버젼: " web_version
+      # 서버 compose가 .prod.env의 WEB_VERSION 태그를 받으므로 따로 묻지 않고 같은 값으로 빌드
+      web_version="${WEB_VERSION:?envs/.prod.env에 WEB_VERSION을 넣어 주세요}"
+      echo "${COLOR_BLUE}프론트 배포 버젼: ${web_version} (.prod.env의 WEB_VERSION)${COLOR_NC}"
       # Vite는 빌드 시점에 값이 들어감. 카카오 client_id는 REST API 키와 같은 값
       build_and_push ${docker_user} ${docker_repo} "Frontend" ${web_version} "frontend/Dockerfile" "frontend" \
         --build-arg VITE_KAKAO_CLIENT_ID="${KAKAO_REST_API_KEY}" \
