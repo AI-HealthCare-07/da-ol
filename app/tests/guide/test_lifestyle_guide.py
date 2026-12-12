@@ -9,6 +9,7 @@ from app.models.enums import DrugDataSource
 from app.services.lifestyle_guide import (
     LifestyleDrug,
     LifestyleFormatError,
+    apply_lifestyle_fallbacks,
     apply_llm_text,
     build_cards,
     build_content,
@@ -130,6 +131,15 @@ def test_apply_llm_text_and_content():
         json.dumps({"items": [{"item_id": "l1", "text": "-", "my_situation": None}]}),
         # LLM이 없는 카드(l9) 임의 생성
         json.dumps({"items": [{"item_id": "l9", "text": "-", "my_situation": None}]}),
+        # LLM이 문장을 비워 둠 (verify_guide()가 나머지 카드를 검사하지 않는 경우 방지)
+        json.dumps(
+            {
+                "items": [
+                    {"item_id": "l1", "text": " ", "my_situation": None},
+                    {"item_id": "l2", "text": "-", "my_situation": None},
+                ]
+            }
+        ),
         # LLM이 같은 카드(l1)를 두 번 작성
         json.dumps(
             {
@@ -146,3 +156,28 @@ def test_apply_llm_text_rejects_wrong_shape(llm_text):
     cards = build_cards([drug(1, PERMIT_TEXT)], ["음주", "공통"])
     with pytest.raises(LifestyleFormatError):
         apply_llm_text(cards, llm_text)
+
+
+def test_lifestyle_fallbacks_follow_table():
+    # 필터링 카드 처리(명세 `7-1` 비고 표): 일반 카드 제외, 금기 카드 고정 문구 적용, 잔여 카드의 약물명만 출처에 표기
+    contra = "1. 다음 환자에는 투여하지 말 것.\n1) 중증의 신장애 환자\n2) 자몽주스를 마시는 환자"
+    cards = build_cards([drug(1, contra), drug(2, EASY_TEXT, DrugDataSource.EASY_DRUG)], TOPICS)
+    for card in cards:
+        card["text"], card["my_situation"] = "LLM 문장", "LLM 상황"
+    content = build_content(cards, TOPICS)
+
+    result = apply_lifestyle_fallbacks(content, {"l1": "fallback", "l2": "fallback", "l3": "fallback"})
+
+    assert [(i["item_id"], i["text"], i["my_situation"], i["check"]) for i in result["items"]] == [
+        ("l2", "이 약은 신장 관련 주의가 필요해요. 의사·약사에게 꼭 알려 주세요", None, "fallback"),
+        ("l3", "이 약은 함께 주의할 점이 있어요. 의사·약사에게 꼭 알려 주세요", None, "fallback"),
+    ]
+    assert [source["drug_id"] for source in result["sources"]] == [1201]
+
+
+def test_lifestyle_fallbacks_can_empty_items():
+    cards = build_cards([drug(2, EASY_TEXT, DrugDataSource.EASY_DRUG)], TOPICS)
+
+    result = apply_lifestyle_fallbacks(build_content(cards, TOPICS), {"l1": "fallback"})
+
+    assert (result["items"], result["sources"]) == ([], [])
