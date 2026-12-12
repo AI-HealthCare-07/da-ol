@@ -2309,6 +2309,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```json
   {
     "prescription_id": 123,
+    "is_outdated": false,
+    "used_default_profile": false,
+    "disclaimer": "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다.",
     "medication": { "guide_id": 9001, "status": "verifying" },
     "lifestyle": { "guide_id": 9002, "status": "generating" }
   }
@@ -2318,6 +2321,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```json
   {
     "prescription_id": 123,
+    "is_outdated": false,
+    "used_default_profile": false,
     "disclaimer": "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다.",
     "medication": {
       "guide_id": 9001,
@@ -2345,7 +2350,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 화면은 두 가이드가 모두 `completed`, `completed_with_replacements`, `failed` 중 하나가 되면 폴링을 멈춥니다.
   - 30초 시간 초과는 두 곳에서 처리합니다. ① 백그라운드 작업이 30초 안에 끝나지 않으면 스스로 `failed`로 바꿉니다. ② 서버가 생성 중에 재시작되면 행이 `generating`·`verifying`에 남으므로, 이 API를 부를 때 상태가 `generating`·`verifying`이고 `updated_at`이 30초보다 오래됐으면 **그 자리에서 `failed`로 바꿔** 내려줍니다(민정님 제안). 판단은 `is_guide_timed_out()`(`app/services/guide_service.py`, 기준 `GUIDE_TIMEOUT`)으로 하고, 5장 홈 `generating_guides`도 같은 기준을 씁니다.
   - 가이드 행이 아예 없으면(행을 만들기 전에 실패) `medication`·`lifestyle`을 모두 `failed`(`guide_id: null`)로 내려주고, 7-2 [다시 시도]가 행을 새로 만듭니다. 1차는 `create_prescription()` 트랜잭션 안에서 행을 만들기 때문에 처방이 있으면 행도 있는 게 정상입니다.
-  - 만드는 중·실패 응답에도 `is_outdated`, `used_default_profile`, `disclaimer` 키를 항상 넣습니다(값이 없으면 `null`). 프론트 응답 타입을 하나로 쓰기 위함입니다.
+  - 만드는 중·실패 응답에도 `is_outdated`, `used_default_profile`, `disclaimer` 키를 항상 넣습니다. `is_outdated`, `used_default_profile`은 복약 가이드 행의 값이고 행이 없으면 `null`이며, `disclaimer`는 항상 면책 문구입니다. 프론트 응답 타입을 하나로 쓰기 위함입니다.
   - 용량·횟수·일수·복용 시각은 확정 처방(`get_confirmed_prescription()`)에서 그대로 복사합니다. LLM이 만들지 않습니다.
   - `how_to_take` 전체(`dose_per_time`, `times_per_day`, `total_days`, `as_needed`, `dose_times`, `easy_text`)는 **조회할 때** `get_confirmed_prescription()`(5장) 값으로 채웁니다. 확정 후 복용 조건을 바꿔도(`PATCH /dose-conditions`) 가이드와 처방이 어긋나지 않게 하기 위함입니다(6장 채민님 제안, 11/23 설아 확장). 모두 코드 틀로 만드는 칸이라 LLM을 다시 부르지 않습니다. 필요시 약과 `needs_check` 회차의 `dose_times`는 빈 목록입니다. `easy_text`는 `build_easy_text()`(`app/services/guide_text.py`)로 만들고, `verify_guide()`(VERI-001)도 같은 함수로 비교합니다.
     - `as_needed`는 필요시 약이면 `true`이고, 확정 처방의 `is_as_needed`를 그대로 씁니다. 화면은 이 값으로 필요시 약을 구분합니다(12/09 회의 안건 5, #190 리뷰).
@@ -2856,3 +2861,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-11 | 설아 | 5장 졸음·어지러움 주의 배지(이슈 #77, 11/27 회의 안건 7 Backlog): 약 한 줄에 `drowsiness_label`(5-0, 목록·처방 상세·약 상세), 약 상세에 근거 줄 `drowsiness_lines` 추가 |
 | 2026-12-11 | 채민 | 7-B 만족도 평가 추가(REQ-GUIDE-008): 가이드·챗봇 답변 `GET`·`PUT .../feedback`, 1회 + 덮어쓰기, '기타' 100자 글(`mask_text()`), `FEEDBACK_NOT_ALLOWED`(409). 다시 만들기 뒤에도 평가 유지(#260 리뷰, 팀장 확인) |
 | 2026-12-11 | 채민 | 4장 시간표 계산: 자정을 넘는 식전·식후는 24시간 안으로 돌린 시각을 쓰고, 날짜 처리는 2차 회원 일과(REQ-MED-011)에서 정함(#250 리뷰, 담당 섹션 밖이라 민정에게 공유) |
+| 2026-12-12 | 유정 | 7-1 만드는 중·실패 응답 예시에 `is_outdated`·`used_default_profile`·`disclaimer` 키 추가, 비고에 `null`은 복약 가이드 행이 없을 때만 내려준다고 명시(실제 응답과 맞춤) |
