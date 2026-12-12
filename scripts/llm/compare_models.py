@@ -3,8 +3,8 @@
 하는 일
   1) `scripts/seed_data.json` 케이스별로 의약품을 조회(`record_medication.py`와 동일 방식)하고 모델별 가이드를 생성합니다.
   2) `verify_guide()`로 검증한 뒤, `llm_call_logs`에서 토큰과 응답 시간을 읽어 비용을 계산합니다.
-  3) 실행마다 생성 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}/{모델}_case{N}_{회차}.json`에 저장합니다.
-  4) 요약 표(실패 사유별 건수 포함)와 케이스별 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}.md`에 저장합니다.
+  3) 실행마다 생성 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}/{모델}_case{N}_{회차}.json`에 저장합니다.
+  4) 요약 표(실패 사유별 건수 포함)와 케이스별 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}.md`에 저장합니다.
 
 사전 준비: `record_medication.py`와 동일합니다(`.env` 키, DB·`drugs` 적재, `register_prompts.py` 실행).
 
@@ -17,7 +17,7 @@ effort 비교 (모델별 effort 지정, 지정하지 않은 모델은 low. 높�
     --max-tokens 16000 --timeout 120
 
 재검증 (DB·Claude 호출 없음. 검증 규칙 수정 후 저장한 JSON을 다시 검증)
-  uv run python scripts/llm/compare_models.py --replay docs/guide_model_runs/{날짜}_{프롬프트 이름}
+  uv run python scripts/llm/compare_models.py --replay docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}
 
 - `prompt_versions.model`과 다른 모델로 호출하면 경고 로그가 남지만, 모델 비교 목적의 호출이므로 무시해도 됩니다.
 """
