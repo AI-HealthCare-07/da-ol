@@ -1,11 +1,12 @@
 """생활습관 가이드 만들기 (API 명세서 7-1 lifestyle, 7-7 처리 순서 3~4, 이슈 #71). 담당: AI B 유정
 
 - build_cards(drugs, topics): 약마다 줄을 골라 (약, 주제) 카드로 묶고 코드 칸을 채웁니다. LLM 칸(text·my_situation)은 비워 둡니다.
-- LifestyleWriter.write(cards, topics): 카드를 프롬프트 guide_lifestyle_v1과 함께 보내 text·my_situation을 받습니다.
+- LifestyleWriter.write(cards, topics): 카드를 프롬프트(LIFESTYLE_PROMPT)와 함께 보내 text·my_situation을 받습니다.
 - apply_llm_text(cards, llm_text): LLM 응답(JSON 글자)을 카드에 붙입니다. 모양이 틀리면 LifestyleFormatError.
 - build_content(cards, topics): 7-1 lifestyle.content 모양으로 만듭니다.
+- apply_lifestyle_fallbacks(content, item_checks): 검증에 걸린 카드를 7-1 비고 표대로 빼거나 고정 문장으로 바꿉니다.
 
-검증(verify_guide, 채민님)과 guides 행 저장은 run_guide_generation()에서 합니다(12/04).
+검증(verify_guide, 채민)과 guides 행 저장은 run_guide_generation()에서 합니다.
 """
 
 from __future__ import annotations
@@ -17,10 +18,12 @@ from datetime import date
 from typing import Any
 
 from app.core.llm.client import LlmClient
-from app.core.llm.prompts import GUIDE_LIFESTYLE_V1
+from app.core.llm.prompts import GUIDE_LIFESTYLE_V2
 from app.models.enums import DrugDataSource, LlmPurpose
 from app.services.lifestyle_rules import LIFESTYLE_RULES_VERSION, select_lifestyle_lines
 
+# 생활습관 가이드 프롬프트. 작성기(`LifestyleWriter`)와 버전 저장(`guide_service`)이 함께 참조하므로 버전은 여기서만 상향 적용
+LIFESTYLE_PROMPT = GUIDE_LIFESTYLE_V2
 LIFESTYLE_MAX_TOKENS = 4096
 
 # 출처 이름 앞부분 (명세 7-1 예시 "의약품 제품 허가정보: 가상캡슐")
@@ -42,6 +45,10 @@ TOPIC_SITUATIONS = {
     "간": "건강 프로필에 간 질환이 있음",
     "65세 이상": "만 65세 이상",
 }
+
+# 검증에 걸린 금기 카드의 고정 문장 (명세 7-1 비고 표)
+FALLBACK_CONTRA_TEXT = "이 약은 {topic} 관련 주의가 필요해요. 의사·약사에게 꼭 알려 주세요"
+FALLBACK_CONTRA_COMMON_TEXT = "이 약은 함께 주의할 점이 있어요. 의사·약사에게 꼭 알려 주세요"
 
 
 @dataclass(frozen=True)
@@ -150,6 +157,9 @@ def apply_llm_text(cards: list[dict[str, Any]], llm_text: str) -> None:
         raise LifestyleFormatError(type(e).__name__) from None
     if len(rows) != len(cards) or set(written) != {c["item_id"] for c in cards}:
         raise LifestyleFormatError("item_id mismatch")
+    # 빈 문장이 있으면 `verify_guide()`가 나머지 카드를 검사하지 않음
+    if any(not (row["text"] or "").strip() for row in rows):
+        raise LifestyleFormatError("empty text")
     for card in cards:
         row = written[card["item_id"]]
         card["text"] = row["text"]
@@ -169,6 +179,27 @@ def build_content(cards: list[dict[str, Any]], topics: list[str]) -> dict[str, A
     }
 
 
+def apply_lifestyle_fallbacks(content: dict[str, Any], item_checks: dict[str, str]) -> dict[str, Any]:
+    """`verify_guide()`에 걸린 카드(`item_checks`)를 명세 7-1 비고 표대로 처리합니다.
+
+    - 금기가 아닌 카드: 제외합니다.
+    - 금기 카드: `text`를 고정 문장으로, `my_situation`을 `None`으로, `check`를 `"fallback"`으로 바꿉니다.
+    - 하단 `sources`에는 남은 카드의 약만 둡니다(GUIDE-003).
+    """
+    items = []
+    for item in content["items"]:
+        if item["item_id"] in item_checks:
+            if not item["is_contraindication"]:
+                continue
+            common = item["topic"] == "공통"
+            text = FALLBACK_CONTRA_COMMON_TEXT if common else FALLBACK_CONTRA_TEXT.format(topic=item["topic"])
+            item = {**item, "text": text, "my_situation": None, "check": "fallback"}
+        items.append(item)
+    drug_ids = {item["drug_id"] for item in items}
+    sources = [source for source in content["sources"] if source["drug_id"] in drug_ids]
+    return {**content, "items": items, "sources": sources}
+
+
 class LifestyleWriter:
     def __init__(self, client: LlmClient):
         self._client = client
@@ -176,7 +207,7 @@ class LifestyleWriter:
     async def write(self, cards: list[dict[str, Any]], topics: list[str], *, user_id: int | None) -> str:
         return await self._client.complete(
             purpose=LlmPurpose.GUIDE,
-            prompt=GUIDE_LIFESTYLE_V1,
+            prompt=LIFESTYLE_PROMPT,
             user_content=build_user_content(cards, topics),
             user_id=user_id,
             max_tokens=LIFESTYLE_MAX_TOKENS,
