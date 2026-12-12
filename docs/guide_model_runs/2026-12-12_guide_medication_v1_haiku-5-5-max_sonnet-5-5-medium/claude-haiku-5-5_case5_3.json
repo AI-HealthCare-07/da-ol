@@ -1,0 +1,41 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 5,
+  "run": 3,
+  "content": null,
+  "status": "실패(max_tokens)",
+  "input_tokens": 17547,
+  "output_tokens": 16000,
+  "latency_ms": 63017,
+  "cost": 0.009754700000000002,
+  "effort": "max",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 7622,
+        "drug_name": "란스톤엘에프디티정30밀리그램(란소프라졸)",
+        "drug_name_raw": "란스톤엘에프디티정 30mg",
+        "ingredient_name": "란소프라졸",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 8626,
+        "drug_name": "모프리드정5밀리그램(모사프리드시트르산염수화물)",
+        "drug_name_raw": "모사프리드정 5mg",
+        "ingredient_name": "모사프리드시트르산염수화물",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_id": 8216,
+        "drug_name": "하루날디정0.2밀리그램(탐스로신염산염)",
+        "drug_name_raw": "하루날디정 0.2mg",
+        "ingredient_name": "탐스로신염산염",
+        "has_public_data": true
+      }
+    ]
+  }
+}

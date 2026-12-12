@@ -1,0 +1,228 @@
+{
+  "model": "claude-sonnet-5-5",
+  "case": 2,
+  "run": 1,
+  "content": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_name": "자누메트정50/500밀리그램",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d1-c1",
+            "text": "신장 질환이 있는 분, 탈수나 심한 감염이 있는 분, 간 기능에 문제가 있는 분, 술을 많이 드시는 분, 임신 중이거나 수유 중인 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-c2",
+            "text": "이 약이나 이 약의 성분에 알레르기 반응이 있었던 분, 심부전이 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-c3",
+            "text": "검사나 수술을 앞두고 있다면 미리 의사·약사와 상의해 주세요. 다른 약을 드시고 있으면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d1-s1",
+            "symptom": "설사, 구역, 구토, 복통",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-s2",
+            "symptom": "저혈당",
+            "what_to_do": "증상이 있으면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-s3",
+            "symptom": "두통, 상기도감염",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d1-h1",
+            "text": "권태감, 근육통, 호흡곤란, 힘이 없는 느낌, 배 통증이 나타나면 바로 의사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-h2",
+            "text": "피부에 물집이나 짓무름이 생기면 바로 의사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9735,
+                "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+              }
+            ],
+            "check": null
+          }
+        ]
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d2-c1",
+            "text": "이 약에 알레르기가 있는 분, 알츠하이머병, 치질, 부기, 임신중독증, 설사가 있는 분, 원인을 모르는 소화기관 출혈이 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c2",
+            "text": "신장 질환이 있는 분, 몸이 허약한 분, 고령자, 임신 중이거나 수유 중인 분은 이 약을 드시기 전에 의사·약사와 상의해 주세요. 다른 약을 드시고 있으면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c3",
+            "text": "정해진 용법과 용량을 잘 지켜 주세요. 어린이에게는 보호자의 지도 아래 먹여 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d2-s1",
+            "symptom": "변비, 설사",
+            "what_to_do": "이런 증상이 나타나면 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d2-h1",
+            "text": "2주 정도 드셔도 증상이 나아지지 않으면 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-h2",
+            "text": "변비, 설사 등이 나타나면 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 754,
+                "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+              }
+            ],
+            "check": null
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 9735,
+        "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 754,
+        "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "status": "통과",
+  "input_tokens": 12007,
+  "output_tokens": 950,
+  "latency_ms": 6301,
+  "cost": 0.033514,
+  "effort": "medium",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 9735,
+        "drug_name": "자누메트정50/500밀리그램",
+        "drug_name_raw": "자누메트정 50/500mg",
+        "ingredient_name": "메트포르민염산염, 시타글립틴인산염수화물",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "drug_name_raw": "알마겔정",
+        "ingredient_name": "알마게이트",
+        "has_public_data": true
+      }
+    ]
+  }
+}
