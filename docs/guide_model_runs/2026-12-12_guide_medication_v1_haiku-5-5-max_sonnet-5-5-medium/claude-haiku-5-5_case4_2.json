@@ -1,0 +1,41 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 4,
+  "run": 2,
+  "content": null,
+  "status": "실패(max_tokens)",
+  "input_tokens": 11574,
+  "output_tokens": 16000,
+  "latency_ms": 63069,
+  "cost": 0.0091574,
+  "effort": "max",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 14256,
+        "drug_name": "코대원포르테시럽",
+        "drug_name_raw": "코대원포르테시럽",
+        "ingredient_name": "염화암모늄, dl-메틸에페드린염산염, 클로르페니라민말레산염, 디히드로코데인타르타르산염, DL-메틸에페드린염산염",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 9039,
+        "drug_name": "펠루비정(펠루비프로펜)",
+        "drug_name_raw": "펠루비정",
+        "ingredient_name": "펠루비프로펜",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_id": 1371,
+        "drug_name": "무코스타정(레바미피드)",
+        "drug_name_raw": "무코스타정",
+        "ingredient_name": "레바미피드",
+        "has_public_data": true
+      }
+    ]
+  }
+}

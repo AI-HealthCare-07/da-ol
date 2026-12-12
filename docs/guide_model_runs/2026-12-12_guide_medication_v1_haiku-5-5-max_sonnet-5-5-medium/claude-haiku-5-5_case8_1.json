@@ -1,0 +1,33 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 8,
+  "run": 1,
+  "content": null,
+  "status": "실패(max_tokens)",
+  "input_tokens": 2777,
+  "output_tokens": 16000,
+  "latency_ms": 63436,
+  "cost": 0.0082777,
+  "effort": "max",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": null,
+        "drug_name": "다올비타플러스정",
+        "drug_name_raw": "다올비타플러스정",
+        "ingredient_name": null,
+        "has_public_data": false
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "drug_name_raw": "알마겔정",
+        "ingredient_name": "알마게이트",
+        "has_public_data": true
+      }
+    ]
+  }
+}

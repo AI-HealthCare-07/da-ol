@@ -1,0 +1,252 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 1,
+  "run": 3,
+  "content": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_name": "아모잘탄정5/50밀리그램",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d1-c1",
+            "text": "임신했거나 임신했을 가능성이 있는 분은 이 약을 드시면 안 돼요. 임신 중에는 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-c2",
+            "text": "임신이 확인되면 바로 의사·약사와 상의해 주세요. 임신 2, 3기에 이 계열 약을 드시면 아기에게 해가 생길 수 있어요.",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-c3",
+            "text": "혈압약을 드시면 어지러울 수 있으니 고소작업이나 자동차 운전 같이 위험한 일은 조심해 주세요.",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d1-s1",
+            "symptom": "어지러움, 두통, 졸음",
+            "what_to_do": "증상이 계속되거나 심하면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-s2",
+            "symptom": "가슴 불편감, 가슴 통증, 심장이 빨리 뛰는 느낌",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-s3",
+            "symptom": "가려움증, 두드러기, 호흡곤란",
+            "what_to_do": "증상이 나타나면 이 약 드시는 것을 상의하고 바로 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d1-h1",
+            "text": "얼굴이나 입술이 붓거나 숨쉬기 힘들 때",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-h2",
+            "text": "실신하거나 의식을 잃을 때",
+            "sources": [
+              {
+                "drug_id": 10940,
+                "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+              }
+            ],
+            "check": null
+          }
+        ]
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_name": "리바로정2밀리그램(피타바스타틴칼슘수화물)",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d2-c1",
+            "text": "이 약의 성분에 과민증이 있었던 분, 활동성 간질환이 있는 분, 중증 간장애나 담도폐쇄가 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c2",
+            "text": "임부나 임신 가능성이 있는 여성, 수유 중인 분은 이 약을 드시면 안 돼요. 임신이 되면 즉시 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c3",
+            "text": "다른 약을 드시고 있으면 의사·약사에게 알려 주세요. 특히 사이클로스포린을 드시는 분은 이 약을 드시기 전에 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d2-s1",
+            "symptom": "근육통, 무력감, 근육이 약해지는 느낌",
+            "what_to_do": "증상이 나타나면 의사·약사와 상의해 주세요. 소변 색이 진해지면 바로 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-s2",
+            "symptom": "복통, 소화불량, 구역, 변비",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-s3",
+            "symptom": "발진, 가려움증, 두드러기",
+            "what_to_do": "증상이 나타나면 의사·약사에게 바로 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d2-h1",
+            "text": "근육통이나 근육 약화가 계속되거나 소변 색이 갈색처럼 변할 때",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-h2",
+            "text": "피부나 눈이 노랗게 변하거나 심한 피로감이 있을 때",
+            "sources": [
+              {
+                "drug_id": 7015,
+                "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)"
+              }
+            ],
+            "check": null
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 10940,
+        "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 7015,
+        "name": "의약품 제품 허가정보: 리바로정2밀리그램(피타바스타틴칼슘수화물)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "status": "대체",
+  "input_tokens": 17505,
+  "output_tokens": 1035,
+  "latency_ms": 5508,
+  "cost": 0.002268,
+  "effort": "medium",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 10940,
+        "drug_name": "아모잘탄정5/50밀리그램",
+        "drug_name_raw": "아모잘탄정 5/50mg",
+        "ingredient_name": "암로디핀캄실산염, 로사르탄칼륨",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 7015,
+        "drug_name": "리바로정2밀리그램(피타바스타틴칼슘수화물)",
+        "drug_name_raw": "리바로정 2mg",
+        "ingredient_name": "피타바스타틴칼슘수화물",
+        "has_public_data": true
+      }
+    ]
+  }
+}
