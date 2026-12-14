@@ -27,14 +27,21 @@ export default function HomePage() {
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? undefined;
+  // 서버가 오늘(is_today)이라고 준 날짜. 받기 전에는 기기의 한국 시간 오늘 (가짜 모드는 11/20)
+  const [serverToday, setServerToday] = useState<string | null>(null);
 
   // 요일 칸을 누르면 그 날짜로. 오늘이면 date 없이, 뒤로 가기 기록은 쌓지 않음
-  const selectDate = (ymd: string) => setParams(ymd === todayKST() ? {} : { date: ymd }, { replace: true });
+  const selectDate = (ymd: string) =>
+    setParams(ymd === (serverToday ?? todayKST()) ? {} : { date: ymd }, { replace: true });
 
   // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 날짜를 바꿀 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
   const loadHome = useCallback(() => {
     getHome(date)
       .then((h) => {
+        if (h.is_today) {
+          setServerToday(h.date);
+          if (date) setParams({}, { replace: true }); // 주소에 오늘 날짜가 있으면 date 없이
+        }
         setHome(h);
         setBloomAnim(false);
         setRotate("nearest");
@@ -197,7 +204,7 @@ export default function HomePage() {
   const curDone = current !== DONE && slotDone[current];
   const d = new Date(`${home.date}T00:00:00+09:00`);
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
-  const today = home.is_today ? home.date : todayKST(); // 오늘을 볼 때는 서버 날짜 기준(가짜 모드는 11/20)
+  const today = home.is_today ? home.date : (serverToday ?? todayKST()); // 오늘 이후 칸 판단
 
   return (
     <div className="pb-6">

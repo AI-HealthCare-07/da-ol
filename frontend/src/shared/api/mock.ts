@@ -22,7 +22,7 @@ export const mockHome: HomeResponse = {
   has_active_prescription: true,
   week: [
     { date: "2026-11-15", done_count: 0, total_count: 0, bloomed: false },
-    { date: "2026-11-16", done_count: 0, total_count: 0, bloomed: false },
+    { date: "2026-11-16", done_count: 6, total_count: 8, bloomed: false }, // 오늘−4일: 보기만(체크 기간 밖)
     { date: "2026-11-17", done_count: 8, total_count: 8, bloomed: true },
     { date: "2026-11-18", done_count: 6, total_count: 8, bloomed: false },
     { date: "2026-11-19", done_count: 8, total_count: 8, bloomed: true },
