@@ -323,6 +323,27 @@ def apply_fallbacks(
     return content
 
 
+VERIFIED_SECTIONS = ("cautions", "side_effects", "see_doctor_if")
+
+
+def mark_verified(content: dict[str, Any], drugs: list[MedicationDrug]) -> dict[str, Any]:
+    """검증을 통과한 문장에 `check: "verified"`('출처 확인됨')를 붙입니다(VERI-006 2차, 명세 7-1 비고).
+
+    붙이는 항목: `check`가 비어 있고(fallback 아님), `sources`가 비어 있지 않고, 모든 출처의 `drug_id`가 그 약의
+    `drug_id`인 항목. 공공데이터와 이어지지 않은 약(`drug_id` 없음)은 붙이지 않습니다. 생활습관 가이드는 쓰지 않습니다.
+    `content`는 `build_content()`가 `drugs` 순서대로 만든 것이라 같은 순서로 짝짓습니다(`apply_fallbacks()`와 같음).
+    """
+    for drug, entry in zip(drugs, content["drugs"], strict=True):
+        if drug.drug_id is None:
+            continue
+        for section in VERIFIED_SECTIONS:
+            for item in entry[section]:
+                sources = item.get("sources") or []
+                if item.get("check") is None and sources and all(s.get("drug_id") == drug.drug_id for s in sources):
+                    item["check"] = "verified"
+    return content
+
+
 class MedicationWriter:
     def __init__(self, client: LlmClient):
         self._client = client
