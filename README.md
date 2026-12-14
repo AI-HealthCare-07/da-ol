@@ -178,6 +178,9 @@ docker compose up -d --build
 uv run uvicorn app.main:app --reload
 
 # 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 처방 읽기는 워커가 fastapi가 저장한 원본을 같은 볼륨(upload_volume)에서 읽어요. uvicorn을 호스트에서 띄우면 ./uploads에
+# 저장돼 워커가 못 찾고 ocr_failed(ocr_error)가 되니, 처방 등록을 시험할 땐 fastapi도 컨테이너로 띄워 주세요:
+#   docker compose up -d fastapi redis worker
 # arq가 Windows에 없는 신호를 써서 워커는 Docker로 띄웁니다. 앱 코드를 바꾸면 docker compose restart worker
 docker compose up -d redis worker
 

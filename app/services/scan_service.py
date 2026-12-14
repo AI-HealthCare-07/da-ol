@@ -763,7 +763,7 @@ async def get_page_image(deps: Deps, scan_id: int, page_no: int, user_id: int) -
 
     읽는 중(uploaded)이면 DOCUMENT_NOT_READY. PDF 페이지는 읽기 작업이 그려서(NFR-002), 사진·PDF 모두 상태로만 판단합니다.
     확정·취소·만료로 지웠거나 3시간이 지났으면 DOCUMENT_EXPIRED, 없는 페이지는 NOT_FOUND
-    (그리다 실패한 PDF 페이지도 파일이 없어 NOT_FOUND).
+    (그리다 실패했거나 그리기 전에 시간 초과된 PDF 페이지도 파일이 없어 NOT_FOUND).
     """
     doc = await deps.repo.get(scan_id)
     require_owner(doc, user_id)
