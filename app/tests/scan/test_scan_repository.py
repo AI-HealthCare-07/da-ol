@@ -13,7 +13,7 @@ from app.core.crypto import DecryptionError
 from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
-from app.models.enums import PrescriptionSource
+from app.models.enums import PrescriptionSource, TextSource
 from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.repositories.scan_repository import (
@@ -69,6 +69,20 @@ class ScanRepositoryTest(TestCase):
         assert doc.parsed_result is None and doc.fail_reason is None and doc.prescription_id is None
         pages = await DocumentPage.filter(document_id=doc.scan_id).order_by("page_no").values_list("page_no", flat=True)
         assert pages == [1, 2, 3]
+
+    async def test_new_pages_text_source_defaults_to_ocr(self):
+        # REQ-OCR-002 2차: 글자를 읽은 방법. 새 행은 ocr(1차는 모두 ocr)
+        doc = await self.create(pages=2)
+        sources = await DocumentPage.filter(document_id=doc.scan_id).values_list("text_source", flat=True)
+        assert sources == [TextSource.OCR, TextSource.OCR]
+
+    async def test_mark_pdf_text_pages_changes_only_given_pages(self):
+        doc = await self.create(pages=3)
+        await self.repo.mark_pdf_text_pages(doc.scan_id, [2, 3])
+        rows = (
+            await DocumentPage.filter(document_id=doc.scan_id).order_by("page_no").values_list("text_source", flat=True)
+        )
+        assert rows == [TextSource.OCR, TextSource.PDF_TEXT, TextSource.PDF_TEXT]
 
     async def test_pdf_pages_share_original_file(self):
         doc = await self.repo.create_scan(
