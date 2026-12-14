@@ -86,6 +86,8 @@ function resizeDoses(doses: ScanDose[], times: number | null): ScanDose[] {
 
 const nonOral = (d: Draft) => d.src.is_oral === false;
 const saved = (d: Draft) => !d.removed && !nonOral(d);
+/** [이 페이지 제외]로 뺀 쪽에서 나온 줄. 회원이 추가한 줄은 page_no가 없어 빠지지 않습니다 */
+const onExcludedPage = (d: Draft, pages: Set<number>) => d.src.page_no != null && pages.has(d.src.page_no);
 
 // 같은 약 줄 찾기(REQ-OCR-004 비고, 와이어프레임 B-2 예외). 자동으로 합치지 않고 안내만 합니다.
 // - 이름, 용량, 횟수, 일수, 복용 회차(끼니·식전후·분), 필요시 여부가 모두 같으면 뒤쪽 줄에 "두 번 읽혔어요"
@@ -193,6 +195,18 @@ export default function ScanReviewForm({
   const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map(toDraft));
   const [missing, setMissing] = useState<PossiblyMissing[]>(scan.possibly_missing ?? []);
   const [dismissed, setDismissed] = useState<Set<number>>(() => readDismissed(scanId));
+  const [excludedPages, setExcludedPages] = useState<Set<number>>(() => readNumberSet(excludedKey(scanId))); // [이 페이지 제외]로 뺀 쪽 번호
+  /** [이 페이지 제외]/[되돌리기]: 서버에 보내지 않고, [괜찮아요]처럼 새로고침해도 남게 sessionStorage에 기억 */
+  const toggleExcluded = (pageNo: number) => {
+    const next = new Set(excludedPages);
+    if (!next.delete(pageNo)) next.add(pageNo);
+    setExcludedPages(next);
+    try {
+      sessionStorage.setItem(excludedKey(scanId), JSON.stringify([...next]));
+    } catch {
+      /* 저장소를 못 쓰면 이번 화면에서만 기억 */
+    }
+  };
   const [adding, setAdding] = useState(false); // 약 한 줄을 서버에 추가하는 중
   const [picking, setPicking] = useState(false); // [+ 약 추가하기] 검색창이 열렸는지
   const pickRef = useRef<HTMLElement>(null); // [+ 약 추가하기] 검색 상자
@@ -213,7 +227,7 @@ export default function ScanReviewForm({
     el?.focus({ preventScroll: true });
   }, [focusKey]);
 
-  const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id));
+  const shownMissing = missing.filter((m) => !dismissed.has(m.drug_id) && !excludedPages.has(m.page_no)); // 뺀 쪽의 알림도 숨김
 
   /** 약 한 줄 추가: 새 줄을 서버에 저장하고(명세 6장 PATCH, line_no 없이 보내면 새 줄), 응답에서 새 줄만 목록에 붙입니다
    * 화면에서 이미 고친 줄은 그대로 둡니다. 빠진 약 [이 약 추가하기]와 [+ 약 추가하기]가 같이 씁니다 */
@@ -264,9 +278,11 @@ export default function ScanReviewForm({
 
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
-  const toSave = drugs.filter(saved);
+  // 뺀 쪽의 줄은 확정·같은 약 안내·칸 검사·개수에서 모두 빠집니다(줄 값은 그대로 두어 되돌리면 돌아옴)
+  const kept = (d: Draft) => saved(d) && !onExcludedPage(d, excludedPages);
+  const toSave = drugs.filter(kept);
   const { twice, doseDiff, timeDiff } = findSameDrugs(toSave);
-  const errors = Object.fromEntries(drugs.map((d) => [d.key, saved(d) ? validate(d) : []]));
+  const errors = Object.fromEntries(drugs.map((d) => [d.key, kept(d) ? validate(d) : []]));
   const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
   const canSave = !saving && !blockReason;
@@ -362,7 +378,7 @@ export default function ScanReviewForm({
 
   return (
     <div className={`px-5 pt-2 ${picking ? "pb-[75vh]" : "pb-36"}`}>
-      <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} />
+      <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} excluded={excludedPages} onToggleExclude={toggleExcluded} />
       <DocTypeRow docType={scan.doc_type ?? "prescription"} onChange={onChangeDocType} />
 
       {/* 기본 정보 */}
@@ -379,12 +395,12 @@ export default function ScanReviewForm({
         </label>
       </section>
 
-      <h2 className="mt-6 text-lg font-bold">읽은 약 {drugs.filter(saved).length}개</h2>
+      <h2 className="mt-6 text-lg font-bold">읽은 약 {toSave.length}개</h2>
       {shownMissing.map((m) => (
         <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id, true)} onDismiss={() => dismissMissing(m.drug_id)} />
       ))}
       {drugs
-        .filter((d) => !d.removed)
+        .filter((d) => !d.removed && !onExcludedPage(d, excludedPages))
         .map((d) => (
           <Fragment key={d.key}>
             {twice.has(d.key) && !keepBoth.has(d.key) && (
@@ -436,15 +452,19 @@ export default function ScanReviewForm({
 }
 
 const dismissKey = (scanId: number) => `scan:${scanId}:dismissed-missing`;
+const excludedKey = (scanId: number) => `scan:${scanId}:excluded-pages`;
 
-function readDismissed(scanId: number): Set<number> {
+/** sessionStorage에 저장한 번호 묶음. 없거나 못 읽으면 빈 묶음 */
+function readNumberSet(key: string): Set<number> {
   try {
-    const raw = sessionStorage.getItem(dismissKey(scanId));
+    const raw = sessionStorage.getItem(key);
     return new Set(raw ? (JSON.parse(raw) as number[]) : []);
   } catch {
     return new Set();
   }
 }
+
+const readDismissed = (scanId: number) => readNumberSet(dismissKey(scanId));
 
 // 문서 종류 다시 고르기(명세 6장 PATCH ②). OCR은 다시 하지 않고 정리만 다시 하며, 그동안 고친 값은 지워져서 먼저 묻습니다.
 // 묻는 창은 브라우저 기본 창 대신 건강 프로필 팝업(ProfilePrompt)과 같은 모양의 앱 안 팝업입니다(#203 리뷰)
@@ -533,7 +553,17 @@ function Check({ text = "확인이 필요해요" }: { text?: string }) {
 }
 
 /** 원본 페이지. 인증 헤더가 필요해서 blob URL로 띄우고, 바뀌거나 나가면 URL을 풀어 줍니다 */
-function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
+function PageViewer({
+  scanId,
+  pages,
+  excluded,
+  onToggleExclude,
+}: {
+  scanId: number;
+  pages: number[];
+  excluded: Set<number>;
+  onToggleExclude: (pageNo: number) => void;
+}) {
   const [open, setOpen] = useState(true);
   const [index, setIndex] = useState(0);
   // 불러온 결과를 어느 쪽(pageKey) 것인지와 묶어 둠. 쪽을 넘기면 키가 달라져 effect에서 비우지 않아도 "불러오는 중"이 보임
@@ -542,6 +572,7 @@ function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
   const pageKey = `${scanId}:${pageNo}`;
   const src = loaded?.pageKey === pageKey ? loaded.src : null;
   const failed = loaded?.pageKey === pageKey && loaded.failed;
+  const isExcluded = excluded.has(pageNo);
 
   useEffect(() => {
     if (!open || pageNo === undefined) return;
@@ -575,13 +606,18 @@ function PageViewer({ scanId, pages }: { scanId: number; pages: number[] }) {
       </button>
       {open && (
         <div className="mt-2">
-          <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-[#f3efe7]">
-            {src ? <img src={src} alt={`${pageNo}쪽 원본`} className="max-h-[50vh] w-full object-contain" /> : <p className="text-ink-sub">{failed ? "이미지를 불러올 수 없어요" : "불러오는 중…"}</p>}
+          <div className="relative flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-[#f3efe7]">
+            {src ? <img src={src} alt={`${pageNo}쪽 원본`} className={`max-h-[50vh] w-full object-contain ${isExcluded ? "opacity-40" : ""}`} /> : <p className="text-ink-sub">{failed ? "이미지를 불러올 수 없어요" : "불러오는 중…"}</p>}
+            {isExcluded && <p className="absolute left-2 top-2 rounded-lg bg-ink px-3 py-1 text-[15px] font-bold text-white">제외한 페이지</p>}
           </div>
           {pages.length > 1 && (
-            <div className="mt-2 flex justify-between">
+            <div className="mt-2 flex items-center justify-between">
               <button type="button" className="tap px-3 disabled:opacity-30" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
                 ‹ 이전
+              </button>
+              {/* 2차 '이 페이지 제외'(REQ-OCR-001): 영수증·다른 처방전이 섞인 쪽의 약 줄을 한 번에 뺍니다. 1쪽짜리 문서엔 두지 않음 */}
+              <button type="button" className="tap px-3 text-[15px] text-ink-sub underline" onClick={() => onToggleExclude(pageNo)}>
+                {isExcluded ? "되돌리기" : "이 페이지 제외"}
               </button>
               <button type="button" className="tap px-3 disabled:opacity-30" disabled={index === pages.length - 1} onClick={() => setIndex((i) => i + 1)}>
                 다음 ›
