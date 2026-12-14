@@ -110,12 +110,12 @@ GUIDE_COMPLETED = {
     },
 }
 
-# 7-1 만드는 중 (만드는 중·실패에도 is_outdated·used_default_profile·disclaimer 키를 항상 넣음)
+# 7-1 만드는 중 (만드는 중·실패에도 is_outdated·used_default_profile·disclaimer 키를 항상 넣음, 가이드 행이 없을 때만 null)
 GUIDE_IN_PROGRESS = {
     "prescription_id": 123,
-    "is_outdated": None,
-    "used_default_profile": None,
-    "disclaimer": None,
+    "is_outdated": False,
+    "used_default_profile": False,
+    "disclaimer": DISCLAIMER,
     "medication": {"guide_id": 9001, "status": "verifying"},
     "lifestyle": {"guide_id": 9002, "status": "generating"},
 }
@@ -123,8 +123,8 @@ GUIDE_IN_PROGRESS = {
 # 7-1 실패
 GUIDE_FAILED = {
     "prescription_id": 123,
-    "is_outdated": None,
-    "used_default_profile": None,
+    "is_outdated": False,
+    "used_default_profile": False,
     "disclaimer": DISCLAIMER,
     "medication": {
         "guide_id": 9001,
