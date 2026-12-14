@@ -5,6 +5,7 @@ import CheckNotice from "./CheckNotice";
 import Fold, { FOLD_OVER } from "./Fold";
 import GuideFailed from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
+import VerifiedBadge from "./VerifiedBadge";
 
 // D-2 복약 가이드 탭 (REQ-GUIDE-001, REQ-VERI-005, 명세 7-1 medication)
 // 약마다 먹는 법 / 주의할 점 / 부작용·대처 / 병원에 가야 할 증상. 용량·횟수·일수·시각은 확정 처방 값 그대로입니다.
@@ -101,7 +102,7 @@ function ItemText({ text, check }: { text: string; check: Check }) {
   );
 }
 
-/** 목록이 비면 칸을 숨깁니다. 검증에 걸린 항목(check: fallback)은 '확인이 필요해요' 표시 */
+/** 목록이 비면 칸을 숨깁니다. 검증에 걸린 항목(check: fallback)은 '확인이 필요해요', 출처가 확인된 항목(check: verified)은 '출처 확인됨' 표시 */
 function ItemSection<T extends { item_id: string; check: Check }>({
   title,
   items,
@@ -122,6 +123,7 @@ function ItemSection<T extends { item_id: string; check: Check }>({
             <div>
               {render(item)}
               {item.check === "fallback" && <CheckNotice />}
+              {item.check === "verified" && <VerifiedBadge />}
             </div>
           </li>
         ))}

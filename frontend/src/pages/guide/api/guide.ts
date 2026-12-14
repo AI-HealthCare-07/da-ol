@@ -5,7 +5,7 @@ import { mockGetGuides, mockGetPrescriptionGuides, mockRetryGuides } from "./moc
 // 명세 7장 가이드 API. D-1 가이드 목록, D-2 복약·생활습관 가이드에서만 씁니다.
 
 export type GuideStatus = "generating" | "verifying" | "completed" | "completed_with_replacements" | "failed";
-export type Check = null | "fallback"; // 1차는 null(표시 없음)과 fallback(확인 필요)만
+export type Check = null | "fallback" | "verified"; // null(표시 없음), fallback(확인 필요), verified(출처 확인됨, 2차 VERI-006 · 복약 가이드만)
 export type Source = { drug_id: number; name: string } | { rag_document_id: number; name: string };
 export type DatedSource = Source & { data_fetched_at: string };
 
