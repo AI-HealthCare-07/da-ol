@@ -71,6 +71,20 @@ def test_make_chunks_starts_new_chunk_over_size():
     assert [c["content"] for c in chunks] == ["가" * 300, "나" * 300]
 
 
+def test_make_chunks_keeps_sentence_starting_with_attachment_as_content():
+    # `.`·`!`·`?`로 끝나는 `붙임` 행은 본문, 끝나지 않는 행은 제목 (#262 리뷰)
+    long_body = (
+        "붙임 자료와 같이 고혈압 예방을 위해 싱겁게 먹고, 매일 30분 이상 걷기 등 신체활동을 꾸준히 하는 것이 좋습니다."
+    )
+    short_body = "붙임 자료를 참고해 주세요."
+    title = "붙임. 식생활 실천 점검표(체크리스트)(3종) 및 식생활 평가 결과"
+    chunks = make_chunks(clean_paragraphs(["□ 본문", long_body, short_body, title, "가"]))
+    assert chunks == [
+        {"chunk_no": 1, "section": None, "content": f"□ 본문\n{long_body}\n{short_body}"},
+        {"chunk_no": 2, "section": title, "content": "가"},
+    ]
+
+
 def test_split_long_cuts_at_sentence_end():
     paragraph = " ".join(["가" * 99 + "."] * 10)
     parts = split_long(paragraph)

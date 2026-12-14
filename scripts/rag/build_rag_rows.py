@@ -1,8 +1,9 @@
 """생활습관 근거 자료(공공누리 제1유형)를 수집해 `rag_documents`·`rag_chunks` 단일 행 구조로 저장합니다.
 
-- 자료 목록: `scripts/rag/rag_sources.csv`(`11/27` 정책브리핑 공공누리 제 1유형 전수 조사 결과). `A`등급만 사용(`12/10` 결정).
+- 자료 목록: `scripts/rag/rag_sources.csv`(`11/27` 정책브리핑 공공누리 제 1유형 전수 조사 결과). `A`등급만 사용(`12/10` 결정, `REQ-GUIDE-003` 비고).
+    - `A`: 정부 부처·청 발표 2020년 이후 자료, `B`: 2019년 이전 자료 또는 정책 브리핑 기자 해설 기사, `약`: 약 설명 자료(약 질문은 `drugs` 사용)
 - 담당자 연락처 행과 보도자료 헤더(배포일·담당과)는 제외합니다.
-- 문단을 연결해 조각(`chunk`) 하나를 약 `500`자 단위로 구성합니다. `[ … ]`·`붙임` 행은 해당 조각 `section` 값으로 구성합니다.
+- 문단을 연결해 조각(`chunk`) 하나를 약 `500`자 단위로 구성합니다. `[ … ]`·`붙임` 행은 해당 조각 `section` 값으로 구성합니다(`.`·`!`·`?`로 끝나는 문장은 본문).
 - DB·API 키 없이 실행됩니다. 출력은 JSON Lines(1행 = 1문서) 형식입니다.
 
 실행 (저장소 경로 기준, 경로는 로컬 환경 기준. macOS·Windows 모두 `/` 사용):
@@ -121,7 +122,8 @@ def make_chunks(paragraphs: list[str]) -> list[dict]:
             lines.clear()
 
     for paragraph in paragraphs:
-        if SECTION_LINE.match(paragraph):
+        # `.`·`!`·`?`로 끝나는 행은 `붙임`으로 시작해도 본문(`붙임 자료와 같이 …습니다.` 본문 누락 방지, #262 리뷰)
+        if SECTION_LINE.match(paragraph) and not paragraph.endswith((".", "!", "?")):
             flush()
             section = paragraph[:200]
             continue
