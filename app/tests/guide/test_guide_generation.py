@@ -580,6 +580,25 @@ class LifestyleGenerationTest(TestCase):
 
         assert (guide.status, guide.used_default_profile) == (GuideStatus.COMPLETED, False)
 
+    async def test_retry_without_cards_clears_prompt_version(self):
+        # 재시도에서 고른 줄이 없으면 LLM을 호출하지 않아 이전 프롬프트 버전을 삭제 (7-7 비고, #264 리뷰)
+        prompt = await PromptVersion.create(
+            kind=LIFESTYLE_PROMPT.kind, version=LIFESTYLE_PROMPT.version, content="본문", model="m"
+        )
+        await Drug.filter(id=self.drug.id).update(
+            precautions="1. 일반적 주의\n1) 이 약을 복용하는 동안 음주를 피할 것."
+        )
+        await self._add_profile()
+        guide = await self._run(FakeLifestyleWriter(error=LlmCallFailed("api")))
+        assert (guide.status, guide.prompt_version_id) == (GuideStatus.FAILED, prompt.id)
+        await HealthProfile.filter(user=self.user).update(drinks_per_week=0)
+        await Guide.filter(id=self.guide_id).update(status=GuideStatus.GENERATING)
+
+        guide = await self._run(FakeLifestyleWriter())
+
+        assert (guide.status, guide.content["items"]) == (GuideStatus.COMPLETED, [])
+        assert guide.prompt_version_id is None
+
     async def test_no_lines_completes_without_llm(self):
         await Drug.filter(id=self.drug.id).update(precautions="1. 일반적 주의\n1) 정해진 용법을 지킬 것.")
         writer = FakeLifestyleWriter()

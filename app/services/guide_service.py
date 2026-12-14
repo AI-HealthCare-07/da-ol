@@ -249,12 +249,14 @@ async def _write_lifestyle(guide: Guide, writer: LifestyleWriter | None) -> Writ
     user_id = guide.user_id  # type: ignore[attr-defined]
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     profile = await _lifestyle_profile(user_id)
-    # 실제로 읽은 프로필 기준으로 저장 ([다시 시도] 사이에 프로필을 입력한 경우 포함, 7-1 used_default_profile)
-    await Guide.filter(id=guide.id).update(used_default_profile=profile is None)
     topics = topics_for(profile)
     cards = build_cards(await _lifestyle_drugs(prescription), topics)
+    # 실제 읽은 프로필·실제로 부른 프롬프트 기준으로 저장 ([다시 시도] 포함, 7-1 used_default_profile, 7-7 비고)
+    await Guide.filter(id=guide.id).update(
+        used_default_profile=profile is None,
+        prompt_version_id=await _prompt_version_id(LIFESTYLE_PROMPT) if cards else None,
+    )
     if cards:
-        await Guide.filter(id=guide.id).update(prompt_version_id=await _prompt_version_id(LIFESTYLE_PROMPT))
         llm_text = await (writer or _lifestyle_writer()).write(cards, topics, user_id=user_id)
         apply_llm_text(cards, llm_text)
     return WrittenGuide(
