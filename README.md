@@ -162,7 +162,7 @@ uv run python scripts/llm/register_prompts.py
 uv run python scripts/llm/record_structurer.py
 ```
 
-RAG 근거 자료(공공누리 제1유형, `scripts/rag/rag_sources.csv`)를 `rag_documents`·`rag_chunks`에 넣습니다. 1단계는 키 없이 본문을 받아 조각 파일을 만들고, 2단계는 `OPENAI_API_KEY`로 임베딩해 DB에 넣습니다. 파일 경로는 본인 컴퓨터 경로로 지정합니다.
+RAG 근거 자료(공공누리 제1유형, `scripts/rag/rag_sources.csv`)를 `rag_documents`·`rag_chunks`에 넣습니다. 1단계는 키 없이 본문을 받아 조각 파일을 만들고, 2단계는 `OPENAI_API_KEY`로 임베딩해 DB에 넣습니다. 파일 경로는 본인 컴퓨터 경로로 지정합니다. 자료 목록에서 문서를 제외한 뒤에는 DB의 `rag_documents`를 비우고 다시 넣습니다.
 
 ```bash
 uv run python -m scripts.rag.build_rag_rows --out ../data/processed/rag_rows_20261210.jsonl
