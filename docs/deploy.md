@@ -134,6 +134,7 @@ docker compose logs --tail 30 worker redis nginx certbot
 ```
 
 - `started`는 UTC라 한국 시간은 9시간을 더합니다.
+- 2)에서 `worker`의 `restart`만 높으면 redis부터 봅니다. worker는 Redis에 못 붙으면 계속 재시작합니다(`docker compose logs --tail 30 redis worker`).
 - 화면 확인: `https://daol.site`에서 카카오 로그인 → 홈이 뜨는지, `https://daol.site/api/docs`가 열리는지 봅니다.
 
 ## 6. 하지 말 것
