@@ -140,7 +140,13 @@ class S3FileStore:
         client = self._get_client()
 
         def _put() -> None:
-            kwargs: dict[str, Any] = {"Bucket": self._bucket, "Key": key, "Body": data}
+            # 처방전 원본이라 버킷 기본 설정에 기대지 않고 SSE-S3로 암호화를 요청함(ARCHITECTURE D4)
+            kwargs: dict[str, Any] = {
+                "Bucket": self._bucket,
+                "Key": key,
+                "Body": data,
+                "ServerSideEncryption": "AES256",
+            }
             if content_type:
                 kwargs["ContentType"] = content_type
             client.put_object(**kwargs)
@@ -189,10 +195,15 @@ class S3FileStore:
 
                 objects = [{"Key": obj["Key"]} for obj in resp.get("Contents", [])]
                 if objects:
-                    client.delete_objects(
+                    result = client.delete_objects(
                         Bucket=self._bucket,
                         Delete={"Objects": objects, "Quiet": True},
                     )
+                    # 일부 실패는 예외 없이 Errors로만 옴. 예외로 올려 부른 쪽이 실패를 알게 함(NFR-004)
+                    errors = (result or {}).get("Errors") or []
+                    if errors:
+                        codes = sorted({str(e.get("Code")) for e in errors})
+                        raise RuntimeError(f"S3 파일 {len(errors)}개를 지우지 못했습니다: {', '.join(codes)}")
 
                 if not resp.get("IsTruncated"):
                     break

@@ -23,9 +23,12 @@ class _FakeS3Client:
     def __init__(self, *, page_size: int = 2) -> None:
         self.objects: dict[str, tuple[bytes, str | None]] = {}
         self.page_size = page_size
+        self.fail_delete_keys: set[str] = set()  # delete_objects가 Errors로 돌려줄 키
+        self.encryption: dict[str, str | None] = {}  # 키별 put_object의 ServerSideEncryption 값
 
     def put_object(self, **kwargs: Any) -> None:
         self.objects[kwargs["Key"]] = (kwargs["Body"], kwargs.get("ContentType"))
+        self.encryption[kwargs["Key"]] = kwargs.get("ServerSideEncryption")
 
     def get_object(self, **kwargs: Any) -> dict[str, Any]:
         key = kwargs["Key"]
@@ -51,9 +54,15 @@ class _FakeS3Client:
             result["NextContinuationToken"] = chunk[-1]
         return result
 
-    def delete_objects(self, **kwargs: Any) -> None:
+    def delete_objects(self, **kwargs: Any) -> dict[str, Any]:
+        """실제 S3처럼 일부 키가 실패해도 예외 없이 응답의 Errors에 담아 돌려줍니다."""
+        errors = []
         for item in kwargs["Delete"].get("Objects", []):
+            if item["Key"] in self.fail_delete_keys:
+                errors.append({"Key": item["Key"], "Code": "AccessDenied", "Message": "Access Denied"})
+                continue
             self.objects.pop(item["Key"], None)
+        return {"Errors": errors} if errors else {}
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +158,31 @@ async def test_s3_file_store_delete_prefix_paginates_and_preserves_siblings() ->
 
     assert all(not k.startswith("scans/1/") for k in fake_client.objects)
     assert await store.read("scans/10/page-1.png") == b"other-scan"
+
+
+async def test_s3_file_store_save_requests_server_side_encryption() -> None:
+    """처방전 원본은 버킷 설정과 상관없이 SSE-S3(AES256)로 암호화해 저장합니다."""
+    fake_client = _FakeS3Client()
+    store = S3FileStore(bucket="daol-test-bucket", client=fake_client)
+
+    await store.save("scans/3/original-0.jpg", b"orig", content_type="image/jpeg")
+    await store.save("scans/3/page-1.png", b"p1")  # content_type 없이 저장해도 같음
+
+    assert fake_client.encryption == {"scans/3/original-0.jpg": "AES256", "scans/3/page-1.png": "AES256"}
+
+
+async def test_s3_file_store_delete_prefix_raises_when_some_objects_fail() -> None:
+    """delete_objects가 일부 실패를 Errors로 돌려주면 성공으로 넘기지 않고 예외를 냅니다."""
+    fake_client = _FakeS3Client()
+    store = S3FileStore(bucket="daol-test-bucket", client=fake_client)
+    await store.save("scans/1/original-0.jpg", b"orig")
+    await store.save("scans/1/page-1.jpg", b"p1")
+    fake_client.fail_delete_keys = {"scans/1/page-1.jpg"}
+
+    with pytest.raises(RuntimeError, match="AccessDenied"):
+        await store.delete_prefix("scans/1")
+
+    assert "scans/1/page-1.jpg" in fake_client.objects
 
 
 @pytest.mark.parametrize("bad_path", ["../secret.txt", "/etc/passwd", "C:\\secret.txt"])
