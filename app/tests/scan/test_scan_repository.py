@@ -247,6 +247,36 @@ class ScanRepositoryTest(TestCase):
         assert await self.repo.page_images(doc.scan_id) == []
         assert not (await self.repo.get(doc.scan_id)).pages_left
 
+    async def test_pdf_pages_returns_original_pdf_and_source_page(self):
+        # 사진 1장 + 2쪽 PDF(a) + 1쪽 PDF(b) → PDF 페이지만, page_no → (원본 PDF, 원본 안 쪽 번호)
+        pdf = "application/pdf"
+        doc = await self.repo.create_scan(
+            self.user.id,
+            DocType.PRESCRIPTION,
+            self.now,
+            [
+                new_page(1),
+                new_page(2, mime_type=pdf, file_path="scans/a.pdf", image_path="scans/a-1.png", source_page_no=1),
+                new_page(3, mime_type=pdf, file_path="scans/a.pdf", image_path="scans/a-2.png", source_page_no=2),
+                new_page(4, mime_type=pdf, file_path="scans/b.pdf", image_path="scans/b-1.png", source_page_no=1),
+            ],
+        )
+        self.files = {"scans/a.pdf": b"pdf-a", "scans/b.pdf": b"pdf-b"}
+        reads: list[str] = []
+        read_file = self.repo._read_file
+
+        async def counting_read(path: str) -> bytes:
+            reads.append(path)
+            return await read_file(path)
+
+        self.repo._read_file = counting_read
+
+        assert await self.repo.pdf_pages(doc.scan_id) == {2: (b"pdf-a", 1), 3: (b"pdf-a", 2), 4: (b"pdf-b", 1)}
+        assert sorted(reads) == ["scans/a.pdf", "scans/b.pdf"]  # 같은 원본은 한 번만 읽음
+
+        await self.repo.mark_pages_deleted(doc.scan_id, self.now)
+        assert await self.repo.pdf_pages(doc.scan_id) == {}
+
     # ---- PATCH ------------------------------------------------------------
     async def test_save_parsed_result_and_reprocessing(self):
         doc = await self.create()
