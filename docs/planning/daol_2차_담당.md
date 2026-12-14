@@ -162,7 +162,7 @@
 | 채민 | GUIDE-008 | `feedbacks` | — |
 | 채민 | NFR-013 | — | `guides.input_hash` |
 | 채민 | VERI-006 | `guide_attempts` | `attempt_type` enum |
-| 채민 | OCR-001·002 (31개 밖, 7장) | — | `document_pages.is_excluded·text_source` |
+| 채민 | OCR-001·002 (31개 밖, 7장) | — | `document_pages.text_source` |
 | 민정 | USER-013 | `daily_routines` | — |
 | 민정 | MED-010 | — | `dose_schedules.adjusted_time·adjust_warning` |
 
@@ -177,7 +177,7 @@
 | MED-008 | 식간·공복·n시간 간격 조건, 규칙에 안 맞는 문장을 LLM으로 해석 | `dose_condition_type` 3개, `parsed_by.llm`, `dose_conditions.interval_hours` | 채민 제안 (복용법 해석 1차 담당, 회의에서 확정) |
 | MED-009 | 병용 주의 확인 뒤 30분 묶기, 평일·주말, 지킬 수 없는 경우 | `dose_schedules.group_key` | — |
 | MED-005 | 필요시 약 체크 기록 | `intake_logs.is_as_needed`(1차에 이미 칸 있음) | — |
-| OCR-001 | 다른 처방전 섞임 안내, 같은 파일 재업로드 감지, 페이지별 '이 페이지 제외'(12/11 추가) | `document_pages.file_hash`(1차에 이미 칸 있음), `document_pages.is_excluded` | 채민 ('이 페이지 제외'는 12/11 확정, 섞임 안내·같은 파일 감지는 제안) |
+| OCR-001 | 다른 처방전 섞임 안내, 같은 파일 재업로드 감지, 페이지별 '이 페이지 제외'(12/11 추가) | `document_pages.file_hash`(1차에 이미 칸 있음). '이 페이지 제외'는 DB 변경 없음(확인 화면에서 처리, #267) | 채민 ('이 페이지 제외'는 12/11 확정, 섞임 안내·같은 파일 감지는 제안) |
 | OCR-002 | 글자가 들어 있는 전자 PDF는 OCR 없이 글자를 바로 읽기 (12/11 추가) | `document_pages.text_source` | 채민 (12/11 확정) |
 | GUIDE-003 | 키워드 + 임베딩 하이브리드 검색, reranker 재정렬 (PR #41에서 2차로 정함) | `rag_chunks.search_text` | 유정 (1차 RAG·챗봇 연결 뒤, #245 리뷰) |
 | NFR-006 | 월 크레딧 80% 도달 알림 | 없음 | — |
