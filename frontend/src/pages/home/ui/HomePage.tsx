@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { DoseConditionPicker } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
+import { todayKST } from "@/shared/lib/date";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -23,10 +24,16 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
+  // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
+  const [params, setParams] = useSearchParams();
+  const date = params.get("date") ?? undefined;
 
-  // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
+  // 요일 칸을 누르면 그 날짜로. 오늘이면 date 없이, 뒤로 가기 기록은 쌓지 않음
+  const selectDate = (ymd: string) => setParams(ymd === todayKST() ? {} : { date: ymd }, { replace: true });
+
+  // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 날짜를 바꿀 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
   const loadHome = useCallback(() => {
-    getHome()
+    getHome(date)
       .then((h) => {
         setHome(h);
         setBloomAnim(false);
@@ -34,8 +41,12 @@ export default function HomePage() {
         const first = h.slots.findIndex((s) => !slotDoneOf(s));
         setCurrent(first < 0 ? h.slots.length : first);
       })
-      .catch(() => setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
-  }, []);
+      .catch((err) => {
+        // 주소의 날짜가 조회 범위(오늘−6일 ~ 오늘) 밖이거나 형식이 틀리면 422 → 오늘로 다시 엶
+        if (date && err instanceof ApiError && err.status === 422) setParams({}, { replace: true });
+        else setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
+      });
+  }, [date, setParams]);
 
   useEffect(() => {
     loadHome();
@@ -117,7 +128,7 @@ export default function HomePage() {
   // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
   const onSaveError = (err: unknown) => {
     alert(err instanceof ApiError ? err.message : "저장하지 못했어요. 다시 눌러 주세요");
-    getHome()
+    getHome(date)
       .then((h) => {
         setHome(h);
         setBloomAnim(false);
@@ -215,13 +226,21 @@ export default function HomePage() {
             const wd = new Date(`${w.date}T00:00:00+09:00`);
             const ratio = w.total_count ? w.done_count / w.total_count : 0;
             return (
-              <div key={w.date} className="flex flex-col items-center gap-1 text-[13px] text-ink-sub">
+              <button
+                key={w.date}
+                type="button"
+                onClick={() => selectDate(w.date)}
+                disabled={saving}
+                aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기`}
+                aria-pressed={w.date === home.date}
+                className="flex flex-col items-center gap-1 text-[13px] text-ink-sub"
+              >
                 {WEEKDAYS[wd.getDay()]}
                 <span
                   className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
                   style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
                 />
-              </div>
+              </button>
             );
           })}
         </div>
