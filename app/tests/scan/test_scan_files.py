@@ -34,13 +34,30 @@ async def test_start_scan_removes_files_when_row_create_fails(tmp_path):
     store = LocalFileStore(tmp_path)
 
     async def broken_create(*args):
-        assert len(stored(tmp_path)) == 3  # 행을 만들 때는 파일이 이미 저장돼 있음
+        assert len(stored(tmp_path)) == 1  # 행을 만들 때는 원본 PDF가 이미 저장돼 있음(쪽 그림은 읽기 작업이 그림)
         raise RuntimeError("db down")
 
     with pytest.raises(RuntimeError):
         await start_scan(store, broken_create, new_scan([UploadedFile("b.pdf", pdf_bytes(2))]))
 
     assert stored(tmp_path) == []
+
+
+async def test_save_upload_reserves_png_paths_for_pdf_pages(tmp_path):
+    # PDF 페이지 그림은 읽기 작업이 이 경로에 그려 넣음(NFR-002). 업로드 때는 원본 PDF만 저장
+    store = LocalFileStore(tmp_path)
+    files = [UploadedFile("a.jpg", image_bytes("JPEG")), UploadedFile("b.pdf", pdf_bytes(2))]
+    pages = await sf.save_upload(store, "scans/x", files, prepare_pages(files))
+
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in stored(tmp_path)) == [
+        "scans/x/file-1.pdf",
+        "scans/x/page-1.jpg",
+    ]
+    assert [(p.page_no, p.file_path, p.image_path, p.source_page_no) for p in pages] == [
+        (1, "scans/x/page-1.jpg", "scans/x/page-1.jpg", 1),
+        (2, "scans/x/file-1.pdf", "scans/x/page-2.png", 1),
+        (3, "scans/x/file-1.pdf", "scans/x/page-3.png", 2),
+    ]
 
 
 async def test_start_scan_removes_files_when_save_fails_midway(tmp_path):

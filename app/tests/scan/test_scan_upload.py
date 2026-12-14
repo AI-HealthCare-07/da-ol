@@ -192,11 +192,13 @@ def test_png_text_chunks_removed():
         assert "Comment" not in out.info
 
 
-def test_pdf_page_rendered_to_png():
-    (page,) = prepare_pages([f(pdf_bytes(1))])
-    assert detect_kind(page.image) == "png"
-    with Image.open(io.BytesIO(page.image)) as img:
-        assert img.size == (round(100 * su.PDF_RENDER_SCALE), round(60 * su.PDF_RENDER_SCALE))
+def test_prepare_pages_does_not_render_pdf(monkeypatch):
+    # PDF 그리기는 읽기 작업(워커)에서 함(NFR-002). 업로드는 열기·페이지 수 검사까지만
+    monkeypatch.setattr(su, "_render_pdf", lambda pdf, i: pytest.fail("업로드에서 PDF를 그리면 안 됨"))
+    pages = prepare_pages([f(image_bytes("JPEG"), "a.jpg"), f(pdf_bytes(3), "b.pdf")])
+    assert [p.page_no for p in pages] == [1, 2, 3, 4]
+    assert detect_kind(pages[0].image) == "jpg"
+    assert [(p.image, p.image_kind, p.file_index) for p in pages[1:]] == [(None, "png", 1)] * 3
 
 
 # ---------------------------------------------------------------------------
@@ -369,15 +371,15 @@ def huge_page_pdf(side_pt: float) -> bytes:
 def test_huge_pdf_page_rendered_within_max_side(monkeypatch):
     monkeypatch.setattr(su, "MAX_RENDER_SIDE", 500)  # 테스트를 가볍게. 실제 값은 4000
     data = huge_page_pdf(200 * 72)  # 200인치 × 200인치, 파일은 수백 바이트
-    (page,) = prepare_pages([f(data)])
-    with Image.open(io.BytesIO(page.image)) as img:
+    (page,) = su.render_pdf(data)
+    with Image.open(io.BytesIO(page)) as img:
         assert max(img.size) <= 500
 
 
 def test_normal_pdf_page_keeps_render_scale():
     # A4(595×842pt)는 2배율이면 긴 변 1684로 상한(4000)보다 작아 배율을 줄이지 않음
-    (page,) = prepare_pages([f(huge_page_pdf(842))])
-    with Image.open(io.BytesIO(page.image)) as img:
+    (page,) = su.render_pdf(huge_page_pdf(842))
+    with Image.open(io.BytesIO(page)) as img:
         assert max(img.size) == round(842 * su.PDF_RENDER_SCALE)
 
 

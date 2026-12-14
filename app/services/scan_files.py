@@ -37,16 +37,19 @@ def new_batch_prefix() -> str:
 
 
 async def save_upload(store: Storage, prefix: str, files: list[UploadedFile], pages: list[PageImage]) -> list[NewPage]:
-    """페이지 이미지(와 PDF 원본)를 prefix 폴더에 저장하고 document_pages 행 값을 돌려줍니다."""
+    """사진 페이지 이미지와 PDF 원본을 prefix 폴더에 저장하고 document_pages 행 값을 돌려줍니다.
+
+    PDF 페이지는 그림 경로(page-{n}.png)만 정해 두고, 그림은 읽기 작업이 그 경로에 그려 넣습니다(NFR-002).
+    """
     # 해시는 받은 원본 바이트 기준. Pillow 버전·저장 설정이 바뀌어도 같은 사진이 같은 해시가 되게(#201)
     hashes = [hashlib.sha256(f.data).hexdigest() for f in files]
     pdf_paths: dict[int, str] = {}  # file_index → 저장한 PDF 원본 경로
     source_page: dict[int, int] = {}  # file_index → 그 파일 안에서 몇 번째 페이지인지
     result = []
     for p in pages:
-        image_path = await store.save(
-            f"{prefix}/page-{p.page_no}.{p.image_kind}", p.image, content_type=MIME_BY_KIND[p.image_kind]
-        )
+        image_path = f"{prefix}/page-{p.page_no}.{p.image_kind}"
+        if p.image is not None:
+            image_path = await store.save(image_path, p.image, content_type=MIME_BY_KIND[p.image_kind])
         if p.mime_type == MIME_BY_KIND["pdf"]:
             if p.file_index not in pdf_paths:
                 pdf_paths[p.file_index] = await store.save(

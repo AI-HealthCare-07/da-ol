@@ -113,7 +113,7 @@ async def test_valid_upload_saves_files_and_starts_reading(logged_in, tmp_path):
     assert (user_id, doc_type) == (1, DocType.PRESCRIPTION)
     folder = pages[0].image_path.rsplit("/", 1)[0]
     assert folder.startswith("scans/") and all(p.image_path.startswith(folder + "/") for p in pages)
-    # 사진은 메타데이터를 지운 페이지 이미지 하나(#201), PDF는 원본 하나 + 페이지마다 그린 png
+    # 사진은 메타데이터를 지운 페이지 이미지 하나(#201), PDF는 원본 하나 + 페이지마다 그려 넣을 png 경로
     assert [(p.page_no, p.file_path.rsplit("/", 1)[1], p.image_path.rsplit("/", 1)[1]) for p in pages] == [
         (1, "page-1.jpg", "page-1.jpg"),
         (2, "file-1.pdf", "page-2.png"),
@@ -125,7 +125,7 @@ async def test_valid_upload_saves_files_and_starts_reading(logged_in, tmp_path):
     stored = (tmp_path / pages[0].image_path).read_bytes()
     assert stored.startswith(b"\xff\xd8\xff") and b"Exif" not in stored
     assert (tmp_path / pages[1].file_path).read_bytes() == pdf
-    assert len(saved_files(tmp_path)) == 4  # jpg 1 + pdf 원본 1 + 그린 페이지 2
+    assert len(saved_files(tmp_path)) == 2  # jpg 1 + pdf 원본 1. PDF 쪽 그림은 읽기 작업이 그림(NFR-002)
     assert started == [(deps, 42)]  # 응답 뒤 읽기 작업 시작
 
 
