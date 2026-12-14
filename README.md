@@ -190,45 +190,8 @@ uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 
 ### 6. 서버 배포 (AWS EC2)
 
-배포는 맥에서 `scripts/deployment.sh`로 합니다(이미지 빌드·푸시 → 서버에 설정 복사 → `docker compose up` → 마이그레이션·프롬프트 등록).
+배포는 맥에서 `scripts/deployment.sh`로 합니다. 처음 서버 세팅, 새 서버 첫 HTTPS 인증서 발급, 평소 배포, 롤백, 배포 뒤 확인 순서는 [`docs/deploy.md`](docs/deploy.md)를 봅니다.
 평소 배포는 https 질문에 **2**, 도메인 **daol.site**를 넣습니다. 1을 고르면 http 설정으로 덮어써집니다.
-
-#### 새 서버에 처음 배포할 때 (https 인증서 발급)
-
-`deployment.sh`는 인증서가 이미 있다고 보고 https 설정을 올립니다. 새 서버에서는 아래 순서로 인증서를 먼저 만듭니다(12/9 첫 배포 때 한 방법).
-
-**사전 조건**: 도메인 A 레코드가 EC2 탄력적 IP(Elastic IP)를 가리키고, 보안 그룹에서 80·443이 열려 있어야 합니다 (Let's Encrypt가 80번으로 도메인을 확인). 서버에는 Docker가 설치돼 있어야 합니다.
-
-1. 서버에 폴더 만들기 (스크립트가 `~/project/nginx/`로 설정을 복사함)
-   ```bash
-   mkdir -p ~/project/nginx
-   ```
-2. 맥에서 http로 먼저 배포: `./scripts/deployment.sh` → https 질문에 **1**
-3. 서버에서 인증서 발급 (nginx가 80번에서 `/.well-known/acme-challenge/`를 내려 줌)
-   ```bash
-   cd ~/project
-   docker compose run --rm --entrypoint certbot certbot certonly \
-     --webroot -w /var/www/certbot -d daol.site \
-     --email <이메일> --agree-tos --no-eff-email
-   ```
-4. `prod_https.conf`가 쓰는 두 파일 만들기 (webroot 방식은 이 두 파일을 만들지 않음)
-   ```bash
-   cat > options-ssl-nginx.conf <<'EOF'
-   ssl_session_cache shared:le_nginx_SSL:10m;
-   ssl_session_timeout 1440m;
-   ssl_session_tickets off;
-   ssl_protocols TLSv1.2 TLSv1.3;
-   ssl_prefer_server_ciphers off;
-   ssl_ciphers "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384";
-   EOF
-   openssl dhparam -out ssl-dhparams.pem 2048
-   docker compose cp options-ssl-nginx.conf nginx:/etc/letsencrypt/options-ssl-nginx.conf
-   docker compose cp ssl-dhparams.pem nginx:/etc/letsencrypt/ssl-dhparams.pem
-   ```
-5. 맥에서 https로 다시 배포: `./scripts/deployment.sh` → https 질문에 **2**, 도메인 **daol.site** (스크립트가 `prod_https.conf`를 올리고 nginx를 reload함)
-6. 확인: `https://daol.site/api/docs`가 열리고, 서버에서 `docker compose ps`를 했을 때 `auto-certbot`이 Up인지 봅니다(48시간마다 갱신 검사).
-
-> `scripts/certbot.sh`는 템플릿에서 온 스크립트입니다. 두 파일을 받는 주소가 바뀌어서 지금은 그대로 쓰면 실패하니, 위 순서를 따르세요.
 
 ---
 
@@ -311,5 +274,6 @@ main        배포용 (직접 push 금지)
 
 - [회의록](docs/meetings/)
 - [팀 규칙](docs/team_rules.md)
+- [배포 가이드](docs/deploy.md)
 - [요구사항 정의서](https://docs.google.com/spreadsheets/d/1RsXfK6RuYae77XL6NZB8Tsw4YlFMPLMS1o09t6q2Pi8/edit?gid=1563218030#gid=1563218030)
 - [API 명세서](docs/planning/daol_API_명세서.md)
