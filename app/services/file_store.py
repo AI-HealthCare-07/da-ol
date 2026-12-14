@@ -2,7 +2,7 @@
 
 - 로컬 개발 환경은 LocalFileStore, 배포 환경(S3)은 S3FileStore가 같은 FileStore 프로토콜을 구현합니다.
 - ScanRepository(read_file=store.read)에 그대로 주입할 수 있도록 read() 시그니처를 맞췄습니다.
-- delete()와 delete_prefix()는 대상이 이미 없어도 에러 없이 통과(멱등성)하도록 처리합니다.
+- delete()와 delete_prefix()는 대상이 이미 없어도 에러 없이 통과(멱등성)하도록 처리합니다. 일부를 못 지우면 예외를 냅니다.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ class FileStore(Protocol):
         ...
 
     async def delete_prefix(self, prefix: str) -> None:
-        """prefix 아래 파일을 모두 삭제합니다. 대상이 없으면 조용히 통과합니다(멱등)."""
+        """prefix 아래 파일을 모두 삭제합니다. 대상이 없으면 조용히 통과하고(멱등), 일부를 못 지우면 예외를 냅니다."""
         ...
 
 
@@ -100,8 +100,12 @@ class LocalFileStore:
         if target == self._base_dir:
             raise ValueError(f"허용되지 않은 접두어 경로입니다: {prefix}")
 
+        def _ignore_missing(func: Any, path: str, exc: BaseException) -> None:
+            if not isinstance(exc, FileNotFoundError):  # 이미 없으면 멱등하게 통과, 나머지는 올림
+                raise exc
+
         def _rmtree() -> None:
-            shutil.rmtree(target, ignore_errors=True)
+            shutil.rmtree(target, onexc=_ignore_missing)
 
         await asyncio.to_thread(_rmtree)
 
@@ -140,7 +144,13 @@ class S3FileStore:
         client = self._get_client()
 
         def _put() -> None:
-            kwargs: dict[str, Any] = {"Bucket": self._bucket, "Key": key, "Body": data}
+            # 처방전 원본이라 버킷 기본 설정에 기대지 않고 SSE-S3로 암호화를 요청함(ARCHITECTURE D4)
+            kwargs: dict[str, Any] = {
+                "Bucket": self._bucket,
+                "Key": key,
+                "Body": data,
+                "ServerSideEncryption": "AES256",
+            }
             if content_type:
                 kwargs["ContentType"] = content_type
             client.put_object(**kwargs)
@@ -189,10 +199,15 @@ class S3FileStore:
 
                 objects = [{"Key": obj["Key"]} for obj in resp.get("Contents", [])]
                 if objects:
-                    client.delete_objects(
+                    result = client.delete_objects(
                         Bucket=self._bucket,
                         Delete={"Objects": objects, "Quiet": True},
                     )
+                    # 일부 실패는 예외 없이 Errors로만 옴. 예외로 올려 부른 쪽이 실패를 알게 함(NFR-004)
+                    errors = (result or {}).get("Errors") or []
+                    if errors:
+                        codes = sorted({str(e.get("Code")) for e in errors})
+                        raise RuntimeError(f"S3 파일 {len(errors)}개를 지우지 못했습니다: {', '.join(codes)}")
 
                 if not resp.get("IsTruncated"):
                     break
