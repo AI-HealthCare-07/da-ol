@@ -30,7 +30,9 @@ class Adherence(BaseModel):
 
 
 class GardenResponse(BaseModel):
-    month: str  # "2026-12"
-    today: dt.date
-    days: list[GardenDay]  # 이번 달 1일 ~ 말일
+    month: str  # 보고 있는 달 "2026-12"
+    today: dt.date  # 보는 달과 상관없이 오늘(KST)
+    prev_month: str | None  # 넘겨 볼 앞 달. 가입한 달이면 None (화단 앨범, REQ-MED-020)
+    next_month: str | None  # 넘겨 볼 뒤 달. 이번 달이면 None
+    days: list[GardenDay]  # 보는 달 1일 ~ 말일
     adherence: Adherence

@@ -1,11 +1,13 @@
-"""내 화단 GET /gardens/me (명세 7-A, REQ-MED-006) 테스트.
+"""내 화단 GET /gardens/me (명세 7-A, REQ-MED-006·020) 테스트.
 
 날짜 칸: 꽃(flower) / 빈 흙(soil) / 빈 칸(empty). 순응도: 어제까지 7일·30일, 필요시 약 제외.
+화단 앨범(MED-020): month로 가입한 달 ~ 이번 달을 고름.
 """
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+import pytest
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
 from starlette import status
@@ -20,7 +22,13 @@ from app.models.enums import IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.users import User
-from app.services.garden_service import adherence_window, day_state, get_garden, month_days
+from app.services.garden_service import (
+    GardenMonthOutOfRangeError,
+    adherence_window,
+    day_state,
+    get_garden,
+    month_days,
+)
 from app.services.prescription_service import create_prescription
 from app.tests.prescription.test_daily_intakes import as_needed_line, bedtime_line
 
@@ -70,6 +78,12 @@ class GardenTest(TestCase):
         await super().asyncSetUp()
         self.user = await User.create(kakao_id="kakao-garden", nickname="화단테스터", is_profile_completed=True)
         self.other = await User.create(kakao_id="kakao-garden-other", nickname="다른회원", is_profile_completed=True)
+        await self.join(self.user, REGISTERED)
+
+    async def join(self, user: User, at: datetime) -> None:
+        """가입 시각을 박음 (create()는 auto_now_add로 지금 시각을 씀)."""
+        await User.filter(id=user.id).update(created_at=at)
+        await user.refresh_from_db()
 
     async def create(self, drugs: list[dict[str, Any]], *, user: User | None = None) -> None:
         async with in_transaction() as conn:
@@ -86,9 +100,9 @@ class GardenTest(TestCase):
             status=IntakeStatus.TAKEN
         )
 
-    async def garden(self, now: datetime = NOW):
+    async def garden(self, now: datetime = NOW, month: str | None = None):
         async with in_transaction() as conn:
-            return await get_garden(conn, self.user.id, now=now)
+            return await get_garden(conn, self.user.id, month=month, joined_at=self.user.created_at, now=now)
 
     def states(self, result) -> dict[date, str]:
         return {d.date: d.state for d in result.days}
@@ -145,18 +159,78 @@ class GardenTest(TestCase):
         assert result.adherence.last_7_days.taken_count == 0
         assert result.adherence.last_7_days.scheduled_count == 7
 
+    # ---- 화단 앨범 (MED-020) ----
+    async def test_current_month_prev_next(self):
+        """month 생략: 이번 달, 가입한 11월로 넘길 수 있고 다음 달은 없음"""
+        result = await self.garden()
+        assert (result.month, result.prev_month, result.next_month) == ("2026-12", "2026-11", None)
+
+    async def test_current_month_given_equals_omitted(self):
+        await self.create_daily()
+        await self.take(date(2026, 11, 24), date(2026, 12, 9))
+        assert await self.garden(month="2026-12") == await self.garden()
+
+    async def test_joined_this_month_has_no_prev(self):
+        await self.join(self.user, datetime(2026, 12, 1, 0, 0, tzinfo=KST))
+        result = await self.garden()
+        assert (result.prev_month, result.next_month) == (None, None)
+
+    async def test_past_month_days(self):
+        await self.create_daily()
+        await self.take(date(2026, 11, 24), date(2026, 11, 28))  # 11/29·30은 pending
+        await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 11, 25))
+        result = await self.garden(month="2026-11")
+        assert (result.month, result.today, len(result.days)) == ("2026-11", date(2026, 12, 11), 30)
+        assert (result.prev_month, result.next_month) == (None, "2026-12")  # 가입한 달
+        states = self.states(result)
+        assert states[date(2026, 11, 25)] == "flower"
+        assert states[date(2026, 11, 26)] == "soil"  # 먹었지만 꽃 행 없음
+        assert states[date(2026, 11, 30)] == "soil"  # 지난날 pending
+        assert states[date(2026, 11, 23)] == "empty"  # 등록 전, 예정 없음
+
+    async def test_past_month_adherence_same_as_current(self):
+        await self.create_daily()
+        await self.take(date(2026, 11, 24), date(2026, 12, 9))
+        assert (await self.garden(month="2026-11")).adherence == (await self.garden()).adherence
+
+    async def test_far_past_month_has_prev_and_next(self):
+        await self.join(self.user, datetime(2026, 5, 3, 9, 0, tzinfo=KST))
+        result = await self.garden(month="2026-08")
+        assert (result.prev_month, result.next_month, len(result.days)) == ("2026-07", "2026-09", 31)
+        assert set(self.states(result).values()) == {"empty"}
+
+    async def test_joined_month_uses_kst(self):
+        """UTC 11/30 16:00 = KST 12/1 01:00 가입 → 가입한 달은 12월"""
+        await self.join(self.user, datetime(2026, 11, 30, 16, 0, tzinfo=UTC))
+        assert (await self.garden()).prev_month is None
+        with pytest.raises(GardenMonthOutOfRangeError):
+            await self.garden(month="2026-11")
+
+    async def test_month_out_of_range_or_bad(self):
+        for month in ["2026-10", "2027-01", "2026-13", "2026-00", "202611", "2026-1", "abcd-ef"]:
+            with pytest.raises(GardenMonthOutOfRangeError):
+                await self.garden(month=month)
+
+    async def test_past_month_other_user_excluded(self):
+        await self.create_daily()
+        await self.create_daily(user=self.other)
+        await self.take(date(2026, 11, 24), date(2026, 11, 30), user=self.other)
+        await DailyFlower.create(user_id=self.other.id, log_date=date(2026, 11, 25))
+        states = self.states(await self.garden(month="2026-11"))
+        assert states[date(2026, 11, 25)] == "soil"
+
     # ---- API ----
-    async def get(self, user: User | None = None):
+    async def get(self, user: User | None = None, params: dict[str, str] | None = None):
         token = AccessToken.for_user(user or self.user)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            return await client.get("/api/v1/gardens/me", headers={"Authorization": f"Bearer {token}"})
+            return await client.get("/api/v1/gardens/me", params=params, headers={"Authorization": f"Bearer {token}"})
 
     async def test_api_shape(self):
         response = await self.get()
 
         assert response.status_code == status.HTTP_200_OK
         body = response.json()
-        assert set(body) == {"month", "today", "days", "adherence"}
+        assert set(body) == {"month", "today", "prev_month", "next_month", "days", "adherence"}
         assert set(body["adherence"]) == {"last_7_days", "last_30_days"}
         assert set(body["adherence"]["last_7_days"]) == {"percent", "taken_count", "scheduled_count"}
         assert set(body["days"][0]) == {"date", "state"}
@@ -167,3 +241,20 @@ class GardenTest(TestCase):
 
         assert response.status_code == status.HTTP_403_FORBIDDEN
         assert response.json()["code"] == "PROFILE_REQUIRED"
+
+    async def test_api_month(self):
+        await self.join(self.user, datetime(2026, 1, 5, 9, 0, tzinfo=KST))
+        last = date.today().replace(day=1) - timedelta(days=1)
+        response = await self.get(params={"month": last.strftime("%Y-%m")})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["month"] == last.strftime("%Y-%m")
+
+    async def test_api_month_out_of_range(self):
+        for month in ["2020-01", "2026-13"]:
+            response = await self.get(params={"month": month})
+
+            assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+            body = response.json()
+            assert body["code"] == "VALIDATION_ERROR"
+            assert body["fields"] == {"month": "볼 수 없는 달이에요"}

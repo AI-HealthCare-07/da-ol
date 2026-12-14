@@ -75,6 +75,12 @@ class OcrStatus(StrEnum):
     FAILED = "failed"
 
 
+class TextSource(StrEnum):
+    # [2차] document_pages.text_source: 글자를 읽은 방법 (OCR-002, 12/11 회의). 1차는 모두 ocr
+    OCR = "ocr"
+    PDF_TEXT = "pdf_text"  # 글자가 들어 있는 전자 PDF를 OCR 없이 바로 읽음
+
+
 # ---- 약 마스터 ----
 class DrugDataSource(StrEnum):
     EASY_DRUG = "easy_drug"  # e약은요
