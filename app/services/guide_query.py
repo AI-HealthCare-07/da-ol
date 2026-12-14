@@ -13,7 +13,7 @@ from tortoise.exceptions import IntegrityError
 from app.core import config
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug
-from app.models.enums import GuideStatus, GuideType
+from app.models.enums import AttemptType, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.services.guide_service import _change_status, is_guide_timed_out
@@ -150,7 +150,7 @@ async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: 
             # 실패 상태가 아닌 가이드는 유지 (이미 완료되었거나 생성 중)
             body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
             continue
-        background_tasks.add_task(enqueue_guide, guide.id)
+        background_tasks.add_task(enqueue_guide, guide.id, attempt_type=AttemptType.USER_RETRY)  # VERI-006 시도 종류
         body[guide_type.value] = {"guide_id": guide.id, "status": GuideStatus.GENERATING.value}
         retried = True
     if not retried:

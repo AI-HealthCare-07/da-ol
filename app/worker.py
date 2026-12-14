@@ -17,7 +17,7 @@ from app.core import config
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import TORTOISE_ORM
 from app.core.queue import redis_settings
-from app.models.enums import GuideStatus
+from app.models.enums import AttemptType, GuideStatus
 from app.models.guides import Guide
 from app.services.guide_service import run_guide_generation
 
@@ -50,7 +50,9 @@ async def restart_guide_timer(guide_id: int) -> None:
     await Guide.filter(id=guide_id, status=GuideStatus.GENERATING).update(updated_at=datetime.now(config.TIMEZONE))
 
 
-async def generate_guide(_ctx: dict[str, Any], guide_id: int, use_cache: bool = True) -> None:
+async def generate_guide(
+    _ctx: dict[str, Any], guide_id: int, use_cache: bool = True, attempt_type: str = AttemptType.INITIAL.value
+) -> None:
     """가이드 하나를 만듭니다(명세 7-7). '만드는 중'이 아닌 가이드는 run_guide_generation이 건너뛰어서 두 번 들어와도 안전합니다.
 
     예상 못 한 에러도 밖으로 던지지 않습니다. 던지면 arq가 에러 메시지와 스택을 그대로 로그에 남기는데,
@@ -58,7 +60,7 @@ async def generate_guide(_ctx: dict[str, Any], guide_id: int, use_cache: bool = 
     """
     try:
         await restart_guide_timer(guide_id)
-        await run_guide_generation(guide_id, use_cache=use_cache)
+        await run_guide_generation(guide_id, use_cache=use_cache, attempt_type=AttemptType(attempt_type))
     except Exception as e:
         logger.error("guide job failed: guide_id=%s error=%s", guide_id, type(e).__name__)
 

@@ -14,6 +14,7 @@ from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 
 from app.core import config
+from app.models.enums import AttemptType
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +45,17 @@ async def close_queue() -> None:
         _queue = None
 
 
-async def enqueue_guide(guide_id: int, *, use_cache: bool = True) -> None:
+async def enqueue_guide(
+    guide_id: int, *, use_cache: bool = True, attempt_type: AttemptType = AttemptType.INITIAL
+) -> None:
     """가이드 생성 작업을 큐에 넣습니다. BackgroundTasks로 등록해서 응답·커밋이 끝난 뒤에 넣어야
     워커가 커밋 전 가이드 행을 읽지 않습니다. 실패하면 에러 종류만 남깁니다(be-code-convention 5장).
 
     `use_cache`는 run_guide_generation에 그대로 넘깁니다. 2차 '다시 만들기'(GUIDE-005)가 False로 부릅니다(12/11 유정 리뷰).
+    `attempt_type`도 그대로 넘겨 guide_attempts에 시도 종류로 남깁니다(VERI-006, 명세 6-5). 7-2 [다시 시도]는 `user_retry`.
     """
     try:
         q = await get_queue()
-        await q.enqueue_job(GUIDE_JOB, guide_id, use_cache=use_cache)
+        await q.enqueue_job(GUIDE_JOB, guide_id, use_cache=use_cache, attempt_type=attempt_type.value)
     except Exception as e:
         logger.warning("guide enqueue failed: guide_id=%s error=%s", guide_id, type(e).__name__)
