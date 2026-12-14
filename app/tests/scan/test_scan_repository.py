@@ -291,6 +291,21 @@ class ScanRepositoryTest(TestCase):
         await self.repo.mark_pages_deleted(doc.scan_id, self.now)
         assert await self.repo.pdf_pages(doc.scan_id) == {}
 
+    async def test_pdf_page_paths_returns_only_pdf_rows_in_order(self):
+        pdf = {"mime_type": "application/pdf", "file_path": "scans/f.pdf"}
+        doc = await self.repo.create_scan(
+            self.user.id, DocType.PRESCRIPTION, self.now,
+            [new_page(1, mime_type="image/jpeg", file_path="scans/1.jpg", image_path="scans/1.jpg"),
+             new_page(2, image_path="scans/p2.png", source_page_no=1, **pdf),
+             new_page(3, image_path="scans/p3.png", source_page_no=2, **pdf)],
+        )  # fmt: skip
+        assert await self.repo.pdf_page_paths(doc.scan_id) == [
+            ("scans/f.pdf", 1, "scans/p2.png"),
+            ("scans/f.pdf", 2, "scans/p3.png"),
+        ]
+        await self.repo.mark_pages_deleted(doc.scan_id, self.now)  # 취소·정리로 지운 페이지는 다시 그리지 않음
+        assert await self.repo.pdf_page_paths(doc.scan_id) == []
+
     # ---- PATCH ------------------------------------------------------------
     async def test_save_parsed_result_and_reprocessing(self):
         doc = await self.create()

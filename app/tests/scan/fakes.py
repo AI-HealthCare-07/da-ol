@@ -123,6 +123,13 @@ class FakeInstructions:
 class FakeFiles:
     def __init__(self, fail=False):
         self.fail, self.deleted = fail, []
+        self.drawn = []  # draw_pdf_pages로 받은 scan_id
+        self.on_draw = None  # 그릴 때 부를 함수(취소·에러 흉내). 예외를 던지면 그대로 올라감
+
+    async def draw_pdf_pages(self, scan_id):
+        self.drawn.append(scan_id)
+        if self.on_draw is not None:
+            self.on_draw()
 
     async def delete_pages(self, scan_id):
         if self.fail:
