@@ -7,6 +7,8 @@
 //   - 12/9 2차 → 3차로 내림: 근거 출처 검증(VERI-003), 복약 통계(MED-021), 투여 주기(MED-025)
 //       → cycle_type enum, prescription_items.cycle_type·cycle_weekdays·cycle_interval_weeks, question_reason.cycle_check 는 뺌
 //       → VERI-003·MED-021은 별도 칸이 없어 note 문구만 고침
+//   - 12/11 회의 담당 조정(12/14 확정): OCR-001 '이 페이지 제외'·OCR-002 전자 PDF 바로 읽기를 2차로
+//       → document_pages.is_excluded·text_source 추가 (담당 채민)
 //   - 3차 테이블·칸·enum 값은 뺐음
 //       → push_subscriptions(NOTI-002), user_settings 알림 시점·웹 푸시·처방 종료 칸(NOTI-001·002·003),
 //         prescription_items.notify_enabled(NOTI-001), notifications.read_at(알림 센터 NOTI-004),
@@ -377,6 +379,8 @@ Table document_pages [headercolor: #3B82F6] {
   file_path varchar(500) [not null, note: '원본 파일 경로. PDF는 페이지마다 같은 경로']
   source_page_no int [not null, default: 1, note: '원본 파일 안의 페이지 (PDF), 이미지는 1']
   image_path varchar(500) [not null, note: 'OCR·원본 보기용 페이지 이미지 (PDF는 변환본, 6-8·6-9)']
+  is_excluded boolean [not null, default: false, note: "[2차] 회원이 '이 페이지 제외'로 뺀 페이지. 인식(OCR·구조화)에서 뺌 (OCR-001, 12/11 회의)"]
+  text_source varchar(20) [not null, default: 'ocr', note: '[2차] 글자를 읽은 방법: ocr / pdf_text. 글자가 들어 있는 전자 PDF는 OCR 없이 바로 읽음 (OCR-002, 12/11 회의). 1차는 모두 ocr']
   ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화']
   ocr_status varchar(20) [not null, default: 'pending', note: 'pending / done / failed']
   deleted_at timestamptz [note: '원본 파일·변환 이미지 삭제 시각 (NFR-004)']
