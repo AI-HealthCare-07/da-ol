@@ -298,6 +298,8 @@ def test_job_original_deleted_by_cancel_ends_quietly(caplog):
         run(sp.run_scan_job(deps, 42))
     assert deps.repo.doc.status == DocumentStatus.EXPIRED and deps.repo.doc.fail_reason is None
     assert deps.ocr.calls == 0 and caplog.text == ""
+    # PDF가 여럿이면 앞 파일 그림이 취소 뒤에 저장됐을 수 있어 다시 지움(#271 채민 리뷰)
+    assert deps.files.deleted == [42]
 
 
 def test_job_original_missing_without_cancel_is_ocr_error():

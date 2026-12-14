@@ -590,7 +590,8 @@ async def _draw_pdf_pages(deps: Deps, scan_id: int) -> None:
 
     - 그리기 전에 취소·시간 초과를 봅니다. 90초는 업로드 시각부터라 큐에서 기다린 시간도 들어갑니다.
     - 깨진 PDF는 다시 그려도 같아서 다시 시도하지 않고 ocr_error. 로그에는 에러 종류만 남깁니다.
-    - 원본이 없으면 대개 읽는 중 취소로 지운 경우라 상태를 다시 봅니다. 취소면 조용히 끝, 아니면 ocr_error.
+    - 원본이 없으면 대개 읽는 중 취소로 지운 경우라 상태를 다시 봅니다. 취소면 그린 파일을 지우고 조용히 끝, 아니면 ocr_error.
+      (PDF가 여럿이면 앞 파일의 그림이 취소 뒤에 저장됐을 수 있어서, #271 채민 리뷰)
     - 그린 뒤 취소됐으면 방금 그린 파일을 다시 지웁니다. 취소가 먼저 지우고 지운 표시를 해서 정리 작업도 다시 찾지 않아요.
     """
     await _check_alive(deps, scan_id)
@@ -600,7 +601,11 @@ async def _draw_pdf_pages(deps: Deps, scan_id: int) -> None:
         logger.warning("pdf page draw failed: scan_id=%s error=%s", scan_id, type(e.__cause__ or e).__name__)
         raise
     except FileNotFoundError:
-        await _check_alive(deps, scan_id)
+        try:
+            await _check_alive(deps, scan_id)
+        except ScanCancelled:
+            await _delete_files_quietly(deps, scan_id)  # 앞 PDF에서 취소 뒤에 저장된 그림을 지움
+            raise
         raise ScanFailed(FailReason.OCR_ERROR) from None
     try:
         await _check_alive(deps, scan_id)

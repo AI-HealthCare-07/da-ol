@@ -95,5 +95,7 @@ class WorkerSettings:
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = redis_settings()
-    max_tries = 1  # 실패는 회원의 [다시 시도](7-2)로. 같은 가이드를 다시 돌려도 안전하지만 LLM을 두 번 부르지 않게
+    # 실패는 회원의 [다시 시도](7-2)로. 같은 가이드를 다시 돌려도 안전하지만 LLM을 두 번 부르지 않게.
+    # 처방 읽기도 다시 돌리지 않음(CLOVA·LLM 두 번 방지). 워커 재시작으로 끊기면 90초 뒤 timeout으로 보임
+    max_tries = 1
     job_timeout = 60  # 가이드 자체 제한 30초(GUIDE_TIMEOUT)보다 넉넉히
