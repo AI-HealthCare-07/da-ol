@@ -126,6 +126,7 @@ def test_job_mixes_direct_pdf_pages_and_ocr_pages_in_page_order(monkeypatch):
     # 2쪽만 PDF 글자(확신도 1.0), 나머지는 OCR 확신도
     direct = {d["page_no"] for d in deps.repo.lines if all(c == 1.0 for _, c in d["words"])}
     assert direct == {2}
+    assert deps.repo.pdf_text_pages == [2]  # document_pages.text_source = pdf_text
 
 
 def test_job_logs_only_count_of_direct_pdf_pages(caplog):
@@ -148,6 +149,7 @@ def test_job_without_direct_pdf_pages_does_not_log_count(caplog):
         run(sp.run_scan_job(deps, 42))
 
     assert "text pdf pages read directly" not in caplog.text
+    assert deps.repo.pdf_text_pages is None  # 바로 읽은 페이지가 없으면 부르지 않음(모두 기본값 ocr)
 
 
 def test_job_success_end_to_end():

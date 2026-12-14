@@ -280,6 +280,7 @@ class ScanRepo(Protocol):
     ) -> None: ...  # status=expired, parsed_result·masked_lines=NULL
     async def page_images(self, scan_id: int) -> list[tuple[int, bytes]]: ...
     async def pdf_pages(self, scan_id: int) -> dict[int, tuple[bytes, int]]: ...  # page_no → (원본 PDF, source_page_no)
+    async def mark_pdf_text_pages(self, scan_id: int, page_nos: list[int]) -> None: ...  # text_source = pdf_text
     async def page_image(self, scan_id: int, page_no: int) -> tuple[str, bytes] | None: ...  # (image_path, 바이트)
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None: ...  # medical_documents.masked_lines
     async def load_masked_lines(self, scan_id: int) -> list[dict]: ...
@@ -592,11 +593,11 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
             lines: list[OcrLine] = []
             owner_name = await deps.repo.owner_name(scan_id)  # 표지 없는 이름도 가리기(#165)
             pdf_pages = await deps.repo.pdf_pages(scan_id)
-            direct_count = 0  # 전자 PDF에서 바로 읽은 페이지 수
+            direct_pages: list[int] = []  # 전자 PDF에서 바로 읽은 page_no
             for page_no, image in await deps.repo.page_images(scan_id):
                 raw_lines = await _read_pdf_lines(deps, pdf_pages.get(page_no))
                 if raw_lines is not None:
-                    direct_count += 1
+                    direct_pages.append(page_no)
                 else:  # 이미지 페이지이거나 바로 읽을 수 없는 PDF 페이지
                     raw_lines = await _retry(
                         lambda image=image: deps.ocr.read_page(image),
@@ -606,8 +607,10 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
                     )
                 lines.extend(mask_lines([replace(ln, page_no=page_no) for ln in raw_lines], user_name=owner_name))
                 await _check_alive(deps, scan_id)
-            if direct_count:  # 개수만 남기고 글자는 남기지 않음(NFR-004)
-                logger.info("text pdf pages read directly: scan_id=%s count=%s", scan_id, direct_count)
+            if direct_pages:
+                await deps.repo.mark_pdf_text_pages(scan_id, direct_pages)  # text_source = pdf_text
+                # 개수만 남기고 글자는 남기지 않음(NFR-004)
+                logger.info("text pdf pages read directly: scan_id=%s count=%s", scan_id, len(direct_pages))
             if is_no_text(lines):
                 raise ScanFailed(FailReason.NO_TEXT)
             await deps.repo.save_masked_lines(scan_id, [_line_to_dict(ln) for ln in lines])

@@ -141,6 +141,7 @@ class FakeRepo:
         self.images = {}  # page_image: page_no → (image_path, 바이트)
         self.owner_name_value = None  # owner_name: 문서 주인 User.name(NULL 회원이 기본)
         self.pages = [(1, b"img")]  # page_images: (page_no, 페이지 이미지)
+        self.pdf_text_pages = None  # mark_pdf_text_pages로 받은 page_no 목록(안 불리면 None)
         self.pdf = {}  # pdf_pages: page_no → (원본 PDF 바이트, source_page_no). 기본은 PDF 페이지 없음
 
     @asynccontextmanager
@@ -200,6 +201,9 @@ class FakeRepo:
 
     async def pdf_pages(self, scan_id):
         return self.pdf
+
+    async def mark_pdf_text_pages(self, scan_id, page_nos):
+        self.pdf_text_pages = page_nos
 
     async def page_image(self, scan_id, page_no):
         return self.images.get(page_no)
