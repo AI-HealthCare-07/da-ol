@@ -196,6 +196,8 @@ export default function HomePage() {
   const cur = current === DONE ? null : slots[current];
   const curDone = current !== DONE && slotDone[current];
   const d = new Date(`${home.date}T00:00:00+09:00`);
+  const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
+  const today = home.is_today ? home.date : todayKST(); // 오늘을 볼 때는 서버 날짜 기준(가짜 모드는 11/20)
 
   return (
     <div className="pb-6">
@@ -213,27 +215,28 @@ export default function HomePage() {
           {noSlots ? (
             <span>정해진 복용 시간이 없어요</span>
           ) : allDone ? (
-            <span className="text-leaf">오늘 약을 다 먹었어요</span>
+            <span className="text-leaf">{dayWord} 약을 다 먹었어요</span>
           ) : (
             <>
               {slots.length}번 중 <span className="text-leaf">{doneCount}번</span> 완료
             </>
           )}
         </h2>
-        {/* 요일 미니 약통: 오늘 포함 7일 */}
+        {/* 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`) */}
         <div className="mt-3 flex justify-between">
           {home.week.map((w) => {
             const wd = new Date(`${w.date}T00:00:00+09:00`);
             const ratio = w.total_count ? w.done_count / w.total_count : 0;
+            const future = w.date > today;
             return (
               <button
                 key={w.date}
                 type="button"
                 onClick={() => selectDate(w.date)}
-                disabled={saving}
-                aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기`}
+                disabled={saving || future}
+                aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
                 aria-pressed={w.date === home.date}
-                className="flex flex-col items-center gap-1 text-[13px] text-ink-sub"
+                className={`flex flex-col items-center gap-1 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
               >
                 {WEEKDAYS[wd.getDay()]}
                 <span
@@ -263,7 +266,7 @@ export default function HomePage() {
         bloomed={home.flower.bloomed}
         animateBloom={bloomAnim}
         onPress={onPressBox}
-        label={allDone ? "오늘 약을 다 먹은 약통" : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
+        label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
       />
       </Suspense>
 
@@ -310,14 +313,14 @@ export default function HomePage() {
           </>
         ) : (
           <>
-            <p className="text-xl font-bold">{allDone ? "오늘 복용 완료" : "남은 약이 있어요"}</p>
-            {allDone && <p className="mt-1.5 text-ink-sub">꽃이 피었어요. 내일도 함께해요.</p>}
+            <p className="text-xl font-bold">{allDone ? `${dayWord} 복용 완료` : "남은 약이 있어요"}</p>
+            {allDone && <p className="mt-1.5 text-ink-sub">{home.is_today ? "꽃이 피었어요. 내일도 함께해요." : "꽃이 피었어요."}</p>}
           </>
         )}
       </section>
 
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : "오늘 먹은 약"}</h3>
+      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
