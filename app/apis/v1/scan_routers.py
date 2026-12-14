@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
+from app.core.queue import enqueue_scan
 from app.dependencies.scan import get_create_prescription, get_file_store_dep, get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
 from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest
@@ -82,15 +83,15 @@ async def upload_scan(
     """처방전·약봉투 파일 업로드 → 읽기 시작 (OCR-001·002, B-1)
 
     하루 20회 확인 → 파일 검사(크기·형식·암호·손상·페이지 수) → 파일 저장(FileStore) → 문서·페이지 행 →
-    읽기 작업(run_scan_job)을 BackgroundTasks로 시작 → 202. 검사를 통과한 경우에만 행을 만듭니다(6장 비고).
+    읽기 작업을 큐에 넣음(응답 뒤 BackgroundTasks, 워커가 PDF 그리기·OCR) → 202. 검사를 통과한 경우에만 행을 만듭니다(6장 비고).
     """
     now = deps.now()
-    # 하루 20회(취소·만료 포함). 파일 검사보다 먼저 해서 막힐 요청에 PDF를 그리지 않음
+    # 하루 20회(취소·만료 포함). 파일 검사보다 먼저 해서 막힐 요청의 파일을 열지 않음
     if await deps.repo.count_scans_since(user.id, kst_day_start(now)) >= DAILY_SCAN_LIMIT:
         raise AppError(status.HTTP_429_TOO_MANY_REQUESTS, ErrorCode.RATE_LIMITED, RATE_LIMIT_MESSAGE)
     try:
         uploaded = await read_uploads(files)
-        # PDF 그리기는 무거운 일반 함수라 스레드에서 돌림. 이벤트 루프에서 바로 부르면 그리는 동안
+        # 파일 검사(PDF 열기)·사진 다시 저장은 무거운 일반 함수라 스레드에서 돌림. 이벤트 루프에서 바로 부르면 그동안
         # 다른 요청(챗봇 답변 흐름 등)이 모두 멈춤
         pages = await run_in_threadpool(prepare_pages, uploaded)
     except UploadError as e:
@@ -98,7 +99,7 @@ async def upload_scan(
 
     # 저장·행 만들기 중 실패하면 저장한 파일을 지우고 500(start_scan)
     doc = await start_scan(store, deps.repo.create_scan, NewScan(user.id, doc_type, now, uploaded, pages))
-    background_tasks.add_task(scan_service.run_scan_job, deps, doc.scan_id)  # 응답을 보낸 뒤 시작
+    background_tasks.add_task(enqueue_scan, doc.scan_id)  # 커밋·응답 뒤 큐에 넣음(워커가 커밋 전 행을 읽지 않게)
     return ScanCreatedResponse(
         scan_id=doc.scan_id,
         status=doc.status,

@@ -61,4 +61,5 @@ def test_guide_job_name_matches_worker_function() -> None:
     """큐에 넣는 이름과 워커가 등록한 함수 이름이 다르면 워커가 일을 못 찾습니다."""
     from app.worker import WorkerSettings
 
-    assert [f.__name__ for f in WorkerSettings.functions] == [GUIDE_JOB]
+    names = [getattr(f, "name", None) or f.__name__ for f in WorkerSettings.functions]  # arq func()는 .name
+    assert GUIDE_JOB in names

@@ -288,11 +288,13 @@ async def test_patch_doc_type_with_edits_422(scan_api, parsed):
     assert "doc_type" in response.json()["fields"]
 
 
-async def test_patch_repick_202(scan_api, parsed):
+async def test_patch_repick_202(scan_api, parsed, fake_queue):
     response = await scan_api("PATCH", done_deps(parsed), {"doc_type": "pill_envelope"})
 
     assert response.status_code == 202
     assert response.json() == {"scan_id": 42, "status": "uploaded", "step": "structuring", "doc_type": "pill_envelope"}
+    # 저장된 줄에서 다시 읽는 작업을 큐에 넣음(그리기·OCR 없음, NFR-002)
+    assert fake_queue.jobs == [("read_scan", (42,), {"from_saved_lines": True})]
 
 
 async def test_patch_while_reading_409(scan_api):
