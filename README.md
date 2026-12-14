@@ -148,6 +148,7 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 | `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
 | `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
 | `LLM_MAX_CONCURRENCY` | `4` | 앱 전체 동시 호출 수 |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI 임베딩 모델(`OPENAI_API_KEY` 필요, 1536차원 고정) |
 
 DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
 
@@ -159,6 +160,13 @@ uv run python scripts/llm/register_prompts.py
 
 ```bash
 uv run python scripts/llm/record_structurer.py
+```
+
+RAG 근거 자료(공공누리 제1유형, `scripts/rag/rag_sources.csv`)를 `rag_documents`·`rag_chunks`에 넣습니다. 1단계는 키 없이 본문을 받아 조각 파일을 만들고, 2단계는 `OPENAI_API_KEY`로 임베딩해 DB에 넣습니다. 파일 경로는 본인 컴퓨터 경로로 지정합니다. 자료 목록에서 문서를 제외한 뒤에는 DB의 `rag_documents`를 비우고 다시 넣습니다.
+
+```bash
+uv run python -m scripts.rag.build_rag_rows --out ../data/processed/rag_rows_20261210.jsonl
+uv run python -m scripts.rag.load_rag ../data/processed/rag_rows_20261210.jsonl
 ```
 
 ### 5. 서버 실행
@@ -177,7 +185,10 @@ docker compose up -d --build
 # FastAPI 서버
 uv run uvicorn app.main:app --reload
 
-# 워커 + Redis (가이드 생성은 워커가 함. 안 띄우면 가이드가 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 처방 읽기는 워커가 fastapi가 저장한 원본을 같은 볼륨(upload_volume)에서 읽어요. uvicorn을 호스트에서 띄우면 ./uploads에
+# 저장돼 워커가 못 찾고 ocr_failed(ocr_error)가 되니, 처방 등록을 시험할 땐 fastapi도 컨테이너로 띄워 주세요:
+#   docker compose up -d fastapi redis worker
 # arq가 Windows에 없는 신호를 써서 워커는 Docker로 띄웁니다. 앱 코드를 바꾸면 docker compose restart worker
 docker compose up -d redis worker
 

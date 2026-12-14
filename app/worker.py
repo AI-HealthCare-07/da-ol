@@ -1,7 +1,7 @@
 """워커: 큐(Redis)에서 일을 꺼내 실행하는 별도 프로세스 (NFR-002, 12/9 회의 B안). 담당: 민정
 
-API(uvicorn)와 같은 이미지로 compose의 `worker` 서비스에서 따로 돕니다. 지금은 가이드 생성만 옮겼고,
-OCR·PDF 그리기는 다음 PR에서 옮깁니다. 넣는 쪽은 `app/core/queue.py`입니다.
+API(uvicorn)와 같은 이미지로 compose의 `worker` 서비스에서 따로 돕니다. 가이드 생성(generate_guide)과
+처방 읽기(read_scan: PDF 그리기·OCR·약 정보 정리)를 합니다. 넣는 쪽은 `app/core/queue.py`입니다.
 
 실행: `uv run --no-sync arq app.worker.WorkerSettings`
 - Linux 컨테이너용입니다. arq가 Windows에 없는 신호(SIGUSR1 등)를 써서, Windows에서는 Docker로 띄웁니다.
@@ -11,15 +11,18 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from arq import func
 from tortoise import Tortoise
 
 from app.core import config
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import TORTOISE_ORM
-from app.core.queue import redis_settings
+from app.core.queue import SCAN_JOB, redis_settings
+from app.dependencies.scan import get_file_store_dep, get_scan_deps
 from app.models.enums import GuideStatus
 from app.models.guides import Guide
 from app.services.guide_service import run_guide_generation
+from app.services.scan_service import JOB_TIMEOUT, run_scan_job
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +66,19 @@ async def generate_guide(_ctx: dict[str, Any], guide_id: int, use_cache: bool = 
         logger.error("guide job failed: guide_id=%s error=%s", guide_id, type(e).__name__)
 
 
+async def read_scan(_ctx: dict[str, Any], scan_id: int, from_saved_lines: bool = False) -> None:
+    """처방 하나를 읽습니다(명세 6장 POST /scans 처리 순서). 부품은 API와 같은 get_scan_deps로 만듭니다.
+
+    run_scan_job이 취소·시간 초과·실패를 문서 상태로 남깁니다. 그 밖의 예상 못 한 에러도 밖으로 던지지 않고
+    종류 이름만 남깁니다(처방 글자가 섞일 수 있어 arq가 메시지·스택을 찍지 않게). 문서는 90초 뒤 timeout으로 보입니다.
+    """
+    try:
+        deps = get_scan_deps(get_file_store_dep())
+        await run_scan_job(deps, scan_id, from_saved_lines=from_saved_lines)
+    except Exception as e:
+        logger.error("scan job failed: scan_id=%s error=%s", scan_id, type(e).__name__)
+
+
 async def startup(_ctx: dict[str, Any]) -> None:
     setup_app_logging()
     check_encryption_key()  # 처방을 풀어 읽으므로 앱과 같은 키가 필요 (app/jobs/cleanup.py와 같음)
@@ -74,9 +90,12 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [generate_guide]
+    # 읽기는 90초 제한(JOB_TIMEOUT, 업로드 시각부터)을 스스로 지켜서, 워커 기본 제한(60초)이 먼저 끊지 않게 늘림
+    functions = [generate_guide, func(read_scan, name=SCAN_JOB, timeout=JOB_TIMEOUT.total_seconds() + 30)]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = redis_settings()
-    max_tries = 1  # 실패는 회원의 [다시 시도](7-2)로. 같은 가이드를 다시 돌려도 안전하지만 LLM을 두 번 부르지 않게
+    # 실패는 회원의 [다시 시도](7-2)로. 같은 가이드를 다시 돌려도 안전하지만 LLM을 두 번 부르지 않게.
+    # 처방 읽기도 다시 돌리지 않음(CLOVA·LLM 두 번 방지). 워커 재시작으로 끊기면 90초 뒤 timeout으로 보임
+    max_tries = 1
     job_timeout = 60  # 가이드 자체 제한 30초(GUIDE_TIMEOUT)보다 넉넉히

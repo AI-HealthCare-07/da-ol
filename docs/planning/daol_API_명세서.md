@@ -1262,7 +1262,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 헤더 표시: 처방일이 `null`이면 "○월 ○일 등록"으로 보여 줍니다(7-3과 같음). 병원명이 `null`이면 "병원 이름 없음"입니다.
   - `needs_check_count`는 `schedule_status = needs_check`인 약 수입니다. 0보다 크면 헤더에 "복용 조건 확인 필요"를 보여 줍니다.
   - `guide_status`는 복약 가이드 상태(7-1 값)이고, 행이 없으면 `null`입니다. [가이드 보기]는 상태와 상관없이 D-2로 보냅니다.
-  - 결과가 없으면 `items: []`이고, 화면은 "등록한 약이 없어요" + [처방 등록하기]를 보여 줍니다.
+  - 결과가 없으면 `items: []`이고, 화면은 active탭이면 "등록한 약이 없어요" + [처방 등록하기], ended 탭이면 "복용이 끝난 처방이 없어요"(버튼 없음)를 보여 줍니다.
   - 처방 수정·삭제(`⋮` 메뉴, REQ-MED-004)와 병용 주의 표시(REQ-MED-007)는 2차입니다.
 
 ### [GET] /api/v1/prescriptions/{prescription_id}
@@ -1528,7 +1528,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 
 | `fail_reason` | 언제 | `message` |
 | --- | --- | --- |
-| `ocr_error` | CLOVA OCR 오류·10초 초과가 재시도 2회 후에도 계속됨 | "인식에 실패했어요. 잠시 후 다시 올리거나 직접 입력해 주세요" |
+| `ocr_error` | CLOVA OCR 오류·10초 초과가 재시도 2회 후에도 계속됨. PDF 페이지를 그리지 못함(검사는 통과했지만 그리다 깨진 PDF, 다시 시도하지 않음) | "인식에 실패했어요. 잠시 후 다시 올리거나 직접 입력해 주세요" |
 | `no_text` | 글자를 거의 읽지 못함(흐림·빛 반사·잘림) | "글자를 읽지 못했어요. 밝은 곳에서 문서 전체가 나오게 다시 찍어 주세요" |
 | `no_drug_found` | 글자는 읽었지만 약 줄을 찾지 못함. LLM이 찾은 약이 모두 OCR 줄에 없어서 빠진 경우도 포함(`POST /scans` 비고) | "약 정보를 찾지 못했어요. 문서 종류를 다시 고르거나 직접 입력해 주세요" |
 | `structure_error` | 약 정보 정리가 1회 재요청 후에도 실패 | "약 정보를 정리하지 못했어요. 직접 입력해 주세요" |
@@ -1642,14 +1642,14 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 에러: `VALIDATION_ERROR`(422) 파일 없음·`doc_type` 누락이나 잘못된 값 → 해당 칸 표시 / `FILE_TOO_LARGE`(413)·`UNSUPPORTED_FILE_TYPE`(415)·`ENCRYPTED_PDF`(422)·`INVALID_FILE`(422)·`TOO_MANY_PAGES`(422) → 올리는 단계에서 `message` 표시 후 다시 고르기 / `RATE_LIMITED`(429) OCR 호출 제한 초과 → "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요" / `EXTERNAL_API_ERROR`는 여기서 돌려주지 않습니다(읽기 실패는 상태 조회의 `ocr_failed`로 알림)
 - 비고:
   - 파일 크기·형식·암호·손상 검사는 요청을 받을 때 끝내고, 통과한 경우에만 `202`를 돌려줍니다.
-  - PDF는 페이지마다 이미지로 바꿔 `document_pages`에 저장합니다. PDF 페이지는 그 파일 자리에 펼쳐서 번호를 매깁니다(예: 사진 1장 + 3쪽 PDF → 1, 2, 3, 4).
+  - PDF 페이지는 그 파일 자리에 펼쳐서 번호를 매깁니다(예: 사진 1장 + 3쪽 PDF → 1, 2, 3, 4). 페이지마다 PNG로 그리는 일은 요청 안에서 하지 않고 읽기 작업(워커)이 OCR 전에 합니다(NFR-002). 업로드 때는 그림 경로(`image_path`)만 정해 둡니다.
   - 이미지·PDF 모두 페이지별로 CLOVA OCR을 부릅니다. 페이지마다 10초가 넘거나 오류가 나면 최대 2회 다시 부릅니다.
-  - (2차, REQ-OCR-002) 글자가 들어 있는 전자 PDF 페이지는 OCR 없이 PDF 글자를 바로 읽습니다(확신도 1.0). 글자가 20자 미만이거나 한글이 30% 미만이거나 깨진 글자가 5% 이상이거나 한글 단어 절반 이상이 한 글자(자간을 벌린 PDF)이거나, 돌린 페이지·숨은 글자층이 있는 페이지, 글자 읽기가 10초를 넘거나 실패한 페이지는 그 페이지만 OCR로 읽습니다. 원본 보기용 페이지 이미지는 지금처럼 올리는 단계에서 만들고, 응답 모양은 바뀌지 않습니다.
+  - (2차, REQ-OCR-002) 글자가 들어 있는 전자 PDF 페이지는 OCR 없이 PDF 글자를 바로 읽습니다(확신도 1.0). 글자가 20자 미만이거나 한글이 30% 미만이거나 깨진 글자가 5% 이상이거나 한글 단어 절반 이상이 한 글자(자간을 벌린 PDF)이거나, 돌린 페이지·숨은 글자층이 있는 페이지, 글자 읽기가 10초를 넘거나 실패한 페이지는 그 페이지만 OCR로 읽습니다. 원본 보기용 페이지 이미지는 읽기 작업이 먼저 그려 두고, 응답 모양은 바뀌지 않습니다.
   - 약 정보 정리(LLM)에 넘기기 전에 주민등록번호·환자번호·이름·면허번호·연락처를 가립니다. OCR 글자는 로그·AI 호출 기록에 남기지 않습니다(NFR-004).
   - LLM 결과에서 **OCR 줄에 없는 약은 뺍니다**(12/1 결정, #102): `line_ref`가 없는 줄을 가리키거나, 가리킨 줄에 약 이름이 없거나(LLM이 OCR 오타를 고쳐 적은 경우 포함), 이름이 비어 있으면 뺍니다. 뺀 뒤 약이 하나도 없으면 `no_drug_found`입니다. 로그에는 뺀 개수만 남깁니다.
   - 약 정보 정리(LLM) 단계는 재요청·동시 호출 대기를 포함해 90초 중 남은 시간 안에서 끊고, 넘으면 `timeout`입니다.
   - `image_delete_due_at`은 업로드 시각 + 3시간입니다. 그때까지 확정하지 않으면 정리 작업이 원본 파일·페이지 이미지·인식 결과를 지우고 `expired`로 바꿉니다. 수정해도 연장되지 않습니다.
-  - 처리 순서: 하루 20회 확인(파일 검사보다 먼저) → 파일 검사 → `FileStore`에 저장 → 문서·페이지 행 만들기 → 읽기 시작. 저장 위치는 올린 묶음마다 `scans/{무작위}/` 폴더이고 `document_pages.file_path`·`image_path`에 그 경로(로컬 경로 또는 S3 키)를 넣습니다. 행을 만들다 실패하면 저장한 파일을 지웁니다(#65).
+  - 처리 순서: 하루 20회 확인(파일 검사보다 먼저) → 파일 검사 → `FileStore`에 사진·PDF 원본 저장 → 문서·페이지 행 만들기 → 응답 뒤 읽기 작업을 Redis 큐에 넣음 → 워커가 PDF 그리기 → 읽기(OCR·전자 PDF 바로 읽기) → 정리. 90초는 업로드 시각부터 세서 큐에서 기다린 시간·그리는 시간도 들어갑니다. 큐에 넣지 못하면(Redis 장애) 응답은 그대로 `202`이고, 90초 뒤 조회할 때 `timeout`이 됩니다. 저장 위치는 올린 묶음마다 `scans/{무작위}/` 폴더이고 `document_pages.file_path`·`image_path`에 그 경로(로컬 경로 또는 S3 키)를 넣습니다. 행을 만들다 실패하면 저장한 파일을 지웁니다(#65).
   - 횟수 확인과 행 만들기 사이에 잠금이 없어 같은 회원이 동시에 올리면 20회를 조금 넘을 수 있어요(1차 허용, #153 설아님 리뷰).
 
 ### [GET] /api/v1/scans/{scan_id}
@@ -1841,12 +1841,12 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - Path / Query: Path `scan_id`(`medical_documents.id`), `page_no`(1부터)
 - Request Body: 없음
 - Response Body (200): JSON이 아닌 이미지 파일입니다. 사진은 올린 형식 그대로 `Content-Type: image/jpeg` 또는 `image/png`, PDF 페이지는 그린 `image/png`입니다.
-- 에러: `NOT_FOUND`(404) 없는 문서·없는 페이지·다른 회원의 문서 → 원본 칸에 "이미지를 불러올 수 없어요" / `DOCUMENT_EXPIRED`(410) 만료되었거나 확정 후 삭제됨 → B-1로 이동
+- 에러: `NOT_FOUND`(404) 없는 문서·없는 페이지·다른 회원의 문서 → 원본 칸에 "이미지를 불러올 수 없어요" / `DOCUMENT_NOT_READY`(409) 아직 읽는 중(`uploaded`) / `DOCUMENT_EXPIRED`(410) 만료되었거나 확정 후 삭제됨 → B-1로 이동
 - 비고:
   - `Authorization` 헤더가 필요해서 `<img src="...">`로 바로 쓸 수 없습니다. `fetch`로 받아 `URL.createObjectURL()`로 띄워 주세요.
   - `Cache-Control: no-store`로 내려서 브라우저에 남지 않게 합니다. 확정하면 원본이 지워지므로 확정 뒤에는 이 API를 부르지 않습니다.
   - 회원 본인의 문서라 화면에는 가리지 않은 원본을 보여 줍니다. 가리기(NFR-004)는 LLM에 넘기는 글자와 로그에 적용합니다.
-  - 페이지 이미지는 업로드 때 만들어 두므로 읽는 중(`uploaded`)에도 볼 수 있습니다. 업로드 후 3시간이 지났으면 정리 작업이 돌기 전이어도 `DOCUMENT_EXPIRED`(410)입니다.
+  - PDF 페이지 이미지는 읽기 작업이 그리므로, 읽는 중(`uploaded`)에는 사진·PDF 모두 `DOCUMENT_NOT_READY`(409)입니다(파일이 있는지는 보지 않고 상태로 판단). 화면은 읽기가 끝난 B-2(`ocr_done`)에서만 부르므로 화면 동작은 같습니다. 그림이 없는 PDF 페이지(그리다 실패했거나 그리기 전에 시간 초과된 `ocr_failed`)는 `NOT_FOUND`(404)입니다. 화면은 이때 이 API를 부르지 않습니다. 업로드 후 3시간이 지났으면 정리 작업이 돌기 전이어도 `DOCUMENT_EXPIRED`(410)입니다.
 
 ### [POST] /api/v1/scans/{scan_id}/confirm
 - 설명: 회원이 확인한 값으로 처방을 확정합니다. 필수 칸을 검사한 뒤 `create_prescription()`으로 처방·약·복용 조건을 저장하고(시간표 계산, 복용 기록 생성, 가이드 생성 시작 포함), 원본 파일을 지웁니다.
@@ -2851,6 +2851,86 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+## 7-D. 복약 통계 (3차)
+
+<!-- 채민 START -->
+
+담당: 채민(REQ-MED-021, 12/14 재경에게서 넘겨받음) · 관련 화면: A-4 복약 통계(A-3 내 화단의 `통계` 버튼) · 관련 테이블: `intake_logs`, `daily_flowers`
+
+> 12/14 채민·재경 결정. 계산은 7-A 내 화단과 같은 규칙(필요시 약 제외, 어제까지, `percent` 올림·최대 99·예정 0건이면 `null`)이라 두 화면 숫자가 어긋나지 않습니다. 한 달 탭 최장 연속은 그달 안에서 셉니다(전체 최장 기록 MED-018과 다름, 재경 동의).
+
+### [GET] /api/v1/stats/me
+- 설명: 고른 기간(일주일·한 달·1년)의 복약 통계를 돌려줍니다. 탭을 누를 때마다 그 기간만 부릅니다.
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-MED-021
+- 관련 화면: A-4 복약 통계
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`(읽기)
+- Query: `period` (필수) — `week` / `month` / `year`. 지난 기간으로 넘겨 보기는 없습니다.
+- Request Body: 없음
+- Response Body (200): 공통 칸 + `period`에 맞는 칸 하나만 값이 있고 나머지 둘은 `null`
+
+  ```json
+  {
+    "period": "week",
+    "today": "2026-12-14",
+    "week": {
+      "start": "2026-12-07",
+      "end": "2026-12-13",
+      "adherence": { "percent": 82, "taken_count": 23, "scheduled_count": 28 },
+      "days": [
+        { "date": "2026-12-07", "weekday": "mon", "adherence": { "percent": 100, "taken_count": 4, "scheduled_count": 4 } }
+      ],
+      "time_slots": [
+        { "slot": "morning", "adherence": { "percent": 100, "taken_count": 7, "scheduled_count": 7 } },
+        { "slot": "lunch", "adherence": { "percent": 43, "taken_count": 3, "scheduled_count": 7 } },
+        { "slot": "dinner", "adherence": { "percent": 93, "taken_count": 13, "scheduled_count": 14 } },
+        { "slot": "bedtime", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }
+      ],
+      "most_missed_slot": "lunch"
+    },
+    "month": null,
+    "year": null
+  }
+  ```
+
+  `period=month`일 때 `month` 칸:
+
+  ```json
+  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "longest_flower_run": 5 }
+  ```
+
+  `period=year`일 때 `year` 칸:
+
+  ```json
+  {
+    "year": 2026,
+    "days": [{ "date": "2026-01-01", "state": "empty" }],
+    "months": [{ "month": "2026-01", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }]
+  }
+  ```
+
+  - `adherence`: 7-A와 같은 모양·계산. 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100, 필요시 약 기록(`is_as_needed = true`) 제외, 지난날 `pending`은 안 먹은 것으로 셈(상태는 바꾸지 않음). 오늘은 아직 안 끝나서 순응도에서 뺍니다. 예정이 0건이면 `percent = null` → 화면은 "기록이 없어요"
+  - `week`: 어제까지 7일(오늘−7 ~ 오늘−1). 7-A `last_7_days`와 같은 범위라 `week.adherence`와 같은 값입니다.
+    - `days`: 7개, 날짜 오름차순. `weekday`는 `mon`~`sun`
+    - `time_slots`: 항상 4개, 순서 `morning`·`lunch`·`dinner`·`bedtime`. 기록 한 건의 시간대는 ① 복용 조건이 취침 전(`bedtime`)이면 `bedtime` ② 끼니(`meal`)가 있으면 아침·점심·저녁 ③ 그 밖(식간·n시간 간격·조건 없음)은 복용 시각으로 04:00~10:59 `morning`, 11:00~15:59 `lunch`, 16:00~20:59 `dinner`, 21:00~03:59 `bedtime` ④ 시각도 없으면 시간대 셈에서만 뺍니다.
+    - `most_missed_slot`: 놓친 횟수(예정 − 완료)가 2회 이상인 시간대 중 순응도가 가장 낮은 것. 같으면 위 순서에서 앞선 것, 없으면 `null`
+  - `month`: 이번 달(KST)
+    - `adherence`: 1일 ~ 어제. 1일이면 `null`
+    - `flower_count`: 이번 달 꽃 수(오늘 핀 꽃 포함)
+    - `longest_flower_run`: 이번 달 안에서 꽃이 연속으로 핀 최장 일수. 예정이 없는 날(7-A `empty`)은 건너뛰고(REQ-MED-018과 같은 기준), 예정이 있었는데 꽃이 없는 지난날(`soil`)에서만 끊습니다. 오늘은 꽃이 피었으면 셉니다. 지난달에서 이어진 것은 세지 않습니다.
+  - `year`: 올해 1/1 ~ 12/31(KST)
+    - `days`: 올해 모든 날. `state`는 7-A와 같은 규칙(`flower`·`soil`·`empty`). 잔디 그래프에 씁니다.
+    - `months`: 12개. 월별 순응도(그 달 1일 ~ 말일과 어제 중 앞선 날). 이번 달 이후 달은 `null`
+- 에러: `VALIDATION_ERROR`(422) `period`가 없거나 `week`·`month`·`year`가 아님(`fields.period`). 그 밖에는 1장 공통(401, 403 `PROFILE_REQUIRED`)
+- 비고:
+  - 조회만 합니다(트랜잭션 없이 읽음). 쿼리: 날짜별 집계 한 번 + 꽃 조회 한 번, 일주일은 시간대용으로 7일치 기록을 한 번 더 읽습니다. 새 테이블 없음.
+  - 화면 문구는 숫자·사실과 "기록이 없어요"만 씁니다(`most_missed_slot`은 "놓치기 쉬운 시간대: 점심"). 복용을 다그치거나 권하는 문장은 넣지 않습니다(REQ-NFR-018).
+  - 구현: `app/services/stat_service.py`, 응답 모양 `app/dtos/stat.py`, 라우터 `app/apis/v1/stat_routers.py`
+
+<!-- 채민 END -->
+
+---
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -2978,4 +3058,6 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-12 | 유정 | 7-1 만드는 중·실패 응답 예시에 `is_outdated`·`used_default_profile`·`disclaimer` 키 추가, 비고에 각 키가 어느 가이드 행 값인지와 행이 없을 때만 `null`이라고 명시(실제 응답과 맞춤) |
 | 2026-12-12 | 유정 | 7-7 생활습관 가이드 생성 연결: `failed` 처리 문구 삭제, `guide_lifestyle_v2`(다른 약 이름 쓰지 않기, "~을 피하는 게 좋아요"), 검증에 `drug_names` 전달, `prompt_version_id` 저장. 7-1 `used_default_profile`을 생활습관 가이드 행 기준으로 변경 |
 | 2026-12-14 | 채민 | 6장 `POST /scans` 비고: 전자 PDF 바로 읽기(REQ-OCR-002 2차). 글자 있는 PDF 페이지는 OCR 없이 읽고, 기준을 못 넘는 페이지만 OCR. 응답 모양은 그대로 |
+| 2026-12-14 | 민정 | 6장 `POST /scans` 비고: PDF 그리기·읽기를 워커로 옮긴 처리 순서(큐, 90초는 업로드 시각부터, Redis 장애 시 202 뒤 `timeout`), 실패 사유 `ocr_error`에 "PDF 페이지를 그리지 못함". 원본 이미지 API: 읽는 중(`uploaded`) `DOCUMENT_NOT_READY`(409) 다시 넣음(12/2 #153에서 뺀 것, 업로드 때 이미지를 만들지 않게 돼서), 그림이 없는 PDF 페이지(그리다 실패했거나 그리기 전에 시간 초과)는 404 (NFR-002, 채민·설아 확인) |
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
+| 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |

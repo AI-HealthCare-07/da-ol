@@ -11,6 +11,7 @@ from app.services.medication_guide import (
     DrugSources,
     MedicationDrug,
     MedicationFormatError,
+    MedicationWriter,
     apply_fallbacks,
     build_content,
     build_drug_sources,
@@ -299,3 +300,28 @@ def test_apply_fallbacks_keeps_one_item_per_field():
     assert [(h["item_id"], h["text"], h["check"]) for h in entry["see_doctor_if"]] == [
         ("d1-h1", medication_guide.FALLBACK_TEXT, "fallback"),
     ]
+
+
+class RecordingClient:
+    """complete()에 넘긴 인자만 기록하는 가짜 LLM 클라이언트."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def complete(self, **kwargs):
+        self.calls.append(kwargs)
+        return "{}"
+
+
+async def test_writer_sends_default_effort_and_max_tokens():
+    client = RecordingClient()
+    await MedicationWriter(client).write([drug(1)], user_id=None)
+    assert client.calls[0]["effort"] == "low"
+    assert client.calls[0]["max_tokens"] == medication_guide.MEDICATION_MAX_TOKENS
+
+
+async def test_writer_sends_given_effort_and_max_tokens():
+    client = RecordingClient()
+    await MedicationWriter(client, effort="max", max_tokens=16000).write([drug(1)], user_id=None)
+    assert client.calls[0]["effort"] == "max"
+    assert client.calls[0]["max_tokens"] == 16000
