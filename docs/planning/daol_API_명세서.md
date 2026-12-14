@@ -2920,7 +2920,50 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 구현: `app/services/stat_service.py`, 응답 모양 `app/dtos/stat.py`, 라우터 `app/apis/v1/stat_routers.py`
 
 <!-- 채민 END -->
+---
 
+## 7-E. 진료 준비 질문 목록 (2차)
+<!-- 재경 START -->
+담당: 재경(REQ-MED-015) · 관련 테이블: `visit_questions`, `prescriptions`, `prescription_items`, `guides`, `chat_messages`
+
+- 기본 규칙:
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`).
+  - 다른 회원의 질문·처방·가이드·챗봇 답변에 접근하면 `404 NOT_FOUND`를 반환합니다(AGENTS.md 5장).
+  - 질문 분류(`target`): `hospital`(병원에 물어볼 것: `chat_out_of_scope`, `user_written` 기본값) / `pharmacy`(약국에 물어볼 것: `routine_conflict`, `time_adjusted`, `dur_warning`, `condition_check`, `verify_failed` 기본값). 회원이 언제든 옮길 수 있습니다.
+  - 자동 추가(`source = auto`): 일과 충돌(`MED-009`), 조건 벗어난 시각 변경(`MED-010`), 병용 주의(`MED-007`), 복용 조건 확인(`MED-008`) 발생 시 LLM 없이 상황별 고정 문구로 추가하며, 같은 `(user_id, reason, prescription_item_id)` 미해결 질문은 중복 추가하지 않습니다.
+  - 일과 변경·처방 수정으로 원인이 해소되면 삭제하지 않고 `resolved_at`을 기록해 `is_resolved: true`('해결됨')로 표시합니다.
+  - 처방 삭제(`MED-004`) 시 해당 처방에서 자동으로 생긴 질문(`source = auto`) 중 `is_asked = false`인 항목은 함께 삭제합니다.
+
+### [GET] /api/v1/visit-questions
+- 설명: 진료 준비 질문 목록과 병원·약국 탭별 총 개수를 조회합니다. 미해결·미확인 질문을 먼저 보여줍니다.
+- Query: `target` (선택) — `hospital` / `pharmacy` (생략 시 전체)
+- Response Body (200):
+  ```json
+  {
+    "hospital_count": 1,
+    "pharmacy_count": 2,
+    "questions": [
+      {
+        "id": 1,
+        "source": "auto",
+        "reason": "routine_conflict",
+        "reason_label": "일과로 복용 조건을 지키기 어려워요",
+        "question_text": "생활 일과상 타이레놀정500밀리그램의 복용 조건(1일 3회 식후)을 지키기 어려운데, 언제 복용하면 될까요?",
+        "target": "pharmacy",
+        "prescription_id": 10,
+        "prescription_item_id": 21,
+        "drug_name": "타이레놀정500밀리그램",
+        "hospital_name": "다올내과의원",
+        "guide_id": null,
+        "chat_message_id": null,
+        "is_asked": false,
+        "answer_memo": null,
+        "is_resolved": false,
+        "resolved_at": null,
+        "created_at": "2026-12-14T18:00:00+09:00"
+      }
+    ]
+  }
 ---
 
 ## 8. 팀 확인 요청
@@ -3051,3 +3094,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-14 | 민정 | 6장 `POST /scans` 비고: PDF 그리기·읽기를 워커로 옮긴 처리 순서(큐, 90초는 업로드 시각부터, Redis 장애 시 202 뒤 `timeout`), 실패 사유 `ocr_error`에 "PDF 페이지를 그리지 못함". 원본 이미지 API: 읽는 중(`uploaded`) `DOCUMENT_NOT_READY`(409) 다시 넣음(12/2 #153에서 뺀 것, 업로드 때 이미지를 만들지 않게 돼서), 그림이 없는 PDF 페이지(그리다 실패했거나 그리기 전에 시간 초과)는 404 (NFR-002, 채민·설아 확인) |
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
 | 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |
+| 2026-12-14 | 재경 | 7-E `GET·POST·PATCH·DELETE /visit-questions` 추가(REQ-MED-015 진료 준비 질문 목록, 2차): 직접 작성·버튼 추가·병원/약국 이동·물어봤어요·답변 메모(최대 500자)·자동 질문 고정 문구·원인 해소 시 `resolved_at`·처방 삭제 시 미확인 자동 질문 삭제 |
