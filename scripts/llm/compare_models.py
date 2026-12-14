@@ -3,8 +3,8 @@
 하는 일
   1) `scripts/seed_data.json` 케이스별로 의약품을 조회(`record_medication.py`와 동일 방식)하고 모델별 가이드를 생성합니다.
   2) `verify_guide()`로 검증한 뒤, `llm_call_logs`에서 토큰과 응답 시간을 읽어 비용을 계산합니다.
-  3) 실행마다 생성 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}/{모델}_case{N}_{회차}.json`에 저장합니다.
-  4) 요약 표(실패 사유별 건수 포함)와 케이스별 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}.md`에 저장합니다.
+  3) 실행마다 생성 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}/{모델}_case{N}_{회차}.json`에 저장합니다.
+  4) 요약 표(실패 사유별 건수 포함)와 케이스별 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}.md`에 저장합니다.
 
 사전 준비: `record_medication.py`와 동일합니다(`.env` 키, DB·`drugs` 적재, `register_prompts.py` 실행).
 
@@ -12,8 +12,12 @@
   uv run python scripts/llm/compare_models.py --dry-run     # Claude 호출 없이 예상 호출 횟수만 출력
   uv run python scripts/llm/compare_models.py --repeat 3
 
+effort 비교 (모델별 effort 지정, 지정하지 않은 모델은 low. 높은 effort는 생각 토큰이 늘어 max_tokens와 시간 제한을 같이 늘립니다)
+  uv run python scripts/llm/compare_models.py --repeat 3 --efforts claude-haiku-5-5=max,claude-sonnet-5-5=medium \
+    --max-tokens 16000 --timeout 120
+
 재검증 (DB·Claude 호출 없음. 검증 규칙 수정 후 저장한 JSON을 다시 검증)
-  uv run python scripts/llm/compare_models.py --replay docs/guide_model_runs/{날짜}_{프롬프트 이름}
+  uv run python scripts/llm/compare_models.py --replay docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}
 
 - `prompt_versions.model`과 다른 모델로 호출하면 경고 로그가 남지만, 모델 비교 목적의 호출이므로 무시해도 됩니다.
 """
@@ -34,6 +38,7 @@ ROOT_DIR = Path(__file__).resolve().parents[2]  # 파일 직접 실행 시에도
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from app.core import config  # noqa: E402
 from app.core.db.databases import TORTOISE_ORM  # noqa: E402
 from app.core.llm.client import LlmCallFailed, build_llm_client  # noqa: E402
 from app.core.llm.prompts import GUIDE_MEDICATION_V1  # noqa: E402
@@ -41,6 +46,7 @@ from app.models.drugs import Drug  # noqa: E402
 from app.models.llm_logs import LlmCallLog  # noqa: E402
 from app.services.guide_verify import verify_guide  # noqa: E402
 from app.services.medication_guide import (  # noqa: E402
+    MEDICATION_MAX_TOKENS,
     MedicationDrug,
     MedicationFormatError,
     MedicationWriter,
@@ -57,6 +63,8 @@ DEFAULT_CASES = "1,2,4,5,7,8"
 OUT_DIR = ROOT_DIR / "docs" / "guide_model_runs"
 # 요약 표의 실패 사유 열 (명세 6장 fail_reasons를 사유별로 묶음)
 REASON_COLUMNS = ("중단·변경 권유", "처방에 없는 약 이름", "질환 단정", "숫자", "출처 없음", "약 단위")
+# Claude API effort 단계 (low → max 순)
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 def parse_args() -> argparse.Namespace:
@@ -66,7 +74,21 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--repeat", type=int, default=1, help="케이스·모델마다 부르는 횟수")
     p.add_argument("--dry-run", action="store_true", help="Claude를 부르지 않고 호출 횟수만 출력")
     p.add_argument("--replay", help="저장한 JSON 폴더. Claude를 부르지 않고 다시 검증만 합니다")
+    p.add_argument("--efforts", default="", help="모델=effort, 쉼표로 구분. 지정하지 않은 모델은 low")
+    p.add_argument("--max-tokens", type=int, default=MEDICATION_MAX_TOKENS, help="호출 한 번의 최대 출력 토큰")
+    p.add_argument("--timeout", type=float, help="호출 한 번의 시간 제한(초). 지정하지 않으면 LLM_TIMEOUT_SEC")
     return p.parse_args()
+
+
+def parse_efforts(text: str, models: list[str]) -> dict[str, str]:
+    """`모델=effort,모델=effort` 형식을 모델별 `effort`로 변환합니다. 미지정 모델은 `low`로 처리합니다."""
+    efforts = dict.fromkeys(models, "low")
+    for pair in filter(None, text.split(",")):
+        model, _, effort = pair.partition("=")
+        if model not in efforts or effort not in EFFORTS:
+            raise SystemExit(f"--efforts 형식 오류: {pair} (모델은 {models}, effort는 {EFFORTS} 중 하나)")
+        efforts[model] = effort
+    return efforts
 
 
 def call_cost(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -169,8 +191,8 @@ def summary_table(rows: list[dict[str, Any]]) -> str:
     lines = [
         "| 모델 | 호출 | 통과 | 대체 | 실패 | 대체 문장 수 | "
         + " | ".join(REASON_COLUMNS)
-        + " | 평균 입력 토큰 | 평균 출력 토큰 | 평균 응답 시간(초) | 호출당 비용($) |",
-        "|" + " --- |" * (10 + len(REASON_COLUMNS)),
+        + " | 평균 입력 토큰 | 평균 출력 토큰 | 평균 응답 시간(초) | 최대 응답 시간(초) | 호출당 비용($) |",
+        "|" + " --- |" * (11 + len(REASON_COLUMNS)),
     ]
     for model in dict.fromkeys(r["model"] for r in rows):
         mine = [r for r in rows if r["model"] == model]
@@ -182,7 +204,8 @@ def summary_table(rows: list[dict[str, Any]]) -> str:
             f" | {sum(r['status'].startswith('실패') for r in mine)} | {sum(len(r['item_checks']) for r in mine)}"
             f" | {reasons}"
             f" | {sum(r['input_tokens'] for r in mine) // n} | {sum(r['output_tokens'] for r in mine) // n}"
-            f" | {sum(r['latency_ms'] for r in mine) / n / 1000:.1f} | {sum(r['cost'] for r in mine) / n:.4f} |"
+            f" | {sum(r['latency_ms'] for r in mine) / n / 1000:.1f} | {max(r['latency_ms'] for r in mine) / 1000:.1f}"
+            f" | {sum(r['cost'] for r in mine) / n:.4f} |"
         )
     return "\n".join(lines)
 
@@ -216,15 +239,20 @@ def case_sections(rows: list[dict[str, Any]]) -> str:
 def report(rows: list[dict[str, Any]], title: str) -> str:
     cases = list(dict.fromkeys(r["case"] for r in rows))
     repeat = max(r["run"] for r in rows)
+    # `effort`·`max_tokens` 미기재 레거시 기록(`12/08`)은 당시 값(`low`, `4096`)으로 표기
+    efforts = ", ".join(dict.fromkeys(f"{r['model']}={r.get('effort', 'low')}" for r in rows))
+    max_tokens = max(r.get("max_tokens", MEDICATION_MAX_TOKENS) for r in rows)
     header = (
         f"# 복약 가이드 모델 비교 기록 ({title})\n\n"
-        f"> 기록일: {date.today().isoformat()} · 케이스: {cases} · 반복: {repeat} · effort: low"
-        f" · 검증 규칙: {VERIFY_RULES_VERSION}\n"
+        f"> 기록일: {date.today().isoformat()} · 케이스: {cases} · 반복: {repeat} · effort: {efforts}"
+        f" · max_tokens: {max_tokens} · 검증 규칙: {VERIFY_RULES_VERSION}\n"
     )
     return f"{header}\n{summary_table(rows)}\n\n{case_sections(rows)}\n"
 
 
-async def generate(cases: list[int], models: list[str], repeat: int, run_dir: Path) -> list[dict[str, Any]]:
+async def generate(
+    cases: list[int], models: list[str], repeat: int, run_dir: Path, efforts: dict[str, str], max_tokens: int
+) -> list[dict[str, Any]]:
     run_dir.mkdir(parents=True, exist_ok=True)
     for old in run_dir.glob("*.json"):  # 같은 날 재실행 시 이전 실행 JSON 제거
         old.unlink()
@@ -232,7 +260,7 @@ async def generate(cases: list[int], models: list[str], repeat: int, run_dir: Pa
     try:
         rows = []
         for model in models:
-            writer = MedicationWriter(build_llm_client(model))
+            writer = MedicationWriter(build_llm_client(model), effort=efforts[model], max_tokens=max_tokens)
             for case_no in cases:
                 drugs = await load_drugs(case_no)
                 if not has_llm_target(drugs):  # Claude를 부르지 않는 케이스라 비교에서 제외
@@ -241,9 +269,10 @@ async def generate(cases: list[int], models: list[str], repeat: int, run_dir: Pa
                 rx = await to_prescription(case_no, drugs)
                 for run_no in range(1, repeat + 1):
                     row = check_row(await run_once(writer, model, case_no, run_no, drugs), rx)
+                    row.update(effort=efforts[model], max_tokens=max_tokens)
                     save_run(run_dir, row, rx)
                     rows.append(row)
-                    print(f"{model} case {case_no}: {row['status']}")
+                    print(f"{model}({efforts[model]}) case {case_no}: {row['status']} {row['latency_ms'] / 1000:.1f}초")
     finally:
         await Tortoise.close_connections()
     return rows
@@ -259,13 +288,19 @@ async def main() -> None:
     else:
         cases = [int(c) for c in args.cases.split(",")]
         models = args.models.split(",")
+        efforts = parse_efforts(args.efforts, models)
         print(
             f"Claude 호출 {len(cases) * len(models) * args.repeat}번 (케이스 {cases}, 모델 {models}, 반복 {args.repeat})"
+            f" · effort {efforts} · max_tokens {args.max_tokens}"
         )
         if args.dry_run:
             return
-        run_dir = OUT_DIR / f"{date.today().isoformat()}_{GUIDE_MEDICATION_V1.name}"
-        rows = await generate(cases, models, args.repeat, run_dir)
+        if args.timeout:
+            config.LLM_TIMEOUT_SEC = args.timeout  # `build_llm_client()`가 읽기 전에 변경
+        # 같은 날 `effort` 조합별 실행 결과 덮어쓰기 방지용 폴더명에 조합 표기
+        tag = "_".join(f"{m.removeprefix('claude-')}-{efforts[m]}" for m in models)
+        run_dir = OUT_DIR / f"{date.today().isoformat()}_{GUIDE_MEDICATION_V1.name}_{tag}"
+        rows = await generate(cases, models, args.repeat, run_dir, efforts, args.max_tokens)
         out = OUT_DIR / f"{run_dir.name}.md"
         title = GUIDE_MEDICATION_V1.name
     OUT_DIR.mkdir(parents=True, exist_ok=True)

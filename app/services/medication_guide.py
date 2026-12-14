@@ -324,8 +324,11 @@ def apply_fallbacks(
 
 
 class MedicationWriter:
-    def __init__(self, client: LlmClient):
+    def __init__(self, client: LlmClient, *, effort: str = "low", max_tokens: int = MEDICATION_MAX_TOKENS):
+        """effort·max_tokens는 모델 비교 스크립트(이슈 #72)에서만 변경합니다. 앱은 기본값을 사용합니다."""
         self._client = client
+        self._effort = effort
+        self._max_tokens = max_tokens
 
     async def write(self, drugs: list[MedicationDrug], *, user_id: int | None) -> str | None:
         """공공데이터가 있는 약이 없으면 LLM을 부르지 않고 None을 돌려줍니다."""
@@ -336,6 +339,7 @@ class MedicationWriter:
             prompt=MEDICATION_PROMPT,
             user_content=build_user_content(drugs),
             user_id=user_id,
-            max_tokens=MEDICATION_MAX_TOKENS,
+            max_tokens=self._max_tokens,
             json_schema=medication_schema(),
+            effort=self._effort,
         )
