@@ -4,6 +4,8 @@
 
 import asyncio
 import json
+import logging
+import time
 from dataclasses import replace
 from datetime import timedelta
 
@@ -35,6 +37,7 @@ from app.tests.scan.fakes import (
     fill_meals_passthrough,
     make_deps,
     new_doc,
+    page1_lines,
     parsed_after_job,
     run,
 )
@@ -59,6 +62,96 @@ def test_mask_line_span_over_several_words():
 # ---------------------------------------------------------------------------
 # 읽기 작업 끝까지
 # ---------------------------------------------------------------------------
+def page1_words() -> list[list[str]]:
+    """page1_lines()와 같은 글자를 전자 PDF에서 바로 읽은 모양(줄마다 단어 목록)."""
+    return [[w.text for w in ln.words] for ln in page1_lines()]
+
+
+def test_job_reads_text_pdf_page_without_ocr():
+    # 전자 PDF 바로 읽기(REQ-OCR-002 2차): 바로 읽을 수 있는 PDF 페이지는 OCR을 부르지 않음
+    deps = make_deps()
+    deps.repo.pdf = {1: (b"pdf-a", 1)}
+    calls = []
+
+    def read_pdf_text(pdf: bytes, page_index: int):
+        calls.append((pdf, page_index))
+        return page1_words()
+
+    deps.read_pdf_text = read_pdf_text
+    run(sp.run_scan_job(deps, 42))
+
+    assert deps.ocr.calls == 0
+    assert calls == [(b"pdf-a", 0)]  # source_page_no 1 → 0부터 센 쪽 번호
+    doc = deps.repo.doc
+    assert doc.status == DocumentStatus.OCR_DONE
+
+    # 바로 읽은 줄도 가린 뒤에 저장·LLM으로 감
+    sent = "\n".join(deps.llm.seen[0])
+    assert "홍길동" not in sent and "900101" not in sent and "[이름]" in sent
+    assert sent.splitlines()[0].startswith("[p1-l0]")
+    assert "홍길동" not in json.dumps(deps.repo.lines, ensure_ascii=False)
+
+    # PDF 글자는 확신도 1.0이라 '확인 필요'가 붙지 않음
+    first = doc.parsed_result["drugs"][0]
+    assert first["times_per_day"] == {"value": 3, "confidence": 1.0, "needs_check": False}
+
+
+def test_job_mixes_direct_pdf_pages_and_ocr_pages_in_page_order(monkeypatch):
+    # 1 사진(OCR) · 2 바로 읽는 PDF · 3 바로 못 읽는 PDF(OCR) · 4 글자 읽기 시간 초과 PDF(OCR)
+    monkeypatch.setattr(sp, "PDF_TEXT_TIMEOUT_SEC", 0.05)
+    deps = make_deps()
+    deps.repo.pages = [(1, b"img-1"), (2, b"img-2"), (3, b"img-3"), (4, b"img-4")]
+    deps.repo.pdf = {2: (b"pdf-a", 1), 3: (b"pdf-a", 2), 4: (b"pdf-b", 1)}
+    seen_images = []
+    ocr_read = deps.ocr.read_page
+
+    async def read_page(image):
+        seen_images.append(image)
+        return await ocr_read(image)
+
+    deps.ocr.read_page = read_page
+
+    def read_pdf_text(pdf: bytes, page_index: int):
+        if pdf == b"pdf-b":
+            time.sleep(0.5)  # 시간 초과
+        return page1_words() if page_index == 0 else None
+
+    deps.read_pdf_text = read_pdf_text
+    run(sp.run_scan_job(deps, 42))
+
+    assert deps.repo.doc.status == DocumentStatus.OCR_DONE
+    assert seen_images == [b"img-1", b"img-3", b"img-4"]
+    pages = [d["page_no"] for d in deps.repo.lines]
+    assert pages == sorted(pages) and set(pages) == {1, 2, 3, 4}
+    # 2쪽만 PDF 글자(확신도 1.0), 나머지는 OCR 확신도
+    direct = {d["page_no"] for d in deps.repo.lines if all(c == 1.0 for _, c in d["words"])}
+    assert direct == {2}
+    assert deps.repo.pdf_text_pages == [2]  # document_pages.text_source = pdf_text
+
+
+def test_job_logs_only_count_of_direct_pdf_pages(caplog):
+    deps = make_deps()
+    deps.repo.pages = [(1, b"img-1"), (2, b"img-2")]
+    deps.repo.pdf = {1: (b"pdf-a", 1), 2: (b"pdf-a", 2)}
+    deps.read_pdf_text = lambda pdf, page_index: page1_words()
+    with caplog.at_level(logging.INFO, logger=sp.__name__):
+        run(sp.run_scan_job(deps, 42))
+
+    assert deps.ocr.calls == 0
+    assert "text pdf pages read directly: scan_id=42 count=2" in caplog.text
+    # 처방 글자는 로그에 남지 않음(NFR-004)
+    assert "가상" not in caplog.text and "홍길동" not in caplog.text
+
+
+def test_job_without_direct_pdf_pages_does_not_log_count(caplog):
+    deps = make_deps()  # 사진 1장만
+    with caplog.at_level(logging.INFO, logger=sp.__name__):
+        run(sp.run_scan_job(deps, 42))
+
+    assert "text pdf pages read directly" not in caplog.text
+    assert deps.repo.pdf_text_pages is None  # 바로 읽은 페이지가 없으면 부르지 않음(모두 기본값 ocr)
+
+
 def test_job_success_end_to_end():
     deps = make_deps()
     run(sp.run_scan_job(deps, 42))

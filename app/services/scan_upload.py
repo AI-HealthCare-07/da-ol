@@ -20,6 +20,7 @@ from __future__ import annotations
 import io
 import threading
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -27,6 +28,7 @@ import pypdfium2 as pdfium
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.core.exceptions import ErrorCode
+from app.services.pdf_text import PDFIUM_LOCK
 from app.services.scan_service import MAX_FILE_BYTES, MAX_PAGES, MAX_TOTAL_BYTES
 
 # PDF 그리기 배율. 1 = 72dpi. 2 ≈ 144dpi로 처방전 글자를 읽기에 충분하고 메모리도 적게 씀(12/9 메모리 측정 때 조정)
@@ -246,6 +248,12 @@ def prepare_pages(files: list[UploadedFile]) -> list[PageImage]:
     """
     _check_sizes(files)
     kinds = _detect_kinds(files)
+    # PDF가 있으면 여는 것부터 닫는 것까지 pdfium 잠금 안에서(전자 PDF 글자 읽기와 겹치지 않게). 사진만이면 잠그지 않음
+    with PDFIUM_LOCK if "pdf" in kinds else nullcontext():
+        return _prepare(files, kinds)
+
+
+def _prepare(files: list[UploadedFile], kinds: list[str]) -> list[PageImage]:
     opened: list[pdfium.PdfDocument | None] = []
     try:
         _open_all(files, kinds, opened)

@@ -1,6 +1,6 @@
 from tortoise import fields, models
 
-from app.models.enums import DocumentStatus, DocumentType, OcrStatus
+from app.models.enums import DocumentStatus, DocumentType, OcrStatus, TextSource
 
 
 class MedicalDocument(models.Model):
@@ -55,6 +55,9 @@ class DocumentPage(models.Model):
     file_path = fields.CharField(max_length=500)
     source_page_no = fields.IntField(default=1, description="원본 파일 안의 페이지 (PDF), 이미지는 1")
     image_path = fields.CharField(max_length=500, description="OCR·원본 보기용 페이지 이미지")
+    text_source = fields.CharEnumField(
+        TextSource, max_length=20, default=TextSource.OCR, description="[2차] 글자를 읽은 방법 (OCR-002)"
+    )
     ocr_text = fields.TextField(null=True, description="마스킹 후 암호화")
     ocr_status = fields.CharEnumField(OcrStatus, max_length=20, default=OcrStatus.PENDING)
     deleted_at = fields.DatetimeField(null=True, description="원본 파일·변환 이미지 삭제 시각")
