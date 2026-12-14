@@ -270,6 +270,18 @@ class ScanRepository:
         rows = await DocumentPage.filter(document_id=scan_id).order_by("page_no").values_list("file_path", "image_path")
         return list(dict.fromkeys(path for row in rows for path in row))
 
+    async def pdf_page_paths(self, scan_id: int) -> list[tuple[str, int, str]]:
+        """PDF 페이지 행의 (원본 경로, 원본 안 쪽 번호, 그려 넣을 이미지 경로)를 page_no 순서로. 읽기 전 PDF 그리기가 씁니다.
+
+        지운 페이지는 넣지 않습니다. 취소·정리로 지운 뒤에 그림을 다시 만들지 않게요.
+        """
+        rows = (
+            await DocumentPage.filter(document_id=scan_id, mime_type="application/pdf", deleted_at__isnull=True)
+            .order_by("page_no")
+            .values_list("file_path", "source_page_no", "image_path")
+        )
+        return [(file_path, source_page_no, image_path) for file_path, source_page_no, image_path in rows]
+
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None:
         # 읽는 중(uploaded)일 때만 저장. OCR 도중 회원이 취소하면 expire()가 비운 뒤에 다시 저장돼
         # 만료 문서에 가린 줄이 남는 것을 막음(NFR-004, #96 리뷰)

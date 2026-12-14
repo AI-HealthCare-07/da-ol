@@ -14,6 +14,7 @@ from pydantic import TypeAdapter
 
 import app.services.scan_service as sp
 from app.core.exceptions import ErrorCode
+from app.core.queue import enqueue_scan
 from app.dtos.scan import (
     DocType,
     DocumentStatus,
@@ -237,6 +238,90 @@ def test_cancel_during_job_discards_result():
     assert deps.repo.doc.parsed_result is None
 
 
+# ---------------------------------------------------------------------------
+# 읽기 전 PDF 그리기 (NFR-002: 업로드 요청이 아니라 읽기 작업에서 그림)
+# ---------------------------------------------------------------------------
+def test_job_draws_pdf_pages_before_reading():
+    deps = make_deps()
+    ocr_calls_when_drawn = []
+    deps.files.on_draw = lambda: ocr_calls_when_drawn.append(deps.ocr.calls)
+    run(sp.run_scan_job(deps, 42))
+    assert deps.files.drawn == [42] and ocr_calls_when_drawn == [0]  # OCR보다 먼저
+    assert deps.repo.doc.status == DocumentStatus.OCR_DONE
+
+
+def test_job_from_saved_lines_does_not_draw_again():
+    # 문서 종류 다시 고르기는 저장된 줄에서 시작. 그리기·OCR을 다시 하지 않음(12/14 채민)
+    deps = make_deps()
+    deps.repo.lines = [{"page_no": 1, "line_idx": 0, "words": [["가상정5mg", 0.95]]}]
+    run(sp.run_scan_job(deps, 42, from_saved_lines=True))
+    assert deps.files.drawn == [] and deps.ocr.calls == 0
+
+
+def test_job_checks_cancel_before_drawing():
+    deps = make_deps(doc=new_doc(status=DocumentStatus.EXPIRED))  # 큐에서 기다리는 사이 취소됨
+    run(sp.run_scan_job(deps, 42))
+    assert deps.files.drawn == [] and deps.ocr.calls == 0
+
+
+def test_job_queued_over_90_seconds_times_out_before_drawing():
+    # 90초는 업로드 시각부터. 워커에서 다시 재지 않음(12/14 설아)
+    deps = make_deps(doc=new_doc(processing_started_at=NOW - timedelta(seconds=91)))
+    assert_reason(deps, FailReason.TIMEOUT)
+    assert deps.files.drawn == []
+
+
+def test_job_broken_pdf_drawing_is_ocr_error_without_retry(caplog):
+    deps = make_deps()
+
+    def broken():
+        raise sp.ScanFailed(FailReason.OCR_ERROR) from ValueError("가상정비밀약")
+
+    deps.files.on_draw = broken
+    with caplog.at_level(logging.INFO, logger=sp.__name__):
+        assert_reason(deps, FailReason.OCR_ERROR)
+    assert deps.files.drawn == [42] and deps.ocr.calls == 0  # 다시 그리지 않고 OCR도 안 부름
+    assert "pdf page draw failed: scan_id=42 error=ValueError" in caplog.text
+    assert "가상정비밀약" not in caplog.text
+
+
+def test_job_original_deleted_by_cancel_ends_quietly(caplog):
+    # 읽는 중 취소(DELETE)로 원본이 지워졌으면 에러 없이 끝(12/14 채민)
+    deps = make_deps()
+
+    def cancelled_and_gone():
+        deps.repo.doc = replace(deps.repo.doc, status=DocumentStatus.EXPIRED)
+        raise FileNotFoundError
+
+    deps.files.on_draw = cancelled_and_gone
+    with caplog.at_level(logging.WARNING, logger=sp.__name__):
+        run(sp.run_scan_job(deps, 42))
+    assert deps.repo.doc.status == DocumentStatus.EXPIRED and deps.repo.doc.fail_reason is None
+    assert deps.ocr.calls == 0 and caplog.text == ""
+    # PDF가 여럿이면 앞 파일 그림이 취소 뒤에 저장됐을 수 있어 다시 지움(#271 채민 리뷰)
+    assert deps.files.deleted == [42]
+
+
+def test_job_original_missing_without_cancel_is_ocr_error():
+    deps = make_deps()
+
+    def gone():
+        raise FileNotFoundError
+
+    deps.files.on_draw = gone
+    assert_reason(deps, FailReason.OCR_ERROR)
+    assert deps.ocr.calls == 0
+
+
+def test_job_cancelled_while_drawing_deletes_drawn_pages():
+    # 취소가 파일을 먼저 지운 뒤 그림이 생기면 정리 작업도 다시 찾지 못해서, 그린 쪽에서 다시 지움
+    deps = make_deps()
+    deps.files.on_draw = lambda: setattr(deps.repo, "doc", replace(deps.repo.doc, status=DocumentStatus.EXPIRED))
+    run(sp.run_scan_job(deps, 42))
+    assert deps.files.deleted == [42] and deps.ocr.calls == 0
+    assert deps.repo.doc.status == DocumentStatus.EXPIRED
+
+
 def assert_reason(deps, reason):
     run(sp.run_scan_job(deps, 42))
     assert deps.repo.doc.status == DocumentStatus.OCR_FAILED
@@ -279,8 +364,8 @@ def test_repick_reuses_masked_lines_without_ocr():
     )
     assert resp.step == ScanStep.STRUCTURING and resp.doc_type == DocType.PILL_ENVELOPE
     assert deps.repo.doc.status == DocumentStatus.UPLOADED and deps.repo.doc.step == ScanStep.STRUCTURING
-    fn, a, k = scheduled[0]
-    run(fn(*a, **k))
+    assert scheduled == [(enqueue_scan, (42,), {"from_saved_lines": True})]  # 워커가 저장된 줄에서 다시 읽음
+    run(sp.run_scan_job(deps, 42, from_saved_lines=True))
     assert deps.ocr.calls == ocr_calls  # OCR 다시 안 부름
     assert deps.repo.doc.status == DocumentStatus.OCR_DONE
     assert deps.repo.doc.doc_type == DocType.PILL_ENVELOPE
