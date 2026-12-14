@@ -14,6 +14,7 @@ from pydantic import TypeAdapter
 
 import app.services.scan_service as sp
 from app.core.exceptions import ErrorCode
+from app.core.queue import enqueue_scan
 from app.dtos.scan import (
     DocType,
     DocumentStatus,
@@ -361,8 +362,8 @@ def test_repick_reuses_masked_lines_without_ocr():
     )
     assert resp.step == ScanStep.STRUCTURING and resp.doc_type == DocType.PILL_ENVELOPE
     assert deps.repo.doc.status == DocumentStatus.UPLOADED and deps.repo.doc.step == ScanStep.STRUCTURING
-    fn, a, k = scheduled[0]
-    run(fn(*a, **k))
+    assert scheduled == [(enqueue_scan, (42,), {"from_saved_lines": True})]  # 워커가 저장된 줄에서 다시 읽음
+    run(sp.run_scan_job(deps, 42, from_saved_lines=True))
     assert deps.ocr.calls == ocr_calls  # OCR 다시 안 부름
     assert deps.repo.doc.status == DocumentStatus.OCR_DONE
     assert deps.repo.doc.doc_type == DocType.PILL_ENVELOPE

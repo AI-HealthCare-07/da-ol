@@ -610,7 +610,7 @@ async def _draw_pdf_pages(deps: Deps, scan_id: int) -> None:
 
 
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
-    """BackgroundTasks.add_task(run_scan_job, deps, scan_id)로 등록합니다."""
+    """처방 읽기 작업. 워커(app/worker.py read_scan)가 큐에서 꺼내 부릅니다(NFR-002)."""
     try:
         if from_saved_lines:
             lines = [_line_from_dict(d) for d in await deps.repo.load_masked_lines(scan_id)]
@@ -1047,8 +1047,8 @@ def can_repick_doc_type(doc: ScanDoc) -> bool:
 async def repick_doc_type(
     deps: Deps, scan_id: int, user_id: int, doc_type: DocType, schedule: Callable[..., None]
 ) -> ScanDocTypeResponse:
-    """② 문서 종류 다시 고르기 → 202. 고친 값은 버리고, OCR 없이 가린 줄로 ③부터 다시.
-    schedule에는 BackgroundTasks.add_task를 넘깁니다. 실패하면 schedule은 부르지 않습니다."""
+    """② 문서 종류 다시 고르기 → 202. 고친 값은 버리고, 그리기·OCR 없이 가린 줄로 ③부터 다시(워커).
+    schedule에는 BackgroundTasks.add_task를 넘깁니다(커밋 뒤 큐에 넣음). 실패하면 schedule은 부르지 않습니다."""
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
         require_owner(doc, user_id)
@@ -1063,7 +1063,10 @@ async def repick_doc_type(
                 raise ScanStateError(state_codes[doc.status])
             raise ScanValidationError({"doc_type": "지금은 문서 종류를 바꿀 수 없어요"})
         await deps.repo.set_reprocessing(scan_id, doc_type, deps.now(), conn=conn)  # uploaded/structuring
-    schedule(run_scan_job, deps, scan_id, from_saved_lines=True)
+    # app.core는 필요할 때만 불러옴(clova_ocr가 앱 설정 없이 이 모듈을 씀, _error_codes와 같음)
+    from app.core.queue import enqueue_scan
+
+    schedule(enqueue_scan, scan_id, from_saved_lines=True)
     return ScanDocTypeResponse(
         scan_id=scan_id, status=DocumentStatus.UPLOADED, step=ScanStep.STRUCTURING, doc_type=doc_type
     )

@@ -1,7 +1,7 @@
 """POST /scans 라우터: 하루 20회 → 파일 검사 → 파일 저장 → 문서 행 → 읽기 시작(202).
 
 DB 대신 가짜 저장소(FakeRepo), 파일은 임시 폴더의 LocalFileStore를 씁니다(pytest asyncio_mode=auto).
-읽기 작업(run_scan_job)은 등록만 확인하고 실제로 돌리지 않습니다.
+읽기 작업은 큐에 넣은 것만 확인합니다(conftest의 가짜 큐). API 프로세스에서 직접 돌리지 않습니다(NFR-002).
 """
 
 import hashlib
@@ -10,6 +10,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.exceptions import ErrorCode
+from app.core.queue import SCAN_JOB
 from app.dependencies.scan import get_file_store_dep, get_scan_deps
 from app.dependencies.security import get_request_user
 from app.dtos.scan import DocType
@@ -25,15 +26,15 @@ URL = "/api/v1/scans"
 
 
 @pytest.fixture(autouse=True)
-def logged_in(tmp_path, monkeypatch):
-    """로그인(User id=1)·가짜 부품·임시 폴더 저장소를 끼움. 등록된 읽기 작업은 started에 모음."""
+def logged_in(tmp_path, monkeypatch, fake_queue):
+    """로그인(User id=1)·가짜 부품·임시 폴더 저장소를 끼움. 큐에 넣은 읽기 작업은 started(가짜 큐 목록)에 모임."""
     deps = make_deps()
-    started = []
+    started = fake_queue.jobs
 
-    async def fake_job(deps_arg, scan_id):
-        started.append((deps_arg, scan_id))
+    async def not_here(*args, **kwargs):
+        raise AssertionError("읽기 작업은 API 프로세스가 아니라 워커가 돌림(NFR-002)")
 
-    monkeypatch.setattr(sp, "run_scan_job", fake_job)
+    monkeypatch.setattr(sp, "run_scan_job", not_here)
     app.dependency_overrides[get_request_user] = lambda: User(id=1)
     app.dependency_overrides[get_scan_deps] = lambda: deps
     app.dependency_overrides[get_file_store_dep] = lambda: LocalFileStore(tmp_path)
@@ -126,7 +127,7 @@ async def test_valid_upload_saves_files_and_starts_reading(logged_in, tmp_path):
     assert stored.startswith(b"\xff\xd8\xff") and b"Exif" not in stored
     assert (tmp_path / pages[1].file_path).read_bytes() == pdf
     assert len(saved_files(tmp_path)) == 2  # jpg 1 + pdf 원본 1. PDF 쪽 그림은 읽기 작업이 그림(NFR-002)
-    assert started == [(deps, 42)]  # 응답 뒤 읽기 작업 시작
+    assert started == [(SCAN_JOB, (42,), {"from_saved_lines": False})]  # 응답 뒤 읽기 작업을 큐에 넣음
 
 
 async def test_daily_limit_blocks_before_file_check(logged_in, tmp_path):

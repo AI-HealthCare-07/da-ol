@@ -61,7 +61,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # 2-2. 워커 (Redis 큐에서 가이드 생성 작업을 꺼내 실행, app/worker.py). fastapi와 같은 이미지·환경
+  # 2-2. 워커 (Redis 큐에서 가이드 생성·처방 읽기 작업을 꺼내 실행, app/worker.py). fastapi와 같은 이미지·환경
   # 원래는 워커를 다른 EC2에 두지만, 크레딧 때문에 같은 EC2 안 컨테이너로 둡니다(12/9 회의 안건 1, 4주차 멘토링 3-2)
   worker:
     container_name: worker
