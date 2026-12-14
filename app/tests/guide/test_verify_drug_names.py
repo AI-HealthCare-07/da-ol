@@ -29,6 +29,7 @@ PRODUCTS = [
     "콜레스티라민산",
     "콜레스티폴정",
     "노바스크정5밀리그램",
+    "그래서산20밀리그램",  # 제형 "산"을 뺀 줄기가 접속사 "그래서"와 같음 (#264 리뷰)
 ]
 NAMES = build_drug_names(normalize_drug_name(p) for p in PRODUCTS)
 
@@ -82,6 +83,7 @@ def test_brand_names_are_found(text, found):
         "제일 중요한 것은 정해진 시간에 드시는 거예요.",  # 2글자 보통 낱말
         "탁센트 같은 말은 2글자 상표+조사가 아니라 통과해요.",
         "12세 미만 어린이는 의사·약사와 상의해 주세요.",
+        "어지러울 수 있어요. 그래서 운전할 때는 주의해 주세요.",  # 접속사 "그래서"
     ],
 )
 def test_common_words_are_not_brand_names(text):

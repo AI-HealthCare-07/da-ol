@@ -116,14 +116,16 @@ async def get_prescription_guides(prescription_id: int, *, user_id: int) -> dict
     await _check_owner(prescription_id, user_id)
     guides = await _load_guides(prescription_id)
     medication = guides.get(GuideType.MEDICATION)
+    lifestyle = guides.get(GuideType.LIFESTYLE)
     # 생성 중·실패 응답에도 동일한 키를 포함 (프론트 응답 타입 단일화, 7-1 비고)
     return {
         "prescription_id": prescription_id,
         "is_outdated": medication.is_outdated if medication else None,
-        "used_default_profile": medication.used_default_profile if medication else None,
+        # 건강 프로필을 쓰는 생활습관 가이드 기준 (복약 가이드는 프로필을 읽지 않음)
+        "used_default_profile": lifestyle.used_default_profile if lifestyle else None,
         "disclaimer": DISCLAIMER,
         "medication": await _guide_body(medication, GuideType.MEDICATION, prescription_id),
-        "lifestyle": await _guide_body(guides.get(GuideType.LIFESTYLE), GuideType.LIFESTYLE, prescription_id),
+        "lifestyle": await _guide_body(lifestyle, GuideType.LIFESTYLE, prescription_id),
     }
 
 

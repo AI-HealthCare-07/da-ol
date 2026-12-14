@@ -246,9 +246,9 @@ const GUIDE_COMPLETED: GuideResponse = {
 // 백엔드 GUIDE_IN_PROGRESS
 const GUIDE_IN_PROGRESS: GuideResponse = {
   prescription_id: MOCK_IN_PROGRESS_ID,
-  is_outdated: null,
-  used_default_profile: null,
-  disclaimer: null,
+  is_outdated: false,
+  used_default_profile: false,
+  disclaimer: DISCLAIMER,
   medication: { guide_id: 9001, status: "verifying" },
   lifestyle: { guide_id: 9002, status: "generating" },
 };
@@ -256,8 +256,8 @@ const GUIDE_IN_PROGRESS: GuideResponse = {
 // 백엔드 GUIDE_FAILED
 const GUIDE_FAILED: GuideResponse = {
   prescription_id: MOCK_FAILED_ID,
-  is_outdated: null,
-  used_default_profile: null,
+  is_outdated: false,
+  used_default_profile: false,
   disclaimer: DISCLAIMER,
   medication: {
     guide_id: 9001,
