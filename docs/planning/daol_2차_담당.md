@@ -30,15 +30,16 @@
 | OCR-001 '이 페이지 제외', OCR-002 전자 PDF 바로 읽기 | (보류) | 채민 | 1차 요구사항 비고의 '2차 검토'를 2차로 정함. 31개에는 넣지 않고 7장에 둠 |
 
 - MED-019·MED-018은 재경이 그대로 맡습니다.
+- 12/14: GUIDE-005 다시 만들기를 유정 → 채민으로 넘김(유정은 1차 RAG·챗봇이 남음). 3차 EXT-002(듣기)의 담당은 그대로 둡니다.
 
 ## 2. 담당별 2차 기능
 
 | 담당 | 개수 | 2차 기능 | 순서·메모 |
 | --- | --- | --- | --- |
 | 설아 | 7 | MED-007, MED-022, MED-023, NOTI-005, NOTI-006, NFR-019, NFR-009 | NOTI-005 → NOTI-006 → NFR-019(PWA) → MED-022·MED-023. MED-007은 이슈 #79. NFR-009는 12/11 민정에게서 |
-| 유정 | 3 | GUIDE-005, VERI-007, CHAT-003 | 1차 RAG·챗봇이 남아 있어 세 개까지만. VERI-006은 12/11 채민에게 |
+| 유정 | 2 | VERI-007, CHAT-003 | 1차 RAG·챗봇이 남아 있어 두 개까지만. VERI-006은 12/11, GUIDE-005는 12/14 채민에게 |
 | 재경 | 8 | USER-009, USER-011, MED-015, MED-019, MED-018, CHAT-006, NFR-001, NFR-010 | MED-019·MED-018 묶음. NFR-010은 12/11 민정에게서(NFR-001과 같은 미들웨어) |
-| 채민 | 8 | USER-008, MED-006, GUIDE-008, NFR-013, NFR-014, NFR-015, NFR-016, VERI-006 | MED-006 화단 화면은 재경(MED-019)과 맞춤. VERI-006은 12/11 유정에게서. 31개 밖 OCR-001·002 2차 부분도 맡음(7장) |
+| 채민 | 9 | USER-008, MED-006, GUIDE-008, NFR-013, NFR-014, NFR-015, NFR-016, VERI-006, GUIDE-005 | MED-006 화단 화면은 재경(MED-019)과 맞춤. VERI-006은 12/11, GUIDE-005는 12/14 유정에게서. 31개 밖 OCR-001·002 2차 부분도 맡음(7장) |
 | 민정 | 5 | USER-013, MED-004, MED-010, MED-011, NFR-002 | USER-013·MED-011·MED-010 묶음. NFR-002는 워커·Redis 넣기. NFR-009는 설아, NFR-010은 재경에게(12/11) |
 
 ## 3. 영역별 2차 기능
@@ -71,7 +72,7 @@
 
 | ID | 기능 | 한 줄 설명 | 담당 | 비고 |
 | --- | --- | --- | --- | --- |
-| GUIDE-005 | 가이드 다시 만들기 | 가이드 상세의 '다시 만들기' 버튼 | 유정 | |
+| GUIDE-005 | 가이드 다시 만들기 | 가이드 상세의 '다시 만들기' 버튼 | 채민 | 12/14 유정 → 채민 |
 | GUIDE-008 | 만족도 평가 | 가이드·챗봇 답변 아래 '도움됨 / 아쉬움' + 사유 | 채민 | |
 | VERI-006 | 검증 이력 저장·표시 | 가이드마다 검증 결과 저장 | 채민 | 12/11 유정 → 채민 |
 | VERI-007 | 챗봇 답변 검사 | 챗봇 답에 약 이름·용량이 나오면 가이드와 같은 규칙으로 검사 | 유정 | |
@@ -152,7 +153,7 @@
 | 설아 | NOTI-006 | `partner_links` | `users.signup_type`, `consent_type.partner_share·partner_receive`, `notification_type.partner_*` |
 | 설아 | MED-022·023 | `flower_types`, `point_logs`, `user_items`, `garden_profiles`(`point_balance`·`next_flower_type_id`) | `daily_flowers.flower_type_id·points_awarded` |
 | 설아 | NFR-009 | `user_settings`(`large_text`) | — |
-| 유정 | GUIDE-005 | — | `guides.regen_date·regen_count` |
+| 채민 | GUIDE-005 | — | `guides.regen_date·regen_count` |
 | 유정 | VERI-007 | — | `chat_messages.verify_status` |
 | 유정 | CHAT-003 | — | `chat_sessions.title·deleted_at` |
 | 재경 | USER-009 | — | `users.profile_image_url` (USER-008과 함께) |

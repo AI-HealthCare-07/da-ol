@@ -2224,6 +2224,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
       "guide_id": 9001,
       "status": "completed_with_replacements",
       "created_at": "2026-11-20T09:01:10+09:00",
+      "regen_left": 3,
       "content": {
         "drugs": [
           {
@@ -2365,7 +2366,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
     공공데이터 원문이 비어 있으면 고정 문구를 씁니다. `easy_text`(먹는 법)는 코드 틀로 만들어 `fallback` 대상이 아닙니다.
     한 약의 같은 칸에서 여러 항목이 걸리면 처음 항목만 바꾸고 나머지는 뺍니다. 바꾼 문장에 원문 전체가 들어가 있어서, 같은 글이 반복되지 않게 하기 위함입니다(12/07 #189리뷰).
-  - `used_default_profile: true`이면 상단에 "건강 프로필을 입력하면 더 정확한 안내를 받을 수 있어요"를 표시합니다(GUIDE-002). 기준은 가이드를 만들 때 `health_profiles` 행이 있었는지입니다(4장 `is_registered`와 같음). 가이드를 만든 뒤에 건강 프로필을 입력했으면(`GET /users/me/health-profile`의 `is_registered: true`) 이 문구 대신 "입력한 건강 프로필은 다음 처방 가이드부터 반영돼요"를 표시합니다. 1차는 다시 만들기가 없어서 이미 만든 가이드는 바꾸지 않습니다(GUIDE-005 2차, 4장 `PUT /users/me/health-profile` 비고와 같음) (문구 ✅ 11/23 설아, 와이어프레임 D-2 반영)
+  - `used_default_profile: true`이면 상단에 "건강 프로필을 입력하면 더 정확한 안내를 받을 수 있어요"를 표시합니다(GUIDE-002). 기준은 가이드를 만들 때 `health_profiles` 행이 있었는지입니다(4장 `is_registered`와 같음). 가이드를 만든 뒤에 건강 프로필을 입력했으면(`GET /users/me/health-profile`의 `is_registered: true`) 이 문구 대신 "입력한 건강 프로필은 다음 처방 가이드부터 반영돼요"를 표시합니다. 건강 프로필을 바꿔도 이미 만든 가이드는 자동으로 다시 만들지 않습니다. 회원이 [가이드 다시 만들기](7-2-1, GUIDE-005 2차)를 누르면 그때의 건강 프로필로 새로 만듭니다(4장 `PUT /users/me/health-profile` 비고와 같음) (문구 ✅ 11/23 설아, 와이어프레임 D-2 반영)
+  - `medication.regen_left`(2차, GUIDE-005)는 오늘(KST) 남은 '다시 만들기' 횟수(0~3)입니다. 복약 행의 `regen_date`가 오늘이 아니면 3입니다. 화면은 확인 팝업에 "오늘 N번 더 할 수 있어요"를 보여 주고, 0이면 버튼 대신 "오늘은 더 이상 다시 만들 수 없어요"를 보여 줍니다. 만드는 중·실패 응답과 `lifestyle`에는 넣지 않습니다(7-2-1).
   - `content.sources`는 화면 하단 출처 목록입니다. 문장별 출처에서 겹치는 것을 뺀 목록이고, 실제로 문장에 쓴 근거만 넣습니다(GUIDE-003).
   - 출처 하나는 `{"drug_id" 또는 "rag_document_id", "name"}`입니다. 약 설명(e약은요·허가정보) 근거는 `drugs`를 바로 읽으므로 `drug_id`, 생활습관 카드도 약 주의사항이 근거라 `drug_id`를 사용하고, 질환 관리 근거(2차)는 `rag_documents`의 `rag_document_id`를 씁니다 (ERD `rag_documents`·`rag_chunks`, 11/26). ERD `guides.content` 노트("근거(drug_id 또는 rag_document_id)")와 같습니다. 
   - 생활습관 가이드는 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 해당하는 줄만 골라** 카드로 만듭니다(11/27 회의 안건 7). 질환 일반 정보(국가건강정보포털 등)는 2차입니다.
@@ -2410,6 +2412,35 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 다시 시도할 때 `status = generating`과 함께 `updated_at`을 지금 시각으로 바꿔, 30초를 새로 셉니다. 가이드 행이 없으면 새로 만듭니다.
   - 내부에서는 실패한 가이드의 `guide_id`로 `run_guide_generation(guide_id)`를 다시 부릅니다(7-7).
   - 다시 시도는 2차 '다시 만들기 하루 3회'(GUIDE-005)에 세지 않습니다.
+
+### 7-2-1. [POST] /api/v1/prescriptions/{prescription_id}/guides/regenerate (2차)
+- 설명: 다 만든 가이드 화면의 [가이드 다시 만들기]. 복약·생활습관 가이드를 캐시 없이 새로 만들고, 이전 내용은 덮어씁니다.
+- 인증: 필요
+- 관련 요구사항: REQ-GUIDE-005, REQ-NFR-013(캐시를 거치지 않음)
+- 관련 화면: D-2 가이드 보기(복약 탭, 다 만든 상태)
+- 관련 테이블: `guides`(`regen_date`, `regen_count`)
+- Path / Query: Path `prescription_id`
+- Request Body: 없음
+- Response Body (202): 7-2와 같은 모양
+
+  ```json
+  {
+    "prescription_id": 123,
+    "medication": { "guide_id": 9001, "status": "generating" },
+    "lifestyle": { "guide_id": 9002, "status": "generating" }
+  }
+  ```
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_COMPLETED`(409) 복약 가이드가 다 만든 상태(`completed`·`completed_with_replacements`)가 아님("가이드를 다 만든 뒤에 다시 만들 수 있어요") → 7-1을 다시 불러 현재 상태 표시 / `RATE_LIMITED`(429) 오늘 3회를 다 씀("오늘은 더 이상 다시 만들 수 없어요") → 지금 가이드를 그대로 두고 안내만 표시
+- 비고:
+  - 횟수: 처방 하나에 하루 3회(KST 0시 기준)입니다. 복약 행의 `regen_date`·`regen_count`에만 셉니다(7-1·7-3이 복약 행을 대표로 씀). `regen_date`가 오늘이 아니면 `regen_count = 1`, 오늘이면 1을 더합니다. 3회째까지 받고 4회째에 429입니다.
+  - 횟수는 누른 순간 씁니다. 새로 만들다 실패(`failed`)해도 돌려주지 않습니다. 실패하면 7-2 [다시 시도]로 만들고, 다시 시도는 횟수에 세지 않습니다.
+  - 판단 전에 7-1과 같은 30초 시간 초과 처리를 거칩니다. 30초 넘게 멈춘 `generating`·`verifying`은 `failed`로 바뀐 뒤 409입니다.
+  - 생활습관 가이드는 만드는 중(`generating`·`verifying`)만 아니면 함께 다시 만듭니다(`failed` 포함). 행이 없으면 7-2처럼 새로 만듭니다. 만드는 중이면 그대로 두고 응답에 지금 상태를 넣습니다.
+  - 상태 확인·횟수·`generating` 변경은 복약 행을 잠그고(`select_for_update`) 한 트랜잭션에서 합니다. 동시에 두 번 눌러도 한 번만 세고 작업도 한 벌만 등록됩니다. 작업은 응답을 보낸 뒤 `enqueue_guide(guide_id, use_cache=False)`로 등록합니다(7-7, NFR-013).
+  - 다시 만드는 동안은 `status = generating`, `content = NULL`이고(7-2와 같음), 진행 상태는 7-1로 확인합니다. `created_at`은 처음 만든 시각 그대로 둡니다.
+  - 다시 만든 뒤 실패해서 [다시 시도]를 누르면 7-2 규칙대로 캐시를 씁니다. 같은 입력으로 만든 다른 가이드가 있으면 그 내용을 가져올 수 있습니다(12/14 결정).
+  - 가이드 평가(7-B) 행은 지우지 않습니다(7-B 비고).
+  - 자동 재생성(VERI-005)과 검증 이력 기록(`guide_attempts.manual_regenerate`, VERI-006)은 이 API에 넣지 않습니다. VERI-006이 들어오면 그쪽에서 연결합니다.
 
 ### 7-3. [GET] /api/v1/guides
 - 설명: 내 가이드 목록. 최근 처방 순입니다.
@@ -2969,3 +3000,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-11 | 채민 | 4장 시간표 계산: 자정을 넘는 식전·식후는 24시간 안으로 돌린 시각을 쓰고, 날짜 처리는 2차 회원 일과(REQ-MED-011)에서 정함(#250 리뷰, 담당 섹션 밖이라 민정에게 공유) |
 | 2026-12-14 | 채민 | 6장 `POST /scans` 비고: 전자 PDF 바로 읽기(REQ-OCR-002 2차). 글자 있는 PDF 페이지는 OCR 없이 읽고, 기준을 못 넘는 페이지만 OCR. 응답 모양은 그대로 |
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
+| 2026-12-14 | 채민 | 7-2-1 가이드 다시 만들기 추가(REQ-GUIDE-005 2차, 유정에게서 넘겨받음): `POST .../guides/regenerate`, 처방 하나에 하루 3회(복약 행 `regen_count`, KST), 초과 `RATE_LIMITED`(429), 다 만들기 전 `GUIDE_NOT_COMPLETED`(409), 캐시 없이 새로 만듦. 7-1 `medication.regen_left`, 프로필 배너 비고의 "1차는 다시 만들기가 없어서" 문장 고침 |
