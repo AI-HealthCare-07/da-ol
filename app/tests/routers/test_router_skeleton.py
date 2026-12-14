@@ -42,6 +42,7 @@ SPEC_ROUTES = {
 # 2차 API (명세 7-A 등)
 PHASE2_ROUTES = {
     ("GET", "/gardens/me"),
+    ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
     ("GET", "/guides/{guide_id}/feedback"),
     ("PUT", "/guides/{guide_id}/feedback"),
     ("GET", "/chat/messages/{message_id}/feedback"),
