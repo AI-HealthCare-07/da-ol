@@ -25,6 +25,7 @@ from app.core.crypto import TOKEN_PREFIX, decrypt_json, decrypt_text, encrypt_js
 from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
+from app.models.enums import TextSource
 from app.models.prescriptions import Prescription
 from app.services.scan_service import IMAGE_TTL, ScanDoc, ScanStateError
 
@@ -221,6 +222,30 @@ class ScanRepository:
         )
         return [(page_no, await self._read_file(path)) for page_no, path in pages]
 
+    async def pdf_pages(self, scan_id: int) -> dict[int, tuple[bytes, int]]:
+        """전자 PDF 바로 읽기(REQ-OCR-002 2차)용: page_no → (원본 PDF 바이트, 원본 안 쪽 번호 source_page_no).
+
+        PDF에서 나온 지우지 않은 페이지만 담고, 같은 원본 파일은 한 번만 읽습니다.
+        """
+        if self._read_file is None:
+            raise RuntimeError("ScanRepository에 read_file(FileStore)이 연결되지 않았어요")
+        pages = (
+            await DocumentPage.filter(document_id=scan_id, mime_type="application/pdf", deleted_at__isnull=True)
+            .order_by("page_no")
+            .values_list("page_no", "file_path", "source_page_no")
+        )
+        originals: dict[str, bytes] = {}
+        result: dict[int, tuple[bytes, int]] = {}
+        for page_no, path, source_page_no in pages:
+            if path not in originals:
+                originals[path] = await self._read_file(path)
+            result[page_no] = (originals[path], source_page_no)
+        return result
+
+    async def mark_pdf_text_pages(self, scan_id: int, page_nos: list[int]) -> None:
+        """전자 PDF에서 바로 읽은 페이지의 text_source를 pdf_text로(REQ-OCR-002 2차). 나머지는 기본값 ocr."""
+        await DocumentPage.filter(document_id=scan_id, page_no__in=page_nos).update(text_source=TextSource.PDF_TEXT)
+
     async def page_image(self, scan_id: int, page_no: int) -> tuple[str, bytes] | None:
         """원본 보기(GET .../pages/{page_no}/image)용 (image_path, 바이트). 없는 페이지·이미 지운 페이지면 None."""
         if self._read_file is None:
@@ -244,6 +269,18 @@ class ScanRepository:
         """
         rows = await DocumentPage.filter(document_id=scan_id).order_by("page_no").values_list("file_path", "image_path")
         return list(dict.fromkeys(path for row in rows for path in row))
+
+    async def pdf_page_paths(self, scan_id: int) -> list[tuple[str, int, str]]:
+        """PDF 페이지 행의 (원본 경로, 원본 안 쪽 번호, 그려 넣을 이미지 경로)를 page_no 순서로. 읽기 전 PDF 그리기가 씁니다.
+
+        지운 페이지는 넣지 않습니다. 취소·정리로 지운 뒤에 그림을 다시 만들지 않게요.
+        """
+        rows = (
+            await DocumentPage.filter(document_id=scan_id, mime_type="application/pdf", deleted_at__isnull=True)
+            .order_by("page_no")
+            .values_list("file_path", "source_page_no", "image_path")
+        )
+        return [(file_path, source_page_no, image_path) for file_path, source_page_no, image_path in rows]
 
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None:
         # 읽는 중(uploaded)일 때만 저장. OCR 도중 회원이 취소하면 expire()가 비운 뒤에 다시 저장돼

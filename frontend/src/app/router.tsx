@@ -11,6 +11,7 @@ import { ManualEntryPage } from "@/pages/register-manual";
 import { MedItemPage, MedsPage } from "@/pages/meds";
 import { MyPage } from "@/pages/my";
 import { ScanPage, ScanUploadPage } from "@/pages/scan";
+import { StatsPage } from "@/pages/stats";
 import Placeholder from "@/shared/ui/Placeholder";
 
 // 화면 번호는 와이어프레임(docs/planning/daol_wireframe.md) 기준
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
           { path: "/guides/:prescriptionId", element: <GuidePage />, handle: { title: "가이드", hideChat: true } }, // D-2 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
           { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
+          { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
         ],
       },
     ],

@@ -185,7 +185,10 @@ docker compose up -d --build
 # FastAPI 서버
 uv run uvicorn app.main:app --reload
 
-# 워커 + Redis (가이드 생성은 워커가 함. 안 띄우면 가이드가 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 처방 읽기는 워커가 fastapi가 저장한 원본을 같은 볼륨(upload_volume)에서 읽어요. uvicorn을 호스트에서 띄우면 ./uploads에
+# 저장돼 워커가 못 찾고 ocr_failed(ocr_error)가 되니, 처방 등록을 시험할 땐 fastapi도 컨테이너로 띄워 주세요:
+#   docker compose up -d fastapi redis worker
 # arq가 Windows에 없는 신호를 써서 워커는 Docker로 띄웁니다. 앱 코드를 바꾸면 docker compose restart worker
 docker compose up -d redis worker
 
@@ -195,6 +198,11 @@ uv run python -m ai_worker.main
 # 정리 작업 (10분마다 3시간 지난 처방전 원본 삭제. compose에서는 cleanup 서비스)
 uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
+
+### 6. 서버 배포 (AWS EC2)
+
+배포는 맥에서 `scripts/deployment.sh`로 합니다. 처음 서버 세팅, 새 서버 첫 HTTPS 인증서 발급, 평소 배포, 롤백, 배포 뒤 확인 순서는 [`docs/deploy.md`](docs/deploy.md)를 봅니다.
+평소 배포는 https 질문에 **2**, 도메인 **daol.site**를 넣습니다. 1을 고르면 http 설정으로 덮어써집니다.
 
 ---
 
@@ -277,5 +285,6 @@ main        배포용 (직접 push 금지)
 
 - [회의록](docs/meetings/)
 - [팀 규칙](docs/team_rules.md)
+- [배포 가이드](docs/deploy.md)
 - [요구사항 정의서](https://docs.google.com/spreadsheets/d/1RsXfK6RuYae77XL6NZB8Tsw4YlFMPLMS1o09t6q2Pi8/edit?gid=1563218030#gid=1563218030)
 - [API 명세서](docs/planning/daol_API_명세서.md)

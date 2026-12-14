@@ -48,7 +48,7 @@ def build_cleanup_deps(store: FileStore) -> Deps:
         llm=NotConnected(),
         catalog=DrugRepository(),
         instructions=RuleInstructionParser(),
-        files=ScanPageFiles(store, repo.page_paths),
+        files=ScanPageFiles(store, repo.page_paths, repo.pdf_page_paths),
         now=timezone.now,
     )
 
