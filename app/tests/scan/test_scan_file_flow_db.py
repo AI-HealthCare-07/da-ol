@@ -63,6 +63,11 @@ class ScanFileFlowDbTest(TestCase):
         assert [r.source_page_no for r in rows] == [1, 1, 2]
         assert rows[1].file_path == rows[2].file_path != rows[1].image_path  # PDF 원본은 페이지끼리 같은 경로
         assert len(self.stored()) == 4
+        with self.assertRaises(sp.ScanStateError) as e:  # 읽는 중에는 원본 보기 전(사진·PDF 같음, NFR-002)
+            await sp.get_page_image(self.deps, scan_id, 1, self.user.id)
+        assert e.exception.code == ErrorCode.DOCUMENT_NOT_READY
+
+        await self.repo.finish_ocr_done(scan_id, {"masked": True, "drugs": []})
         # 사진은 EXIF를 지우며 다시 저장한 바이트가 저장·전송됨(#201). 원본 바이트가 아님
         assert await sp.get_page_image(self.deps, scan_id, 1, self.user.id) == (self.pages[0].image, "image/jpeg")
         image, media_type = await sp.get_page_image(self.deps, scan_id, 3, self.user.id)

@@ -187,10 +187,13 @@ async def test_get_page_image_returns_bytes_and_type(page_no, expected):
     assert await sp.get_page_image(deps_with_image(), 42, page_no, 7) == expected
 
 
-async def test_get_page_image_while_reading():
+@pytest.mark.parametrize("page_no", [1, 2])  # 사진·PDF 페이지 같음. 파일이 있는지는 보지 않고 상태로만(12/14 채민·설아)
+async def test_get_page_image_while_reading_is_not_ready(page_no):
     deps = deps_with_image()
-    deps.repo.doc = replace(deps.repo.doc, status=DocumentStatus.UPLOADED)  # 업로드 때 이미 만들어 둠
-    assert (await sp.get_page_image(deps, 42, 1, 7))[1] == "image/jpeg"
+    deps.repo.doc = replace(deps.repo.doc, status=DocumentStatus.UPLOADED)  # PDF 페이지는 읽기 작업이 그림(NFR-002)
+    with pytest.raises(sp.ScanStateError) as e:
+        await sp.get_page_image(deps, 42, page_no, 7)
+    assert e.value.code == ErrorCode.DOCUMENT_NOT_READY
 
 
 @pytest.mark.parametrize(
@@ -249,6 +252,7 @@ async def test_image_api_sends_file_without_cache(image_api):
     [
         (9, {}, 404, "NOT_FOUND"),
         (1, {"status": DocumentStatus.CONFIRMED}, 410, "DOCUMENT_EXPIRED"),
+        (1, {"status": DocumentStatus.UPLOADED}, 409, "DOCUMENT_NOT_READY"),
     ],
 )
 async def test_image_api_errors_use_error_format(image_api, page_no, doc_kw, status_code, code):
