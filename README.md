@@ -177,7 +177,7 @@ docker compose up -d --build
 # FastAPI 서버
 uv run uvicorn app.main:app --reload
 
-# 워커 + Redis (가이드 생성은 워커가 함. 안 띄우면 가이드가 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 30초 뒤 실패로 보임, ARCHITECTURE D3)
 # arq가 Windows에 없는 신호를 써서 워커는 Docker로 띄웁니다. 앱 코드를 바꾸면 docker compose restart worker
 docker compose up -d redis worker
 
