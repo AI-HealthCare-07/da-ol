@@ -35,6 +35,7 @@ async def test_get_scan_deps_builds_real_parts(store):
     assert isinstance(deps.catalog, DrugRepository)
     assert isinstance(deps.instructions, RuleInstructionParser)
     assert isinstance(deps.files, ScanPageFiles)  # 원본 삭제가 파일 저장소에 연결됨(#65)
+    assert deps.files._pdf_page_paths == deps.repo.pdf_page_paths  # 읽기 전 PDF 그리기가 문서의 PDF 행을 봄(NFR-002)
 
 
 async def test_repo_reads_page_images_from_store(store):

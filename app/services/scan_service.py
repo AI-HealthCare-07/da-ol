@@ -259,6 +259,9 @@ class InstructionParser(Protocol):
 
 class FileStore(Protocol):
     async def delete_pages(self, scan_id: int) -> None: ...
+    # PDF 페이지를 document_pages.image_path에 그려 넣음(NFR-002). 깨진 PDF는 ScanFailed(ocr_error),
+    # 원본이 없으면 FileNotFoundError
+    async def draw_pdf_pages(self, scan_id: int) -> None: ...
 
 
 class ScanRepo(Protocol):
@@ -582,12 +585,42 @@ async def _read_pdf_lines(deps: Deps, pdf_page: tuple[bytes, int] | None) -> lis
     return [make_line(0, i, [OcrWord(w, 1.0) for w in line]) for i, line in enumerate(words)]
 
 
+async def _draw_pdf_pages(deps: Deps, scan_id: int) -> None:
+    """① 앞에서 PDF 페이지를 그려 둡니다(OCR과 B-2 원본 보기용, NFR-002). 업로드 요청에서는 그리지 않습니다.
+
+    - 그리기 전에 취소·시간 초과를 봅니다. 90초는 업로드 시각부터라 큐에서 기다린 시간도 들어갑니다.
+    - 깨진 PDF는 다시 그려도 같아서 다시 시도하지 않고 ocr_error. 로그에는 에러 종류만 남깁니다.
+    - 원본이 없으면 대개 읽는 중 취소로 지운 경우라 상태를 다시 봅니다. 취소면 그린 파일을 지우고 조용히 끝, 아니면 ocr_error.
+      (PDF가 여럿이면 앞 파일의 그림이 취소 뒤에 저장됐을 수 있어서, #271 채민 리뷰)
+    - 그린 뒤 취소됐으면 방금 그린 파일을 다시 지웁니다. 취소가 먼저 지우고 지운 표시를 해서 정리 작업도 다시 찾지 않아요.
+    """
+    await _check_alive(deps, scan_id)
+    try:
+        await deps.files.draw_pdf_pages(scan_id)
+    except ScanFailed as e:
+        logger.warning("pdf page draw failed: scan_id=%s error=%s", scan_id, type(e.__cause__ or e).__name__)
+        raise
+    except FileNotFoundError:
+        try:
+            await _check_alive(deps, scan_id)
+        except ScanCancelled:
+            await _delete_files_quietly(deps, scan_id)  # 앞 PDF에서 취소 뒤에 저장된 그림을 지움
+            raise
+        raise ScanFailed(FailReason.OCR_ERROR) from None
+    try:
+        await _check_alive(deps, scan_id)
+    except ScanCancelled:
+        await _delete_files_quietly(deps, scan_id)
+        raise
+
+
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
-    """BackgroundTasks.add_task(run_scan_job, deps, scan_id)로 등록합니다."""
+    """처방 읽기 작업. 워커(app/worker.py read_scan)가 큐에서 꺼내 부릅니다(NFR-002)."""
     try:
         if from_saved_lines:
             lines = [_line_from_dict(d) for d in await deps.repo.load_masked_lines(scan_id)]
         else:
+            await _draw_pdf_pages(deps, scan_id)
             # ① 읽기 (step=reading) → ② 줄로 묶자마자 가리기
             # 가리기 전 글자는 이 함수의 메모리에만 있고, 저장·로그·LLM으로 나가지 않습니다.
             lines: list[OcrLine] = []
@@ -731,9 +764,11 @@ IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png"}
 
 
 async def get_page_image(deps: Deps, scan_id: int, page_no: int, user_id: int) -> tuple[bytes, str]:
-    """원본 페이지 이미지 (바이트, Content-Type). 페이지 이미지는 업로드 때 만들어 두므로 409는 나지 않습니다.
+    """원본 페이지 이미지 (바이트, Content-Type).
 
-    확정·취소·만료로 지웠거나 3시간이 지났으면 DOCUMENT_EXPIRED, 없는 페이지는 NOT_FOUND.
+    읽는 중(uploaded)이면 DOCUMENT_NOT_READY. PDF 페이지는 읽기 작업이 그려서(NFR-002), 사진·PDF 모두 상태로만 판단합니다.
+    확정·취소·만료로 지웠거나 3시간이 지났으면 DOCUMENT_EXPIRED, 없는 페이지는 NOT_FOUND
+    (그리다 실패했거나 그리기 전에 시간 초과된 PDF 페이지도 파일이 없어 NOT_FOUND).
     """
     doc = await deps.repo.get(scan_id)
     require_owner(doc, user_id)
@@ -741,6 +776,8 @@ async def get_page_image(deps: Deps, scan_id: int, page_no: int, user_id: int) -
     gone = doc.status in (DocumentStatus.CONFIRMED, DocumentStatus.EXPIRED) or deps.now() >= doc.image_delete_due_at
     if gone or not doc.pages_left:
         raise ScanStateError(codes.DOCUMENT_EXPIRED)  # 정리 작업이 아직 안 돌았어도 3시간이 지나면 보여 주지 않음
+    if doc.status == DocumentStatus.UPLOADED:
+        raise ScanStateError(codes.DOCUMENT_NOT_READY)
     found = await deps.repo.page_image(scan_id, page_no)
     if found is None:
         raise ScanStateError(codes.NOT_FOUND)
@@ -1015,8 +1052,8 @@ def can_repick_doc_type(doc: ScanDoc) -> bool:
 async def repick_doc_type(
     deps: Deps, scan_id: int, user_id: int, doc_type: DocType, schedule: Callable[..., None]
 ) -> ScanDocTypeResponse:
-    """② 문서 종류 다시 고르기 → 202. 고친 값은 버리고, OCR 없이 가린 줄로 ③부터 다시.
-    schedule에는 BackgroundTasks.add_task를 넘깁니다. 실패하면 schedule은 부르지 않습니다."""
+    """② 문서 종류 다시 고르기 → 202. 고친 값은 버리고, 그리기·OCR 없이 가린 줄로 ③부터 다시(워커).
+    schedule에는 BackgroundTasks.add_task를 넘깁니다(커밋 뒤 큐에 넣음). 실패하면 schedule은 부르지 않습니다."""
     async with deps.repo.transaction() as conn:
         doc = await deps.repo.get(scan_id, for_update=True, conn=conn)
         require_owner(doc, user_id)
@@ -1031,7 +1068,10 @@ async def repick_doc_type(
                 raise ScanStateError(state_codes[doc.status])
             raise ScanValidationError({"doc_type": "지금은 문서 종류를 바꿀 수 없어요"})
         await deps.repo.set_reprocessing(scan_id, doc_type, deps.now(), conn=conn)  # uploaded/structuring
-    schedule(run_scan_job, deps, scan_id, from_saved_lines=True)
+    # app.core는 필요할 때만 불러옴(clova_ocr가 앱 설정 없이 이 모듈을 씀, _error_codes와 같음)
+    from app.core.queue import enqueue_scan
+
+    schedule(enqueue_scan, scan_id, from_saved_lines=True)
     return ScanDocTypeResponse(
         scan_id=scan_id, status=DocumentStatus.UPLOADED, step=ScanStep.STRUCTURING, doc_type=doc_type
     )
