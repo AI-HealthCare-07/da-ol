@@ -63,6 +63,7 @@ from app.dtos.scan import (
     ScanUploadedResponse,
 )
 from app.services.missing_drugs import find_possibly_missing_drugs
+from app.services.pdf_text import read_pdf_page_text
 from app.services.text_rules import (
     MaskSpan,
     apply_mask_spans,
@@ -86,6 +87,7 @@ IMAGE_TTL = timedelta(hours=3)  # image_delete_due_at
 JOB_TIMEOUT = timedelta(seconds=90)  # ocr_failed(timeout)
 OCR_TIMEOUT_SEC = 10  # 페이지당
 OCR_MAX_RETRY = 2
+PDF_TEXT_TIMEOUT_SEC = 10  # 전자 PDF 글자 읽기(페이지당). 넘으면 그 페이지는 OCR
 LLM_MAX_RETRY = 1
 NEEDS_CHECK_BELOW = 0.8
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -277,6 +279,7 @@ class ScanRepo(Protocol):
         self, scan_id: int, *, conn: Any = None
     ) -> None: ...  # status=expired, parsed_result·masked_lines=NULL
     async def page_images(self, scan_id: int) -> list[tuple[int, bytes]]: ...
+    async def pdf_pages(self, scan_id: int) -> dict[int, tuple[bytes, int]]: ...  # page_no → (원본 PDF, source_page_no)
     async def page_image(self, scan_id: int, page_no: int) -> tuple[str, bytes] | None: ...  # (image_path, 바이트)
     async def save_masked_lines(self, scan_id: int, lines: list[dict]) -> None: ...  # medical_documents.masked_lines
     async def load_masked_lines(self, scan_id: int) -> list[dict]: ...
@@ -508,6 +511,8 @@ class Deps:
     instructions: InstructionParser
     files: FileStore
     now: Callable[[], datetime]  # 시간대 있는 현재 시각(Tortoise use_tz 설정과 맞추기)
+    # 전자 PDF 바로 읽기(REQ-OCR-002 2차). 줄마다 단어 목록, 바로 읽을 수 없으면 None. 테스트에서 가짜로 바꿈
+    read_pdf_text: Callable[[bytes, int], list[list[str]] | None] = read_pdf_page_text
 
 
 async def _retry(make_call: Callable[[], Awaitable], *, retries: int, fail: FailReason, timeout: float | None = None):
@@ -556,6 +561,26 @@ async def _structure_lines(deps: Deps, scan_id: int, lines: list[OcrLine]) -> Ll
     return llm_doc
 
 
+async def _read_pdf_lines(deps: Deps, pdf_page: tuple[bytes, int] | None) -> list[OcrLine] | None:
+    """PDF 페이지면 PDF 글자로 줄을 만듭니다. 이미지 페이지이거나 바로 읽을 수 없으면 None(OCR로 읽음).
+
+    PDF 글자는 인식한 글자가 아니라서 확신도를 1.0으로 둡니다. page_no는 부른 쪽에서 OCR 줄과 같이 붙입니다.
+    """
+    if pdf_page is None:
+        return None
+    pdf, source_page_no = pdf_page
+    try:
+        # 스레드는 멈출 수 없어서 기다리기만 그만두고 OCR로 넘어갑니다(스레드는 끝나면 사라짐)
+        words = await asyncio.wait_for(
+            asyncio.to_thread(deps.read_pdf_text, pdf, source_page_no - 1), PDF_TEXT_TIMEOUT_SEC
+        )
+    except TimeoutError:
+        return None
+    if words is None:
+        return None
+    return [make_line(0, i, [OcrWord(w, 1.0) for w in line]) for i, line in enumerate(words)]
+
+
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
     """BackgroundTasks.add_task(run_scan_job, deps, scan_id)로 등록합니다."""
     try:
@@ -566,15 +591,23 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
             # 가리기 전 글자는 이 함수의 메모리에만 있고, 저장·로그·LLM으로 나가지 않습니다.
             lines: list[OcrLine] = []
             owner_name = await deps.repo.owner_name(scan_id)  # 표지 없는 이름도 가리기(#165)
+            pdf_pages = await deps.repo.pdf_pages(scan_id)
+            direct_count = 0  # 전자 PDF에서 바로 읽은 페이지 수
             for page_no, image in await deps.repo.page_images(scan_id):
-                raw_lines = await _retry(
-                    lambda image=image: deps.ocr.read_page(image),
-                    retries=OCR_MAX_RETRY,
-                    fail=FailReason.OCR_ERROR,
-                    timeout=OCR_TIMEOUT_SEC,
-                )
+                raw_lines = await _read_pdf_lines(deps, pdf_pages.get(page_no))
+                if raw_lines is not None:
+                    direct_count += 1
+                else:  # 이미지 페이지이거나 바로 읽을 수 없는 PDF 페이지
+                    raw_lines = await _retry(
+                        lambda image=image: deps.ocr.read_page(image),
+                        retries=OCR_MAX_RETRY,
+                        fail=FailReason.OCR_ERROR,
+                        timeout=OCR_TIMEOUT_SEC,
+                    )
                 lines.extend(mask_lines([replace(ln, page_no=page_no) for ln in raw_lines], user_name=owner_name))
                 await _check_alive(deps, scan_id)
+            if direct_count:  # 개수만 남기고 글자는 남기지 않음(NFR-004)
+                logger.info("text pdf pages read directly: scan_id=%s count=%s", scan_id, direct_count)
             if is_no_text(lines):
                 raise ScanFailed(FailReason.NO_TEXT)
             await deps.repo.save_masked_lines(scan_id, [_line_to_dict(ln) for ln in lines])
