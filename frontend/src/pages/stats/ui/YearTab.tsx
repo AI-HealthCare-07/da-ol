@@ -8,18 +8,25 @@ const CELL_COLOR: Record<DayState, string> = {
   soil: "bg-whitegold", // 다 못 먹은 지난날(빈 흙)
   empty: "bg-cream", // 예정 없음·오늘·미래
 };
+const CELL = 17; // 칸 size-3.5(14px) + 간격 gap-[3px]. 세로줄 하나의 너비
 
-export default function YearTab({ year }: { year: YearStats }) {
+export default function YearTab({ year, today }: { year: YearStats; today: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // 1월 1일 앞을 빈칸으로 채워 세로 7칸이 월~일이 되게 함 (getDay: 일 0 → 월요일 시작으로 바꿈)
   const offset = (new Date(year.year, 0, 1).getDay() + 6) % 7;
   const flowers = year.days.filter((d) => d.state === "flower").length;
 
-  // 처음엔 오른쪽 끝(최근)이 보이게: 잔디가 화면보다 넓어서 가로로 스크롤됨
+  // 처음엔 이번 주(오늘이 있는 세로줄)가 오른쪽 끝에 보이게 (와이어프레임 A-4). 잔디가 화면보다 넓어서 가로로 스크롤됨
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [year]);
+    if (!el) return;
+    const index = Math.max(
+      year.days.findIndex((d) => d.date === today),
+      0,
+    );
+    const column = Math.floor((offset + index) / 7);
+    el.scrollLeft = Math.max(0, (column + 1) * CELL - el.clientWidth);
+  }, [year, today, offset]);
 
   return (
     <div className="space-y-4">
