@@ -2,7 +2,7 @@
 
 - 로컬 개발 환경은 LocalFileStore, 배포 환경(S3)은 S3FileStore가 같은 FileStore 프로토콜을 구현합니다.
 - ScanRepository(read_file=store.read)에 그대로 주입할 수 있도록 read() 시그니처를 맞췄습니다.
-- delete()와 delete_prefix()는 대상이 이미 없어도 에러 없이 통과(멱등성)하도록 처리합니다.
+- delete()와 delete_prefix()는 대상이 이미 없어도 에러 없이 통과(멱등성)하도록 처리합니다. 일부를 못 지우면 예외를 냅니다.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ class FileStore(Protocol):
         ...
 
     async def delete_prefix(self, prefix: str) -> None:
-        """prefix 아래 파일을 모두 삭제합니다. 대상이 없으면 조용히 통과합니다(멱등)."""
+        """prefix 아래 파일을 모두 삭제합니다. 대상이 없으면 조용히 통과하고(멱등), 일부를 못 지우면 예외를 냅니다."""
         ...
 
 
@@ -100,8 +100,12 @@ class LocalFileStore:
         if target == self._base_dir:
             raise ValueError(f"허용되지 않은 접두어 경로입니다: {prefix}")
 
+        def _ignore_missing(func: Any, path: str, exc: BaseException) -> None:
+            if not isinstance(exc, FileNotFoundError):  # 이미 없으면 멱등하게 통과, 나머지는 올림
+                raise exc
+
         def _rmtree() -> None:
-            shutil.rmtree(target, ignore_errors=True)
+            shutil.rmtree(target, onexc=_ignore_missing)
 
         await asyncio.to_thread(_rmtree)
 

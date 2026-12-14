@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 from types import SimpleNamespace
 from typing import Any
 
@@ -97,6 +98,26 @@ async def test_local_file_store_delete_prefix_only_removes_target_scan(tmp_path)
         await store.read("scans/1/page-1.jpg")
     # scans/10 은 영향을 받지 않아야 함
     assert await store.read("scans/10/page-1.jpg") == b"scan10-p1"
+
+
+async def test_local_file_store_delete_prefix_raises_when_some_files_fail(tmp_path, monkeypatch) -> None:
+    """S3와 같이, 일부 파일을 못 지우면 조용히 넘기지 않고 예외를 냅니다."""
+    store = LocalFileStore(tmp_path)
+    await store.save("scans/x/page-1.png", b"p1")
+    await store.save("scans/x/page-2.png", b"p2")
+    real_unlink = os.unlink
+
+    def flaky_unlink(path, *args, **kwargs):
+        if str(path).endswith("page-2.png"):
+            raise PermissionError(path)
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", flaky_unlink)
+
+    with pytest.raises(PermissionError):
+        await store.delete_prefix("scans/x")
+
+    assert await store.read("scans/x/page-2.png") == b"p2"
 
 
 @pytest.mark.parametrize(
