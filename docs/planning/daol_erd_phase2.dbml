@@ -381,7 +381,7 @@ Table document_pages [headercolor: #3B82F6] {
   image_path varchar(500) [not null, note: 'OCR·원본 보기용 페이지 이미지 (PDF는 변환본, 6-8·6-9)']
   is_excluded boolean [not null, default: false, note: "[2차] 회원이 '이 페이지 제외'로 뺀 페이지. 인식(OCR·구조화)에서 뺌 (OCR-001, 12/11 회의)"]
   text_source varchar(20) [not null, default: 'ocr', note: '[2차] 글자를 읽은 방법: ocr / pdf_text. 글자가 들어 있는 전자 PDF는 OCR 없이 바로 읽음 (OCR-002, 12/11 회의). 1차는 모두 ocr']
-  ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화']
+  ocr_text text [note: '페이지별 OCR 결과. 이름·주민등록번호·환자번호·면허번호·연락처 마스킹 후 저장. 암호화. 지금은 저장하지 않음(같은 내용이 masked_lines에 있고 확정·만료 때 비워짐). 평문이 있으면 앱이 시작하지 않고 scripts/encrypt_scan_rows.py로 암호화 (#125)']
   ocr_status varchar(20) [not null, default: 'pending', note: 'pending / done / failed']
   deleted_at timestamptz [note: '원본 파일·변환 이미지 삭제 시각 (NFR-004)']
 
