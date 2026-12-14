@@ -2733,6 +2733,82 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+## 7-C. 알약 확인 (3차)
+
+<!-- 채민 START -->
+
+담당: 채민(REQ-EXT-001) · 관련 화면: 알약 확인(새 화면, 와이어프레임 담당 확인 필요) → C-2 약 상세 · 관련 테이블: `drug_pill_features`(읽기, [3차]), `prescriptions`·`prescription_items`·`drugs`(읽기), `llm_call_logs`(쓰기)
+
+> 12/14 채민 결정. 후보는 **회원이 지금 먹고 있는 처방 약 안에서만** 고릅니다(처방에 없는 약은 나오지 않음). Claude 비전이 사진에서 각인·모양·색을 글자로 뽑고, 서버가 식약처 낱알식별 정보(`drug_pill_features`)와 규칙으로 점수를 매깁니다. 요구사항의 '확률'은 모델이 낸 확률이 아니라 이 **일치 점수**(0~100)입니다.
+
+### [POST] /api/v1/pill-checks
+- 설명: 알약 사진 한 장을 받아, 지금 먹는 처방 약 중 닮은 약 후보를 점수가 높은 순으로 최대 3개 돌려줍니다. 비전 호출 한 번이라 바로 응답합니다(1-2의 비동기 작업 아님).
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-EXT-001
+- 관련 화면: 알약 확인 → 후보를 누르면 C-2 약 상세(`GET /prescription-items/{prescription_item_id}`)
+- 관련 테이블: `drug_pill_features`·`prescriptions`·`prescription_items`·`drugs`(읽기), `llm_call_logs`(쓰기)
+- Path / Query: 없음
+- Request Body (`multipart/form-data`):
+
+  | 칸 | 필수 | 설명 |
+  | --- | --- | --- |
+  | `image` | O | 사진 1장. jpg·png, 10MB까지(파일 내용으로 판단) |
+
+- Response Body (200):
+
+  ```json
+  {
+    "is_confident": true,
+    "reason": null,
+    "candidates": [
+      {
+        "prescription_item_id": 1301,
+        "drug_id": 1024,
+        "drug_name": "다올정 10mg",
+        "image_url": "https://.../daol10.jpg",
+        "score": 85,
+        "matched": ["print", "shape", "color"]
+      },
+      {
+        "prescription_item_id": 1302,
+        "drug_id": 1025,
+        "drug_name": "다올캡슐 5mg",
+        "image_url": null,
+        "score": 25,
+        "matched": ["color"]
+      }
+    ]
+  }
+  ```
+  - `candidates`: 점수 높은 순, 최대 3개. 점수가 0인 약과, 사진·약 둘 다 각인이 있는데 서로 다른 약(각인 0점)은 넣지 않습니다. 점수가 같으면 `prescription_item_id`가 작은 것부터.
+  - `drug_name`·`image_url`은 `drugs` 값(약 상세와 같음). `image_url`이 없으면 `null`이고 화면은 기본 약 그림을 씁니다.
+  - `score`: 일치 점수 0~100 정수(아래 계산). 후보끼리 나눠 합이 100이 되게 하지 않습니다(약이 하나뿐이어도 닮지 않았으면 낮게 나옴).
+  - `matched`: 맞은 특징 `print`(각인) / `shape`(모양) / `color`(색). 화면이 "각인·모양이 같아요"처럼 이유를 보여 줄 때 씁니다.
+  - `is_confident`: 1등 점수가 50 이상이고 2등보다 15점 이상 높으면(후보가 하나면 50 이상) `true`. `false`면 화면은 후보 위에 '정확히 알아보기 어려워요'와 촬영 가이드를 다시 보여 줍니다(REQ-EXT-001 예외).
+  - `reason`: `is_confident`가 `false`인 이유. `null` / `low_score`(1등이 50 미만) / `ambiguous`(1등이 50 이상이지만 2등과 15점 미만 차이, 예: 각인 없는 흰 원형정이 여럿) / `not_a_pill`(사진에서 알약을 찾지 못함, `candidates`는 빈 목록) / `no_pills`(지금 먹는 약 중 낱알 정보가 있는 약이 없음, `candidates`는 빈 목록. 이때는 비전을 부르지 않음)
+- 점수 계산 (100점 만점, 앞면·뒷면 중 더 잘 맞는 쪽 기준):
+
+  | 특징 | 배점 | 맞음 |
+  | --- | --- | --- |
+  | 각인 | 50 | 대문자·공백·하이픈·점과 낱알식별의 '마크'·'분할선' 표기를 없앤 글자가 같으면 50, 한 글자만 다르면 25. 사진·낱알 정보 둘 다 각인이 없으면 15(약한 근거) |
+  | 모양 | 25 | 낱알식별 `DRUG_SHAPE` 값(원형·타원형·장방형 등)이 같으면 25 |
+  | 색 | 25 | 사진의 색 중 하나가 `COLOR_CLASS1`·`COLOR_CLASS2` 중 하나와 같으면 25 (캡슐은 두 칸이 양쪽 반의 색) |
+
+- 후보 범위: 회원의 처방 약 줄 중 복용 중이거나 시작 전인 줄(5-0 '복용 중'과 같은 기준: 시작일 + 총 일수 − 1 ≥ 오늘(KST)), `drug_id`가 있고 `drug_pill_features`가 있는 약. 같은 약이 여러 처방에 있으면 `prescriptions.created_at`이 가장 늦은 처방의 약 줄 하나만.
+- 에러: `VALIDATION_ERROR`(422) `image` 없음 / `FILE_TOO_LARGE`(413)·`UNSUPPORTED_FILE_TYPE`(415, "jpg, png 파일만 올릴 수 있어요")·`INVALID_FILE`(422) → 6-3과 같은 코드 / `RATE_LIMITED`(429) 하루 20회 초과 → "오늘은 더 이상 확인할 수 없어요" / `EXTERNAL_API_ERROR`(502) 비전 호출 실패·20초 초과(동시 호출 대기·재시도 포함) → "사진을 확인하지 못했어요. 잠시 후 다시 시도해 주세요"
+- 비고:
+  - 사진은 저장하지 않습니다. 긴 변 1024px로 줄이고 EXIF를 뺀 JPEG로 바꾼 뒤 비전에만 보내고 버립니다. 비전 결과(각인 글자 등)도 로그에 남기지 않고, `llm_call_logs`에 호출 기록(`purpose = pill_identify`)만 남깁니다.
+  - 처리 순서: 파일 검사 → 후보 조회(없으면 `no_pills`로 끝, 비전을 부르지 않아 횟수에 안 셈) → 하루 20회 확인 → 비전.
+  - 하루 20회는 오늘(KST) `llm_call_logs`의 `pill_identify` 행 수로 셉니다. 실패한 호출도 셉니다. 세기와 호출 사이에 잠금이 없어 동시에 보내면 20회를 조금 넘을 수 있고, 호출 기록 저장이 실패한 호출은 세지 않습니다(`POST /scans`와 같은 수준으로 허용).
+  - 비전에는 사진만 보내고 회원의 약 목록은 보내지 않습니다. 비전은 각인·모양·색만 답하고, 어떤 약인지는 서버 규칙이 정합니다.
+  - 개인정보: 사진에는 `mask_lines()` 같은 가리기를 할 수 없어서, 화면 촬영 가이드에 '알약만 찍어 주세요(약봉투 글자가 나오지 않게)'를 넣고, 프롬프트는 알약에 새겨진 각인 말고 다른 글자는 옮기지 않게 하며, 응답 스키마에서 각인을 20자로 자릅니다(NFR-004, ARCHITECTURE 결정 기록).
+  - 화면 문구는 "이 약과 닮았어요"처럼 확인을 돕는 표현만 씁니다. 복용 여부·중단을 권하는 문장은 넣지 않고, 아래에 "정확한 확인은 약사에게 물어보세요"를 늘 표시합니다.
+  - 구현: `app/apis/v1/pill_check_routers.py`, `app/services/pill_check_service.py`(후보 조회·점수), `app/services/pill_vision.py`(Claude 비전), 응답 모양 `app/dtos/pill_check.py`
+
+<!-- 채민 END -->
+
+---
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -2856,3 +2932,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-11 | 설아 | 5장 졸음·어지러움 주의 배지(이슈 #77, 11/27 회의 안건 7 Backlog): 약 한 줄에 `drowsiness_label`(5-0, 목록·처방 상세·약 상세), 약 상세에 근거 줄 `drowsiness_lines` 추가 |
 | 2026-12-11 | 채민 | 7-B 만족도 평가 추가(REQ-GUIDE-008): 가이드·챗봇 답변 `GET`·`PUT .../feedback`, 1회 + 덮어쓰기, '기타' 100자 글(`mask_text()`), `FEEDBACK_NOT_ALLOWED`(409). 다시 만들기 뒤에도 평가 유지(#260 리뷰, 팀장 확인) |
 | 2026-12-11 | 채민 | 4장 시간표 계산: 자정을 넘는 식전·식후는 24시간 안으로 돌린 시각을 쓰고, 날짜 처리는 2차 회원 일과(REQ-MED-011)에서 정함(#250 리뷰, 담당 섹션 밖이라 민정에게 공유) |
+| 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25), 1등 50 미만이면 `is_confident: false`. 하루 20회, 사진 저장 안 함 |
