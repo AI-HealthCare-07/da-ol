@@ -2733,6 +2733,86 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+## 7-D. 복약 통계 (3차)
+
+<!-- 채민 START -->
+
+담당: 채민(REQ-MED-021, 12/14 재경에게서 넘겨받음) · 관련 화면: A-4 복약 통계(A-3 내 화단의 `통계` 버튼) · 관련 테이블: `intake_logs`, `daily_flowers`
+
+> 12/14 채민·재경 결정. 계산은 7-A 내 화단과 같은 규칙(필요시 약 제외, 어제까지, `percent` 올림·최대 99·예정 0건이면 `null`)이라 두 화면 숫자가 어긋나지 않습니다. 한 달 탭 최장 연속은 그달 안에서 셉니다(전체 최장 기록 MED-018과 다름, 재경 동의).
+
+### [GET] /api/v1/stats/me
+- 설명: 고른 기간(일주일·한 달·1년)의 복약 통계를 돌려줍니다. 탭을 누를 때마다 그 기간만 부릅니다.
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-MED-021
+- 관련 화면: A-4 복약 통계
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`(읽기)
+- Query: `period` (필수) — `week` / `month` / `year`. 지난 기간으로 넘겨 보기는 없습니다.
+- Request Body: 없음
+- Response Body (200): 공통 칸 + `period`에 맞는 칸 하나만 값이 있고 나머지 둘은 `null`
+
+  ```json
+  {
+    "period": "week",
+    "today": "2026-12-14",
+    "week": {
+      "start": "2026-12-07",
+      "end": "2026-12-13",
+      "adherence": { "percent": 82, "taken_count": 23, "scheduled_count": 28 },
+      "days": [
+        { "date": "2026-12-07", "weekday": "mon", "adherence": { "percent": 100, "taken_count": 4, "scheduled_count": 4 } }
+      ],
+      "time_slots": [
+        { "slot": "morning", "adherence": { "percent": 100, "taken_count": 7, "scheduled_count": 7 } },
+        { "slot": "lunch", "adherence": { "percent": 43, "taken_count": 3, "scheduled_count": 7 } },
+        { "slot": "dinner", "adherence": { "percent": 93, "taken_count": 13, "scheduled_count": 14 } },
+        { "slot": "bedtime", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }
+      ],
+      "most_missed_slot": "lunch"
+    },
+    "month": null,
+    "year": null
+  }
+  ```
+
+  `period=month`일 때 `month` 칸:
+
+  ```json
+  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "longest_flower_run": 5 }
+  ```
+
+  `period=year`일 때 `year` 칸:
+
+  ```json
+  {
+    "year": 2026,
+    "days": [{ "date": "2026-01-01", "state": "empty" }],
+    "months": [{ "month": "2026-01", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }]
+  }
+  ```
+
+  - `adherence`: 7-A와 같은 모양·계산. 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100, 필요시 약 기록(`is_as_needed = true`) 제외, 지난날 `pending`은 안 먹은 것으로 셈(상태는 바꾸지 않음). 오늘은 아직 안 끝나서 순응도에서 뺍니다. 예정이 0건이면 `percent = null` → 화면은 "기록이 없어요"
+  - `week`: 어제까지 7일(오늘−7 ~ 오늘−1). 7-A `last_7_days`와 같은 범위라 `week.adherence`와 같은 값입니다.
+    - `days`: 7개, 날짜 오름차순. `weekday`는 `mon`~`sun`
+    - `time_slots`: 항상 4개, 순서 `morning`·`lunch`·`dinner`·`bedtime`. 기록 한 건의 시간대는 ① 복용 조건이 취침 전(`bedtime`)이면 `bedtime` ② 끼니(`meal`)가 있으면 아침·점심·저녁 ③ 그 밖(식간·n시간 간격·조건 없음)은 복용 시각으로 04:00~10:59 `morning`, 11:00~15:59 `lunch`, 16:00~20:59 `dinner`, 21:00~03:59 `bedtime` ④ 시각도 없으면 시간대 셈에서만 뺍니다.
+    - `most_missed_slot`: 놓친 횟수(예정 − 완료)가 2회 이상인 시간대 중 순응도가 가장 낮은 것. 같으면 위 순서에서 앞선 것, 없으면 `null`
+  - `month`: 이번 달(KST)
+    - `adherence`: 1일 ~ 어제. 1일이면 `null`
+    - `flower_count`: 이번 달 꽃 수(오늘 핀 꽃 포함)
+    - `longest_flower_run`: 이번 달 안에서 꽃이 연속으로 핀 최장 일수. 예정이 없는 날(7-A `empty`)은 건너뛰고(REQ-MED-018과 같은 기준), 예정이 있었는데 꽃이 없는 지난날(`soil`)에서만 끊습니다. 오늘은 꽃이 피었으면 셉니다. 지난달에서 이어진 것은 세지 않습니다.
+  - `year`: 올해 1/1 ~ 12/31(KST)
+    - `days`: 올해 모든 날. `state`는 7-A와 같은 규칙(`flower`·`soil`·`empty`). 잔디 그래프에 씁니다.
+    - `months`: 12개. 월별 순응도(그 달 1일 ~ 말일과 어제 중 앞선 날). 이번 달 이후 달은 `null`
+- 에러: `VALIDATION_ERROR`(422) `period`가 없거나 `week`·`month`·`year`가 아님(`fields.period`). 그 밖에는 1장 공통(401, 403 `PROFILE_REQUIRED`)
+- 비고:
+  - 조회만 합니다(트랜잭션 없이 읽음). 쿼리: 날짜별 집계 한 번 + 꽃 조회 한 번, 일주일은 시간대용으로 7일치 기록을 한 번 더 읽습니다. 새 테이블 없음.
+  - 화면 문구는 숫자·사실과 "기록이 없어요"만 씁니다(`most_missed_slot`은 "놓치기 쉬운 시간대: 점심"). 복용을 다그치거나 권하는 문장은 넣지 않습니다(REQ-NFR-018).
+  - 구현: `app/services/stat_service.py`, 응답 모양 `app/dtos/stat.py`, 라우터 `app/apis/v1/stat_routers.py`
+
+<!-- 채민 END -->
+
+---
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -2856,3 +2936,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-11 | 설아 | 5장 졸음·어지러움 주의 배지(이슈 #77, 11/27 회의 안건 7 Backlog): 약 한 줄에 `drowsiness_label`(5-0, 목록·처방 상세·약 상세), 약 상세에 근거 줄 `drowsiness_lines` 추가 |
 | 2026-12-11 | 채민 | 7-B 만족도 평가 추가(REQ-GUIDE-008): 가이드·챗봇 답변 `GET`·`PUT .../feedback`, 1회 + 덮어쓰기, '기타' 100자 글(`mask_text()`), `FEEDBACK_NOT_ALLOWED`(409). 다시 만들기 뒤에도 평가 유지(#260 리뷰, 팀장 확인) |
 | 2026-12-11 | 채민 | 4장 시간표 계산: 자정을 넘는 식전·식후는 24시간 안으로 돌린 시각을 쓰고, 날짜 처리는 2차 회원 일과(REQ-MED-011)에서 정함(#250 리뷰, 담당 섹션 밖이라 민정에게 공유) |
+| 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |
