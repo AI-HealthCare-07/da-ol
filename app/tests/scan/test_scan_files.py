@@ -1,5 +1,6 @@
 """scan 파일 저장 연결(#65): 저장 실패 되돌리기, 원본 삭제, 원본 이미지 조회(서비스·라우터). DB 없이 돕니다."""
 
+import logging
 from dataclasses import replace
 from datetime import timedelta
 
@@ -62,7 +63,7 @@ async def test_start_scan_removes_files_when_save_fails_midway(tmp_path):
     assert stored(tmp_path) == []
 
 
-async def test_start_scan_keeps_original_error_when_rollback_fails(tmp_path):
+async def test_start_scan_keeps_original_error_when_rollback_fails(tmp_path, caplog):
     store = LocalFileStore(tmp_path)
 
     async def broken_delete(prefix):
@@ -72,8 +73,14 @@ async def test_start_scan_keeps_original_error_when_rollback_fails(tmp_path):
         raise RuntimeError("db down")
 
     store.delete_prefix = broken_delete
-    with pytest.raises(RuntimeError, match="db down"):
-        await start_scan(store, broken_create, new_scan([UploadedFile("a.png", image_bytes())]))
+    with (
+        caplog.at_level(logging.WARNING, logger="app.services.scan_files"),
+        pytest.raises(RuntimeError, match="db down"),
+    ):
+        await start_scan(store, broken_create, new_scan([UploadedFile("a.png", image_bytes())]), prefix="scans/test")
+
+    # 행이 없어 정리 작업도 못 찾으므로, 남은 폴더를 찾을 수 있게 prefix를 남김
+    assert "scan upload rollback failed: prefix=scans/test error=OSError" in caplog.text
 
 
 # ---------------------------------------------------------------------------

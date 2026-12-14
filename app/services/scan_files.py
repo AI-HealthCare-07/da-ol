@@ -98,7 +98,7 @@ async def start_scan(
         try:
             await store.delete_prefix(prefix)
         except Exception as e:  # 원래 에러를 가리지 않음. 행이 없어 정리 작업도 못 찾으므로 기록은 남김
-            logger.warning("scan upload rollback failed: error=%s", type(e).__name__)
+            logger.warning("scan upload rollback failed: prefix=%s error=%s", prefix, type(e).__name__)
         raise
 
 
