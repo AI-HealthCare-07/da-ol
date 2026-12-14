@@ -88,12 +88,15 @@ export default function MedsPage() {
     </div>
       {error && <p className="py-10 text-center text-ink-sub">{error}</p>}
       {!error && !data && <p className="py-10 text-center text-ink-sub">불러오는 중...</p>}
+      {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
       {data && data.items.length === 0 && (
       <div className="py-16 text-center">
-        <p className="text-lg">등록한 약이 없어요</p>
-        <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white">
-          처방 등록하기
-        </Link>
+        <p className="text-lg">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
+        {tab === "active" && (
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white">
+            처방 등록하기
+          </Link>
+        )}
       </div>
       )}
       {data?.items.map((p) => (
