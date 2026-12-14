@@ -25,7 +25,7 @@ from app.models.prescriptions import PrescriptionItem
 from app.models.users import User
 from app.services.garden_service import adherence_window, get_garden
 from app.services.prescription_service import create_prescription
-from app.services.stat_service import get_stats, longest_run, most_missed_slot, time_slot
+from app.services.stat_service import get_stats, longest_run, most_missed_slot, sum_window, time_slot
 from app.tests.prescription.test_daily_intakes import as_needed_line, bedtime_line, drug_line
 
 KST = config.TIMEZONE
@@ -120,6 +120,18 @@ def test_longest_run_breaks_only_on_soil():
     assert longest_run(["flower", "flower", "soil", "flower"]) == 2
 
 
+# ---- 기간 합계 경계 (DB 없음, #274 리뷰) ----
+def test_sum_window_bounds():
+    """start·end 둘 다 포함, end가 start보다 앞이면(매월 1일·이번 달 이후 달) 예정 0건 → null"""
+    counts = {date(2026, 11, 30): (1, 1), date(2026, 12, 1): (0, 1), date(2026, 12, 2): (1, 1)}
+    assert sum_window(counts, date(2026, 12, 1), date(2026, 12, 2)) == AdherenceWindow(
+        percent=50, taken_count=1, scheduled_count=2
+    )
+    assert sum_window(counts, date(2026, 11, 30), date(2026, 11, 30)).percent == 100  # 하루
+    assert sum_window(counts, date(2026, 12, 1), date(2026, 11, 30)).percent is None  # end < start
+    assert sum_window({}, date(2026, 12, 1), date(2026, 12, 31)).percent is None  # 기록 없음
+
+
 # ---- get_stats() (DB) ----
 class StatsTest(TestCase):
     async def asyncSetUp(self):
@@ -159,6 +171,15 @@ class StatsTest(TestCase):
         async with in_transaction() as conn:
             garden = await get_garden(conn, self.user.id, joined_at=self.user.created_at, now=NOW)
         assert week.adherence == garden.adherence.last_7_days  # 내 화단 '최근 7일'과 같은 숫자
+
+    async def test_week_crosses_month(self):
+        """12/3 조회 → 11/26 ~ 12/2. 지난달 날짜도 같은 일주일로 셈 (#274 리뷰)"""
+        await self.create([bedtime_line("다올캡슐", **START)])
+        await self.take(*[date(2026, 11, d) for d in range(26, 31)])  # 12/1·12/2는 pending
+        week = (await self.stats("week", datetime(2026, 12, 3, 10, 0, tzinfo=KST))).week
+        assert (week.start, week.end) == (date(2026, 11, 26), date(2026, 12, 2))
+        assert week.adherence == AdherenceWindow(percent=71, taken_count=5, scheduled_count=7)
+        assert [d.weekday for d in week.days] == ["thu", "fri", "sat", "sun", "mon", "tue", "wed"]
 
     async def test_week_time_slots(self):
         await self.create([drug_line("다올정", **START), as_needed_line("햇살정", **START)])
