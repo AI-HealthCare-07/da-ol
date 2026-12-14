@@ -72,7 +72,7 @@ def get_scan_deps(store: Annotated[FileStore, Depends(get_file_store_dep)]) -> D
         llm=_structurer(),
         catalog=DrugRepository(),
         instructions=RuleInstructionParser(),
-        files=ScanPageFiles(store, repo.page_paths),
+        files=ScanPageFiles(store, repo.page_paths, repo.pdf_page_paths),
         now=timezone.now,
     )
 

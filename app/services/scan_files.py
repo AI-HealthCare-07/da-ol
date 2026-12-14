@@ -13,6 +13,7 @@ FileStore(로컬 폴더/S3, `app/services/file_store.py`, 재경)를 scan 흐름
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import uuid
@@ -20,11 +21,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.dtos.scan import DocType
+from app.dtos.scan import DocType, FailReason
 from app.repositories.scan_repository import NewPage
 from app.services.file_store import FileStore as Storage
-from app.services.scan_service import ScanDoc
-from app.services.scan_upload import MIME_BY_KIND, PageImage, UploadedFile
+from app.services.scan_service import ScanDoc, ScanFailed
+from app.services.scan_upload import MIME_BY_KIND, PageImage, UploadedFile, UploadError, render_pdf
 
 SCAN_PREFIX = "scans"
 
@@ -103,14 +104,40 @@ async def start_scan(
 
 
 class ScanPageFiles:
-    """scan_service.FileStore 구현. 문서 한 건의 원본·페이지 이미지를 지웁니다.
+    """scan_service.FileStore 구현. 문서 한 건의 원본·페이지 이미지를 지우고, 읽기 전에 PDF 페이지를 그려 넣습니다.
 
     page_paths: scan_id → 그 문서의 file_path·image_path 목록(ScanRepository.page_paths)
+    pdf_page_paths: scan_id → PDF 페이지의 (원본 경로, 원본 안 쪽 번호, image_path) 목록(ScanRepository.pdf_page_paths)
     """
 
-    def __init__(self, store: Storage, page_paths: Callable[[int], Awaitable[list[str]]]) -> None:
+    def __init__(
+        self,
+        store: Storage,
+        page_paths: Callable[[int], Awaitable[list[str]]],
+        pdf_page_paths: Callable[[int], Awaitable[list[tuple[str, int, str]]]],
+    ) -> None:
         self._store = store
         self._page_paths = page_paths
+        self._pdf_page_paths = pdf_page_paths
+
+    async def draw_pdf_pages(self, scan_id: int) -> None:
+        """PDF 페이지를 행에 적힌 image_path에 PNG로 그려 넣습니다. 사진만 있으면 아무것도 하지 않습니다.
+
+        원본은 파일마다 한 번만 읽고, 그리기는 CPU를 써서 스레드에서 합니다(워커의 다른 작업을 막지 않게).
+        깨진 PDF는 다시 그려도 똑같아서 ScanFailed(ocr_error). 원본이 없으면 FileNotFoundError를 그대로 올립니다
+        (취소로 지운 건지는 읽기 작업이 문서 상태를 보고 판단).
+        """
+        by_file: dict[str, list[tuple[int, str]]] = {}
+        for file_path, source_page_no, image_path in await self._pdf_page_paths(scan_id):
+            by_file.setdefault(file_path, []).append((source_page_no, image_path))
+        for file_path, pages in by_file.items():
+            data = await self._store.read(file_path)
+            try:
+                images = await asyncio.to_thread(render_pdf, data)
+            except UploadError as e:
+                raise ScanFailed(FailReason.OCR_ERROR) from e
+            for source_page_no, image_path in pages:
+                await self._store.save(image_path, images[source_page_no - 1], content_type=MIME_BY_KIND["png"])
 
     async def delete_pages(self, scan_id: int) -> None:
         for path in await self._page_paths(scan_id):

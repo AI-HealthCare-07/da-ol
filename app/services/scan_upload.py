@@ -215,6 +215,21 @@ def _render_pdf(pdf: pdfium.PdfDocument, index: int) -> list[bytes]:
     return pages
 
 
+def render_pdf(data: bytes) -> list[bytes]:
+    """원본 PDF를 페이지마다 PNG로 그립니다(읽기 전에 워커가 부름, NFR-002). 배율은 업로드 때와 같습니다.
+
+    업로드 검사(열기·페이지 수)를 통과한 파일이어도 그리다 깨지면 UploadError(INVALID_FILE).
+    pdfium은 스레드에 안전하지 않아 업로드 그리기·전자 PDF 글자 읽기와 같은 PDFIUM_LOCK 안에서 그립니다.
+    한 번에 한 파일만 그려지므로 워커가 PDF 여러 건을 동시에 그려 메모리가 겹치는 일도 막습니다.
+    """
+    with PDFIUM_LOCK:
+        pdf = _open_pdf(data, 0)
+        try:
+            return _render_pdf(pdf, 0)
+        finally:
+            pdf.close()
+
+
 def _detect_kinds(files: list[UploadedFile]) -> list[str]:
     kinds = []
     for i, f in enumerate(files):

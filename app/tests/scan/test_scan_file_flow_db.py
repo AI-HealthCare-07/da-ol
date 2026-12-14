@@ -37,7 +37,7 @@ class ScanFileFlowDbTest(TestCase):
             llm=FakeLlm(()),
             catalog=FakeCatalog(),
             instructions=FakeInstructions(),
-            files=ScanPageFiles(self.store, self.repo.page_paths),
+            files=ScanPageFiles(self.store, self.repo.page_paths, self.repo.pdf_page_paths),
             now=timezone.now,
         )
         self.jpg, self.pdf = image_bytes("JPEG"), pdf_bytes(2)

@@ -1,5 +1,6 @@
 """scan 파일 저장 연결(#65): 저장 실패 되돌리기, 원본 삭제, 원본 이미지 조회(서비스·라우터). DB 없이 돕니다."""
 
+import asyncio
 import logging
 from dataclasses import replace
 from datetime import timedelta
@@ -8,11 +9,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.exceptions import ErrorCode
-from app.dtos.scan import DocType, DocumentStatus
+from app.dtos.scan import DocType, DocumentStatus, FailReason
+from app.services import scan_files as sf
 from app.services import scan_service as sp
 from app.services.file_store import LocalFileStore
 from app.services.scan_files import NewScan, ScanPageFiles, start_scan
-from app.services.scan_upload import UploadedFile, prepare_pages
+from app.services.scan_upload import UploadedFile, prepare_pages, render_pdf
 from app.tests.scan.fakes import NOW, make_deps, new_doc
 from app.tests.scan.test_scan_upload import image_bytes, pdf_bytes
 
@@ -83,6 +85,10 @@ async def test_start_scan_keeps_original_error_when_rollback_fails(tmp_path, cap
     assert "scan upload rollback failed: prefix=scans/test error=OSError" in caplog.text
 
 
+async def no_pdf_pages(scan_id):
+    return []
+
+
 # ---------------------------------------------------------------------------
 # ScanPageFiles: document_pages에 적힌 경로를 지움(여러 번 불러도 됨)
 # ---------------------------------------------------------------------------
@@ -95,11 +101,76 @@ async def test_delete_pages_removes_listed_paths_and_is_idempotent(tmp_path):
         assert scan_id == 42
         return ["scans/x/file-0.pdf", "scans/x/page-1.png"]
 
-    files = ScanPageFiles(store, page_paths)
+    files = ScanPageFiles(store, page_paths, no_pdf_pages)
     await files.delete_pages(42)
     await files.delete_pages(42)  # 이미 없어도 에러 없음
 
     assert [p.relative_to(tmp_path).as_posix() for p in stored(tmp_path)] == ["scans/y/page-1.png"]
+
+
+# ---------------------------------------------------------------------------
+# ScanPageFiles.draw_pdf_pages: 업로드 때 잡아 둔 image_path에 PDF 페이지를 그려 넣음 (NFR-002)
+# ---------------------------------------------------------------------------
+PDF_ROWS = [("scans/x/file-1.pdf", 1, "scans/x/page-2.png"), ("scans/x/file-1.pdf", 2, "scans/x/page-3.png")]
+
+
+async def pdf_rows(scan_id):
+    assert scan_id == 42
+    return PDF_ROWS
+
+
+async def test_draw_pdf_pages_saves_png_at_image_path(tmp_path):
+    store = LocalFileStore(tmp_path)
+    await store.save("scans/x/file-1.pdf", pdf_bytes(2))
+    real_read, reads = store.read, []
+
+    async def counting_read(path):
+        reads.append(path)
+        return await real_read(path)
+
+    store.read = counting_read
+    await ScanPageFiles(store, no_pdf_pages, pdf_rows).draw_pdf_pages(42)
+
+    assert reads == ["scans/x/file-1.pdf"]  # 원본은 파일마다 한 번만 읽음
+    for n in (2, 3):
+        assert (await real_read(f"scans/x/page-{n}.png")).startswith(b"\x89PNG")
+
+
+async def test_draw_pdf_pages_renders_in_thread(tmp_path, monkeypatch):
+    # 그리기는 CPU를 써서, 워커의 이벤트 루프(같이 도는 가이드 작업)를 막지 않게 스레드에서
+    store = LocalFileStore(tmp_path)
+    await store.save("scans/x/file-1.pdf", pdf_bytes(2))
+    real_to_thread, called = asyncio.to_thread, []
+
+    async def spy(fn, *args, **kw):
+        called.append(fn)
+        return await real_to_thread(fn, *args, **kw)
+
+    monkeypatch.setattr(sf.asyncio, "to_thread", spy)
+    await ScanPageFiles(store, no_pdf_pages, pdf_rows).draw_pdf_pages(42)
+    assert called.count(render_pdf) == 1  # 로컬 저장소의 읽기·쓰기도 스레드를 쓰므로 그리기만 셈
+
+
+async def test_draw_pdf_pages_photo_only_does_nothing():
+    class NoStore:
+        def __getattr__(self, name):
+            raise AssertionError(f"사진만 있으면 저장소를 부르지 않음: {name}")
+
+    await ScanPageFiles(NoStore(), no_pdf_pages, no_pdf_pages).draw_pdf_pages(42)
+
+
+async def test_draw_pdf_pages_broken_pdf_is_ocr_error(tmp_path):
+    store = LocalFileStore(tmp_path)
+    await store.save("scans/x/file-1.pdf", b"%PDF-1.4 broken")
+    with pytest.raises(sp.ScanFailed) as e:
+        await ScanPageFiles(store, no_pdf_pages, pdf_rows).draw_pdf_pages(42)
+    assert e.value.reason == FailReason.OCR_ERROR
+
+
+async def test_draw_pdf_pages_missing_original_raises_file_not_found(tmp_path):
+    # 취소로 원본이 지워졌는지는 읽기 작업이 문서 상태를 다시 보고 판단함
+    with pytest.raises(FileNotFoundError):
+        await ScanPageFiles(LocalFileStore(tmp_path), no_pdf_pages, pdf_rows).draw_pdf_pages(42)
 
 
 # ---------------------------------------------------------------------------

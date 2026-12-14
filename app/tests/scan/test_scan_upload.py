@@ -199,6 +199,65 @@ def test_pdf_page_rendered_to_png():
         assert img.size == (round(100 * su.PDF_RENDER_SCALE), round(60 * su.PDF_RENDER_SCALE))
 
 
+# ---------------------------------------------------------------------------
+# render_pdf: 워커가 읽기 전에 원본 PDF를 페이지 PNG로 그림 (NFR-002)
+# ---------------------------------------------------------------------------
+def test_render_pdf_returns_png_per_page():
+    pages = su.render_pdf(pdf_bytes(3))
+    assert len(pages) == 3 and all(detect_kind(p) == "png" for p in pages)
+    with Image.open(io.BytesIO(pages[0])) as img:
+        assert img.size == (round(100 * su.PDF_RENDER_SCALE), round(60 * su.PDF_RENDER_SCALE))
+
+
+def test_render_pdf_broken_is_invalid_file():
+    with pytest.raises(UploadError) as e:
+        su.render_pdf(b"%PDF-1.4 broken")
+    assert e.value.code == ErrorCode.INVALID_FILE
+
+
+def test_render_pdf_holds_pdfium_lock(monkeypatch):
+    # pdfium은 스레드에 안전하지 않아, 업로드 그리기·전자 PDF 글자 읽기(#268)와 같은 잠금 안에서 그림
+    from app.services.pdf_text import PDFIUM_LOCK
+
+    real, held = su._render_scale, []
+
+    def spy(page):
+        held.append(PDFIUM_LOCK.locked())
+        return real(page)
+
+    monkeypatch.setattr(su, "_render_scale", spy)
+    su.render_pdf(pdf_bytes(1))
+    assert held == [True]
+
+
+def test_render_pdf_one_file_at_a_time(monkeypatch):
+    # 워커가 PDF 여러 건을 동시에 그리면 메모리를 다 쓸 수 있어, 사진 다시 저장처럼 프로세스 안에서 한 번에 한 파일만
+    import threading
+    import time
+
+    real = su._render_scale
+    running, peak, lock = 0, 0, threading.Lock()
+
+    def slow_scale(page):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return real(page)
+
+    monkeypatch.setattr(su, "_render_scale", slow_scale)
+    data = pdf_bytes(1)
+    threads = [threading.Thread(target=su.render_pdf, args=(data,)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert peak == 1
+
+
 def test_exactly_max_pages_is_ok():
     assert len(prepare_pages([f(pdf_bytes(su.MAX_PAGES))])) == su.MAX_PAGES
 
