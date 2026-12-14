@@ -188,6 +188,11 @@ uv run python -m ai_worker.main
 uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
 
+### 6. 서버 배포 (AWS EC2)
+
+배포는 맥에서 `scripts/deployment.sh`로 합니다. 처음 서버 세팅, 새 서버 첫 HTTPS 인증서 발급, 평소 배포, 롤백, 배포 뒤 확인 순서는 [`docs/deploy.md`](docs/deploy.md)를 봅니다.
+평소 배포는 https 질문에 **2**, 도메인 **daol.site**를 넣습니다. 1을 고르면 http 설정으로 덮어써집니다.
+
 ---
 
 ## 🧪 테스트 및 코드 품질
@@ -269,5 +274,6 @@ main        배포용 (직접 push 금지)
 
 - [회의록](docs/meetings/)
 - [팀 규칙](docs/team_rules.md)
+- [배포 가이드](docs/deploy.md)
 - [요구사항 정의서](https://docs.google.com/spreadsheets/d/1RsXfK6RuYae77XL6NZB8Tsw4YlFMPLMS1o09t6q2Pi8/edit?gid=1563218030#gid=1563218030)
 - [API 명세서](docs/planning/daol_API_명세서.md)
