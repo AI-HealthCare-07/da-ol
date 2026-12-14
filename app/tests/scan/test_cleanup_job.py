@@ -39,18 +39,40 @@ def flaky_deps(repo) -> sp.Deps:
 
 def test_failure_is_retried_next_cycle_and_logs_only_error_type(caplog):
     # async 테스트 대신 run(): 뒤에 도는 DB 테스트(TestCase)와 이벤트 루프가 섞이지 않게 함
-    repo, slept = FlakyRepo(), []
+    repo, slept, purged = FlakyRepo(), [], []
 
     async def fake_sleep(seconds):
         slept.append(seconds)
 
+    async def fake_purge(now):
+        purged.append(now)
+        return 0
+
     with caplog.at_level(logging.WARNING, logger=cleanup.__name__):
-        run(cleanup.run_forever(flaky_deps(repo), sleep=fake_sleep, cycles=3))
+        run(cleanup.run_forever(flaky_deps(repo), sleep=fake_sleep, cycles=3, purge_tokens=fake_purge))
 
     assert repo.calls == 3  # 실패해도 멈추지 않음
+    assert len(purged) == 3  # 원본 정리가 실패한 주기에도 토큰 정리는 돎(#51)
     assert slept == [cleanup.INTERVAL_SECONDS] * 2  # 마지막 주기 뒤에는 기다리지 않음
     assert "error=RuntimeError" in caplog.text
     assert "가상정" not in caplog.text
+
+
+def test_token_purge_failure_does_not_stop_scan_cleanup(caplog):
+    repo = FlakyRepo()
+    repo.calls = 1  # 처음부터 후보 없음
+
+    async def fake_sleep(seconds):
+        pass
+
+    async def broken_purge(now):
+        raise ConnectionError("db down")
+
+    with caplog.at_level(logging.WARNING, logger=cleanup.__name__):
+        run(cleanup.run_forever(flaky_deps(repo), sleep=fake_sleep, cycles=2, purge_tokens=broken_purge))
+
+    assert repo.calls == 3  # 두 주기 모두 원본 정리를 함
+    assert "refresh token cleanup failed: error=ConnectionError" in caplog.text
 
 
 class CleanupJobDbTest(TestCase):

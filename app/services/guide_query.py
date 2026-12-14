@@ -11,11 +11,12 @@ from fastapi import BackgroundTasks
 from tortoise.exceptions import IntegrityError
 
 from app.core import config
+from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
-from app.services.guide_service import _change_status, is_guide_timed_out, run_guide_generation
+from app.services.guide_service import _change_status, is_guide_timed_out
 from app.services.guide_text import build_easy_text
 from app.services.prescription_query import (
     PrescriptionNotFoundError,
@@ -149,7 +150,7 @@ async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: 
             # 실패 상태가 아닌 가이드는 유지 (이미 완료되었거나 생성 중)
             body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
             continue
-        background_tasks.add_task(run_guide_generation, guide.id)
+        background_tasks.add_task(enqueue_guide, guide.id)
         body[guide_type.value] = {"guide_id": guide.id, "status": GuideStatus.GENERATING.value}
         retried = True
     if not retried:

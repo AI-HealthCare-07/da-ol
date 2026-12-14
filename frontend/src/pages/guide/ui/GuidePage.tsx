@@ -7,6 +7,7 @@ import {
   type DatedSource,
   type GuideResponse,
 } from "../api/guide";
+import GuideFeedback from "./GuideFeedback";
 import GuideFooter from "./GuideFooter";
 import LifestyleGuide from "./LifestyleGuide";
 import MedicationGuide from "./MedicationGuide";
@@ -23,6 +24,12 @@ type Tab = "medication" | "lifestyle";
 function activeSources(data: GuideResponse, tab: Tab): DatedSource[] {
   const guide = tab === "medication" ? data.medication : data.lifestyle;
   return "content" in guide ? guide.content.sources : [];
+}
+
+/** 만족도 평가(2차, GUIDE-008)는 지금 보고 있는 탭의 가이드가 완성됐을 때만 */
+function ratableGuideId(data: GuideResponse, tab: Tab): number | null {
+  const guide = tab === "medication" ? data.medication : data.lifestyle;
+  return "content" in guide ? guide.guide_id : null;
 }
 
 export default function GuidePage() {
@@ -61,6 +68,7 @@ export default function GuidePage() {
   }, [prescriptionId, pollRound, navigate]);
 
   const restartPolling = () => setPollRound((n) => n + 1);
+  const feedbackGuideId = data ? ratableGuideId(data, tab) : null;
 
   return (
     <div className="px-5 pt-2">
@@ -92,6 +100,7 @@ export default function GuidePage() {
           ) : (
             <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
           )}
+          {feedbackGuideId !== null && <GuideFeedback key={feedbackGuideId} guideId={feedbackGuideId} />}
           <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
         </>
       )}

@@ -1,0 +1,70 @@
+import type { WeekStats } from "../api/stats";
+import { NO_RECORD, percentLabel, SLOT_LABEL, WEEKDAY_LABEL } from "./label";
+
+// A-4 일주일 탭 (REQ-MED-021, 명세 7-D week): 어제까지 7일의 요일별 막대 + 시간대 4개 복용률
+const BAR_HEIGHT = 120; // 막대 칸 높이(px). 100%일 때 이 높이
+
+export default function WeekTab({ week }: { week: WeekStats }) {
+  return (
+    <div className="space-y-4">
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="font-bold">
+          최근 7일 복약 <span className="text-leaf">{percentLabel(week.adherence)}</span>
+        </h2>
+        <p className="mt-1 text-[15px] text-ink-sub">
+          {Number(week.start.slice(5, 7))}월 {Number(week.start.slice(8))}일 ~ {Number(week.end.slice(5, 7))}월{" "}
+          {Number(week.end.slice(8))}일
+        </p>
+
+        {/* 요일별 막대: 높이 = 그날 복용률. 예정이 없던 날은 빈 막대 */}
+        <ul className="mt-4 grid grid-cols-7 gap-1">
+          {week.days.map((d) => (
+            <li key={d.date} className="flex flex-col items-center gap-1">
+              <span className="text-[13px] text-ink-sub">
+                {d.adherence.percent === null ? "-" : `${d.adherence.percent}%`}
+              </span>
+              <div
+                className="flex w-full max-w-8 items-end overflow-hidden rounded-lg bg-cream"
+                style={{ height: BAR_HEIGHT }}
+                role="img"
+                aria-label={`${WEEKDAY_LABEL[d.weekday]}요일 ${percentLabel(d.adherence)}`}
+              >
+                {d.adherence.percent !== null && (
+                  <div className="w-full rounded-lg bg-leaf" style={{ height: `${d.adherence.percent}%` }} />
+                )}
+              </div>
+              <span className="text-base">{WEEKDAY_LABEL[d.weekday]}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="font-bold">시간대별 복약</h2>
+        <ul className="mt-3 space-y-3">
+          {week.time_slots.map((s) => (
+            <li key={s.slot} className="flex items-center gap-3">
+              <span className="w-16 flex-none">{SLOT_LABEL[s.slot]}</span>
+              <div className="h-3 flex-1 overflow-hidden rounded-full bg-cream">
+                {s.adherence.percent !== null && (
+                  <div className="h-full rounded-full bg-leaf" style={{ width: `${s.adherence.percent}%` }} />
+                )}
+              </div>
+              <span
+                className={`w-24 flex-none text-right ${s.adherence.percent === null ? "text-[15px] text-ink-sub" : "font-bold"}`}
+              >
+                {s.adherence.percent === null ? NO_RECORD : `${s.adherence.percent}%`}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {/* 사실만 알려 줌. 2회 이상 놓친 시간대가 없으면 표시하지 않음(명세 7-D most_missed_slot) */}
+        {week.most_missed_slot && (
+          <p className="mt-4 rounded-xl bg-whitegold-light px-3 py-2">
+            놓치기 쉬운 시간대: <span className="font-bold">{SLOT_LABEL[week.most_missed_slot]}</span>
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

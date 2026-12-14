@@ -12,17 +12,19 @@ flowchart LR
     subgraph EC2["AWS EC2 · Docker Compose (80/443만 공개)"]
         N -->|정적 파일| FE[React 빌드<br/>Vite · three.js]
         N -->|/api/ 프록시| API[FastAPI<br/>uvicorn workers 3]
-        API -->|BackgroundTasks| BG[OCR 파이프라인<br/>가이드 생성]
+        API -->|작업 넣기| RQ[(Redis<br/>작업 큐)]
+        RQ -->|꺼내기| WK[워커 · arq<br/>처방 읽기 · 가이드 생성 · 같은 이미지]
         API --> DB[(PostgreSQL 16<br/>+ pgvector)]
-        BG --> DB
+        WK --> DB
         CL[정리 작업<br/>10분마다 · 같은 이미지] --> DB
         CB[Certbot] -.인증서.-> N
     end
     API -->|원본 업로드·읽기| S3[(Amazon S3<br/>처방전 원본)]
+    WK -->|원본 읽기·쪽 그림 저장| S3
     CL -->|만료 파일 삭제| S3
     API -->|OAuth| K[카카오]
-    BG -->|페이지 이미지| OCR[CLOVA OCR]
-    BG -->|구조화·가이드| LLM[Claude API]
+    WK -->|페이지 이미지| OCR[CLOVA OCR]
+    WK -->|구조화·가이드| LLM[Claude API]
     API -->|챗봇 SSE| LLM
     API -->|질문 임베딩| EMB[OpenAI Embeddings]
     PD[식약처 공공데이터] -.drugs 적재.-> DB
@@ -35,8 +37,10 @@ flowchart LR
 | 프론트 | React 19, Vite, TypeScript, Tailwind v4, three.js | 화면(A~F). 빌드 파일을 nginx가 내보냄. API는 상대 경로 `/api/v1/...` |
 | 웹 서버 | Nginx + Certbot(Let's Encrypt) | HTTPS, 프론트 정적 파일, `/api/` → FastAPI 프록시. 업로드 30MB, SSE 대기 시간 |
 | API 서버 | FastAPI, Tortoise ORM(aerich), Pydantic | `/api/v1` 라우터(auth·user·scan·drug·prescription·intake·home·guide·chat). 인증·에러 형식 공통 처리 |
-| 백그라운드 작업 | FastAPI BackgroundTasks | OCR 파이프라인(`run_scan_job`), 가이드 생성(`run_guide_generation`) |
-| 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`) |
+| 백그라운드 작업 | FastAPI BackgroundTasks | 응답·커밋 뒤 작업을 큐에 넣기만 함(`enqueue_scan`·`enqueue_guide`). 무거운 일은 워커(D3) |
+| 작업 큐 | Redis 7(compose 안, 포트 미공개) + arq | API가 오래 걸리는 일을 넣어 두는 곳(`app/core/queue.py`) |
+| 워커 | API와 같은 이미지, 별도 compose 서비스 | 큐에서 꺼내 처방 읽기(`read_scan` → `run_scan_job`: PDF 그리기·OCR·구조화)와 가이드 생성(`generate_guide` → `run_guide_generation`). D3 |
+| 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`), 만료·무효화된 지 30일 지난 리프레시 토큰 행 삭제(#51) |
 | DB | PostgreSQL 16 + pgvector | 서비스 데이터 + RAG 문서 조각 벡터 검색을 한 DB에서 |
 | 파일 저장 | `FileStore` (로컬 폴더 / S3) | 처방전 원본. 로컬 개발은 폴더, 배포는 S3 |
 | 외부 API | 카카오 OAuth, CLOVA OCR(General V2), Claude API(개발 `claude-haiku-5-5`), OpenAI `text-embedding-3-small`, 식약처 e약은요·의약품 허가정보 | 로그인, 글자 인식, 구조화·가이드·챗봇, 임베딩, 약 정보 |
@@ -46,14 +50,14 @@ flowchart LR
 
 ### 처방전 등록 (시나리오 1, 4~7단계)
 
-1. `POST /scans`: 파일 검사(크기·형식·암호·손상·페이지 수) → PDF는 페이지 이미지로 펼침(무거운 작업이라 별도 스레드, #94) → `FileStore`에 원본 저장 → BackgroundTasks로 OCR 시작
-2. OCR 파이프라인(`run_scan_job`): 페이지 이미지를 CLOVA OCR로 보내 줄 단위 글자를 받음 → 받자마자 `mask_lines()`로 개인정보 가림 → Structurer(Claude, 프롬프트 `parse_document_v1`, #102)로 약·용량·복용법 구조화 → 규칙 사전(`RuleInstructionParser`)으로 복용 조건 변환 → 공공데이터 `drugs`와 약 매칭. 프론트는 `GET /scans/{id}`를 2초마다 확인
+1. `POST /scans`: 파일 검사(크기·형식·암호·손상·페이지 수, 별도 스레드 #94) → `FileStore`에 사진·PDF 원본 저장(PDF 쪽 그림은 경로만 잡아 둠) → 응답 뒤 `enqueue_scan`으로 Redis에 작업을 넣음(D3)
+2. 워커의 읽기 작업(`run_scan_job`): PDF 쪽을 그려 저장(B-2 원본 보기·OCR용) → 페이지 이미지를 CLOVA OCR로 보내 줄 단위 글자를 받음(전자 PDF는 글자를 바로 읽음, OCR-002) → 받자마자 `mask_lines()`로 개인정보 가림 → Structurer(Claude, 프롬프트 `parse_document_v1`, #102)로 약·용량·복용법 구조화 → 규칙 사전(`RuleInstructionParser`)으로 복용 조건 변환 → 공공데이터 `drugs`와 약 매칭. 프론트는 `GET /scans/{id}`를 2초마다 확인
 3. 회원이 확인·수정 후 `POST /scans/{id}/confirm` → `create_prescription()`이 처방 저장 → **규칙 기반** 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작 → 원본 삭제
 4. 확정하지 않은 원본은 3시간 뒤 정리 작업이 삭제
 
 ### 가이드 생성
 
-처방이 확정되면 복약 가이드와 생활습관 가이드를 따로, 동시에 만듭니다(명세 7-7).
+처방이 확정되면 복약 가이드와 생활습관 가이드를 따로, 동시에 만듭니다(명세 7-7). API는 응답 뒤 작업을 Redis 큐에 넣고, 워커가 꺼내 만듭니다(D3).
 
 - **입력**: 복약 가이드는 `get_confirmed_prescription()`(확정 처방 + 회차별 조건) + 건강 프로필 + RAG 근거. 생활습관 가이드는 RAG 대신 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 맞는 항목만** 골라 넣습니다(11/27 회의).
 - **검증**: Claude로 생성 → `verify_guide()`(`kind="medication"` / `"lifestyle"`)가 처방과 숫자 대조·빠진 약·금지 표현 검사 → **통과한 것만** 저장·표시.
@@ -76,7 +80,7 @@ flowchart LR
 - **알려진 한계**: 서버 한 대라 EC2가 멈추면 서비스 전체가 멈추는 단일 장애점입니다. DB 백업 방식은 [6장](#6-아직-할-일정할-것)에서 정합니다.
 - **사양·비용**: 모델을 서버에서 돌리지 않고 API로만 호출하므로 운영진 가이드상 t3.micro~t3.medium 권장 범위입니다. 같은 서버에 DB·uvicorn 프로세스 3개·PDF 처리가 있어 **t3.medium(2 vCPU, 4GB)으로 시작**하고 12/9 메모리 측정으로 확정합니다. 비용은 새 계정 크레딧(20만) 안에서 쓰고, 부족하면 운영진과 상의합니다.
 - **메모리 측정(12/3, #66)**: uvicorn 프로세스 3개 기본 약 0.35~0.42 GiB, 가장 무거운 PDF 10쪽 3건 동시에 최대 0.8 GiB. DB·OS까지 더해도 약 2 GiB 이하로 추정해 t3.medium 유지를 제안합니다(12/9 확정). 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
-- **다시 볼 때**: 무거운 작업(OCR·LLM)만 떼어 내야 하면 D3의 AI 워커로 먼저 분리합니다.
+- **다시 볼 때**: 무거운 작업(PDF 그리기·OCR·LLM)은 D3의 워커로 옮겼습니다(12/9 결정, 12/14 처방 읽기까지). 다시 재서 사양을 판단합니다(6장).
 
 ### D2. nginx가 프론트까지 내보냄 (Vercel 안 씀)
 
@@ -86,14 +90,27 @@ flowchart LR
 - **바뀌지 않는 것**: 프론트 상대 경로 `/api/v1/...`, 쿠키 `SameSite=Lax`·호스트 전용, 카카오 Redirect URI `https://daol.site/auth/kakao/callback`.
 - **구현**: `frontend/Dockerfile`이 빌드 파일을 담은 nginx 이미지(`web-버전` 태그)를 만들고, 설정(`infra/nginx/prod_http.conf`·`prod_https.conf`)은 compose에서 붙입니다. 화면 주소로 새로고침해도 뜨게 없는 주소는 `index.html`로 보내고, 챗봇 SSE가 끊기지 않게 `/api/` 응답 대기 시간을 300초로 늘렸습니다. 카카오 값은 Vite가 빌드 시점에 넣으므로 `deployment.sh`가 `.prod.env`의 `KAKAO_REST_API_KEY`·`KAKAO_REDIRECT_URI`를 빌드 인자로 넘깁니다.
 
-### D3. AI 워커·Redis는 첫 배포에서 뺌 (12/9 재결정)
+### D3. 워커·Redis를 같은 EC2에 넣음 (12/9 재결정, B안)
 
-- **정한 것**: OCR·가이드 생성은 FastAPI BackgroundTasks로 돌리고, `ai-worker`·`redis`는 compose에서 뺍니다. (11/27 안건 2)
-- **왜**: 지금 두 서비스를 쓰는 코드가 없고(`ai_worker/`는 템플릿), 1차 요구사항에도 없습니다(비동기 처리 NFR-002는 2차). BackgroundTasks는 서버가 재시작되면 돌던 작업이 사라지는 대신, 시간이 지난 작업을 실패로 바꾸고 회원이 다시 시도하게 합니다. OCR은 구현됨(조회할 때 90초가 지났으면 실패 처리), 가이드(30초)는 같은 방식으로 구현 예정입니다.
-- **멘토님 의견**: AI 작업이 API 서버 메모리를 차지해 다른 요청까지 같이 죽는 걸 막으려면 워커 분리가 좋고, "아키텍처까지 고려했다"는 어필도 됨. 그래서 **무조건 빼지 않고**, 로컬에서 `docker stats`로 OCR·가이드 생성 중 메모리를 재서 12/9까지 AI 워커 여부와 uvicorn 프로세스 수를 정합니다.
-- **측정 결과(12/3, #66)**: OCR·LLM 단계는 외부 API를 기다리기만 해서 메모리가 거의 늘지 않았고(사진 1건 +15 MiB), 메모리·CPU를 쓰는 건 `POST /scans` 요청 안의 PDF 그리기였습니다(워커를 나눠도 API 서버에 남음). 그래서 **1차는 AI 워커를 두지 않고 uvicorn 프로세스 3개를 유지**하자고 제안합니다. 가이드 생성은 아직 LLM을 부르지 않아 재지 못했습니다(박유정, LLM 연결 뒤 측정). 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
-- **옮기는 길**: `run_guide_generation(guide_id)`, `run_scan_job()`을 그대로 워커에서 부르면 되도록 함수 단위로 나눠 둠(명세 7-7).
-- **Redis**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
+- **정한 것**: Redis(작업 큐)와 워커를 같은 EC2 안 컨테이너로 넣고, PDF 그리기·OCR·가이드 생성을 워커로 옮깁니다. 비동기 처리(NFR-002) 담당 최민정. (12/9 회의 안건 2)
+- **처음 결정과 바뀐 이유**: 11/27·12/3·12/7에는 "1차엔 안 둠"이었습니다. 두 서비스를 쓰는 코드가 없었고(`ai_worker/`는 템플릿), 측정(12/3, #66)에서 OCR·LLM 단계는 외부 API를 기다리기만 해 메모리가 거의 늘지 않았기 때문입니다(사진 1건 +15 MiB). 12/9에는 멘토님 의견("넣을 수 있는 건 다 넣어 보라", "메모리가 확 오르는 작업은 워커로")과, AI 작업이 API 서버 자원을 차지해 다른 요청까지 같이 느려지거나 죽는 걸 막는 구조를 발표에서 설명할 수 있다는 점으로 B를 골랐습니다. 자세한 숫자: [`docs/memory_measurement.md`](docs/memory_measurement.md)
+- **고르지 않은 안**: A. 워커·Redis 없이 PDF 그리기만 202 뒤 백그라운드로, C. 지금 그대로 두고 EC2에서 직접 재 보고 정함 (12/9 안건 2).
+- **원래는 EC2를 나눔**: 실무에서는 백엔드 서버와 워커 서버를 EC2 두 대로 나눕니다. 한쪽이 메모리·CPU를 다 써도 다른 쪽은 살아 있기 때문입니다(4주차 멘토링 3-2). 우리는 크레딧을 지키려고 "EC2·탄력적 IP·S3 말고는 새로 만들지 않기"로 해서(12/9 안건 1) 같은 EC2에 컨테이너로 둡니다. 멘토님도 "지금은 자원이 많이 들어가지 않아서 한 대여도 상관없음". 대신 EC2가 멈추면 둘 다 멈추고, 두 컨테이너가 메모리를 나눠 씁니다(D1 단일 장애점과 같음).
+- **구현 (가이드 생성부터)**: API는 처방 저장·[다시 시도] 응답과 커밋이 끝난 뒤(BackgroundTasks) `enqueue_guide(guide_id)`로 Redis에 작업을 넣고, `worker` 컨테이너(API와 같은 이미지, `arq app.worker.WorkerSettings`)가 꺼내 `run_guide_generation()`을 부릅니다.
+  - **30초 제한**: 워커가 꺼낸 때부터 다시 셉니다(`updated_at`을 새로 찍음). 큐에서 30초 넘게 기다리면 조회할 때 실패로 바뀌고, 그 뒤에 꺼낸 작업은 건너뜁니다 → 회원이 [다시 시도](7-2). (12/11 박유정 리뷰)
+  - **Redis가 꺼져 있을 때**: 넣기에 실패해도 API 응답(202)은 그대로이고 에러 종류만 로그에 남깁니다. 가이드는 30초 뒤 실패로 보이고 다시 시도합니다. Redis는 큐로만 쓰고 데이터를 보관하지 않아서, 컨테이너가 새로 만들어져 기다리던 작업이 사라져도 같은 방식으로 처리됩니다.
+  - **한 번만 시도**: 실패는 회원의 [다시 시도]로 합니다(`max_tries=1`). 같은 가이드가 두 번 들어와도 '만드는 중'이 아니면 건너뛰어 안전합니다.
+  - **로그**: 워커 함수는 에러를 밖으로 던지지 않고 종류 이름만 남깁니다. 던지면 arq가 메시지와 스택을 그대로 찍는데, 처방 내용이 섞일 수 있습니다(be-code-convention 5장).
+  - **arq를 고른 이유**: asyncio 기반이라 지금 async 코드(Tortoise ORM·httpx·Claude SDK)를 그대로 부릅니다. Celery는 동기 작업 기준이라 async 함수를 감싸야 합니다. arq(0.28)가 `redis` 파이썬 패키지 6 미만을 요구해서 `redis` 패키지를 5로 맞췄습니다(우리 코드는 `redis`를 직접 쓰지 않음).
+  - **로컬 Windows**: arq가 Windows에 없는 신호를 써서 워커는 Docker(`docker compose up worker`)로 띄웁니다.
+- **처방 읽기 (12/14)**: 업로드(`POST /scans`)는 파일 검사·원본 저장·행 만들기까지만 하고 202를 돌려줍니다. 응답 뒤 `enqueue_scan(scan_id)`로 큐에 넣고, 워커의 `read_scan`이 `run_scan_job()`을 부릅니다. 문서 종류 다시 고르기도 같은 길(`from_saved_lines=True`, 그리기·OCR 없이 저장된 줄에서)입니다.
+  - **PDF 그리기**: 업로드 때는 쪽 그림 경로(`page-{n}.png`)만 행에 적고, 읽기 작업이 맨 앞에서 그려 넣습니다. pdfium이 스레드에 안전하지 않아 업로드 검사·전자 PDF 글자 읽기와 같은 잠금(`PDFIUM_LOCK`)을 쓰고, 이 잠금 덕분에 한 번에 한 파일만 그려 메모리가 겹치지 않습니다.
+  - **90초 제한**: 가이드와 달리 다시 세지 않습니다. 업로드 시각(`processing_started_at`)부터 세서 큐에서 기다린 시간과 그리는 시간도 들어갑니다(프론트가 업로드 시각부터 90초를 셈, 12/14 김설아). 워커 기본 제한(60초)이 먼저 끊지 않게 `read_scan`은 120초로 둡니다.
+  - **실패**: 그리다 깨진 PDF는 다시 그려도 같아서 다시 시도하지 않고 `ocr_failed(ocr_error)`입니다. 읽는 중 취소로 원본이 지워졌으면 에러 없이 끝내고(12/14 이채민), 그린 뒤 취소됐으면 그린 파일을 다시 지웁니다.
+  - **Redis가 꺼져 있을 때**: 업로드는 202 그대로이고, 문서는 90초 뒤 조회할 때 `ocr_failed(timeout)`으로 보입니다.
+  - **원본 이미지 API**: 읽는 중(`uploaded`)에는 PDF 쪽 그림이 아직 없을 수 있어 사진·PDF 모두 `DOCUMENT_NOT_READY`(409)입니다. 화면은 읽기가 끝난 B-2에서만 부릅니다.
+  - **다시 재기**: 같은 시나리오(측정 3-6)로 다시 재서 EC2 사양을 낮출 수 있는지 판단합니다(6장, 이채민).
+- **Redis 캐시**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 지금 큐로만 쓰고, 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
   - 복약 가이드를 만들 때 입력 해시(`guides.input_hash`: 프롬프트 버전·모델·가이드 내용 규칙 버전·약 순서대로 약과 공공데이터 원문)를 저장하고, 같은 해시로 검증까지 통과한(`completed`) 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(`app/services/guide_cache.py`). 대체(`completed_with_replacements`)는 그 처방의 검증 결과가 섞여 있어서 다시 쓰지 않습니다.
   - 용량·횟수·날짜와 회원 정보는 키에 넣지 않습니다(가이드 문장에 들어가지 않음). 그래서 회원 구분 없이 다시 쓰고, 다시 쓰기 전에 지금 처방으로 검증해 실패 사유가 하나라도 있으면 버리고 LLM으로 새로 만듭니다.
   - '다시 만들기'(GUIDE-005, 아직 없음)는 만들 때 `run_guide_generation(..., use_cache=False)`로 불러 캐시를 거치지 않게 합니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
@@ -102,6 +119,7 @@ flowchart LR
 
 - **정한 것**: 저장 위치를 설정 값으로 고르는 `FileStore`(저장·읽기·삭제). 로컬 개발은 폴더, 배포는 S3(운영진 가이드: 새 계정 크레딧 안에서 사용)를 쓰고, S3 접근은 오래 쓰는 접근 키를 `.env`에 두지 않기 위해 **EC2 IAM 역할**(버킷 `s3:ListBucket`, 객체 `s3:PutObject`·`GetObject`·`DeleteObject`, 컨테이너 접근용 IMDSv2 홉 제한 2)을 씁니다. (11/27 안건 3, 12/7 확정)
 - **왜**: 원본은 확정 즉시, 미확정이어도 3시간 뒤 지우는 임시 파일입니다(NFR-004). S3여도 원본은 공개 주소로 주지 않고 인증된 API(`GET /scans/{id}/pages/{no}/image`, `no-store`)로만 내려줍니다.
+- **S3 저장 암호화**: 원본은 SSE-S3(`ServerSideEncryption="AES256"`)로 저장합니다. S3는 새 파일을 기본으로 SSE-S3 암호화하지만, 버킷 설정과 상관없이 보장하고 테스트로 확인하려고 코드에서 직접 넘깁니다. SSE-KMS는 KMS 키를 새로 만들고 IAM 역할에 KMS 권한·요청 비용이 더 들어서 쓰지 않습니다("EC2·탄력적 IP·S3 말고는 새로 만들지 않기", 12/9 안건 1). 여러 파일을 한 번에 지우는 `delete_prefix`는 응답의 `Errors`를 확인해서 일부라도 못 지우면 예외를 냅니다. (#59 코멘트)
 - **정리 작업을 따로 둔 이유**: uvicorn이 프로세스 3개라 FastAPI 안에서 돌리면 같은 작업이 세 번 돕니다. 같은 이미지로 정리 작업만 도는 compose 서비스를 따로 둡니다. 진입점은 `python -m app.jobs.cleanup`(compose `cleanup` 서비스, #105)이고, 실패해도 에러 종류만 남기고 다음 주기에 다시 시도합니다. 로컬 폴더 저장소는 `fastapi`와 같은 볼륨(`upload_volume`)을 씁니다.
 - **업로드 기준**: 파일 1개 10MB, 합계 30MB, 10장. 프론트가 올리기 전에 사진 크기를 줄입니다.
 - **저장 위치**: 올린 묶음마다 `scans/{무작위 32자}/` 폴더 하나(문서 번호는 행을 만든 뒤에 생겨서 폴더 이름에 안 넣음). 원본 삭제는 `document_pages`에 적힌 경로를 하나씩 지웁니다(`app/services/scan_files.py`, #65).
@@ -114,6 +132,7 @@ flowchart LR
 | 액세스 토큰 | JWT(HS256), 30분. 응답 본문으로 받고 **프론트 메모리에만** 둠(localStorage 안 씀 → 새로고침·다른 탭에 남지 않아 오래 두고 쓰는 탈취를 줄임. XSS 자체는 React 기본 이스케이프로 막음) |
 | 리프레시 토큰 | JWT가 아닌 무작위 문자열(48바이트), 14일. **HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth** 쿠키 → 자바스크립트로 읽을 수 없고, 인증 주소로만 전송 |
 | 서버 저장 | 리프레시 토큰 원문은 저장하지 않고 SHA-256 해시만 `refresh_tokens`에 저장 → DB가 새도 토큰을 쓸 수 없음 |
+| 행 정리 | 만료(`expires_at`)되거나 무효화(`revoked_at`)된 지 30일 지난 행을 정리 작업(D4)이 10분마다 지움. 바로 지우지 않는 이유는 무효화된 토큰 재사용 감지(회원 토큰 전체 무효화)를 그동안 유지하기 위해서 (#51) |
 | 재발급 | 쓸 때마다 새 토큰으로 바꾸고 옛 토큰은 무효화(회전). **이미 무효화된 토큰이 다시 오면 탈취로 보고 그 회원의 모든 토큰을 무효화** |
 | 새로고침 | 메모리의 액세스 토큰은 사라지므로 쿠키로 `POST /auth/refresh` → 새 액세스 토큰 |
 | 로그아웃 | 이 기기의 리프레시 토큰만 무효화 |
@@ -158,6 +177,7 @@ flowchart LR
 | 인식 이후 (OCR 줄) | DB(`medical_documents.masked_lines`·`parsed_result`) 저장, Claude(구조화)로 전송 | `mask_lines()`로 이름·주민등록번호·환자번호·면허번호·연락처·이메일을 가린 뒤에만. 규칙은 `mask_text()`와 같고, 두 줄로 나뉜 값(`연락처: 010-` / `0000-0000`)까지 가림. 문서 주인의 `User.name`이 있으면 표지 없이 어디에 나와도 가림(#165) |
 | 확정·만료 후 | `medical_documents` | `parsed_result`·`masked_lines`를 비움 (만료는 #96 구현, 확정은 #103) |
 | 챗봇 질문 | DB 저장, Claude로 전송 | `mask_text()`를 거친 뒤에만 |
+| 알약 사진 (3차, EXT-001, 설계까지만 하고 구현 안 함 — #269) | Claude(비전)로 전송, **저장 안 함** | 사진은 가릴 수 없음. 긴 변 1024px·EXIF 없는 JPEG로 줄여 보내고 버림. 촬영 가이드로 알약만 찍게 하고, 프롬프트·응답 스키마로 각인 말고 다른 글자는 받지 않음(각인 20자). 비전 결과도 로그에 남기지 않음(API 명세 7-C) |
 
 - **이름 가리기**: 이름은 '성명:'처럼 이름표가 있거나 '○○○ 님 귀하'처럼 호칭이 붙을 때 가립니다. 종이를 90° 돌려 찍으면 이름이 혼자 한 줄이 되거나 단어 순서가 뒤집혀 이 방식으로는 못 잡아서(#165), 문서 주인의 `User.name`이 있으면 OCR 글자 어디에 나오든 공백을 무시하고 한 번 더 가립니다(12/08 PR #198 리뷰, 팀장 결정. NFR-004가 정확도보다 먼저). 두 글자 미만 이름은 쓰지 않습니다.
 - **사진 EXIF 지우기**(12/9, #201): 아이폰 사파리에서 사진 앱으로 고른 사진에 위치(GPS) EXIF가 그대로 남아, 3시간 동안 저장되고 CLOVA로도 나갔습니다. 처방전 사진에 위치가 필요한 곳이 없어서 **일부 태그만 고르지 않고 EXIF를 모두 지웁니다**(PR #198 리뷰, 팀장 결정).
@@ -167,6 +187,7 @@ flowchart LR
   - 정확도: OCR 측정 4-5에서 "세운 픽셀 + EXIF 없음" 사진은 정면 사진과 같은 결과였습니다(`docs/ocr_field_accuracy.md`).
   - 비용: 사진을 픽셀로 풀어 다시 압축하므로 `POST /scans` 요청 안에서 아이폰 원본 1장에 약 0.3초, 약 +190 MiB를 씁니다. 업로드는 스레드에서 돌아 동시 요청 수만큼 겹쳐서(동시 5개 +936 MiB), **프로세스 안에서 한 번에 1장만** 다시 저장하고 `app/Dockerfile`에 `MALLOC_ARENA_MAX=2`를 둡니다. 그러면 동시 요청 수와 상관없이 프로세스당 최대 약 +375 MiB이고, 동시 요청은 차례로 처리됩니다(동시 10개면 약 3.6초, `docs/memory_measurement.md` 3-5).
   - JPEG 주석(COM)은 Pillow가 원본 것을 다시 쓰므로 `comment=b""`로 따로 지웁니다.
+- **알약 사진을 비전에 보내는 이유**(12/14, EXT-001): D10에서 처방전 이미지를 LLM에 바로 보내는 안(VLM)을 고르지 않은 것은 가리기 전 이름·주민등록번호가 나가기 때문입니다. 알약 사진은 알약 표면(각인·모양·색)만 필요하고 글자 인식(OCR)으로는 모양·색을 못 읽어서 비전을 씁니다. 약봉투가 같이 찍히면 이름이 나갈 수 있는 것이 **알려진 한계**이고, 위 표의 촬영 가이드·각인만 받기로 줄입니다. 후보는 회원 처방 약 안에서만 고르고 비전에는 약 목록을 보내지 않습니다.
 - **알려진 한계**: `User.name`이 NULL인 회원(추가 정보 입력 전)이나 회원과 다른 이름(가족 처방), OCR이 잘못 읽은 이름(`김다울`)은 이름표가 없으면 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
 - '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), `document_pages.ocr_text`는 같은 내용이 `masked_lines`에 있어 저장하지 않되 평문이 있으면 앱 시작 확인이 막고 `scripts/encrypt_scan_rows.py`가 암호화합니다(#125). 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
@@ -205,7 +226,7 @@ flowchart LR
 
 | 항목 | 언제 | 누가 |
 | --- | --- | --- |
-| 메모리 측정 → AI 워커 분리·uvicorn 프로세스 수·t3.medium 유지 여부 (OCR 측정 끝, 가이드 생성 측정 남음 — `docs/memory_measurement.md`) | 12/9 | 전원 (가이드 생성 박유정, 3D 홈 메모리는 김설아) |
+| 워커·Redis를 넣은 뒤 같은 시나리오로 다시 재기 + 작업 여러 개 몰기 → EC2 사양을 낮출 수 있는지 판단 (`docs/memory_measurement.md`) | 워커 넣은 뒤 | 이채민 |
 | DB 백업 방식 (예: `pg_dump` 주기 실행, EBS 스냅샷) | 12/2 멘토링 질문 후 | — |
 | 리프레시 토큰 동시 재발급 유예 시간 | 12/2 멘토링 질문 후 | 최민정 |
 | 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
@@ -218,7 +239,9 @@ flowchart LR
 | 질문 | 답의 근거 |
 | --- | --- |
 | 왜 MSA가 아니라 모놀리식인가요? | D1 |
-| MVP에 AI 워커·Redis가 왜 필요한가요? / 왜 안 썼나요? | D3 (측정 결과로 결정) |
+| MVP에 워커·Redis가 왜 필요한가요? | D3 (12/9 B안) |
+| 워커를 왜 다른 서버로 나누지 않았나요? | D3 (원래는 EC2를 나눔, 크레딧) |
+| 큐에 넣었는데 워커가 죽어 있거나 밀리면요? | D3 (30초 뒤 실패 → 다시 시도) |
 | 토큰은 어디에 저장하고, 탈취되면 어떻게 되나요? | D5 |
 | 왜 Vercel이 아니라 nginx인가요? | D2 |
 | LLM이 틀린 복약 정보를 만들면요? | D7 |
@@ -248,3 +271,8 @@ flowchart LR
 | 2026-12-11 | D9에 1·2차 ERD(`daol_erd_phase2.dbml`)를 함께 관리하는 ERD로 추가 |
 | 2026-12-11 | D3·6장에 NFR-013 가이드 캐시를 Redis 없이 `guides.input_hash`로 만든 결정과 키 구성 반영 |
 | 2026-12-11 | D8에 `document_pages.ocr_text`는 저장하지 않고 평문만 막는다는 내용 추가 (#125) |
+| 2026-12-11 | D3을 12/9 결정(B안: 워커·Redis를 같은 EC2 컨테이너로)으로 다시 씀. 가이드 생성을 워커로 옮긴 구현(arq, 30초 다시 세기), 원래는 EC2를 나눈다는 점(4주차 멘토링 3-2). 1·2장 그림·구성 요소, D1, 6·7장 반영 |
+| 2026-12-11 | 정리 작업·인증 표에 만료·무효화된 지 30일 지난 `refresh_tokens` 행 정리 추가 (#51) |
+| 2026-12-14 | D4에 S3 저장 암호화(SSE-S3)와 그 이유, `delete_prefix` 일부 실패 확인 추가 (#59 코멘트) |
+| 2026-12-14 | D3에 처방 읽기(PDF 그리기·OCR·구조화)를 워커로 옮긴 구현 반영(`enqueue_scan`·`read_scan`, 90초는 업로드 시각부터, 실패·취소 처리, 원본 이미지 409). 1·2·3장 그림·구성 요소·등록 흐름, D1, 6장 할 일 정리 |
+| 2026-12-14 | D8에 알약 사진(EXT-001, 3차)을 Claude 비전으로 보내는 흐름과 이유·한계 추가 (D10의 VLM 안을 고르지 않은 이유와 다른 경우) |

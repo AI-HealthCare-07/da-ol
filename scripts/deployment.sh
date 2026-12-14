@@ -60,7 +60,7 @@ echo ""
 
 # ---------- Select Prompt ----------
 echo "${COLOR_BLUE}배포 전 빌드 & 푸시할 이미지를 선택하세요${COLOR_NC}"
-echo "1) fastapi (cleanup 포함)"
+echo "1) fastapi (cleanup·worker 포함)"
 echo "2) frontend (nginx)"
 read -p "선택 (여러 개는 띄어 쓰기, 예: 1 2): " selections
 echo ""
@@ -75,7 +75,7 @@ for choice in $selections; do
       echo "${COLOR_BLUE}FastAPI 앱의 배포 버젼을 입력하세요(ex. v1.0.0)${COLOR_NC}"
       read -p "FastAPI 앱 버젼: " fastapi_version
       build_and_push ${docker_user} ${docker_repo} "FastAPI" ${fastapi_version} "app/Dockerfile" "."
-      DEPLOY_SERVICES+=("fastapi" "cleanup")
+      DEPLOY_SERVICES+=("fastapi" "cleanup" "worker")
       ;;
     2)
       # 서버 compose가 .prod.env의 WEB_VERSION 태그를 받으므로 따로 묻지 않고 같은 값으로 빌드

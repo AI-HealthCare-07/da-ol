@@ -18,6 +18,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
+from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
 from app.models.enums import GuideStatus, GuideType
@@ -65,8 +66,8 @@ async def start_guide_generation(
             using_db=db,
         )
         guide_ids[guide_type.value] = guide.id
-        # 등록한 작업은 응답을 보낸 뒤(트랜잭션 커밋 뒤) 실행돼서, 가이드 행을 확실히 읽을 수 있어요.
-        background_tasks.add_task(run_guide_generation, guide.id)
+        # 응답을 보낸 뒤(트랜잭션 커밋 뒤) 큐에 넣어서, 워커가 가이드 행을 확실히 읽을 수 있어요(NFR-002, app/worker.py).
+        background_tasks.add_task(enqueue_guide, guide.id)
     return guide_ids
 
 

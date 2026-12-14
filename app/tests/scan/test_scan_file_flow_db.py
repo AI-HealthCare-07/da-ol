@@ -10,7 +10,7 @@ from tortoise.contrib.test import TestCase
 
 import app.services.scan_service as sp
 from app.core.exceptions import ErrorCode
-from app.dtos.scan import DocType
+from app.dtos.scan import DocType, DocumentStatus
 from app.models.documents import DocumentPage
 from app.models.users import User
 from app.repositories.scan_repository import ScanRepository
@@ -18,7 +18,7 @@ from app.services.file_store import LocalFileStore
 from app.services.prescription_service import create_prescription
 from app.services.scan_files import NewScan, ScanPageFiles, start_scan
 from app.services.scan_upload import UploadedFile, prepare_pages
-from app.tests.scan.fakes import FakeCatalog, FakeInstructions, FakeLlm, FakeOcr
+from app.tests.scan.fakes import GOOD_LLM, FakeCatalog, FakeInstructions, FakeLlm, FakeOcr
 from app.tests.scan.test_scan_confirm_db import confirm_request
 from app.tests.scan.test_scan_upload import image_bytes, pdf_bytes
 
@@ -34,10 +34,10 @@ class ScanFileFlowDbTest(TestCase):
         self.deps = sp.Deps(
             repo=self.repo,
             ocr=FakeOcr(),
-            llm=FakeLlm(()),
+            llm=FakeLlm((GOOD_LLM,)),
             catalog=FakeCatalog(),
             instructions=FakeInstructions(),
-            files=ScanPageFiles(self.store, self.repo.page_paths),
+            files=ScanPageFiles(self.store, self.repo.page_paths, self.repo.pdf_page_paths),
             now=timezone.now,
         )
         self.jpg, self.pdf = image_bytes("JPEG"), pdf_bytes(2)
@@ -62,6 +62,13 @@ class ScanFileFlowDbTest(TestCase):
         rows = await DocumentPage.filter(document_id=scan_id).order_by("page_no")
         assert [r.source_page_no for r in rows] == [1, 1, 2]
         assert rows[1].file_path == rows[2].file_path != rows[1].image_path  # PDF 원본은 페이지끼리 같은 경로
+        assert len(self.stored()) == 2  # 사진 + PDF 원본. PDF 쪽 그림은 읽기 작업이 그림(NFR-002)
+        with self.assertRaises(sp.ScanStateError) as e:  # 읽는 중에는 원본 보기 전(사진·PDF 같음)
+            await sp.get_page_image(self.deps, scan_id, 1, self.user.id)
+        assert e.exception.code == ErrorCode.DOCUMENT_NOT_READY
+
+        await sp.run_scan_job(self.deps, scan_id)  # 그리기 → 읽기
+        assert (await self.repo.get(scan_id)).status == DocumentStatus.OCR_DONE
         assert len(self.stored()) == 4
         # 사진은 EXIF를 지우며 다시 저장한 바이트가 저장·전송됨(#201). 원본 바이트가 아님
         assert await sp.get_page_image(self.deps, scan_id, 1, self.user.id) == (self.pages[0].image, "image/jpeg")

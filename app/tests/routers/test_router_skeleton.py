@@ -42,6 +42,15 @@ SPEC_ROUTES = {
 # 2차 API (명세 7-A 등)
 PHASE2_ROUTES = {
     ("GET", "/gardens/me"),
+    ("GET", "/guides/{guide_id}/feedback"),
+    ("PUT", "/guides/{guide_id}/feedback"),
+    ("GET", "/chat/messages/{message_id}/feedback"),
+    ("PUT", "/chat/messages/{message_id}/feedback"),
+}
+
+# 3차 API (명세 7-D 등)
+PHASE3_ROUTES = {
+    ("GET", "/stats/me"),
 }
 
 PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh")}
@@ -57,14 +66,22 @@ def registered_routes() -> set[tuple[str, str]]:
 
 
 def test_all_spec_routes_registered() -> None:
-    assert registered_routes() == SPEC_ROUTES | PHASE2_ROUTES
+    assert registered_routes() == SPEC_ROUTES | PHASE2_ROUTES | PHASE3_ROUTES
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("method", "path"), sorted((SPEC_ROUTES | PHASE2_ROUTES) - PUBLIC_ROUTES))
+@pytest.mark.parametrize(("method", "path"), sorted((SPEC_ROUTES | PHASE2_ROUTES | PHASE3_ROUTES) - PUBLIC_ROUTES))
 async def test_routes_require_login(method: str, path: str) -> None:
     url = "/api/v1" + path.format(
-        intake_id=1, prescription_item_id=1, prescription_id=1, scan_id=1, page_no=1, condition_id=1, session_id=1
+        intake_id=1,
+        prescription_item_id=1,
+        prescription_id=1,
+        scan_id=1,
+        page_no=1,
+        condition_id=1,
+        session_id=1,
+        guide_id=1,
+        message_id=1,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)

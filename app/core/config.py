@@ -30,6 +30,10 @@ class Config(BaseSettings):
     DB_CONNECT_TIMEOUT: int = 5
     DB_CONNECTION_POOL_MAXSIZE: int = 10
 
+    # 작업 큐 (Redis + arq 워커, NFR-002, 12/9 회의 B안). compose 안에서는 서비스 이름(redis)으로 덮어씀
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
+
     COOKIE_DOMAIN: str = "localhost"
 
     # DB 민감 정보 암호화 키 (AES-256, app/core/crypto.py). 32바이트 base64. 비어 있으면 앱이 시작하지 않음
@@ -51,6 +55,10 @@ class Config(BaseSettings):
     LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
     LLM_MAX_CONCURRENCY: int = 4  # 앱 전체 동시 호출 수
+
+    # OpenAI 임베딩 (RAG 근거 조각·질문 벡터). 운영진 키는 text-embedding-3-small만 허용(NFR-006 비고)
+    OPENAI_API_KEY: str = ""
+    EMBEDDING_MODEL: str = "text-embedding-3-small"
 
     # 카카오 로그인 (명세 4-1). 값은 카카오 개발자 콘솔 [플랫폼 키] > REST API 키
     KAKAO_REST_API_KEY: str = ""

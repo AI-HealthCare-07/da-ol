@@ -1,13 +1,12 @@
 """POST /scans 파일 검사 (명세 6장 POST /scans, 6-3 에러 코드) — 담당: AI A 채민
 
-요청을 받을 때 크기·형식·암호·손상·페이지 수를 모두 검사하고, 통과하면 페이지 이미지 목록을 돌려줍니다.
+요청을 받을 때 크기·형식·암호·손상·페이지 수를 모두 검사하고, 통과하면 페이지 목록을 돌려줍니다.
 통과한 경우에만 202를 돌려주므로(명세 비고) 이 단계에서 실패하면 문서 행을 만들지 않습니다.
 
 - 형식은 확장자가 아니라 파일 내용(앞 몇 바이트)으로 판단합니다.
-- PDF는 페이지마다 PNG 이미지로 바꾸고, 그 파일 자리에 펼쳐서 번호를 매깁니다
-  (사진 1장 + 3쪽 PDF → 1, 2, 3, 4).
-- 검사 순서: 크기(싸게 먼저) → 형식 → 열기(암호·손상) → 전체 페이지 수 → PDF 그리기.
-  페이지 수는 그리기 전에 세서, 10장을 넘는 PDF를 쓸데없이 그리지 않습니다.
+- PDF는 그 파일 자리에 페이지를 펼쳐서 번호를 매깁니다(사진 1장 + 3쪽 PDF → 1, 2, 3, 4).
+  페이지를 PNG로 그리는 일은 업로드가 아니라 읽기 작업(워커)이 render_pdf로 합니다(NFR-002).
+- 검사 순서: 크기(싸게 먼저) → 형식 → 열기(암호·손상) → 전체 페이지 수.
 - 사진(jpg·png)은 EXIF(위치·기기 정보 등)를 모두 지우고 다시 저장합니다(#201). 방향 정보도 같이 지워지므로
   `exif_transpose()`로 픽셀을 먼저 세웁니다. 이 바이트가 저장소 저장과 CLOVA 전송에 같이 쓰입니다.
   색 정보(ICC)는 위치가 없고 빠지면 사진 색이 바래서 남깁니다. `file_hash`·`file_size_bytes`는 원본 기준입니다.
@@ -20,6 +19,7 @@ from __future__ import annotations
 import io
 import threading
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -27,6 +27,7 @@ import pypdfium2 as pdfium
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.core.exceptions import ErrorCode
+from app.services.pdf_text import PDFIUM_LOCK
 from app.services.scan_service import MAX_FILE_BYTES, MAX_PAGES, MAX_TOTAL_BYTES
 
 # PDF 그리기 배율. 1 = 72dpi. 2 ≈ 144dpi로 처방전 글자를 읽기에 충분하고 메모리도 적게 씀(12/9 메모리 측정 때 조정)
@@ -82,14 +83,17 @@ class UploadedFile:
 
 @dataclass(frozen=True)
 class PageImage:
-    """document_pages 한 행이 될 페이지. image는 OCR에 보낼 jpg·png 바이트."""
+    """document_pages 한 행이 될 페이지. image는 OCR에 보낼 jpg·png 바이트.
+
+    PDF 페이지는 image가 None입니다. 읽기 작업이 image_kind(png) 경로에 그려 넣습니다(NFR-002).
+    """
 
     page_no: int  # 1부터, 올린 순서대로(PDF는 그 자리에 펼침)
     file_index: int  # 몇 번째 파일에서 나왔는지(0부터)
     original_name: str | None
     mime_type: str  # 원본 파일 형식(document_pages.mime_type)
     file_size_bytes: int  # 원본 파일 크기. PDF는 페이지마다 같은 값(ERD)
-    image: bytes
+    image: bytes | None
     image_kind: str  # "jpg" / "png" (CLOVA 요청 format)
 
 
@@ -213,6 +217,21 @@ def _render_pdf(pdf: pdfium.PdfDocument, index: int) -> list[bytes]:
     return pages
 
 
+def render_pdf(data: bytes) -> list[bytes]:
+    """원본 PDF를 페이지마다 PNG로 그립니다(읽기 전에 워커가 부름, NFR-002). 배율은 업로드 때와 같습니다.
+
+    업로드 검사(열기·페이지 수)를 통과한 파일이어도 그리다 깨지면 UploadError(INVALID_FILE).
+    pdfium은 스레드에 안전하지 않아 업로드 그리기·전자 PDF 글자 읽기와 같은 PDFIUM_LOCK 안에서 그립니다.
+    한 번에 한 파일만 그려지므로 워커가 PDF 여러 건을 동시에 그려 메모리가 겹치는 일도 막습니다.
+    """
+    with PDFIUM_LOCK:
+        pdf = _open_pdf(data, 0)
+        try:
+            return _render_pdf(pdf, 0)
+        finally:
+            pdf.close()
+
+
 def _detect_kinds(files: list[UploadedFile]) -> list[str]:
     kinds = []
     for i, f in enumerate(files):
@@ -246,6 +265,12 @@ def prepare_pages(files: list[UploadedFile]) -> list[PageImage]:
     """
     _check_sizes(files)
     kinds = _detect_kinds(files)
+    # PDF가 있으면 여는 것부터 닫는 것까지 pdfium 잠금 안에서(전자 PDF 글자 읽기와 겹치지 않게). 사진만이면 잠그지 않음
+    with PDFIUM_LOCK if "pdf" in kinds else nullcontext():
+        return _prepare(files, kinds)
+
+
+def _prepare(files: list[UploadedFile], kinds: list[str]) -> list[PageImage]:
     opened: list[pdfium.PdfDocument | None] = []
     try:
         _open_all(files, kinds, opened)
@@ -253,9 +278,9 @@ def prepare_pages(files: list[UploadedFile]) -> list[PageImage]:
         result: list[PageImage] = []
         for i, (f, kind, pdf) in enumerate(zip(files, kinds, opened, strict=True)):
             if pdf is None:
-                images = [(_strip_metadata(f.data, kind, i), kind)]
-            else:  # PDF 페이지는 새로 그린 PNG라 메타데이터가 없음
-                images = [(img, "png") for img in _render_pdf(pdf, i)]
+                images: list[tuple[bytes | None, str]] = [(_strip_metadata(f.data, kind, i), kind)]
+            else:  # PDF 페이지는 읽기 작업이 새로 그린 PNG(메타데이터 없음)로 채움
+                images = [(None, "png")] * len(pdf)
             for image, image_kind in images:
                 result.append(
                     PageImage(
