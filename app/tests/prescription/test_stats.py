@@ -157,7 +157,7 @@ class StatsTest(TestCase):
         assert [d.weekday for d in week.days] == ["fri", "sat", "sun", "mon", "tue", "wed", "thu"]
         assert week.days[-1].adherence == AdherenceWindow(percent=0, taken_count=0, scheduled_count=1)
         async with in_transaction() as conn:
-            garden = await get_garden(conn, self.user.id, now=NOW)
+            garden = await get_garden(conn, self.user.id, joined_at=self.user.created_at, now=NOW)
         assert week.adherence == garden.adherence.last_7_days  # 내 화단 '최근 7일'과 같은 숫자
 
     async def test_week_time_slots(self):
