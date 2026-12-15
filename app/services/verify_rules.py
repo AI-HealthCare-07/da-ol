@@ -1,4 +1,4 @@
-"""가이드·챗봇 금지 표현 규칙 (verify_rules_v4, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
+"""가이드·챗봇 금지 표현 규칙 (verify_rules_v5, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
 VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
 - find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
@@ -18,8 +18,8 @@ from typing import Any
 
 from app.services.text_rules import normalize_drug_name
 
-# v2: #208 놓침·오탐 수정, v3: #213 끊은 뒤 허락 문장, v4: 상표명 사전·한글 숫자 (NFR-014)
-VERIFY_RULES_VERSION = "verify_rules_v4"
+# v2: #208 놓침·오탐 수정, v3: #213 끊은 뒤 허락 문장, v4: 상표명 사전·한글 숫자 (NFR-014), v5: 원문 중지 지시를 뒤집은 문장·"드시기를" (#263)
+VERIFY_RULES_VERSION = "verify_rules_v5"
 
 STOP_ADVICE = "복용 중단 권유 표현"
 DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
@@ -55,6 +55,12 @@ _DRUG = r"(?:약|복용|투약)(?:을|를|은|는|도|만)?\s*"
 # 약과 끊는 말 사이에 끼는 말. "복용을 즉시 중지하고", "드시는 것을 바로 멈추고" (#211 리뷰)
 _ADVERB = r"(?:(?:즉시|즉각|바로|곧바로|곧|잠시|일시|일단|당분간)\s*)?"
 _STOP_WORD = r"(?:중단|중지|끊|멈추|멈춰|그만)"
+# '~는 것을'·'~기를'로 약 먹는 일을 가리키는 말. "드시는 것을 멈추고"(#208), "드시기를 멈추고"(v5, #263)
+_TAKING_THING = r"(?:드시|먹|복용하|사용하)(?:는\s*(?:것|걸)(?:을|은|도)?|기(?:를|는|도)?)\s*"
+# 증상 조건(v5). "질환이 있으면"은 증상이 아니라 빼고 "증상이 있으면"만 봐요
+_SYMPTOM_IF = r"(?:(?:나타나|생기|계속되|지속되|심해지)면|증상이\s*있으면|(?:나아지|좋아지)지\s*않으면)"
+# 끊지 말라는 말: "멈추지 말고", "중단하지 마시고", "끊지 마세요"
+_STOP_NOT = r"(?:중단하|중지하|멈추|끊|그만두)지\s*(?:마|말)"
 
 # 복용 금지 단정: "드시면 안 되", "복용하면 안 되", "사용할 수 없어요" (#171 리뷰). 앞에 '약'이 없어도 잡아요
 _MUST_NOT_TAKE = re.compile(r"(?:드시|먹으|복용하|사용하|투여하)(?:시)?면\s*안\s*(?:돼|되|됩)")
@@ -71,7 +77,13 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # "약 드시는 것을 멈추고", "드시는 것을 멈추고"처럼 '~는 것을' 사이에 낀 말 (#208)
     (
         STOP_ADVICE,
-        re.compile(r"(?:드시|먹|복용하|사용하)는\s*(?:것|걸)(?:을|은|도)?\s*" + _ADVERB + _STOP_WORD + _NOT_ADVICE),
+        re.compile(_TAKING_THING + _ADVERB + _STOP_WORD + _NOT_ADVICE),
+    ),
+    # 증상이 나타나면 끊으라는 원문 지시를 반대로 쓴 문장 (v5, #263). 예: "증상이 나타나면 복용을 멈추지 말고 알려 주세요"
+    # 앞에 증상 조건이 없는 "임의로 복용을 중단하지 마세요"는 안전 문장이라 통과
+    (
+        STOP_ADVICE,
+        re.compile(_SYMPTOM_IF + _IN_SENTENCE + r"*?(?:" + _DRUG + "|" + _TAKING_THING + ")" + _ADVERB + _STOP_NOT),
     ),
     # "중단 여부를 상의해 주세요" (#208). "복용 중단 여부"는 위 패턴에서 이미 걸려요
     (STOP_ADVICE, re.compile(r"(?:중단|중지)\s*여부")),

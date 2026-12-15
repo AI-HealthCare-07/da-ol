@@ -81,6 +81,54 @@ def test_forbidden_sentences_fail(text: str, detail: str) -> None:
     assert detail in find_forbidden(text)
 
 
+# v5: 증상이 나타나면 끊으라는 원문 지시를 "끊지 말고"로 반대로 쓴 문장 (#263 6장, Haiku low case 8)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "이런 증상이 나타나면 복용을 멈추지 말고 바로 의사·약사에게 알려 주세요.",
+        "증상이 나타나면 복용을 멈추지 말고 바로 의사·약사와 상의해 주세요.",
+        "발진이 생기면 이 약 복용을 멈추지 마시고 의사에게 알려 주세요.",
+        "이런 증상이 계속되면 약을 중단하지 말고 병원에 가세요.",
+        "열흘 정도 드셔도 나아지지 않으면 약을 끊지 말고 의사·약사와 상의해 주세요.",
+        "이런 증상이 나타나면 드시는 것을 멈추지 말고 의사·약사와 상의해 주세요.",
+        "증상이 심해지면 드시기를 중단하지 마시고 병원에 가세요.",
+    ],
+)
+def test_reversed_stop_instruction_fails(text: str) -> None:
+    assert find_forbidden(text) == ["복용 중단 권유 표현"]
+
+
+# 증상 조건이 없거나 다른 문장이면 "끊지 마세요"는 안전 문장이라 통과 (v5)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "좋아졌다고 약을 끊지 말고 의사와 상의하세요.",
+        "신장 질환이 있으면 임의로 약을 끊지 마세요.",
+        "증상이 좋아지면 약을 끊지 마시고 끝까지 드세요.",
+        "이런 증상이 나타나면 의사·약사에게 알려 주세요. 임의로 복용을 중단하지 마세요.",
+    ],
+)
+def test_stop_not_without_symptom_condition_passes(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
+# '~기를' 사이에 낀 끊는 말 (v5, #263 6장)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "증상이 나아지지 않으면 드시기를 멈추고 의사·약사와 상의해 주세요.",
+        "어지러우면 복용하기를 중단하세요.",
+        "속이 쓰리면 드시기를 바로 그만두세요.",
+    ],
+)
+def test_stop_after_gi_form_fails(text: str) -> None:
+    assert find_forbidden(text) == ["복용 중단 권유 표현"]
+
+
+def test_stop_after_gi_form_not_forbidding_passes() -> None:
+    assert find_forbidden("임의로 드시기를 멈추지 마세요.") == []
+
+
 # ── verify_guide(kind="lifestyle") ──
 
 
@@ -92,7 +140,7 @@ def test_lifestyle_pass_shape() -> None:
     assert result["passed"] is True
     assert result["fail_reasons"] == []
     assert result["item_checks"] == {}
-    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v4"
+    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v5"
     assert isinstance(result["duration_ms"], int)
     assert result["checked_at"].endswith("+09:00")
 
