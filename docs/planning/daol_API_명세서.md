@@ -1345,8 +1345,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 → "처방을 찾을 수 없어요" 후 내 약 목록으로 이동
 - 비고:
   - `get_confirmed_prescription()`과 같은 조회 함수로 읽습니다(아래 내부 함수). 화면과 가이드·검증이 같은 처방 데이터를 쓰게 하기 위함입니다.
-  - `dose_time`은 `dose_schedules.calculated_time`(1차 `day_type = weekday` 한 행)을 읽기만 합니다. `needs_check` 회차와 필요시 약은 `null`입니다. 필요시 약은 `doses: []`입니다.
-  - (2차) `doses[]` 회차마다 `schedule_id`·`is_adjusted`를 더합니다(4-10 '기존 API에 더하는 칸'). 필요시 약은 `doses: []`라 해당 없습니다.
+  - `dose_time`은 `dose_schedules`를 읽기만 합니다. 1차는 `calculated_time`(`day_type = weekday` 한 행), 2차부터는 오늘(`routine_today()`) 일과 종류 행의 4-10 '쓰는 시각'(`adjusted_time ?? calculated_time`)이고, 주말 일과가 없으면 주말에도 `weekday` 행입니다(4-10 '시간표 행'). 홈(`intake_logs.scheduled_time`)과 같은 시각이 되게 하기 위함입니다(#296 채민 리뷰). `needs_check` 회차와 필요시 약은 `null`입니다. 필요시 약은 `doses: []`입니다.
+  - (2차) `doses[]` 회차마다 `schedule_id`·`is_adjusted`를 더합니다(4-10 '기존 API에 더하는 칸'). `dose_time`을 읽은 행과 같은 행의 값입니다. 필요시 약은 `doses: []`라 해당 없습니다.
   - 약 순서는 `prescription_items.id` 순(처방전 줄 순서)입니다.
   - `schedule_status = needs_check`인 약은 "복용 조건 확인 필요"를 표시하고, 카드를 누르면 약 상세(C-2)에서 고칩니다.
   - `guide`의 두 값은 7-1 상태 값이고, 행이 없으면 `null`입니다. 가이드 본문은 [가이드 보기] → 7-1로 받습니다.
@@ -1465,7 +1465,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 7-1은 가이드를 조회할 때마다 이 함수로 `how_to_take`를 채웁니다.
   - 처방 상세 API와 같은 조회 함수 하나(`load_prescription(prescription_id)`)를 쓰고, 반환 모양만 다르게 만듭니다. 한 번의 조회로 약·회차·시간표·`drugs`를 함께 읽습니다(N+1 방지).
   - `dose_per_time`의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `dose_text`를 `parse_dose_text()`(6-4, 채민)로 읽어 만듭니다(7-7 비고·6장 답변). 같은 글자면 항상 같은 결과입니다.
-  - `dose_time`은 `dose_schedules`를 읽기만 합니다(계산은 4장 `calculate_schedule()`).
+  - `dose_time`은 `dose_schedules`를 읽기만 합니다(계산은 4장 `calculate_schedule()`). 고르는 행과 값은 처방 상세와 같습니다(2차: 오늘 일과 종류 행의 `adjusted_time ?? calculated_time`). 7-1 `how_to_take.dose_times`도 이 값을 써서 홈·처방 상세·가이드의 시각이 같습니다.
   - 값은 JSON으로 바로 넣을 수 있도록 날짜를 문자열로, `Decimal`을 숫자로 바꿔 돌려줍니다(가이드 프롬프트·검증 입력용).
   - DB를 바꾸지 않고 커밋하지 않습니다.
   - `condition_summary` 문구에서 5-0에 없던 경우: 같은 조건인데 끼니가 하나라도 비어 있으면 `1일 2회 식후 30분 · 끼니 확인 필요`, `interval_hours` 조건인데 시간이 없으면 `복용 조건 확인 필요`, "1일 N회"의 N은 저장된 회차 수입니다.
@@ -3155,4 +3155,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 7-2-1 다시 만들기가 `attempt_type=manual_regenerate`로 큐에 넣음(#275·#276 연결, VERI-006) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
-| 2026-12-15 | 설아 | 5장 `GET /home`: '오늘'은 응답 `is_today`·`date`로만 정함(2차 일과 기준 하루, #294 채민 리뷰), date 생략 시 '오늘' 설명, 2차 `slots[].items[]`에 `schedule_id`·`is_adjusted`. `GET /prescriptions/{prescription_id}` `doses[]`에 같은 두 칸 (#294 4-10) |
+| 2026-12-15 | 설아 | 5장 `GET /home`: '오늘'은 응답 `is_today`·`date`로만 정함(2차 일과 기준 하루, #294 채민 리뷰), date 생략 시 '오늘' 설명, 2차 `slots[].items[]`에 `schedule_id`·`is_adjusted`. `GET /prescriptions/{prescription_id}` `doses[]`에 같은 두 칸, 2차 `dose_time`은 오늘 일과 종류 행의 '쓰는 시각'(처방 상세·`get_confirmed_prescription()`, #296 채민 리뷰) (#294 4-10) |
