@@ -8,6 +8,7 @@ import pytest
 from app.core.llm.embedding import EmbeddingFailed
 from app.models.enums import DrugDataSource
 from app.services.guide_evidence import (
+    _source_vectors,
     best_score,
     check_evidence,
     clear_evidence_cache,
@@ -32,6 +33,9 @@ def _drug(no: int, drug_id: int | None, precautions: str = "", side_effects: str
     )
 
 
+SRC10 = [{"drug_id": 10}]
+
+
 def test_source_sentences_splits_lines_and_sentences():
     text = "1) 임부는 복용하지 마십시오. 수유부도 복용하지 마십시오.\n2) 어지러울 수 있습니다\n\n가. 짧음"
 
@@ -54,9 +58,15 @@ def test_evidence_targets_pairs_each_item_with_same_section_source():
     content = {
         "drugs": [
             {
-                "cautions": [{"item_id": "d1-c1", "text": "어지러울 수 있어요.", "check": None}],
+                "cautions": [{"item_id": "d1-c1", "text": "어지러울 수 있어요.", "sources": SRC10, "check": None}],
                 "side_effects": [
-                    {"item_id": "d1-s1", "symptom": "두통", "what_to_do": "쉬어 주세요", "check": None},
+                    {
+                        "item_id": "d1-s1",
+                        "symptom": "두통",
+                        "what_to_do": "쉬어 주세요",
+                        "sources": SRC10,
+                        "check": None,
+                    },
                 ],
                 "see_doctor_if": [],
             },
@@ -92,7 +102,7 @@ def test_evidence_targets_without_source_lines_has_empty_pool():
     content = {
         "drugs": [
             {
-                "cautions": [{"item_id": "d1-c1", "text": "어지러울 수 있어요.", "check": None}],
+                "cautions": [{"item_id": "d1-c1", "text": "어지러울 수 있어요.", "sources": SRC10, "check": None}],
                 "side_effects": [],
                 "see_doctor_if": [],
             }
@@ -225,3 +235,55 @@ async def test_check_evidence_caches_source_sentences_per_drug(embed):
     await check_evidence(_content(), drugs)
 
     assert embed.calls[1] == ["어지러울 수 있어요.", "술은 피해 주세요."]
+
+
+def test_evidence_targets_skips_items_without_sources():
+    """출처 칸이 없는 항목은 대조하지 않습니다(명세 6-6, 2차 '출처 확인됨' 조건과 같음, #283 리뷰)."""
+    drugs = [_drug(1, 10, precautions="어지러울 수 있습니다.")]
+    content = {
+        "drugs": [
+            {
+                "cautions": [{"item_id": "d1-c1", "text": "어지러울 수 있어요.", "check": None}],
+                "side_effects": [],
+                "see_doctor_if": [],
+            }
+        ]
+    }
+
+    assert evidence_targets(content, drugs) == []
+
+
+async def test_check_evidence_sends_batches_concurrently(monkeypatch):
+    """원문 문장이 많아 묶음이 여러 개여도 한꺼번에 보내 5초 안에 끝납니다(#283 리뷰). 차례로 보내면 0.3초라 실패."""
+    clear_evidence_cache()
+    many = "\n".join(f"원문 {i}번." for i in range(250))  # 칸마다 3,000자로 잘리니 짧게
+    fake = FakeEmbed({"어지러울 수 있어요.": SAME, "어지러울 수 있습니다.": SAME}, delay=0.1)
+    monkeypatch.setattr("app.services.guide_evidence.embed_texts", fake)
+    monkeypatch.setattr("app.services.guide_evidence.EVIDENCE_TIMEOUT_SEC", 0.25)
+
+    content = await check_evidence(_content(), [_drug(1, 10, precautions=PRECAUTIONS + "\n" + many)])
+
+    assert _checks(content)[0] == "verified"
+    assert len(fake.calls) == 3
+
+
+def _one_item(drug_id: int) -> dict:
+    item = {
+        "item_id": f"d{drug_id}-c1",
+        "text": "어지러울 수 있어요.",
+        "sources": [{"drug_id": drug_id}],
+        "check": None,
+    }
+    return {"cautions": [item], "side_effects": [], "see_doctor_if": []}
+
+
+async def test_check_evidence_cache_keeps_drugs_in_use(embed, monkeypatch):
+    """캐시 약 수에 상한이 있고, 이번에 쓰는 약은 지워지지 않습니다(#283 리뷰)."""
+    monkeypatch.setattr("app.services.guide_evidence.MAX_CACHED_DRUGS", 2)
+    drug = {k: _drug(k, k * 10, precautions="어지러울 수 있습니다.") for k in (1, 2, 3)}
+    await check_evidence({"drugs": [_one_item(10), _one_item(20)]}, [drug[1], drug[2]])
+
+    content = await check_evidence({"drugs": [_one_item(10), _one_item(30)]}, [drug[1], drug[3]])
+
+    assert [entry["cautions"][0]["check"] for entry in content["drugs"]] == ["verified", "verified"]
+    assert {key[0] for key in _source_vectors} == {10, 30}

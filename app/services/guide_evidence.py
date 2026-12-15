@@ -2,7 +2,7 @@
 
 복약 가이드의 LLM 문장(주의할 점·부작용 증상·병원 갈 증상)을 그 약의 공공데이터 원문 문장과 임베딩 유사도로 대조합니다.
 문장마다 같은 칸 원문 문장 중 가장 높은 코사인 값이 `HIGH` 이상이면 `verified`를 붙입니다. 문장은 지우지 않습니다(12/15 측정 결과, docs/verify_performance.md 7장).
-이 파일의 함수는 DB·임베딩을 부르지 않는 순수 함수입니다(측정 스크립트 scripts/llm/measure_evidence.py와 같이 씀).
+`check_evidence()`만 임베딩을 부르고, 나머지 함수는 DB·임베딩을 부르지 않는 순수 함수입니다(측정 스크립트 scripts/llm/measure_evidence.py와 같이 씀).
 """
 
 from __future__ import annotations
@@ -11,11 +11,12 @@ import asyncio
 import logging
 import math
 import re
-from collections.abc import Iterable
+from array import array
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from app.core.llm.embedding import embed_texts
+from app.core.llm.embedding import BATCH_SIZE, embed_texts
 from app.services.medication_guide import MedicationDrug, build_drug_sources
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def evidence_targets(
     content: dict[str, Any], drugs: list[MedicationDrug], *, skip: Iterable[str] = ()
 ) -> list[EvidenceTarget]:
     """대조할 문장 목록. 공공데이터와 이어지지 않은 약, 규칙 검사에 이미 걸린 항목(`skip`·`check`가 있는 항목),
-    출처가 그 약의 공공데이터가 아닌 항목은 뺍니다(2차 `mark_verified()` 조건과 같음).
+    출처가 그 약의 공공데이터가 아닌 항목은 뺍니다(2차 '출처 확인됨' 조건과 같음).
 
     `content`는 `build_content()`가 `drugs` 순서대로 만든 것이라 같은 순서로 짝짓습니다(`apply_fallbacks()`와 같음).
     """
@@ -76,7 +77,7 @@ def evidence_targets(
                 cited = item.get("sources")
                 if item["item_id"] in skipped or item.get("check") is not None:
                     continue
-                if cited is not None and not (cited and all(c.get("drug_id") == drug.drug_id for c in cited)):
+                if not cited or not all(c.get("drug_id") == drug.drug_id for c in cited):
                     continue
                 targets.append(
                     EvidenceTarget(
@@ -90,18 +91,20 @@ def evidence_targets(
     return targets
 
 
-def _cosine(a: list[float], b: list[float]) -> float:
+def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return sum(x * y for x, y in zip(a, b, strict=True)) / norm if norm else 0.0
 
 
-def best_score(vector: list[float], pool_vectors: list[list[float]]) -> float:
+def best_score(vector: Sequence[float], pool_vectors: Sequence[Sequence[float]]) -> float:
     """원문 문장 중 가장 높은 코사인 값. 원문이 없으면 0.0(근거 없음)."""
     return max((_cosine(vector, other) for other in pool_vectors), default=0.0)
 
 
 # 원문 문장 임베딩 캐시: (drug_id, data_fetched_at) → {문장: 벡터}. 공공데이터를 다시 받으면 data_fetched_at이 바뀌어 새로 잽니다
-_source_vectors: dict[tuple[int, Any], dict[str, list[float]]] = {}
+# 벡터는 array("f")(약 6KB, list[float]의 8분의 1)로, 약 수는 MAX_CACHED_DRUGS까지(가장 오래 안 쓴 약부터 지움, #283 리뷰)
+MAX_CACHED_DRUGS = 200  # 원문 임베딩을 들고 있는 약 수 상한(약 하나 약 0.4MB)
+_source_vectors: dict[tuple[int, Any], dict[str, array]] = {}
 
 
 def clear_evidence_cache() -> None:
@@ -110,8 +113,8 @@ def clear_evidence_cache() -> None:
 
 async def _vectors(
     targets: list[EvidenceTarget],
-) -> tuple[dict[str, list[float]], dict[tuple[int, Any], dict[str, list[float]]]]:
-    """가이드 문장과 캐시에 없는 원문 문장을 한 번에 임베딩합니다."""
+) -> tuple[dict[str, array], dict[tuple[int, Any], dict[str, array]]]:
+    """가이드 문장과 캐시에 없는 원문 문장을 임베딩합니다. 100개 묶음을 한꺼번에 보냅니다(차례로 보내면 약이 많을 때 5초 초과)."""
     missing = {
         (t.source_key, sentence)
         for t in targets
@@ -120,10 +123,16 @@ async def _vectors(
     }
     texts = list(dict.fromkeys(t.text for t in targets))
     sources = sorted({sentence for _, sentence in missing})
-    vectors = await embed_texts(texts + sources)
-    by_text = dict(zip(texts + sources, vectors, strict=True))
+    inputs = texts + sources
+    chunks = [inputs[i : i + BATCH_SIZE] for i in range(0, len(inputs), BATCH_SIZE)]
+    results = await asyncio.gather(*(embed_texts(chunk) for chunk in chunks))
+    by_text = dict(zip(inputs, (array("f", v) for chunk in results for v in chunk), strict=True))
+    for key in {t.source_key for t in targets}:  # 이번에 쓰는 약은 맨 뒤로(지워지지 않게)
+        _source_vectors[key] = _source_vectors.pop(key, {})
     for key, sentence in missing:
-        _source_vectors.setdefault(key, {})[sentence] = by_text[sentence]
+        _source_vectors[key][sentence] = by_text[sentence]
+    while len(_source_vectors) > MAX_CACHED_DRUGS:  # 가장 오래 안 쓴 약부터
+        del _source_vectors[next(iter(_source_vectors))]
     return by_text, _source_vectors
 
 
