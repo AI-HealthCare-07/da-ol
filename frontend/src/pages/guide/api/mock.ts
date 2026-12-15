@@ -19,6 +19,8 @@ import type {
 // - d1-h2: 병원에 가야 할 증상은 원문이 없어 고정 문구로 바뀜 → 본문 없이 '확인이 필요해요'만 보임
 // - d2-s1: 부작용은 원문으로, 대처는 고정 문구로 바뀜
 // - l5: 금기 카드는 빠지지 않고 고정 문장 + check: fallback으로 옴
+// 복약 가이드에서 걸리지 않은 항목은 출처가 모두 그 약의 공공데이터라 check: verified('출처 확인됨', VERI-006 2차, 명세 7-1)로 옵니다.
+// 생활습관 카드는 2차에 verified를 쓰지 않아 null입니다.
 
 const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다.";
 const FALLBACK_SOURCE_TEXT = Array.from({ length: 8 }, (_, i) => `${i + 1}) 가상 주의사항 원문 ${i + 1}번째 줄이에요. 실제로는 공공데이터 원문이 들어가요.`).join("\n");
@@ -37,7 +39,7 @@ function textItems(no: number, kind: "c" | "h", texts: string[], fallbackIds: st
   const items = texts.map((text, i): TextItem => {
     const item_id = `d${no}-${kind}${i + 1}`;
     const fallback = fallbackIds.includes(item_id);
-    return { item_id, text: fallback ? replaced : text, sources: [eDrugSource(no)], check: fallback ? "fallback" : null };
+    return { item_id, text: fallback ? replaced : text, sources: [eDrugSource(no)], check: fallback ? "fallback" : "verified" };
   });
   const firstFallback = items.findIndex((item) => item.check === "fallback");
   return items.filter((item, i) => item.check !== "fallback" || i === firstFallback);
@@ -57,7 +59,7 @@ function sideEffects(
       symptom: fallback ? FALLBACK_SOURCE_TEXT : symptom,
       what_to_do: fallback ? FALLBACK_WHAT_TO_DO : what_to_do,
       sources: [eDrugSource(no)],
-      check: fallback ? "fallback" : null,
+      check: fallback ? "fallback" : "verified",
     };
   });
   const firstFallback = items.findIndex((item) => item.check === "fallback");

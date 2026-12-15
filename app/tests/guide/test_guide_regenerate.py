@@ -16,7 +16,7 @@ from tortoise.contrib.test import TestCase, TruncationTestCase
 from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
-from app.models.enums import FeedbackRating, FeedbackTarget, GuideStatus, GuideType
+from app.models.enums import AttemptType, FeedbackRating, FeedbackTarget, GuideStatus, GuideType
 from app.models.feedbacks import Feedback
 from app.models.guides import Guide
 from app.models.users import HealthProfile, User
@@ -77,8 +77,8 @@ class GuideRegenerateTest(TestCase):
         _, run = await self.regenerate()
 
         assert run.await_count == 2
-        run.assert_any_await(medication.id, use_cache=False)
-        run.assert_any_await(lifestyle.id, use_cache=False)
+        run.assert_any_await(medication.id, use_cache=False, attempt_type=AttemptType.MANUAL_REGENERATE)
+        run.assert_any_await(lifestyle.id, use_cache=False, attempt_type=AttemptType.MANUAL_REGENERATE)
 
     async def test_regenerate_counts_today(self):
         medication = await self.make_guide(GuideType.MEDICATION, GuideStatus.COMPLETED, COMPLETED_CONTENT)
@@ -160,8 +160,8 @@ class GuideRegenerateTest(TestCase):
         assert response.status_code == status.HTTP_202_ACCEPTED
         lifestyle = await Guide.get(prescription_id=self.rx.id, guide_type=GuideType.LIFESTYLE)
         assert response.json()["lifestyle"] == {"guide_id": lifestyle.id, "status": "generating"}
-        run.assert_any_await(medication.id, use_cache=False)
-        run.assert_any_await(lifestyle.id, use_cache=False)
+        run.assert_any_await(medication.id, use_cache=False, attempt_type=AttemptType.MANUAL_REGENERATE)
+        run.assert_any_await(lifestyle.id, use_cache=False, attempt_type=AttemptType.MANUAL_REGENERATE)
 
     async def test_lifestyle_in_progress_is_left_alone(self):
         await self.make_guide(GuideType.MEDICATION, GuideStatus.COMPLETED, COMPLETED_CONTENT)

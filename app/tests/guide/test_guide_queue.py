@@ -11,6 +11,7 @@ import pytest
 from app.core import queue
 from app.core.queue import GUIDE_JOB, enqueue_guide
 from app.core.queue import get_queue as real_get_queue  # conftest가 바꾸기 전 진짜 함수 (연결 재시도 테스트용)
+from app.models.enums import AttemptType
 from app.tests.conftest import FakeQueue
 
 
@@ -18,7 +19,7 @@ from app.tests.conftest import FakeQueue
 async def test_enqueue_guide_puts_job_with_guide_id(fake_queue: FakeQueue) -> None:
     await enqueue_guide(42)
 
-    assert fake_queue.jobs == [(GUIDE_JOB, (42,), {"use_cache": True})]
+    assert fake_queue.jobs == [(GUIDE_JOB, (42,), {"use_cache": True, "attempt_type": "initial"})]
 
 
 @pytest.mark.asyncio
@@ -26,7 +27,7 @@ async def test_enqueue_guide_passes_use_cache(fake_queue: FakeQueue) -> None:
     """2차 '다시 만들기'(GUIDE-005)는 캐시 없이 다시 만듦 (12/11 유정 리뷰)."""
     await enqueue_guide(42, use_cache=False)
 
-    assert fake_queue.jobs == [(GUIDE_JOB, (42,), {"use_cache": False})]
+    assert fake_queue.jobs == [(GUIDE_JOB, (42,), {"use_cache": False, "attempt_type": "initial"})]
 
 
 @pytest.mark.asyncio
@@ -54,7 +55,15 @@ async def test_failed_connection_is_retried_next_time() -> None:
     queue._queue = None
 
     assert connect.await_count == 2
-    assert fake.jobs == [(GUIDE_JOB, (2,), {"use_cache": True})]
+    assert fake.jobs == [(GUIDE_JOB, (2,), {"use_cache": True, "attempt_type": "initial"})]
+
+
+@pytest.mark.asyncio
+async def test_enqueue_guide_passes_attempt_type(fake_queue: FakeQueue) -> None:
+    """7-2 [다시 시도]는 user_retry로 넣어 guide_attempts에 시도 종류가 남음 (VERI-006, 명세 6-5)."""
+    await enqueue_guide(42, attempt_type=AttemptType.USER_RETRY)
+
+    assert fake_queue.jobs == [(GUIDE_JOB, (42,), {"use_cache": True, "attempt_type": "user_retry"})]
 
 
 def test_guide_job_name_matches_worker_function() -> None:

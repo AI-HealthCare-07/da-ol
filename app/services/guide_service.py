@@ -21,15 +21,16 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
-from app.core.llm.prompts import PromptRef
+from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
-from app.models.enums import GuideStatus, GuideType
-from app.models.guides import Guide, PromptVersion
+from app.models.enums import AttemptType, GuideStatus, GuideType
+from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import HealthProfile, User, UserCondition
 from app.services.drug_names import load_drug_names
+from app.services.guide_attempt import record_guide_attempt
 from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
 from app.services.guide_verify import VerifyError, verify_guide
 from app.services.lifestyle_guide import (
@@ -48,6 +49,7 @@ from app.services.medication_guide import (
     MedicationWriter,
     apply_fallbacks,
     build_content,
+    mark_verified,
 )
 
 logger = logging.getLogger(__name__)
@@ -65,6 +67,9 @@ class WrittenGuide:
     prescription: ConfirmedPrescription
     replace: Callable[[dict[str, Any], dict[str, str]], dict[str, Any]]  # 검증에 걸린 항목 대체 함수 (7-1 비고 표)
     user_conditions: list[str] | None = None  # 회원 기저질환 코드 (VERI-004 ⓒ, 생활습관만 사용)
+    mark: Callable[[dict[str, Any]], dict[str, Any]] = (
+        lambda content: content
+    )  # 통과 문장 표시 (복약만 mark_verified, VERI-006)
 
 
 def is_guide_timed_out(status: GuideStatus, updated_at: datetime, now: datetime | None = None) -> bool:
@@ -109,9 +114,14 @@ def _lifestyle_writer() -> LifestyleWriter:
 
 
 async def _prompt_version_id(prompt: PromptRef) -> int | None:
-    """`guides.prompt_version_id`에 저장할 값입니다(평가를 프롬프트 버전별로 집계, 7-B). 등록 전이면 None."""
-    row = await PromptVersion.get_or_none(kind=prompt.kind, version=prompt.version)
-    return row.id if row else None
+    """`guides.prompt_version_id`·`guide_attempts.prompt_version_id`에 저장할 값입니다(평가를 프롬프트 버전별로 집계, 7-B·VERI-006).
+
+    등록 전이면 None. `get_prompt_version_id()`의 캐시를 씁니다.
+    """
+    try:
+        return await get_prompt_version_id(prompt)
+    except PromptNotRegistered:
+        return None
 
 
 async def _change_status(guide_id: int, before: GuideStatus, after: GuideStatus, **values: Any) -> bool:
@@ -170,6 +180,7 @@ async def _write_medication(
         content=content,
         prescription=prescription,
         replace=lambda content, item_checks: apply_fallbacks(content, drugs, item_checks),
+        mark=lambda content: mark_verified(content, drugs),
     )
 
 
@@ -269,12 +280,15 @@ async def _write_lifestyle(guide: Guide, writer: LifestyleWriter | None) -> Writ
 
 def _verify_written(
     guide_id: int, kind: GuideType, written: WrittenGuide, drug_names: frozenset[str]
-) -> tuple[GuideStatus, dict[str, Any] | None]:
+) -> tuple[GuideStatus, dict[str, Any] | None, dict[str, Any] | None, Exception | None]:
     """`verify_guide()` 검증 결과를 바탕으로 저장할 상태와 본문을 결정합니다(명세 7-7 처리 순서 5~6).
 
     - 검증 통과: `completed`
     - 일부 항목 불일치(`item_checks`): 명세 7-1 비고 표 기준으로 대체한 뒤 `completed_with_replacements`
+    - 두 경우 모두 `written.mark()`를 씌웁니다. 복약은 통과한 문장에 `check: "verified"`(`mark_verified()`, VERI-006 2차)
     - 약 단위 실패(`item_id` 누락) 또는 검증 함수 예외: 오류 기록 후 `failed` 처리(`content`는 `NULL`)
+
+    반환: `(상태, 본문, 검증 결과, 예외)`. 검증 결과·예외는 `record_guide_attempt()`(명세 6-5)에 넘깁니다.
     """
     try:
         result = verify_guide(
@@ -287,19 +301,24 @@ def _verify_written(
         )
     except VerifyError as e:
         logger.error("verify_guide error: guide_id=%s error=%s", guide_id, e)
-        return GuideStatus.FAILED, None
+        return GuideStatus.FAILED, None, None, e
     # 약 단위 실패는 코드 틀 오류 (명세 7-7, 숫자 불일치·빠진 약)
     drug_level = sorted({r["type"] for r in result["fail_reasons"] if r["item_id"] is None})
     if drug_level:
         logger.error("guide drug-level check failed: guide_id=%s types=%s", guide_id, drug_level)
-        return GuideStatus.FAILED, None
+        return GuideStatus.FAILED, None, result, None
     if result["item_checks"]:
-        return GuideStatus.COMPLETED_WITH_REPLACEMENTS, written.replace(written.content, result["item_checks"])
-    return GuideStatus.COMPLETED, written.content
+        replaced = written.replace(written.content, result["item_checks"])
+        return GuideStatus.COMPLETED_WITH_REPLACEMENTS, written.mark(replaced), result, None
+    return GuideStatus.COMPLETED, written.mark(written.content), result, None
 
 
 async def run_guide_generation(
-    guide_id: int, writer: MedicationWriter | LifestyleWriter | None = None, *, use_cache: bool = True
+    guide_id: int,
+    writer: MedicationWriter | LifestyleWriter | None = None,
+    *,
+    use_cache: bool = True,
+    attempt_type: AttemptType = AttemptType.INITIAL,
 ) -> None:
     """가이드를 생성합니다. 백그라운드에서 실행되므로 요청(Request)의 DB 세션을 사용하지 않습니다.
 
@@ -309,6 +328,8 @@ async def run_guide_generation(
     - 생활습관 가이드: 확정 처방·건강 프로필 → 카드 선별 → LLM 설명 생성 후 같은 순서로 처리합니다. 고른 줄이 없으면 LLM 없이 `items: []`로 완성합니다.
     - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 유형별 작성기를 사용합니다.
     - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)를 만들면 False로 부릅니다. 생활습관 가이드는 캐시를 쓰지 않습니다.
+    - `attempt_type`: 이번 시도 종류(VERI-006). 첫 생성 `initial`, 7-2 [다시 시도] `user_retry`, 다시 만들기 `manual_regenerate`.
+      상태를 마지막으로 바꾸기 직전에 `record_guide_attempt()`로 `guide_attempts`에 한 줄 남깁니다(명세 6-5, 두 가이드 모두).
     """
     guide = await Guide.get_or_none(id=guide_id)
     # '만드는 중'인 행만 진행 (이미 끝난 가이드를 늦게 실행된 작업이 덮어쓰지 않도록 조치)
@@ -316,8 +337,11 @@ async def run_guide_generation(
         logger.warning("guide not generating, skipped: guide_id=%s", guide_id)
         return
 
+    prompt = LIFESTYLE_PROMPT if guide.guide_type == GuideType.LIFESTYLE else MEDICATION_PROMPT
+    prompt_version_id: int | None = None  # 시도 기록용 (가이드 행의 값은 _write_*가 저장, #264)
     try:
         async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
+            prompt_version_id = await _prompt_version_id(prompt)
             drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
             if guide.guide_type == GuideType.LIFESTYLE:
                 written = await _write_lifestyle(guide, writer)  # type: ignore[arg-type]
@@ -325,14 +349,20 @@ async def run_guide_generation(
                 written = await _write_medication(guide, writer, use_cache=use_cache, drug_names=drug_names)  # type: ignore[arg-type]
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
+        await record_guide_attempt(guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, error=e)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
         return
 
     if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
+    result: dict[str, Any] | None = None
+    error: Exception | None = None
     try:
-        status, checked = _verify_written(guide_id, guide.guide_type, written, drug_names)
+        status, checked, result, error = _verify_written(guide_id, guide.guide_type, written, drug_names)
     except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
         logger.error("guide verify step failed: guide_id=%s error=%s", guide_id, type(e).__name__)
-        status, checked = GuideStatus.FAILED, None
+        status, checked, error = GuideStatus.FAILED, None, e
+    await record_guide_attempt(
+        guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, result=result, error=error
+    )
     await _change_status(guide_id, GuideStatus.VERIFYING, status, content=checked)

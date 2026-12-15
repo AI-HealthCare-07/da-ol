@@ -175,6 +175,16 @@ class GuideStatus(StrEnum):
     FAILED = "failed"  # 생성·검증 실패 또는 30초 초과 → 기본 약 정보 + [다시 시도]
 
 
+class AttemptType(StrEnum):
+    """[2차] 가이드 시도 종류 (guide_attempts, VERI-006, 명세 6-5)."""
+
+    INITIAL = "initial"  # 처방 확정 뒤 첫 생성
+    AUTO_REGENERATE = "auto_regenerate"  # 검증 실패 재생성 (VERI-005 2차, 아직 안 씀)
+    ERROR_RETRY = "error_retry"  # LLM 오류 재시도 (VERI-005 2차, 아직 안 씀)
+    MANUAL_REGENERATE = "manual_regenerate"  # '다시 만들기' (GUIDE-005)
+    USER_RETRY = "user_retry"  # 실패 화면 [다시 시도] (7-2)
+
+
 class ChatRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
