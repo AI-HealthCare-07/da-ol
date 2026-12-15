@@ -1395,7 +1395,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
 - 관련 요구사항: REQ-MED-005, REQ-MED-008, REQ-MED-009, REQ-MED-016, REQ-MED-017
 - 관련 화면: A-2 홈(상단 요약, 요일 미니 약통, 원형 약통, 화분, 체크리스트, 필요할 때 복용, 기본 일과 배너, 가이드 안내, 빈 상태)
 - 관련 테이블: `intake_logs`, `daily_flowers`, `prescription_items`, `dose_conditions`, `dose_schedules`, `drugs`, `prescriptions`, `guides`
-- Path / Query: Query `date`(`YYYY-MM-DD`, 생략하면 오늘(KST)). 조회는 오늘−6일 ~ 오늘, 체크·취소는 오늘−3일 ~ 오늘(4장 `GET /intakes`와 같음)
+- Path / Query: Query `date`(`YYYY-MM-DD`, 생략하면 오늘. 1차는 KST 날짜, 2차부터는 일과 기준 `routine_today()`, 4-10). 조회는 오늘−6일 ~ 오늘, 체크·취소는 오늘−3일 ~ 오늘(4장 `GET /intakes`와 같음)
 - Request Body: 없음
 - Response Body (200): 2026-11-20 18:00에 오늘을 조회한 예시입니다.
 
@@ -1508,6 +1508,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다.
   - `generating_guides`: 복약·생활습관 가이드 중 하나라도 `generating`·`verifying`인 처방입니다(7-1 상태 값). 있으면 맨 위에 "약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요"를 띄우고, 누르면 D-2로 갑니다. 홈은 이 값 때문에 다시 부르지 않습니다(진행 상황은 D-2가 7-1로 확인). 7-1의 30초 규칙에 따라 오래된 `generating`은 이 목록에서 뺍니다.
   - 기본 일과 배너(`uses_default_routine: true`)는 1차에 항상 보입니다(REQ-USER-013은 2차).
+  - 홈 화면의 '오늘'은 서버 응답의 `is_today`·`date`로만 정합니다. 2차부터 하루는 일과 기준(4-10, `routine_today()`)이라 기기의 KST 날짜와 다를 수 있습니다(#294, 채민 리뷰). 화면을 켜 둔 동안 날짜가 바뀌었는지는 `date` 없이 이 API를 다시 불러 `date`로 비교합니다(5분마다, 화면으로 돌아올 때).
+  - (2차) `slots[].items[]`에 `schedule_id`(그날 일과 종류의 `dose_schedules.id`, 직접 조정 `PATCH /dose-schedules/{schedule_id}`에 씀)와 `is_adjusted`(`adjusted_time`이 있으면 `true`)를 더합니다. 회차 시각은 `intake_logs.scheduled_time` 그대로이고 `calculated_time`은 넣지 않습니다(4-10 '기존 API에 더하는 칸', 12/15 설아).
 
 ### [GET] /api/v1/prescriptions
 - 설명: 내 약 목록입니다. 처방 묶음마다 약 카드를 함께 돌려줍니다.
@@ -1634,7 +1636,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
 - 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 → "처방을 찾을 수 없어요" 후 내 약 목록으로 이동
 - 비고:
   - `get_confirmed_prescription()`과 같은 조회 함수로 읽습니다(아래 내부 함수). 화면과 가이드·검증이 같은 처방 데이터를 쓰게 하기 위함입니다.
-  - `dose_time`은 `dose_schedules.calculated_time`(1차 `day_type = weekday` 한 행)을 읽기만 합니다. `needs_check` 회차와 필요시 약은 `null`입니다. 필요시 약은 `doses: []`입니다.
+  - `dose_time`은 `dose_schedules`를 읽기만 합니다. 1차는 `calculated_time`(`day_type = weekday` 한 행), 2차부터는 오늘(`routine_today()`) 일과 종류 행의 4-10 '쓰는 시각'(`adjusted_time ?? calculated_time`)이고, 주말 일과가 없으면 주말에도 `weekday` 행입니다(4-10 '시간표 행'). 홈(`intake_logs.scheduled_time`)과 같은 시각이 되게 하기 위함입니다(#296 채민 리뷰). `needs_check` 회차와 필요시 약은 `null`입니다. 필요시 약은 `doses: []`입니다.
+  - (2차) `doses[]` 회차마다 `schedule_id`·`is_adjusted`를 더합니다(4-10 '기존 API에 더하는 칸'). `dose_time`을 읽은 행과 같은 행의 값입니다. 필요시 약은 `doses: []`라 해당 없습니다.
   - 약 순서는 `prescription_items.id` 순(처방전 줄 순서)입니다.
   - `schedule_status = needs_check`인 약은 "복용 조건 확인 필요"를 표시하고, 카드를 누르면 약 상세(C-2)에서 고칩니다.
   - `guide`의 두 값은 7-1 상태 값이고, 행이 없으면 `null`입니다. 가이드 본문은 [가이드 보기] → 7-1로 받습니다.
@@ -1753,7 +1756,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 7-1은 가이드를 조회할 때마다 이 함수로 `how_to_take`를 채웁니다.
   - 처방 상세 API와 같은 조회 함수 하나(`load_prescription(prescription_id)`)를 쓰고, 반환 모양만 다르게 만듭니다. 한 번의 조회로 약·회차·시간표·`drugs`를 함께 읽습니다(N+1 방지).
   - `dose_per_time`의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `dose_text`를 `parse_dose_text()`(6-4, 채민)로 읽어 만듭니다(7-7 비고·6장 답변). 같은 글자면 항상 같은 결과입니다.
-  - `dose_time`은 `dose_schedules`를 읽기만 합니다(계산은 4장 `calculate_schedule()`).
+  - `dose_time`은 `dose_schedules`를 읽기만 합니다(계산은 4장 `calculate_schedule()`). 고르는 행과 값은 처방 상세와 같습니다(2차: 오늘 일과 종류 행의 `adjusted_time ?? calculated_time`). 7-1 `how_to_take.dose_times`도 이 값을 써서 홈·처방 상세·가이드의 시각이 같습니다.
   - 값은 JSON으로 바로 넣을 수 있도록 날짜를 문자열로, `Decimal`을 숫자로 바꿔 돌려줍니다(가이드 프롬프트·검증 입력용).
   - DB를 바꾸지 않고 커밋하지 않습니다.
   - `condition_summary` 문구에서 5-0에 없던 경우: 같은 조건인데 끼니가 하나라도 비어 있으면 `1일 2회 식후 30분 · 끼니 확인 필요`, `interval_hours` 조건인데 시간이 없으면 `복용 조건 확인 필요`, "1일 N회"의 N은 저장된 회차 수입니다.
@@ -3580,6 +3583,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
 | 2026-12-15 | 채민 | 6-6 `check_evidence()` 추가(REQ-VERI-003 3차, #283 리뷰로 `mark_verified()` 삭제): 임베딩 유사도 0.75 이상인 복약 문장에만 `verified`, 문장 제거·`needs_check` 없음(측정 `docs/verify_performance.md` 7장). 7-1 `check` 비고·7-7 처리 순서 6에 3차 줄, 6장 비고·6-5 `prompt_version_id` 비고 정리 |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
+| 2026-12-15 | 설아 | 5장 `GET /home`: '오늘'은 응답 `is_today`·`date`로만 정함(2차 일과 기준 하루, #294 채민 리뷰), date 생략 시 '오늘' 설명, 2차 `slots[].items[]`에 `schedule_id`·`is_adjusted`. `GET /prescriptions/{prescription_id}` `doses[]`에 같은 두 칸, 2차 `dose_time`은 오늘 일과 종류 행의 '쓰는 시각'(처방 상세·`get_confirmed_prescription()`, #296 채민 리뷰) (#294 4-10) |
 | 2026-12-15 | 민정 | 4-10 2차 생활 일과·시간표 추가(REQ-USER-013·MED-011·MED-010): `GET·PUT /users/me/daily-routines`, `POST /users/me/daily-routines/preview`(변경 전후 팝업), `PATCH /dose-schedules/{schedule_id}`(직접 조정, 경고 `after_meal_moved_before`·`before_meal_moved_after`·`order_changed`), `[내부] routine_today()`. 공통 규칙: 요일별 일과는 12/18 뒤, 주말 → 평일 → 기본값(주말 일과 없으면 `weekend` 행 없음), 하루 = 기상 ~ 다음 기상 전(기본 일과도 00:00~07:00은 어제), 복용 기록 시각 = 조정 ?? 계산, '먹지 않음' 끼니는 `meal_skipped`. 4-9 25~33 (12/15 설아·재경 디코 답 반영) |
 | 2026-12-15 | 민정 | 4-11 처방 수정·삭제 추가(REQ-MED-004): `PATCH /prescriptions/{prescription_id}`(처방 정보·1회 용량 문구·복용 일수만, 처방일을 고쳐도 `start_date` 그대로, 지금 이후 `pending`만 다시 만듦, 용량·일수가 바뀌면 가이드 `is_outdated`), `DELETE /prescriptions/{prescription_id}`(지우기 전 미확인 자동 질문 삭제, CASCADE로 기록·가이드 삭제, 오늘 꽃만 다시 판정, 데모 회원 403). 4-10 '먹지 않음' 회차만 기록에서 빼기, 4-9 32~35 (12/15 설아 디코 답). 4-9 27 경고 기준 확정(12/15 유정 동의) |
 | 2026-12-15 | 유정 | 7-6 ④ 근거 검색: 약 정보는 `drugs`, 생활 지침은 `search_chunks()`로 질문과 가까운 `rag_chunks` 조각 5개(코사인 거리, `langchain-postgres` 대신 SQL 직접 조회, `source_type = guideline`, 질문은 `mask_text()` 후 임베딩, `llm_call_logs` `purpose = embed` 기록, #262 리뷰). `sources` 생활 지침 근거 `rag_document_id`를 1차로, 관련 테이블에 `rag_chunks` 추가. 7-7 1차 가이드는 근거 검색 미사용으로 수정 |
