@@ -210,6 +210,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
+| 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `start_guide_generation()` | 처방 확정 후 가이드 생성 시작(비동기) | GUIDE-001·002 | - | 유정 | 리뷰 요청 |
 | 내부 | - | `get_confirmed_prescription()` | 확정 처방 + 회차별 복용 조건 조회 | OCR-004, MED-008 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `create_prescription()` | 처방 저장 → 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작(OCR 확정·직접 입력 공용) | OCR-004, MED-001·009 | - | 민정 | 리뷰 요청 |
@@ -2153,7 +2154,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 1차는 다시 쓰기가 없어서(1차 축소안) 검사는 가이드마다 한 번뿐이고, 틀린 문장에는 항상 `fallback`을 표시합니다. 그래서 `attempt_no`·`is_last_attempt` 입력은 두지 않습니다. 7-7 검증 호출에서도 두 인자를 빼 주세요 → 유정님 확인. 다시 쓰기는 2차에 `attempt_no`와 함께 추가합니다.
   - 약 단위 실패(`value_mismatch`·`text_number_mismatch`·`missing_value`·`missing_drug`)는 코드 틀 때문에 생기지 않아야 합니다. 생기면 7-7 합의대로 코드 오류로 기록하고 그 가이드를 `failed`로 처리합니다. 그래서 약 단위 대체 칸(`fallback_drug_ids`)은 두지 않습니다.
   - 문장을 무엇으로 바꾸는지는 7-1 비고 표를 따릅니다. 검증 함수는 표시만 하고 글은 바꾸지 않습니다.
-  - `item_checks`에는 2차에도 틀린 문장(`fallback`)만 담습니다. '출처 확인됨'(`check: "verified"`, VERI-006)은 이 함수가 아니라 7-7이 검증 뒤 `mark_verified()`로 붙입니다(기준은 7-1 `check` 비고). `item_checks`에 통과 문장을 섞으면 7-7의 상태 판정(`completed` / `completed_with_replacements`)과 문장 바꾸기가 틀어지기 때문입니다.
+  - `item_checks`에는 2차에도 틀린 문장(`fallback`)만 담습니다. '출처 확인됨'(`check: "verified"`, VERI-006)은 이 함수가 아니라 7-7이 검증 뒤 `mark_verified()`로 붙입니다(기준은 7-1 `check` 비고). 3차부터는 `check_evidence()`(6-6)가 붙이고, 이 함수는 근거 대조를 하지 않습니다. `item_checks`에 통과 문장을 섞으면 7-7의 상태 판정(`completed` / `completed_with_replacements`)과 문장 바꾸기가 틀어지기 때문입니다.
   - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 3차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
   - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 검사 시간·실패 종류·프롬프트 버전(`guide_medication_v1` / `guide_lifestyle_v1`)을 서버 로그에 남깁니다.
@@ -2216,7 +2217,31 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
   - 줄을 남기지 않는 경우: `verifying`으로 바꾸지 못함(7-1 조회가 먼저 `failed`로 바꿈), 7-1 조회 때 30초 초과로 `failed` 처리.
 - 에러: 저장이 실패해도(DB 오류) 예외를 던지지 않고 서버 로그만 남깁니다. 가이드 상태 저장을 막지 않기 위함입니다.
-- 비고: 같은 시도에서 `guides.prompt_version_id`도 같은 값으로 채웁니다(지금은 늘 `NULL`이라 7-B 평가 저장에서 버전을 알 수 없음).
+- 비고: `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
+
+### 6-6. [내부] check_evidence() (3차)
+
+- 관련 요구사항: REQ-VERI-003 (3차). 담당: 채민. `app/services/guide_evidence.py`
+- 호출하는 곳: 7-7 `run_guide_generation()`(유정)이 복약 가이드 상태가 `completed`·`completed_with_replacements`일 때 저장 직전에 한 번(`WrittenGuide.mark`). 생활습관 가이드는 부르지 않습니다.
+- 하는 일: 복약 가이드의 LLM 문장을 그 약의 공공데이터 원문 문장과 임베딩 유사도로 대조해, 같은 칸 원문 문장 중 최고 코사인 값이 `HIGH`(0.75) 이상이면 `check: "verified"`를 붙입니다. 그 밖의 문장은 표시하지 않고, **문장을 지우거나 바꾸지 않습니다.**
+
+  ```python
+  async def check_evidence(content: dict, drugs: list[MedicationDrug]) -> dict:  # 표시를 붙인 content
+  ```
+
+  | 가이드 칸 | 대조할 문장 | 원문 (`build_drug_sources()` 칸을 문장으로 나눈 것) |
+  | --- | --- | --- |
+  | `cautions` | `text` | 주의사항 |
+  | `side_effects` | `symptom` | 부작용 |
+  | `see_doctor_if` | `text` | 병원 갈 증상 줄 |
+
+  - 부작용 `what_to_do`는 원문에 없는 대처 안내라 대조하지 않습니다(VERI-004 금지 표현 검사로만 봄).
+  - 건너뛰는 항목: `check`가 이미 있는 항목(`fallback`), 공공데이터와 이어지지 않은 약(`drug_id` 없음), 출처 `drug_id`가 그 약이 아닌 항목(2차 `mark_verified()` 조건과 같음).
+- 기준값: 0.75. 공용 테스트 처방 12건에서 근거 없는 예(같은 약 다른 칸 원문)의 최고 점수가 0.718이라 그 위로 잡았습니다. 생성 문장 213개 중 14개(6.6%)가 `verified`가 됩니다. 근거 있는 문장도 점수가 낮게 나오는 경우가 많아(물집·흑변 경고 0.30대) 낮은 점수로 지우거나 '확인 필요'를 붙이지 않습니다(12/15 채민 결정, `docs/verify_performance.md` 7장).
+- 시간: 문장·원문 문장을 한 번에 모아 임베딩하고, 원문 문장 임베딩은 `(drug_id, data_fetched_at)`로 메모리에 둡니다. 전체를 5초로 제한합니다(NFR-014).
+- 에러: 임베딩 실패·키 없음·5초 초과면 예외를 던지지 않고 표시 없이 그대로 돌려줍니다(가이드를 `failed`로 만들지 않음, 확인하지 않은 문장에 '출처 확인됨'을 붙이지 않음). 로그는 예외 종류만 남깁니다.
+- 개인정보: OpenAI로 보내는 것은 LLM이 쓴 가이드 문장과 공공데이터 원문뿐이고 회원 정보가 없어 마스킹 대상이 아닙니다. 임베딩 호출은 LLM 사용 기록(`llm_call_logs`)에 남지 않습니다.
+- `guide_attempts`·가이드 상태는 바꾸지 않습니다(표시만 정함).
 
 <!-- 채민 END -->
 
@@ -2405,7 +2430,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `side_effects[].symptom`은 대처(`what_to_do`)가 같은 증상을 쉼표로 묶어 한 항목에 쓸 수 있습니다(예: "어지러움, 두통"). 화면은 받은 그대로 한 줄로 보여 줍니다(12/03 설아님 #171리뷰 결정).
   - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. 2차(VERI-006)부터 `verified`('출처 확인됨')를 더합니다.
     - `verified` 기준: 복약 가이드의 `cautions`·`side_effects`·`see_doctor_if` 항목 중 `fallback`이 아니고, `sources`가 비어 있지 않고, 모든 출처의 `drug_id`가 그 약의 `drug_id`인 항목. 7-7이 검증 뒤 `mark_verified()`(`app/services/medication_guide.py`)로 붙여 저장합니다. 화면은 그 문장 옆에 '출처 확인됨'을 표시합니다.
-    - 생활습관 카드는 2차에 `verified`를 쓰지 않습니다(`null` 또는 `fallback`). 문장별 원문 근거 대조와 '확인 필요'(`needs_check`)는 VERI-003(3차)입니다.
+    - 3차(VERI-003): 위 조건에 더해 그 문장과 같은 칸 공공데이터 원문 문장의 임베딩 유사도가 0.75 이상이어야 `verified`입니다(`check_evidence()`, 6-6). 그래서 '출처 확인됨'이 2차보다 훨씬 적게 붙습니다(측정 6.6%). 대조를 못 하면(임베딩 오류·5초 초과) 표시가 없습니다.
+    - 생활습관 카드는 2차에 `verified`를 쓰지 않습니다(`null` 또는 `fallback`). 3차 근거 대조(VERI-003)도 복약 가이드만 합니다. '확인 필요'(`needs_check`)는 측정 결과 근거 있는 문장에도 많이 붙게 되어 쓰지 않습니다(12/15, 6-6).
   - `fallback` 항목은 표시만 하지 않고 **문장을 바꿔서** 내려줍니다. 금지 표현이 나온 문장이 그대로 보이지 않게 하기 위함입니다.
 
     | 칸 | 바꿀 문장 |
@@ -2661,6 +2687,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 2차(VERI-006): 6번 상태를 저장할 때 `completed`·`completed_with_replacements`면 `WrittenGuide.mark()`를 씌웁니다. 복약 가이드는 `mark_verified()`로 통과 문장에 `check: "verified"`를 붙이고(7-1 비고 기준), 생활습관 가이드는 그대로 둡니다. 그리고 상태를 바꾸기 직전에 `record_guide_attempt()`(6-5)로 이번 시도를 `guide_attempts`에 한 줄 남깁니다(두 가이드 모두). 생성 단계 예외로 `failed`가 될 때도 남깁니다(경로별 줄은 6-5 표).
     - 시도 종류는 `run_guide_generation(guide_id, attempt_type=...)`로 받습니다. 첫 생성 `initial`(기본값), 7-2 [다시 시도] `user_retry`, GUIDE-005 다시 만들기 `manual_regenerate`.
     - 시도 기록의 `prompt_version_id`는 가이드 종류에 맞는 프롬프트(`MEDICATION_PROMPT`·`LIFESTYLE_PROMPT`)의 버전입니다. 등록 안 된 프롬프트면 `NULL`. `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
+  - 3차(VERI-003): 복약 가이드의 `WrittenGuide.mark()`는 `mark_verified()` 대신 `check_evidence()`(6-6, 비동기)입니다. 실패해도 상태는 그대로이고 표시만 없습니다.
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`(회원 기저질환 코드)를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
     - 두 가이드 모두 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 30초 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
@@ -3149,3 +3176,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-14 | 채민 | 7-1 `check`에 2차 `verified`('출처 확인됨') 기준과 예시, 7-2 [다시 시도]가 `attempt_type="user_retry"`를 넘김, 7-7 관련 테이블에 `guide_attempts`와 처리 순서 6에 `mark_verified()`·`record_guide_attempt()`·`guides.prompt_version_id` 채우기(REQ-VERI-006 2차. 유정 담당 구역이라 PR에서 확인 요청) |
 | 2026-12-15 | 채민 | #264 머지에 맞춰 VERI-006 정리(#276 리뷰): 6-5 생활습관 시도도 `guide_attempts`에 남김("줄을 남기지 않는 경우"에서 뺌), 시도 기록의 프롬프트 버전은 가이드 종류별. 7-7 처리 순서 6에 `WrittenGuide.mark()`(복약만 `mark_verified()`), `guides.prompt_version_id`는 `_write_*`가 저장 |
 | 2026-12-15 | 채민 | 7-2-1 다시 만들기가 `attempt_type=manual_regenerate`로 큐에 넣음(#275·#276 연결, VERI-006) |
+| 2026-12-15 | 채민 | 6-6 `check_evidence()` 추가(REQ-VERI-003 3차): 임베딩 유사도 0.75 이상인 복약 문장에만 `verified`, 문장 제거·`needs_check` 없음(측정 `docs/verify_performance.md` 7장). 7-1 `check` 비고·7-7 처리 순서 6에 3차 줄, 6장 비고·6-5 `prompt_version_id` 비고 정리 |
