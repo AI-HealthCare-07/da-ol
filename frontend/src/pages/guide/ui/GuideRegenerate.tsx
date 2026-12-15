@@ -72,7 +72,7 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-xl font-bold">가이드를 새로 만들까요?</h2>
-            <p className="mt-2 text-ink-sub">지금 내용은 새 가이드로 바뀌어요</p>
+            <p className="mt-2 text-ink-sub">복약·생활습관 가이드를 모두 새로 만들어요</p>
             <p className="mt-1 text-ink-sub">오늘 {regenLeft}번 더 할 수 있어요</p>
             <div className="mt-5 grid grid-cols-2 gap-2">
               <button
