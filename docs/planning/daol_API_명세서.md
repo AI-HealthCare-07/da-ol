@@ -209,6 +209,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 챗봇 | POST | `/chat/sessions` | 채팅창을 열 때 새 대화 만들기 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
+| 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `start_guide_generation()` | 처방 확정 후 가이드 생성 시작(비동기) | GUIDE-001·002 | - | 유정 | 리뷰 요청 |
 | 내부 | - | `get_confirmed_prescription()` | 확정 처방 + 회차별 복용 조건 조회 | OCR-004, MED-008 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `create_prescription()` | 처방 저장 → 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작(OCR 확정·직접 입력 공용) | OCR-004, MED-001·009 | - | 민정 | 리뷰 요청 |
@@ -489,7 +490,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 비고:
   - ERD에서 암호화 칸은 `health_profiles.allergies`와 `user_conditions.condition_text`입니다(AES-256, REQ-NFR-004). 키·몸무게 등 숫자 칸은 평문입니다.
   - `health_profiles` upsert와 `user_conditions` 삭제 후 다시 넣기를 한 트랜잭션으로 처리합니다.
-  - 이미 만든 가이드는 다시 만들지 않고, 다음에 만드는 가이드부터 반영됩니다(재생성은 REQ-GUIDE-005, 2차) → 유정님 확인
+  - 이미 만든 가이드는 자동으로 다시 만들지 않습니다. 회원이 [가이드 다시 만들기](7-2-1)를 누르면 반영됩니다(12/14 #275 리뷰)
 
 ### [GET] /api/v1/intakes?date=
 - 설명: 하루치 복용 기록을 복용 시각 순으로 돌려줍니다. 홈 아래 체크리스트 목록과 지난 날짜 확인·수정에 씁니다.
@@ -2080,7 +2081,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 인증: 해당 없음(서버 안에서 호출)
 - 관련 요구사항: REQ-VERI-001, REQ-VERI-002, REQ-VERI-003(1차 최소 범위), REQ-VERI-004, REQ-VERI-005
 - 관련 화면: D-2 가이드 보기('확인 필요' 표시)
-- 관련 테이블: `drugs`(공공데이터 여부 조회, 제품명 사전은 6-4 `load_drug_names()`가 한 번 읽어 메모리에 둡니다). 검증 결과 저장(`guide_attempts`)은 2차이며, 1차는 서버 로그에만 남깁니다
+- 관련 테이블: `drugs`(공공데이터 여부 조회, 제품명 사전은 6-4 `load_drug_names()`가 한 번 읽어 메모리에 둡니다). 이 함수는 DB에 쓰지 않습니다. 검증 결과는 2차부터 `run_guide_generation()`이 `record_guide_attempt()`(6-5)로 `guide_attempts`에 남깁니다(VERI-006). 1차는 서버 로그에만 남겼습니다
 - 호출하는 곳: 7-7 `run_guide_generation(guide_id)`의 5단계(`status = verifying`). 복약·생활습관 가이드마다 한 번씩 부릅니다. `drug_names`에는 6-4 `load_drug_names()` 반환값을 넘깁니다 → 유정님 확인
 - 입력:
 
@@ -2152,6 +2153,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 1차는 다시 쓰기가 없어서(1차 축소안) 검사는 가이드마다 한 번뿐이고, 틀린 문장에는 항상 `fallback`을 표시합니다. 그래서 `attempt_no`·`is_last_attempt` 입력은 두지 않습니다. 7-7 검증 호출에서도 두 인자를 빼 주세요 → 유정님 확인. 다시 쓰기는 2차에 `attempt_no`와 함께 추가합니다.
   - 약 단위 실패(`value_mismatch`·`text_number_mismatch`·`missing_value`·`missing_drug`)는 코드 틀 때문에 생기지 않아야 합니다. 생기면 7-7 합의대로 코드 오류로 기록하고 그 가이드를 `failed`로 처리합니다. 그래서 약 단위 대체 칸(`fallback_drug_ids`)은 두지 않습니다.
   - 문장을 무엇으로 바꾸는지는 7-1 비고 표를 따릅니다. 검증 함수는 표시만 하고 글은 바꾸지 않습니다.
+  - `item_checks`에는 2차에도 틀린 문장(`fallback`)만 담습니다. '출처 확인됨'(`check: "verified"`, VERI-006)은 이 함수가 아니라 7-7이 검증 뒤 `mark_verified()`로 붙입니다(기준은 7-1 `check` 비고). `item_checks`에 통과 문장을 섞으면 7-7의 상태 판정(`completed` / `completed_with_replacements`)과 문장 바꾸기가 틀어지기 때문입니다.
   - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 3차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
   - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 검사 시간·실패 종류·프롬프트 버전(`guide_medication_v1` / `guide_lifestyle_v1`)을 서버 로그에 남깁니다.
@@ -2172,6 +2174,49 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | `has_non_oral_hint_word(name)` | 7-1 가이드 문장 `build_easy_text()`(유정) | `"가상 크림"` → `true`, `"다올정 10mg"` → `false` | 확실한 말 10개에 먹는 약 이름에도 드물게 나오는 말 7개(외용·크림·로션·플라스타·흡입·정주·의료용)를 더한 `NOT_ORAL_NAME_HINT`로 봅니다. 공백·탭을 빼고 비교하되, `정주`만 원래 이름으로 봅니다("가상정 주1회" 같은 주 1회 약이 걸리지 않게, #236 리뷰). 막지는 않고, 있으면 "드세요" 대신 "사용하세요"로 씁니다 |
 | `check_full(answer, *, question, current_drugs, user_conditions=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v4"}` | VERI-004 ⓐⓑⓒ 검사. 상표명 사전(`drug_names`)은 아직 넘기지 않습니다(챗봇 답변 검사는 2차 VERI-007). 질문에 나온 약은 처방에 없어도 실패로 보지 않습니다. 결과는 **기록만** 하고 화면에는 보내지 않습니다(정정 안내는 2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v4"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 정정 안내(VERI-007)를 넣는 2차에 다시 정합니다. 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
 | `load_drug_names()` | 7-7 `run_guide_generation()`(유정)이 `verify_guide()`를 부르기 전 | 없음 → `frozenset[str]`(drugs 제품명 줄기, 예: `"타이레놀"`, `"게보린"`) | `async`. 처음 부를 때 `drugs.item_name_norm`을 한 번 읽어 서버 메모리에 두고, 다음부터는 그 값을 돌려줍니다. drugs는 사전 적재라 서버가 떠 있는 동안 바뀌지 않습니다. `app/services/drug_names.py` |
+
+### 6-5. [내부] record_guide_attempt() (2차)
+- 설명: 가이드를 한 번 만들 때마다(시도 1회) 검증 결과를 `guide_attempts`에 한 줄 남깁니다. 프롬프트 버전별 통과율·실패 종류·검증 시간(NFR-014)을 보기 위함이고, 화면에는 보이지 않습니다.
+- 관련 요구사항: REQ-VERI-006 (VERI-003 3차가 문장별 근거 결과를 이 줄에 더함)
+- 관련 테이블: `guide_attempts`, `guides.prompt_version_id`
+- 호출하는 곳: 7-7 `run_guide_generation()`(유정)이 가이드의 상태를 마지막으로 바꾸기 직전에 한 번(복약·생활습관 모두). `app/services/guide_attempt.py`
+- 입력:
+
+  ```python
+  async def record_guide_attempt(
+      guide_id: int,
+      *,
+      attempt_type: AttemptType,                # initial / user_retry / manual_regenerate (auto_regenerate·error_retry는 VERI-005 2차)
+      prompt_version_id: int | None,            # 가이드 종류에 맞는 프롬프트(MEDICATION_PROMPT·LIFESTYLE_PROMPT) 버전. 등록 안 됐으면 None
+      result: dict | None = None,               # verify_guide() 반환값. 검증까지 못 갔으면 None
+      error: BaseException | None = None,       # 검증 전·검증 중 예외. 종류 이름만 저장
+  ) -> None: ...
+  ```
+- 저장하는 칸:
+
+  | 칸 | 값 |
+  | --- | --- |
+  | `attempt_no` | 그 가이드의 마지막 번호 + 1 (첫 시도 1). 한 가이드는 상태 전환(조건부 UPDATE) 때문에 한 작업만 돌아서 번호가 겹치지 않으므로 unique는 두지 않습니다 |
+  | `attempt_type` | 입력값. 첫 생성 `initial`, 7-2 [다시 시도] `user_retry`, GUIDE-005 다시 만들기 `manual_regenerate`. 큐(`enqueue_guide`)·워커(`generate_guide`)가 그대로 넘깁니다 |
+  | `verify_passed` | `result["passed"]`. 검증까지 못 갔으면 `NULL` |
+  | `failure_reasons` | `result["fail_reasons"]`에서 `{type, prescription_item_id, item_id, detail}`만. `unknown_drug`의 `detail`(LLM이 쓴 약 이름)은 `null`로 바꿉니다. 문장 원문과 약 이름은 저장하지 않습니다 |
+  | `error_message` | 예외 종류 이름만(예: `LlmCallFailed`, `TimeoutError`, `VerifyError`). 메시지 본문은 넣지 않습니다 |
+  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음) |
+  | `verify_ms` | `result["duration_ms"]` |
+
+- 경로별로 남는 줄:
+
+  | 경로 | `verify_passed` | `failure_reasons` | `error_message` |
+  | --- | --- | --- | --- |
+  | 검증 통과 / 일부 문장 대체 | `true` / `false` | `[]` / 실패 문장들 | `null` |
+  | 약 단위 실패(`item_id: null`) → `failed` | `false` | 약 단위 실패들 | `null` |
+  | 생성 단계 예외(LLM 오류·30초 초과·처방 없음·API 키 없음·상표명 사전 DB 오류) → `failed` | `null` | `null` | 예외 종류 |
+  | `VerifyError`·문장 대체 중 예외 → `failed` | `null` | `null` | 예외 종류 |
+  | 캐시 적중 | 위와 같음 | 7-7 5단계 검증 결과만. 캐시를 고를 때 미리 하는 검증(`_reuse_cached()`)은 남기지 않음 | 위와 같음 |
+
+  - 줄을 남기지 않는 경우: `verifying`으로 바꾸지 못함(7-1 조회가 먼저 `failed`로 바꿈), 7-1 조회 때 30초 초과로 `failed` 처리.
+- 에러: 저장이 실패해도(DB 오류) 예외를 던지지 않고 서버 로그만 남깁니다. 가이드 상태 저장을 막지 않기 위함입니다.
+- 비고: 같은 시도에서 `guides.prompt_version_id`도 같은 값으로 채웁니다(지금은 늘 `NULL`이라 7-B 평가 저장에서 버전을 알 수 없음).
 
 <!-- 채민 END -->
 
@@ -2224,6 +2269,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
       "guide_id": 9001,
       "status": "completed_with_replacements",
       "created_at": "2026-11-20T09:01:10+09:00",
+      "regen_left": 3,
       "content": {
         "drugs": [
           {
@@ -2239,10 +2285,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
               "easy_text": "하루 두 번, 아침과 저녁 식사 후 30분에 1캡슐씩 드세요."
             },
             "cautions": [
-              { "item_id": "d1-c1", "text": "…", "sources": [{ "drug_id": 1203, "name": "의약품개요정보(e약은요): 가상캡슐" }], "check": null }
+              { "item_id": "d1-c1", "text": "…", "sources": [{ "drug_id": 1203, "name": "의약품개요정보(e약은요): 가상캡슐" }], "check": "verified" }
             ],
             "side_effects": [
-              { "item_id": "d1-s1", "symptom": "…", "what_to_do": "…", "sources": [{ "drug_id": 1203, "name": "의약품개요정보(e약은요): 가상캡슐" }], "check": null }
+              { "item_id": "d1-s1", "symptom": "…", "what_to_do": "…", "sources": [{ "drug_id": 1203, "name": "의약품개요정보(e약은요): 가상캡슐" }], "check": "verified" }
             ],
             "see_doctor_if": [
               { "item_id": "d1-h1", "text": "…", "sources": [{ "drug_id": 1203, "name": "의약품개요정보(e약은요): 가상캡슐" }], "check": "fallback" }
@@ -2357,7 +2403,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     - `as_needed`는 필요시 약이면 `true`이고, 확정 처방의 `is_as_needed`를 그대로 씁니다. 화면은 이 값으로 필요시 약을 구분합니다(12/09 회의 안건 5, #190 리뷰).
   - `has_public_data: false`(약품 매칭 실패)인 약은 복용 방법만 보여 주고 "이 약은 안내 정보가 없어요"를 표시합니다.
   - `side_effects[].symptom`은 대처(`what_to_do`)가 같은 증상을 쉼표로 묶어 한 항목에 쓸 수 있습니다(예: "어지러움, 두통"). 화면은 받은 그대로 한 줄로 보여 줍니다(12/03 설아님 #171리뷰 결정).
-  - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. '출처 확인됨'(`verified`)은 2차(VERI-006)입니다.
+  - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. 2차(VERI-006)부터 `verified`('출처 확인됨')를 더합니다.
+    - `verified` 기준: 복약 가이드의 `cautions`·`side_effects`·`see_doctor_if` 항목 중 `fallback`이 아니고, `sources`가 비어 있지 않고, 모든 출처의 `drug_id`가 그 약의 `drug_id`인 항목. 7-7이 검증 뒤 `mark_verified()`(`app/services/medication_guide.py`)로 붙여 저장합니다. 화면은 그 문장 옆에 '출처 확인됨'을 표시합니다.
+    - 생활습관 카드는 2차에 `verified`를 쓰지 않습니다(`null` 또는 `fallback`). 문장별 원문 근거 대조와 '확인 필요'(`needs_check`)는 VERI-003(3차)입니다.
   - `fallback` 항목은 표시만 하지 않고 **문장을 바꿔서** 내려줍니다. 금지 표현이 나온 문장이 그대로 보이지 않게 하기 위함입니다.
 
     | 칸 | 바꿀 문장 |
@@ -2370,7 +2418,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
     공공데이터 원문이 비어 있으면 고정 문구를 씁니다. `easy_text`(먹는 법)는 코드 틀로 만들어 `fallback` 대상이 아닙니다.
     한 약의 같은 칸에서 여러 항목이 걸리면 처음 항목만 바꾸고 나머지는 뺍니다. 바꾼 문장에 원문 전체가 들어가 있어서, 같은 글이 반복되지 않게 하기 위함입니다(12/07 #189리뷰).
-  - `used_default_profile: true`이면 상단에 "건강 프로필을 입력하면 더 정확한 안내를 받을 수 있어요"를 표시합니다(GUIDE-002). 기준은 가이드를 만들 때 `health_profiles` 행이 있었는지입니다(4장 `is_registered`와 같음). 가이드를 만든 뒤에 건강 프로필을 입력했으면(`GET /users/me/health-profile`의 `is_registered: true`) 이 문구 대신 "입력한 건강 프로필은 다음 처방 가이드부터 반영돼요"를 표시합니다. 1차는 다시 만들기가 없어서 이미 만든 가이드는 바꾸지 않습니다(GUIDE-005 2차, 4장 `PUT /users/me/health-profile` 비고와 같음) (문구 ✅ 11/23 설아, 와이어프레임 D-2 반영)
+  - `used_default_profile: true`이면 상단에 "건강 프로필을 입력하면 더 정확한 안내를 받을 수 있어요"를 표시합니다(GUIDE-002). 기준은 가이드를 만들 때 `health_profiles` 행이 있었는지입니다(4장 `is_registered`와 같음). 가이드를 만든 뒤에 건강 프로필을 입력했으면(`GET /users/me/health-profile`의 `is_registered: true`) 이 문구 대신 "입력한 건강 프로필은 [가이드 다시 만들기]를 누르면 반영돼요"를 표시합니다(12/14 #275 리뷰, 팀장 결정). 건강 프로필을 바꿔도 이미 만든 가이드는 자동으로 다시 만들지 않습니다. 회원이 [가이드 다시 만들기](7-2-1, GUIDE-005 2차)를 누르면 그때의 건강 프로필로 새로 만듭니다(4장 `PUT /users/me/health-profile` 비고와 같음) (문구 ✅ 11/23 설아, 와이어프레임 D-2 반영)
+  - `medication.regen_left`(2차, GUIDE-005)는 오늘(KST) 남은 '다시 만들기' 횟수(0~3)입니다. 복약 행의 `regen_date`가 오늘이 아니면 3입니다. 화면은 확인 팝업에 "오늘 N번 더 할 수 있어요"를 보여 주고, 0이면 버튼 대신 "오늘은 더 이상 다시 만들 수 없어요"를 보여 줍니다. 만드는 중·실패 응답과 `lifestyle`에는 넣지 않습니다(7-2-1).
   - `content.sources`는 화면 하단 출처 목록입니다. 문장별 출처에서 겹치는 것을 뺀 목록이고, 실제로 문장에 쓴 근거만 넣습니다(GUIDE-003).
   - 출처 하나는 `{"drug_id" 또는 "rag_document_id", "name"}`입니다. 약 설명(e약은요·허가정보) 근거는 `drugs`를 바로 읽으므로 `drug_id`, 생활습관 카드도 약 주의사항이 근거라 `drug_id`를 사용하고, 질환 관리 근거(2차)는 `rag_documents`의 `rag_document_id`를 씁니다 (ERD `rag_documents`·`rag_chunks`, 11/26). ERD `guides.content` 노트("근거(drug_id 또는 rag_document_id)")와 같습니다. 
   - 생활습관 가이드는 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 해당하는 줄만 골라** 카드로 만듭니다(11/27 회의 안건 7). 질환 일반 정보(국가건강정보포털 등)는 2차입니다.
@@ -2397,7 +2446,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 인증: 필요
 - 관련 요구사항: REQ-GUIDE-007
 - 관련 화면: D-2 가이드 보기(실패 상태)
-- 관련 테이블: `guides`
+- 관련 테이블: `guides`, `guide_attempts`(2차, 6-5)
 - Path / Query: Path `prescription_id`
 - Request Body: 없음
 - Response Body (202):
@@ -2413,8 +2462,38 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 비고:
   - 이후 진행 상태는 7-1로 확인합니다.
   - 다시 시도할 때 `status = generating`과 함께 `updated_at`을 지금 시각으로 바꿔, 30초를 새로 셉니다. 가이드 행이 없으면 새로 만듭니다.
-  - 내부에서는 실패한 가이드의 `guide_id`로 `run_guide_generation(guide_id)`를 다시 부릅니다(7-7).
+  - 내부에서는 실패한 가이드의 `guide_id`로 `run_guide_generation(guide_id)`를 다시 부릅니다(7-7). 2차부터 `attempt_type="user_retry"`를 넘겨, `guide_attempts`에 [다시 시도]로 남깁니다(VERI-006).
   - 다시 시도는 2차 '다시 만들기 하루 3회'(GUIDE-005)에 세지 않습니다.
+
+### 7-2-1. [POST] /api/v1/prescriptions/{prescription_id}/guides/regenerate (2차)
+- 설명: 다 만든 가이드 화면의 [가이드 다시 만들기]. 복약·생활습관 가이드를 캐시 없이 새로 만들고, 이전 내용은 덮어씁니다.
+- 인증: 필요
+- 관련 요구사항: REQ-GUIDE-005, REQ-NFR-013(캐시를 거치지 않음)
+- 관련 화면: D-2 가이드 보기(복약 탭, 다 만든 상태)
+- 관련 테이블: `guides`(`regen_date`, `regen_count`)
+- Path / Query: Path `prescription_id`
+- Request Body: 없음
+- Response Body (202): 7-2와 같은 모양
+
+  ```json
+  {
+    "prescription_id": 123,
+    "medication": { "guide_id": 9001, "status": "generating" },
+    "lifestyle": { "guide_id": 9002, "status": "generating" }
+  }
+  ```
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_COMPLETED`(409) 복약 가이드가 다 만든 상태(`completed`·`completed_with_replacements`)가 아님("가이드를 다 만든 뒤에 다시 만들 수 있어요") → 7-1을 다시 불러 현재 상태 표시 / `RATE_LIMITED`(429) 오늘 3회를 다 씀("오늘은 더 이상 다시 만들 수 없어요") → 지금 가이드를 그대로 두고 안내만 표시
+- 비고:
+  - 횟수: 처방 하나에 하루 3회(KST 0시 기준)입니다. 복약 행의 `regen_date`·`regen_count`에만 셉니다(7-1·7-3이 복약 행을 대표로 씀). `regen_date`가 오늘이 아니면 `regen_count = 1`, 오늘이면 1을 더합니다. 3회째까지 받고 4회째에 429입니다.
+  - 횟수는 누른 순간 씁니다. 새로 만들다 실패(`failed`)해도 돌려주지 않습니다. 실패하면 7-2 [다시 시도]로 만들고, 다시 시도는 횟수에 세지 않습니다.
+  - 판단 전에 7-1과 같은 30초 시간 초과 처리를 거칩니다. 30초 넘게 멈춘 `generating`·`verifying`은 `failed`로 바뀐 뒤 409입니다.
+  - 생활습관 가이드는 만드는 중(`generating`·`verifying`)만 아니면 함께 다시 만듭니다(`failed` 포함). 행이 없으면 7-2처럼 새로 만듭니다. 만드는 중이면 그대로 두고 응답에 지금 상태를 넣습니다.
+  - 상태 확인·횟수·`generating` 변경은 복약 행을 잠그고(`select_for_update`) 한 트랜잭션에서 합니다. 동시에 두 번 눌러도 한 번만 세고 작업도 한 벌만 등록됩니다. 작업은 응답을 보낸 뒤 `enqueue_guide(guide_id, use_cache=False)`로 등록합니다(7-7, NFR-013).
+  - 다시 만드는 동안은 `status = generating`, `content = NULL`이고(7-2와 같음), 진행 상태는 7-1로 확인합니다. `created_at`은 처음 만든 시각 그대로 둡니다.
+  - 다시 만든 뒤 실패해서 [다시 시도]를 누르면 7-2 규칙대로 캐시를 씁니다. 같은 입력으로 만든 다른 가이드가 있으면 그 내용을 가져올 수 있습니다(12/14 결정).
+  - 가이드 평가(7-B) 행은 지우지 않습니다(7-B 비고).
+  - 다시 만들 때 `used_default_profile`도 지금 건강 프로필 기준(`health_profiles` 행이 있는지)으로 다시 넣습니다. 프로필을 넣은 뒤 다시 만들면 7-1 상단 배너가 사라집니다(#275 리뷰).
+  - 자동 재생성(VERI-005)은 이 API에 넣지 않습니다. 검증 이력은 `enqueue_guide(..., attempt_type=manual_regenerate)`로 넘겨 `guide_attempts`에 남깁니다(VERI-006, 6-5).
 
 ### 7-3. [GET] /api/v1/guides
 - 설명: 내 가이드 목록. 최근 처방 순입니다.
@@ -2554,7 +2633,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 설명: 확정된 처방으로 복약 가이드와 생활습관 가이드를 따로, 동시에 만들기 시작합니다. 바로 돌아오고, 실제 생성은 백그라운드에서 합니다.
 - 부르는 곳: 민정님 `create_prescription()`의 마지막 단계(사진 확정·직접 입력 공통)
 - 관련 요구사항: REQ-GUIDE-001·002·003·006·007, REQ-VERI-005, REQ-NFR-006
-- 관련 테이블: `guides`, `prompt_versions`, `llm_call_logs`, `drugs`(약 정보·주의사항), `health_profiles`·`user_conditions`(생활습관 주제), `rag_documents`
+- 관련 테이블: `guides`, `guide_attempts`(2차, 6-5), `prompt_versions`, `llm_call_logs`, `drugs`(약 정보·주의사항), `health_profiles`·`user_conditions`(생활습관 주제), `rag_documents`
 - 입력: `db`(요청의 DB 세션. `create_prescription()`과 같은 트랜잭션에서 가이드 행을 만들기 위함), `prescription_id`, `background_tasks`(FastAPI `BackgroundTasks`). `db`와 `background_tasks`는 요청 핸들러에서 `create_prescription()`을 거쳐 넘겨받습니다
 - 출력: 만든 `guide_id` 2개(`medication`, `lifestyle`). 진행 상태는 7-1로 확인합니다.
 - 처리 순서:
@@ -2579,6 +2658,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
      - `my_situation`은 회원의 건강 프로필 주제로만 쓰기
   5. `status = verifying`으로 바꾸고 `verify_guide()`(채민)로 검증합니다. 생활습관은 `text`·`my_situation`만 검사하고 `source_text`는 건너뜁니다.
   6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·응답 형식 오류(빈 문장 포함)·30초 초과 → `failed`(`content = NULL`) / 약 단위 실패(`fail_reasons`의 `item_id`가 `null`)·검증 함수 오류(`VerifyError`)·문장 대체 중 오류 → `failed`(`content = NULL`)
+  - 2차(VERI-006): 6번 상태를 저장할 때 `completed`·`completed_with_replacements`면 `WrittenGuide.mark()`를 씌웁니다. 복약 가이드는 `mark_verified()`로 통과 문장에 `check: "verified"`를 붙이고(7-1 비고 기준), 생활습관 가이드는 그대로 둡니다. 그리고 상태를 바꾸기 직전에 `record_guide_attempt()`(6-5)로 이번 시도를 `guide_attempts`에 한 줄 남깁니다(두 가이드 모두). 생성 단계 예외로 `failed`가 될 때도 남깁니다(경로별 줄은 6-5 표).
+    - 시도 종류는 `run_guide_generation(guide_id, attempt_type=...)`로 받습니다. 첫 생성 `initial`(기본값), 7-2 [다시 시도] `user_retry`, GUIDE-005 다시 만들기 `manual_regenerate`.
+    - 시도 기록의 `prompt_version_id`는 가이드 종류에 맞는 프롬프트(`MEDICATION_PROMPT`·`LIFESTYLE_PROMPT`)의 버전입니다. 등록 안 된 프롬프트면 `NULL`. `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`(회원 기저질환 코드)를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
     - 두 가이드 모두 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 30초 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
@@ -2715,7 +2797,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `NOT_FOUND`(404) 없는 가이드·다른 회원의 가이드
   - `FEEDBACK_NOT_ALLOWED`(409) 가이드 상태가 `completed`·`completed_with_replacements`가 아님("가이드를 다 만든 뒤에 평가할 수 있어요")
   - `VALIDATION_ERROR`(422) 7-B-0 규칙 위반. `fields` 예: `{"reason": "'아쉬움'을 골랐을 때만 사유를 고를 수 있어요"}`, `{"reason_text": "'기타'를 골랐을 때만 적을 수 있어요"}`
-- 비고: 가이드 다시 만들기(REQ-GUIDE-005, 유정)는 같은 가이드 행을 덮어써서 평가도 그대로 남습니다. 다시 만들어도 평가 행은 지우지 않습니다. 행의 `prompt_version_id`가 이전 버전을 가리켜 버전별 분석에는 그대로 맞고, 회원은 [바꾸기]로 새로 남깁니다(12/11 #260 리뷰).
+- 비고: 가이드 다시 만들기(REQ-GUIDE-005, 채민)는 같은 가이드 행을 덮어써서 평가도 그대로 남습니다. 다시 만들어도 평가 행은 지우지 않습니다. 행의 `prompt_version_id`가 이전 버전을 가리켜 버전별 분석에는 그대로 맞고, 회원은 [바꾸기]로 새로 남깁니다(12/11 #260 리뷰).
 
 ### [GET] /api/v1/chat/messages/{message_id}/feedback
 - 설명: 이 챗봇 답변에 내가 남긴 평가를 돌려줍니다.
@@ -3062,3 +3144,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
 | 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |
 | 2026-12-14 | 설아 | 5장 `GET /home` `week`: 오늘−6일 ~ 오늘 → 이번 주 일요일 ~ 토요일, 오늘 이후 칸은 done 0·bloomed false(응답 예시도 11/15~11/21로). 4장 `GET /intakes` 조회 범위 설명 문구만 맞춤. 조회(오늘−6일)·체크(오늘−3일) 범위는 그대로 (12/14 디스코드) |
+| 2026-12-14 | 채민 | 7-2-1 가이드 다시 만들기 추가(REQ-GUIDE-005 2차, 유정에게서 넘겨받음): `POST .../guides/regenerate`, 처방 하나에 하루 3회(복약 행 `regen_count`, KST), 초과 `RATE_LIMITED`(429), 다 만들기 전 `GUIDE_NOT_COMPLETED`(409), 캐시 없이 새로 만듦. 7-1 `medication.regen_left`, 프로필 배너 비고의 "1차는 다시 만들기가 없어서" 문장 고침 |
+| 2026-12-14 | 채민 | 6장 6-5 `record_guide_attempt()` 추가(REQ-VERI-006 2차): 가이드 시도마다 `guide_attempts`에 통과 여부·실패 사유(종류·`item_id`만, 문장·약 이름 없음)·시도 종류·프롬프트 버전·검증 시간 저장, 경로별로 남는 줄 표. `verify_guide()` 관련 테이블 줄과 비고(`item_checks`는 계속 fallback만, '출처 확인됨'은 7-7 `mark_verified()`), 0장 내부 함수 표에 한 줄 |
+| 2026-12-14 | 채민 | 7-1 `check`에 2차 `verified`('출처 확인됨') 기준과 예시, 7-2 [다시 시도]가 `attempt_type="user_retry"`를 넘김, 7-7 관련 테이블에 `guide_attempts`와 처리 순서 6에 `mark_verified()`·`record_guide_attempt()`·`guides.prompt_version_id` 채우기(REQ-VERI-006 2차. 유정 담당 구역이라 PR에서 확인 요청) |
+| 2026-12-15 | 채민 | #264 머지에 맞춰 VERI-006 정리(#276 리뷰): 6-5 생활습관 시도도 `guide_attempts`에 남김("줄을 남기지 않는 경우"에서 뺌), 시도 기록의 프롬프트 버전은 가이드 종류별. 7-7 처리 순서 6에 `WrittenGuide.mark()`(복약만 `mark_verified()`), `guides.prompt_version_id`는 `_write_*`가 저장 |
+| 2026-12-15 | 채민 | #275 리뷰 반영: 7-2-1 다시 만들 때 `used_default_profile`을 지금 건강 프로필 기준으로 다시 넣음, VERI-006(#276) 연결 비고. 4장 `PUT /users/me/health-profile`·7-1 배너 문구 "입력한 건강 프로필은 [가이드 다시 만들기]를 누르면 반영돼요"(팀장 결정), 7-B 비고 담당 채민 |
+| 2026-12-15 | 채민 | 7-2-1 다시 만들기가 `attempt_type=manual_regenerate`로 큐에 넣음(#275·#276 연결, VERI-006) |

@@ -1,0 +1,100 @@
+import { useState } from "react";
+import { ApiError } from "@/shared/api/client";
+import { regenerateGuides } from "../api/guide";
+
+// D-2 [가이드 다시 만들기] (2차 REQ-GUIDE-005, 명세 7-2-1, 와이어프레임 D-2)
+// 다 만든 복약 가이드에서만 보입니다. 확인 팝업 → 202면 7-1 폴링을 다시 시작해 진행 화면으로 바뀝니다.
+// 429 RATE_LIMITED는 지금 가이드를 그대로 두고 안내만, 409 GUIDE_NOT_COMPLETED는 7-1을 다시 불러 현재 상태를 표시합니다.
+
+const LIMIT_MESSAGE = "오늘은 더 이상 다시 만들 수 없어요";
+
+interface Props {
+  prescriptionId: number;
+  regenLeft: number;
+  onRegenerated: () => void; // 7-1 폴링 다시 시작
+}
+
+export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerated }: Props) {
+  const [open, setOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [limited, setLimited] = useState(false);
+  const [error, setError] = useState("");
+
+  const regenerate = async () => {
+    setSending(true);
+    setError("");
+    try {
+      await regenerateGuides(prescriptionId);
+      setOpen(false);
+      onRegenerated();
+    } catch (e) {
+      setOpen(false);
+      if (e instanceof ApiError && e.code === "RATE_LIMITED") setLimited(true);
+      else if (e instanceof ApiError && e.code === "GUIDE_NOT_COMPLETED") onRegenerated();
+      else setError(e instanceof ApiError ? e.message : "잠시 후 다시 시도해 주세요");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (limited || regenLeft <= 0) {
+    return (
+      <p role="status" className="mt-6 rounded-xl bg-white p-4 text-center text-ink-sub shadow-sm">
+        {LIMIT_MESSAGE}
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-6">
+      <button
+        type="button"
+        className="tap w-full rounded-xl border-[1.5px] border-line bg-white text-lg font-bold"
+        onClick={() => setOpen(true)}
+      >
+        가이드 다시 만들기
+      </button>
+      {error && (
+        <p role="alert" className="mt-2 text-center text-[15px] text-sun-ink">
+          {error}
+        </p>
+      )}
+      {open && (
+        <div
+          className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center"
+          onClick={() => !sending && setOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="가이드 다시 만들기"
+            className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-xl font-bold">가이드를 새로 만들까요?</h2>
+            <p className="mt-2 text-ink-sub">복약·생활습관 가이드를 모두 새로 만들어요</p>
+            <p className="mt-1 text-ink-sub">오늘 {regenLeft}번 더 할 수 있어요</p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="tap rounded-xl border-[1.5px] border-line bg-white text-lg font-bold"
+                onClick={() => setOpen(false)}
+                disabled={sending}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="tap rounded-xl bg-leaf text-lg font-bold text-white"
+                onClick={regenerate}
+                disabled={sending}
+              >
+                {sending ? "요청하는 중..." : "만들기"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
