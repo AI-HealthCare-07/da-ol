@@ -11,7 +11,7 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
-from app.core.llm.prompts import GUIDE_MEDICATION_V1, PromptRef, reset_prompt_cache
+from app.core.llm.prompts import PromptRef, reset_prompt_cache
 from app.core.queue import enqueue_guide
 from app.models.drugs import Drug
 from app.models.enums import (
@@ -310,7 +310,7 @@ class MedicationGenerationTest(TestCase):
         second_id = await self._second_guide()
         writer = FakeWriter(LLM_TEXT)
 
-        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v2")):
+        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v3")):
             await run_guide_generation(second_id, writer)
 
         second = await Guide.get(id=second_id)
@@ -609,7 +609,7 @@ class MedicationGenerationTest(TestCase):
 
     async def test_saves_prompt_version_on_guide_and_attempt(self):
         version = await PromptVersion.create(
-            kind=GUIDE_MEDICATION_V1.kind, version=GUIDE_MEDICATION_V1.version, content="…", model="test-model"
+            kind=MEDICATION_PROMPT.kind, version=MEDICATION_PROMPT.version, content="…", model="test-model"
         )
 
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
