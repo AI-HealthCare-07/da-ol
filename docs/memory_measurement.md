@@ -15,7 +15,7 @@
 | 복약 가이드 생성 3건 동시 (3-4, 다른 PC) | 최대 434 MiB | 최대 52 MiB |
 | EC2 t3.medium, A4 PDF 10쪽 3건 동시 (3-6) | 최대 514 MiB (`memory.peak` 544 MiB) | 기본 179 MiB (drugs 덤프 후, 측정 중 최대는 기록 안 함) |
 | 워커·Redis 넣은 뒤, A4 PDF 10쪽 3건 동시 (3-7, 로컬) | 최대 389 MiB (worker 146 MiB, redis 8 MiB) | 최대 184 MiB |
-| 워커·Redis 넣은 뒤, 전체 구간 최고 (3-7, 로컬) | `memory.peak` 442 MiB (worker 251 MiB, redis 13 MiB) | 최대 239 MiB |
+| 워커·Redis 넣은 뒤, 전체 구간 최고 (3-7, 로컬) | `memory.peak` 442 MiB (worker 251 MiB, redis 13 MiB) | 최대 220 MiB |
 
 - **OCR·LLM 단계는 메모리를 거의 쓰지 않습니다.** 외부 API(CLOVA·Claude) 응답을 기다리기만 해서, 사진 1건에 +15 MiB 정도입니다.
 - **메모리를 쓰는 건 PDF를 페이지 이미지로 그리는 일**입니다. 이 일은 `POST /scans` 요청 안(백그라운드 작업 전)에서 일어납니다.
@@ -231,8 +231,8 @@
 | --- | --- | --- |
 | FastAPI (프로세스 3개) | 0.4~0.6 GiB | 측정. 워커를 넣은 뒤 400 MiB 안쪽(3-7, PDF 그리기가 빠짐). 사진 EXIF 지우기(#201)는 아직 업로드 안에 있어서 아이폰 원본 사진을 받으면 프로세스마다 최대 약 +375 MiB(3-5) |
 | 워커 (arq 프로세스 1개) | 0.2~0.5 GiB | 측정 최대 251 MiB(3-7). 가장 무거운 PDF가 몰리는 경우는 재지 않아서 위쪽은 **추정** |
-| Redis | 0.02 GiB | 측정 13 MiB(3-7) |
-| PostgreSQL | 0.2~0.3 GiB | 측정 최대 239 MiB(3-7) + 데이터가 늘어날 여유 |
+| Redis | 0.02 GiB | 측정 13 MiB(3-7, `memory.peak`. 세 번 잰 값 모두 12.8~12.9 MiB) |
+| PostgreSQL | 0.2~0.3 GiB | 측정 최대 220 MiB(3-7) + 데이터가 늘어날 여유 |
 | 정리 작업(`cleanup`) | 약 0.15 GiB | **추정** — 앱을 불러오는 파이썬 프로세스 1개(uvicorn 프로세스 기본값 133 MiB와 비슷하다고 봄) |
 | nginx | 0.01 GiB | 추정 |
 | OS·Docker | 0.3~0.5 GiB | 추정 |
@@ -280,7 +280,7 @@ touch out/stop
 
 # 3-1) 가이드 구간은 읽기 구간과 따로: 컨테이너를 재시작한 뒤 기록을 새로 시작
 docker restart fastapi-measure worker-measure redis-measure
-python scripts/memory/sampler.py out_guide/ fastapi-measure worker-measure
+python scripts/memory/sampler.py out_guide/ fastapi-measure worker-measure  # 다른 터미널에서 (stop 파일이 생길 때까지 끝나지 않음)
 for n in 3 6 10 20; do  # 가이드 생성(3-4·3-7). 처방마다 약 순서를 바꿔 캐시를 피함
   uv run python scripts/memory/load_prescriptions.py out_guide/ guide$n /tmp/token.txt $n; sleep 10
 done
