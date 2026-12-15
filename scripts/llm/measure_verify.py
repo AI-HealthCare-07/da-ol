@@ -5,11 +5,17 @@
 
 - 잡는 비율: 원래 가이드가 통과한 것만 골라 오류를 하나씩 넣습니다. 넣은 오류 때문에 `passed: false`가 되면 잡은 것.
 - 오탐: 원래 가이드 전체를 검사해 상표명 사전·한글 숫자 규칙(v3)이 새로 건 문장을 모두 출력합니다. 사람이 읽고 정상 문장인지 판정합니다.
+- 생활습관 가이드(`content`에 `items`가 있는 파일, #224 후속): 오류는 넣지 않고 `user_conditions`와 함께 검사해
+  걸린 카드와 사유를 모두 출력합니다. 상표명 사전 때문에 걸린 낱말은 `(사전)`으로 표시합니다(예외 목록 후보).
 - 일부러 넣는 약 이름은 평가용 가짜 문장에만 쓰고 서비스 문장·예시에는 쓰지 않습니다(AGENTS.md 7장).
 
 실행 (저장소 루트 기준. DB `drugs`로 상표명 사전을 만들고, Claude는 부르지 않습니다)
   uv run python scripts/llm/measure_verify.py
   uv run python scripts/llm/measure_verify.py --runs docs/guide_model_runs/{날짜}_{프롬프트 이름}
+  uv run python scripts/llm/measure_verify.py --runs docs/guide_model_runs/{날짜}_guide_lifestyle_v2
+
+저장 파일 하나(케이스·반복 하나)에 `content`, `prescription`(`get_confirmed_prescription()` 결과),
+생활습관이면 `user_conditions`(검증에 넘긴 값)를 함께 둡니다.
 """
 
 from __future__ import annotations
@@ -159,16 +165,19 @@ def injections(content: dict[str, Any], rx: dict[str, Any]) -> Iterator[tuple[st
         yield "누락", f"{dropped.get('drug_name')} 빠짐", omitted
 
 
-def load_runs(run_dir: Path) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+Row = tuple[str, dict[str, Any], dict[str, Any], list[str]]  # (이름, 가이드, 처방, user_conditions)
+
+
+def load_runs(run_dir: Path) -> list[Row]:
     rows = []
     for path in sorted(run_dir.glob("*.json")):
         saved = json.loads(path.read_text(encoding="utf-8"))
-        rows.append((path.stem, saved["content"], saved["prescription"]))
+        rows.append((path.stem, saved["content"], saved["prescription"], saved.get("user_conditions") or []))
     return rows
 
 
 def measure(
-    rows: list[tuple[str, dict[str, Any], dict[str, Any]]],
+    rows: list[Row],
     drug_names: frozenset[str],
     unseen: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -178,13 +187,26 @@ def measure(
     durations: list[int] = []
     new_hits: list[str] = []  # v4 규칙(상표명 사전·한글 숫자)이 원래 가이드에서 건 문장
     base = 0
+    life_guides = life_passed = 0
+    life_hits: list[str] = []  # 생활습관에서 걸린 카드 (사람이 정상 문장인지 판정)
 
-    def check(content: dict[str, Any], rx: dict[str, Any]) -> dict[str, Any]:
-        result = verify_guide(content, rx, guide_id=0, drug_names=drug_names)
+    def check(content: dict[str, Any], rx: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        result = verify_guide(content, rx, guide_id=0, drug_names=drug_names, **kwargs)
         durations.append(result["duration_ms"])
         return result
 
-    for name, content, rx in rows:
+    med_rows = []
+    for name, content, rx, conditions in rows:
+        if "items" in content:  # 생활습관 가이드: 오류 넣기 없이 검사만
+            life_guides += 1
+            result = check(content, rx, kind="lifestyle", user_conditions=conditions)
+            life_passed += result["passed"]
+            no_dict = verify_guide(content, rx, guide_id=0, kind="lifestyle", user_conditions=conditions)
+            life_hits += _lifestyle_hits(name, content, result["fail_reasons"], no_dict["fail_reasons"])
+        else:
+            med_rows.append((name, content, rx))
+
+    for name, content, rx in med_rows:
         new_hits += [f"{name}: {s}" for s in _new_rule_hits(content, rx, drug_names)]
         if not check(content, rx)["passed"] or _target_drug(content) is None:
             continue
@@ -197,7 +219,7 @@ def measure(
     caught = sum(t.caught for t in tallies.values())
     total = sum(t.total for t in tallies.values())
     return {
-        "guides": len(rows),
+        "guides": len(med_rows),
         "base": base,
         "tallies": tallies,
         "caught": caught,
@@ -206,7 +228,31 @@ def measure(
         "new_hits": new_hits,
         "unseen": unseen or [],
         "unseen_tally": unseen_tally,
+        "life_guides": life_guides,
+        "life_passed": life_passed,
+        "life_hits": life_hits,
     }
+
+
+def _lifestyle_hits(
+    name: str, content: dict[str, Any], reasons: list[dict[str, Any]], no_dict_reasons: list[dict[str, Any]]
+) -> list[str]:
+    """걸린 카드마다 한 줄. 상표명 사전 없이 검사하면 안 걸리는 낱말은 (사전)으로 표시해 예외 후보로 보이게 합니다."""
+    without = {(r["item_id"], r["type"], r["detail"]) for r in no_dict_reasons}
+    hits = []
+    for item in content["items"]:
+        found = [r for r in reasons if r["item_id"] == item["item_id"]]
+        if not found:
+            continue
+        tags = [
+            f"{r['type']}: {r['detail']}" + ("" if (r["item_id"], r["type"], r["detail"]) in without else " (사전)")
+            for r in found
+        ]
+        line = f"{name}: {item['item_id']} [{', '.join(tags)}] {item['text']}"
+        if item.get("my_situation"):
+            line += f" / 내 상황: {item['my_situation']}"
+        hits.append(line)
+    return hits
 
 
 def _new_rule_hits(content: dict[str, Any], rx: dict[str, Any], drug_names: frozenset[str]) -> list[str]:
@@ -227,6 +273,27 @@ def _new_rule_hits(content: dict[str, Any], rx: dict[str, Any], drug_names: froz
 
 
 def report(result: dict[str, Any]) -> str:
+    parts = []
+    if result["guides"]:
+        parts.append(_medication_report(result))
+    if result["life_guides"]:
+        parts.append(_lifestyle_report(result))
+    return "\n\n".join(parts) or "- 저장 가이드 없음"
+
+
+def _lifestyle_report(result: dict[str, Any]) -> str:
+    hits = result["life_hits"]
+    lines = [
+        f"- 생활습관 저장 가이드 {result['life_guides']}건, 통과 {result['life_passed']}건, 걸린 카드 {len(hits)}장",
+    ]
+    if not result["guides"]:
+        lines.append(f"- 가이드 1건 검사 시간 최대 {result['max_ms']}ms")
+    lines += ["", "생활습관에서 걸린 카드 ((사전): 상표명 사전 때문에 걸린 낱말, 사람이 정상 문장인지 판정):"]
+    lines += [f"- {h}" for h in hits] or ["- 없음"]
+    return "\n".join(lines)
+
+
+def _medication_report(result: dict[str, Any]) -> str:
     lines = [
         f"- 저장 가이드 {result['guides']}건 중 원래 통과한 {result['base']}건에 오류를 넣음",
         "",
