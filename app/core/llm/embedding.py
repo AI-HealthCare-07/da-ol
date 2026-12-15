@@ -47,10 +47,16 @@ async def embed_texts(
             success = False
             started = time.monotonic()
             try:
-                response = await client.post(EMBEDDINGS_URL, json={"model": config.EMBEDDING_MODEL, "input": batch})
+                try:
+                    response = await client.post(EMBEDDINGS_URL, json={"model": config.EMBEDDING_MODEL, "input": batch})
+                except httpx.HTTPError as e:  # 타임아웃·연결 실패
+                    raise EmbeddingFailed(type(e).__name__) from None
                 if response.status_code != 200:
                     raise EmbeddingFailed(f"status={response.status_code}")
-                data = sorted(response.json()["data"], key=lambda item: item["index"])
+                try:
+                    data = sorted(response.json()["data"], key=lambda item: item["index"])
+                except (ValueError, KeyError):
+                    raise EmbeddingFailed("응답 형식 오류") from None
                 if len(data) != len(batch) or any(len(item["embedding"]) != EMBEDDING_DIM for item in data):
                     raise EmbeddingFailed("응답 개수 또는 차원 불일치")
                 success = True

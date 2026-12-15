@@ -49,3 +49,11 @@ async def test_embed_texts_needs_key(monkeypatch):
     monkeypatch.setattr(config, "OPENAI_API_KEY", "")
     with pytest.raises(EmbeddingFailed):
         await embed_texts(["a"])
+
+
+async def test_embed_texts_fails_on_timeout():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timeout", request=request)
+
+    with pytest.raises(EmbeddingFailed, match="ConnectTimeout"):
+        await embed_texts(["a"], transport=httpx.MockTransport(handler))
