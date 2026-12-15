@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { DoseConditionPicker } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
+import { todayKST } from "@/shared/lib/date";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -23,24 +24,78 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
+  // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
+  const [params, setParams] = useSearchParams();
+  const date = params.get("date") ?? undefined;
+  // 서버가 오늘(is_today)이라고 준 날짜. 받기 전에는 기기의 한국 시간 오늘 (가짜 모드는 11/20)
+  const [serverToday, setServerToday] = useState<string | null>(null);
 
-  // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
+  // 요일 칸을 누르면 그 날짜로. 오늘이면 date 없이, 뒤로 가기 기록은 쌓지 않음
+  const selectDate = (ymd: string) =>
+    setParams(ymd === (serverToday ?? todayKST()) ? {} : { date: ymd }, { replace: true });
+
+  // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
+  const requestSeq = useRef(0);
+  // 홈을 불러온 때의 한국 날짜. 화면을 켜 둔 채 날짜가 바뀌면(자정) 다시 불러오는 기준
+  const loadedDay = useRef(todayKST());
+
+  // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 날짜를 바꿀 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
   const loadHome = useCallback(() => {
-    getHome()
+    // 주소에 오늘 날짜가 있으면 요청 없이 date만 지움 → 주소가 바뀐 뒤 한 번만 불러옴 (가짜 모드는 오늘이 11/20이라 응답을 받은 뒤 지움)
+    if (date && date === todayKST()) {
+      setParams({}, { replace: true });
+      return;
+    }
+    const seq = ++requestSeq.current;
+    loadedDay.current = todayKST();
+    getHome(date)
       .then((h) => {
+        if (seq !== requestSeq.current) return;
+        if (h.is_today) {
+          setServerToday(h.date);
+          if (date) setParams({}, { replace: true }); // 주소에 오늘 날짜가 있으면 date 없이
+        }
         setHome(h);
         setBloomAnim(false);
         setRotate("nearest");
         const first = h.slots.findIndex((s) => !slotDoneOf(s));
         setCurrent(first < 0 ? h.slots.length : first);
       })
-      .catch(() => setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
-  }, []);
+      .catch((err) => {
+        if (seq !== requestSeq.current) return;
+        // 주소의 날짜가 조회 범위(오늘−6일 ~ 오늘) 밖이거나 형식이 틀리면 422 → 오늘로 다시 엶
+        if (date && err instanceof ApiError && err.status === 422) setParams({}, { replace: true });
+        else setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
+      });
+  }, [date, setParams]);
 
   useEffect(() => {
     loadHome();
     const timer = advanceTimer; // 정리할 때의 최신 타이머를 지우려고 .current가 아니라 ref 객체를 받아 둠
     return () => window.clearTimeout(timer.current);
+  }, [loadHome]);
+
+  // 화면을 켜 둔 채 날짜가 바뀌면(자정) 다시 불러오기: 화면으로 돌아올 때 + 켜 둔 동안 1분마다 날짜만 비교 (와이어프레임 A-2)
+  // 보던 날짜는 그대로 다시 부르고, 조회 범위를 벗어났으면 422 처리로 오늘이 열림. 저장 중이면 다음 확인 때
+  const savingRef = useRef(saving);
+  useEffect(() => {
+    savingRef.current = saving;
+  }, [saving]);
+  useEffect(() => {
+    const checkDayChange = () => {
+      if (document.visibilityState !== "visible" || savingRef.current) return;
+      if (todayKST() === loadedDay.current) return;
+      setServerToday(null);
+      loadHome();
+    };
+    const interval = window.setInterval(checkDayChange, 60_000);
+    document.addEventListener("visibilitychange", checkDayChange);
+    window.addEventListener("focus", checkDayChange);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", checkDayChange);
+      window.removeEventListener("focus", checkDayChange);
+    };
   }, [loadHome]);
 
   const slots = useMemo(() => home?.slots ?? [], [home]); // ?? []가 렌더마다 새 배열을 만들어 아래 useMemo가 매번 다시 도는 것 방지
@@ -117,8 +172,10 @@ export default function HomePage() {
   // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
   const onSaveError = (err: unknown) => {
     alert(err instanceof ApiError ? err.message : "저장하지 못했어요. 다시 눌러 주세요");
-    getHome()
+    const seq = ++requestSeq.current;
+    getHome(date)
       .then((h) => {
+        if (seq !== requestSeq.current) return;
         setHome(h);
         setBloomAnim(false);
       })
@@ -185,6 +242,8 @@ export default function HomePage() {
   const cur = current === DONE ? null : slots[current];
   const curDone = current !== DONE && slotDone[current];
   const d = new Date(`${home.date}T00:00:00+09:00`);
+  const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
+  const today = home.is_today ? home.date : (serverToday ?? todayKST()); // 오늘 이후 칸 판단
 
   return (
     <div className="pb-6">
@@ -202,26 +261,35 @@ export default function HomePage() {
           {noSlots ? (
             <span>정해진 복용 시간이 없어요</span>
           ) : allDone ? (
-            <span className="text-leaf">오늘 약을 다 먹었어요</span>
+            <span className="text-leaf">{dayWord} 약을 다 먹었어요</span>
           ) : (
             <>
               {slots.length}번 중 <span className="text-leaf">{doneCount}번</span> 완료
             </>
           )}
         </h2>
-        {/* 요일 미니 약통: 오늘 포함 7일 */}
+        {/* 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`) */}
         <div className="mt-3 flex justify-between">
           {home.week.map((w) => {
             const wd = new Date(`${w.date}T00:00:00+09:00`);
             const ratio = w.total_count ? w.done_count / w.total_count : 0;
+            const future = w.date > today;
             return (
-              <div key={w.date} className="flex flex-col items-center gap-1 text-[13px] text-ink-sub">
+              <button
+                key={w.date}
+                type="button"
+                onClick={() => selectDate(w.date)}
+                disabled={saving || future}
+                aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
+                aria-pressed={w.date === home.date}
+                className={`flex flex-col items-center gap-1 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
+              >
                 {WEEKDAYS[wd.getDay()]}
                 <span
                   className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
                   style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
                 />
-              </div>
+              </button>
             );
           })}
         </div>
@@ -244,7 +312,7 @@ export default function HomePage() {
         bloomed={home.flower.bloomed}
         animateBloom={bloomAnim}
         onPress={onPressBox}
-        label={allDone ? "오늘 약을 다 먹은 약통" : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
+        label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
       />
       </Suspense>
 
@@ -291,14 +359,14 @@ export default function HomePage() {
           </>
         ) : (
           <>
-            <p className="text-xl font-bold">{allDone ? "오늘 복용 완료" : "남은 약이 있어요"}</p>
-            {allDone && <p className="mt-1.5 text-ink-sub">꽃이 피었어요. 내일도 함께해요.</p>}
+            <p className="text-xl font-bold">{allDone ? `${dayWord} 복용 완료` : "남은 약이 있어요"}</p>
+            {allDone && <p className="mt-1.5 text-ink-sub">{home.is_today ? "꽃이 피었어요. 내일도 함께해요." : "꽃이 피었어요."}</p>}
           </>
         )}
       </section>
 
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : "오늘 먹은 약"}</h3>
+      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;

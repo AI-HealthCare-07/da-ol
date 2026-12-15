@@ -1,5 +1,6 @@
 """scan 라우터가 쓰는 의존성. `Depends(get_scan_deps)`로 scan_service에 넘길 부품 묶음을 만듭니다."""
 
+import asyncio
 from functools import lru_cache
 from typing import Annotated
 
@@ -55,6 +56,12 @@ def _ocr() -> OcrClient:
 
 
 @lru_cache(maxsize=1)
+def _ocr_slots() -> asyncio.Semaphore:
+    """CLOVA 동시 호출 자리도 프로세스에 하나만 둡니다. 처방마다 새로 만들면 제한이 사라져요(REQ-NFR-002)."""
+    return asyncio.Semaphore(config.OCR_MAX_CONCURRENCY)
+
+
+@lru_cache(maxsize=1)
 def _file_store() -> FileStore:
     return get_file_store(config)  # FILE_STORE_BACKEND=local(폴더)/s3
 
@@ -74,6 +81,7 @@ def get_scan_deps(store: Annotated[FileStore, Depends(get_file_store_dep)]) -> D
         instructions=RuleInstructionParser(),
         files=ScanPageFiles(store, repo.page_paths, repo.pdf_page_paths),
         now=timezone.now,
+        ocr_slots=_ocr_slots(),
     )
 
 
