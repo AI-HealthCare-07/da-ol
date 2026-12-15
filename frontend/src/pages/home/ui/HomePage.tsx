@@ -36,10 +36,18 @@ export default function HomePage() {
 
   // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
   const requestSeq = useRef(0);
+  // 홈을 불러온 때의 한국 날짜. 화면을 켜 둔 채 날짜가 바뀌면(자정) 다시 불러오는 기준
+  const loadedDay = useRef(todayKST());
 
   // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 날짜를 바꿀 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
   const loadHome = useCallback(() => {
+    // 주소에 오늘 날짜가 있으면 요청 없이 date만 지움 → 주소가 바뀐 뒤 한 번만 불러옴 (가짜 모드는 오늘이 11/20이라 응답을 받은 뒤 지움)
+    if (date && date === todayKST()) {
+      setParams({}, { replace: true });
+      return;
+    }
     const seq = ++requestSeq.current;
+    loadedDay.current = todayKST();
     getHome(date)
       .then((h) => {
         if (seq !== requestSeq.current) return;
@@ -65,6 +73,29 @@ export default function HomePage() {
     loadHome();
     const timer = advanceTimer; // 정리할 때의 최신 타이머를 지우려고 .current가 아니라 ref 객체를 받아 둠
     return () => window.clearTimeout(timer.current);
+  }, [loadHome]);
+
+  // 화면을 켜 둔 채 날짜가 바뀌면(자정) 다시 불러오기: 화면으로 돌아올 때 + 켜 둔 동안 1분마다 날짜만 비교 (와이어프레임 A-2)
+  // 보던 날짜는 그대로 다시 부르고, 조회 범위를 벗어났으면 422 처리로 오늘이 열림. 저장 중이면 다음 확인 때
+  const savingRef = useRef(saving);
+  useEffect(() => {
+    savingRef.current = saving;
+  }, [saving]);
+  useEffect(() => {
+    const checkDayChange = () => {
+      if (document.visibilityState !== "visible" || savingRef.current) return;
+      if (todayKST() === loadedDay.current) return;
+      setServerToday(null);
+      loadHome();
+    };
+    const interval = window.setInterval(checkDayChange, 60_000);
+    document.addEventListener("visibilitychange", checkDayChange);
+    window.addEventListener("focus", checkDayChange);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", checkDayChange);
+      window.removeEventListener("focus", checkDayChange);
+    };
   }, [loadHome]);
 
   const slots = useMemo(() => home?.slots ?? [], [home]); // ?? []가 렌더마다 새 배열을 만들어 아래 useMemo가 매번 다시 도는 것 방지
