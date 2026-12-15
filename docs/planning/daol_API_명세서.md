@@ -3012,6 +3012,59 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 <!-- 채민 END -->
 
+## 7-F. 내 정보 수정 · 회원탈퇴 (2차)
+
+<!-- 재경 START -->
+
+담당: 재경 · 관련 요구사항: REQ-USER-009, REQ-USER-011 · 관련 화면: E-1 마이페이지(내 정보 탭) · 관련 테이블: `users`, `refresh_tokens`, `document_pages`
+
+### [PATCH] /api/v1/users/me
+- 설명: 로그인 회원의 닉네임(2~10자, 중복 불가)과 프로필 이미지(JPG/PNG, 5MB 이하)를 수정합니다. 이름·생년월일·성별·이메일은 수정할 수 없습니다.
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-USER-009
+- 관련 화면: E-1 마이페이지(내 정보 탭)
+- 관련 테이블: `users`
+- Request Body (`multipart/form-data`):
+  - `nickname` (선택, string): 앞뒤 공백 제거 후 2~10자
+  - `profile_image` (선택, file): `jpg` 또는 `png`, 최대 5MB (업로드 시 EXIF 메타데이터 제거 후 저장)
+  - `remove_profile_image` (선택, boolean, 기본 `false`): `true`면 기존 프로필 이미지를 삭제하고 기본 이미지(`null`)로 되돌림
+- Response Body (200): `GET /api/v1/users/me`와 동일한 형식 (`profile_image_url` 포함)
+  ```json
+  {
+    "user_id": 17,
+    "nickname": "새닉네임",
+    "email": "user@example.com",
+    "name": "김다올",
+    "birth_date": "1995-05-05",
+    "gender": "female",
+    "profile_image_url": "[https://bucket.s3.ap-northeast-2.amazonaws.com/profiles/17/abc123.jpg](https://bucket.s3.ap-northeast-2.amazonaws.com/profiles/17/abc123.jpg)",
+    "is_profile_completed": true,
+    "created_at": "2026-12-01T10:00:00+09:00"
+  }
+  ```
+- 에러:
+  - `VALIDATION_ERROR` (422): 닉네임 2~10자 위반(`fields.nickname`), 손상된 이미지 파일(`INVALID_FILE`)
+  - `NICKNAME_ALREADY_EXISTS` (409): 이미 다른 회원이 사용 중인 닉네임
+  - `FILE_TOO_LARGE` (413): 프로필 이미지 5MB 초과
+  - `UNSUPPORTED_FILE_TYPE` (415): `jpg`, `png` 외 파일 형식
+
+### [DELETE] /api/v1/users/me
+- 설명: 카카오 앱 연결을 끊고 계정을 즉시 비활성화(`withdrawn`)하며, 리프레시 토큰과 쿠키를 모두 무효화합니다.
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-USER-011
+- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업)
+- 관련 테이블: `users`, `refresh_tokens`, `document_pages`
+- Request Body: 없음
+- Response Body (204): 없음 (`Set-Cookie`로 `refresh_token` 쿠키 삭제)
+- 에러:
+  - `EXTERNAL_API_ERROR` (502): 카카오 연결 해제 API 호출 실패
+- 비고:
+  - 탈퇴 즉시 `users.status = 'withdrawn'`, `users.withdrawn_at = 현재 시각`으로 전환되어 기존 액세스·리프레시 토큰으로 모든 API 접근이 차단됩니다.
+  - 탈퇴 후 30일 동안은 같은 카카오 계정으로 재가입할 수 없습니다(`POST /api/v1/auth/kakao`에서 `403 REJOIN_RESTRICTED`).
+  - 10분 주기 정리 작업(`app/jobs/cleanup.py`의 `purge_withdrawn_users`)이 `withdrawn_at + 30일`이 지난 회원의 프로필·처방전 저장 파일과 `users` 행(CASCADE로 건강 프로필·처방·복약·챗봇 데이터 포함)을 영구 삭제합니다.
+
+<!-- 재경 END -->
+
 ---
 
 ## 8. 팀 확인 요청
@@ -3152,3 +3205,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 7-2-1 다시 만들기가 `attempt_type=manual_regenerate`로 큐에 넣음(#275·#276 연결, VERI-006) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
+| 2026-12-15 | 재경 | 7-F `[PATCH] /api/v1/users/me`(REQ-USER-009), `[DELETE] /api/v1/users/me`(REQ-USER-011) 명세 작성 |

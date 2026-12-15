@@ -1,7 +1,4 @@
-"""카카오 로그인 REST API 클라이언트 (명세 4-1 [POST] /auth/kakao).
-
-인가 코드 → 카카오 토큰 → 사용자 정보 순서로 부릅니다. 카카오 토큰은 1차에 저장하지 않으므로(4-8) 사용자 정보를 받은 뒤 버립니다.
-"""
+"""카카오 로그인 · 연결 끊기 REST API 클라이언트 (명세 4-1, 7-F REQ-USER-011)."""
 
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -11,12 +8,15 @@ import httpx
 from starlette import status
 
 from app.core import config
+from app.core.crypto import decrypt_text
 from app.core.exceptions import AppError, ErrorCode
 
 KAKAO_TOKEN_URL = "https://kauth.kakao.com/oauth/token"
 KAKAO_USER_URL = "https://kapi.kakao.com/v2/user/me"
+KAKAO_UNLINK_URL = "https://kapi.kakao.com/v1/user/unlink"
 
 KAKAO_LOGIN_FAILED_MESSAGE = "카카오 로그인에 실패했어요. 다시 시도해 주세요"
+KAKAO_UNLINK_FAILED_MESSAGE = "카카오 연결 해제에 실패했어요. 다시 시도해 주세요"
 
 
 @dataclass(frozen=True)
@@ -30,12 +30,12 @@ def kakao_auth_failed() -> AppError:
     return AppError(status.HTTP_401_UNAUTHORIZED, ErrorCode.KAKAO_AUTH_FAILED, KAKAO_LOGIN_FAILED_MESSAGE)
 
 
-def kakao_unavailable() -> AppError:
-    return AppError(status.HTTP_502_BAD_GATEWAY, ErrorCode.EXTERNAL_API_ERROR, KAKAO_LOGIN_FAILED_MESSAGE)
+def kakao_unavailable(message: str = KAKAO_LOGIN_FAILED_MESSAGE) -> AppError:
+    return AppError(status.HTTP_502_BAD_GATEWAY, ErrorCode.EXTERNAL_API_ERROR, message)
 
 
 def parse_kakao_user(data: dict[str, Any]) -> KakaoUser:
-    """`/v2/user/me` 응답에서 회원번호·닉네임·이메일만 꺼냅니다. 이메일은 동의했고 유효·인증된 경우만 씁니다."""
+    """/v2/user/me 응답에서 회원번호·닉네임·이메일만 꺼냅니다. 이메일은 동의했고 유효·인증된 경우만 씁니다."""
     kakao_id = data.get("id")
     if kakao_id is None:
         raise kakao_auth_failed()
@@ -59,6 +59,21 @@ class KakaoOAuthClient:
         async with self._client() as client:
             access_token = await self._exchange_code(client, code)
             return await self._get_user(client, access_token)
+
+    async def unlink_user(self, kakao_id: str, encrypted_access_token: str | None = None) -> None:
+        """회원탈퇴 시 카카오 앱 연결을 끊습니다(REQ-USER-011).
+
+        저장된 사용자 액세스 토큰이 있으면 Bearer로 호출하고, 토큰이 없거나 만료(401)된 경우
+        KAKAO_ADMIN_KEY가 설정되어 있으면 Admin Key(target_id_type=user_id)로 연결을 해제합니다.
+        """
+        async with self._client() as client:
+            if encrypted_access_token:
+                raw_token = decrypt_text(encrypted_access_token)
+                ok = await self._unlink_with_bearer(client, raw_token)
+                if ok:
+                    return
+            if config.KAKAO_ADMIN_KEY:
+                await self._unlink_with_admin_key(client, kakao_id)
 
     def _client(self) -> AbstractAsyncContextManager[httpx.AsyncClient]:
         if self._http_client is not None:
@@ -84,6 +99,45 @@ class KakaoOAuthClient:
     async def _get_user(self, client: httpx.AsyncClient, access_token: str) -> KakaoUser:
         data = await self._send(client, "GET", KAKAO_USER_URL, headers={"Authorization": f"Bearer {access_token}"})
         return parse_kakao_user(data)
+
+    async def _unlink_with_bearer(self, client: httpx.AsyncClient, access_token: str) -> bool:
+        try:
+            response = await client.request(
+                "POST", KAKAO_UNLINK_URL, headers={"Authorization": f"Bearer {access_token}"}
+            )
+        except httpx.HTTPError as err:
+            raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE) from err
+
+        if response.status_code >= 500:
+            raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE)
+        if response.status_code == status.HTTP_401_UNAUTHORIZED:
+            return False  # 만료된 토큰이거나 이미 연결 해제됨 -> Admin Key 폴백 시도
+        if response.status_code >= 400:
+            raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE)
+        return True
+
+    async def _unlink_with_admin_key(self, client: httpx.AsyncClient, kakao_id: str) -> None:
+        try:
+            response = await client.request(
+                "POST",
+                KAKAO_UNLINK_URL,
+                headers={"Authorization": f"KakaoAK {config.KAKAO_ADMIN_KEY}"},
+                data={"target_id_type": "user_id", "target_id": kakao_id},
+            )
+        except httpx.HTTPError as err:
+            raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE) from err
+
+        if response.status_code >= 500:
+            raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE)
+        # 400(-101: 이미 연결 해제된 사용자 등)이 아닌 클라이언트 오류만 실패 처리
+        if response.status_code >= 400:
+            try:
+                err_body = response.json()
+            except ValueError:
+                err_body = {}
+            if err_body.get("code") == -101:
+                return
+            raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE)
 
     @staticmethod
     async def _send(client: httpx.AsyncClient, method: str, url: str, **kwargs: Any) -> dict[str, Any]:

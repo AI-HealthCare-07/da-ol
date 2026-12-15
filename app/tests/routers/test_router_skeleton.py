@@ -47,6 +47,8 @@ PHASE2_ROUTES = {
     ("PUT", "/guides/{guide_id}/feedback"),
     ("GET", "/chat/messages/{message_id}/feedback"),
     ("PUT", "/chat/messages/{message_id}/feedback"),
+    ("PATCH", "/users/me"),
+    ("DELETE", "/users/me"),
 }
 
 # 3차 API (명세 7-D 등)

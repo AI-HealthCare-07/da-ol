@@ -181,6 +181,12 @@ def _strip_metadata(data: bytes, kind: str, index: int) -> bytes:
         raise UploadError(ErrorCode.INVALID_FILE, index) from e
 
 
+def sanitize_image(data: bytes, kind: str) -> bytes:
+    """단건 이미지(jpg/png)의 손상 여부를 확인하고 EXIF 메타데이터를 제거한 바이트를 반환합니다."""
+    _check_image(data, 0)
+    return _strip_metadata(data, kind, 0)
+
+
 def _open_pdf(data: bytes, index: int) -> pdfium.PdfDocument:
     try:
         pdf = pdfium.PdfDocument(data)

@@ -1,4 +1,4 @@
-"""회원 API 요청·응답 (명세 4장 `GET /users/me`, `POST /users/me/profile`)."""
+"""회원 API 요청·응답 (명세 4장 `GET /users/me`, `POST /users/me/profile`, 7-F `PATCH /users/me`)."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -15,6 +15,8 @@ from app.models.users import HealthProfile, User, UserCondition
 
 MIN_BIRTH_DATE = date(1900, 1, 1)
 MIN_AGE = 14  # 만 14세 미만은 법정대리인 동의가 필요해서 1차는 가입을 막음 (명세 4-9 13)
+NICKNAME_MIN_LENGTH = 2
+NICKNAME_MAX_LENGTH = 10
 
 # 1차 필수 약관 3종 (명세 4장 POST /users/me/profile)
 RequiredConsentType = Literal["terms", "privacy", "sensitive_health"]
@@ -23,6 +25,14 @@ REQUIRED_CONSENT_TYPES: frozenset[str] = frozenset({"terms", "privacy", "sensiti
 
 def kst_today() -> date:
     return datetime.now(tz=config.TIMEZONE).date()
+
+
+def validate_nickname(raw: str) -> str:
+    """앞뒤 공백을 제거하고 2~10자 규칙(REQ-USER-009)을 검사합니다."""
+    cleaned = raw.strip()
+    if len(cleaned) < NICKNAME_MIN_LENGTH or len(cleaned) > NICKNAME_MAX_LENGTH:
+        raise ValueError(f"닉네임은 {NICKNAME_MIN_LENGTH}~{NICKNAME_MAX_LENGTH}자로 입력해 주세요")
+    return cleaned
 
 
 class ConsentItem(BaseModel):
@@ -60,7 +70,7 @@ class ProfileRequest(BaseModel):
 
 
 class UserMeResponse(BaseModel):
-    """`GET /users/me`와 `POST /users/me/profile`이 같이 쓰는 응답."""
+    """`GET /users/me`, `POST /users/me/profile`, `PATCH /users/me` 공용 응답."""
 
     user_id: int
     nickname: str
@@ -68,6 +78,7 @@ class UserMeResponse(BaseModel):
     name: str | None
     birth_date: date | None
     gender: Gender | None
+    profile_image_url: str | None = None
     is_profile_completed: bool
     created_at: datetime
 
@@ -80,6 +91,7 @@ class UserMeResponse(BaseModel):
             name=user.name,
             birth_date=user.birth_date,
             gender=user.gender,
+            profile_image_url=user.profile_image_url,
             is_profile_completed=user.is_profile_completed,
             created_at=user.created_at.astimezone(config.TIMEZONE),  # 명세 예시처럼 +09:00
         )
