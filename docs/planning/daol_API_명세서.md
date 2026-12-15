@@ -368,6 +368,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
     "name": "김다올",
     "birth_date": "1958-03-14",
     "gender": "female",
+    "profile_image_url": null,
     "is_profile_completed": true,
     "created_at": "2026-11-20T10:12:00+09:00"
   }
@@ -378,6 +379,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `is_profile_completed`는 `users.is_profile_completed` 값입니다. 추가 정보 입력과 필수 약관 3종 동의를 마칠 때 `true`가 됩니다.
   - `users.gender`는 enum이 없는 `varchar(10)`이라 값을 이 문서에서 `male / female`로 정합니다. ERD에 enum 추가를 제안합니다(4-8).
   - 내 정보 화면(REQ-USER-008)은 2차지만, 라우팅에 필요해서 API는 1차에 만듭니다.
+  - [2차] `profile_image_url`: 사진이 없으면 `null`, 있으면 `/api/v1/users/me/profile-image?v=...` (7-F). 프론트는 `apiBlob()`으로 받아서 보여 줌
 
 ### [POST] /api/v1/users/me/profile
 - 설명: 최초 로그인 직후 추가 정보(이름·생년월일·성별)와 필수 약관 동의를 받습니다. 성공하면 서비스 화면으로 들어갈 수 있습니다.
@@ -1001,7 +1003,7 @@ PR된 `daol_erd_phase1.dbml`과 맞춘 결과입니다.
 | 처방 저장 응답 | `source`, `status`, `schedule_status`(`ok / needs_check`), `is_as_needed` | `prescriptions`, `schedule_status` 그대로 |
 | 복용 기록 | `log_date` + `scheduled_time`(스냅샷) | `intake_logs` 그대로. 일시(`scheduled_at`) 칸은 없음 |
 | 가이드 상태 | 처방 저장 응답에 넣지 않고 7-1로 조회 | `guides` 종류별 2행 |
-| 내 정보 | `profile_image_url`, `talk_message_agreed` 없음 | 1차 ERD에 칸 없음 | 2차 7-F 반영
+| 내 정보 | `talk_message_agreed` 없음 (`profile_image_url`은 2차 7-F에서 추가) | 1차 ERD에 칸 없음 |
 | 약관 동의 | 약관 버전 없음 | 1차 ERD에 칸 없음 |
 
 ERD 쪽에 제안할 것(ERD 담당자 확인):

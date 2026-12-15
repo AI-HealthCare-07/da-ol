@@ -48,7 +48,7 @@ async def get_my_profile_image(
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "프로필 이미지를 찾을 수 없어요") from None
 
     media_type = "image/png" if user.profile_image_url.endswith(".png") else "image/jpeg"
-    return Response(content=data, media_type=media_type)
+    return Response(content=data, media_type=media_type, headers={"Cache-Control": "no-store"})
 
 
 @user_router.post("/profile", response_model=UserMeResponse, status_code=status.HTTP_200_OK)

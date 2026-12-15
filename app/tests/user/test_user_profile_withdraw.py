@@ -134,6 +134,7 @@ class UserProfileWithdrawTest(TestCase):
             img_res = await client.get(first_url, headers=self._auth_headers(self.user))
             assert img_res.status_code == status.HTTP_200_OK
             assert img_res.headers["content-type"] == "image/png"
+            assert img_res.headers["cache-control"] == "no-store"
             assert len(img_res.content) > 0
 
             # JPG로 교체 (버전 쿼리 변경 및 JPEG 반환 확인)
