@@ -7,7 +7,8 @@ class VisitQuestion(models.Model):
     """[2차] 진료 준비 질문 목록 (ERD visit_questions, MED-015, 명세 7-E). 담당: 재경
 
     - question_text, answer_memo는 저장 시 mask_text() -> encrypt_text(), 조회 시 decrypt_text() 처리합니다.
-    - (user_id, reason, prescription_item_id) 중복 방지는 source = 'auto' 행에만 부분 유니크 인덱스로 적용합니다.
+    - (user_id, reason, prescription_item_id) 부분 유일 인덱스(WHERE source = 'auto')는
+      Tortoise ORM이 조건부 인덱스를 표현하지 못해 마이그레이션 9번에 SQL로 직접 둡니다.
     """
 
     id = fields.BigIntField(primary_key=True)
@@ -39,4 +40,3 @@ class VisitQuestion(models.Model):
 
     class Meta:
         table = "visit_questions"
-        indexes = (("user_id", "reason", "prescription_item_id"),)

@@ -31,4 +31,3 @@ v1_routers.include_router(garden_router)
 v1_routers.include_router(feedback_router)
 v1_routers.include_router(stat_router)
 v1_routers.include_router(visit_question_router)
-# ...
