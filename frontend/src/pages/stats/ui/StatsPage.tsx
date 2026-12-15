@@ -69,7 +69,7 @@ export default function StatsPage() {
       {!error && !data && <p className="py-10 text-center text-ink-sub">불러오는 중...</p>}
       {data?.week && <WeekTab week={data.week} />}
       {data?.month && <MonthTab month={data.month} />}
-      {data?.year && <YearTab year={data.year} />}
+      {data?.year && <YearTab year={data.year} today={data.today} />}
     </div>
   );
 }

@@ -229,7 +229,8 @@ CASE01_PRECAUTIONS_2 = """1. 일반적 주의
 """
 
 
-def test_lifestyle_case01_fixture() -> None:
+def verify_case01(fixture: str) -> dict[str, Any]:
+    """case01 카드(l1 음주, l2·l3 65세 이상, l4 공통)에 fixture 응답을 넣고 생활습관 검증을 실행합니다."""
     drugs = [
         LifestyleDrug(
             prescription_item_id=500 + no,
@@ -249,13 +250,27 @@ def test_lifestyle_case01_fixture() -> None:
         ("l3", "65세 이상"),
         ("l4", "공통"),
     ]
-    apply_llm_text(cards, (FIXTURES / "lifestyle" / "case01.json").read_text(encoding="utf-8"))
+    apply_llm_text(cards, (FIXTURES / "lifestyle" / fixture).read_text(encoding="utf-8"))
     rx = {"prescription_id": 1, "user_id": 1, "drugs": [{"drug_name": d.drug_name} for d in drugs]}
+    return verify_guide(build_content(cards, topics), rx, guide_id=9002, kind="lifestyle", user_conditions=[])
 
-    result = verify_guide(build_content(cards, topics), rx, guide_id=9002, kind="lifestyle", user_conditions=[])
+
+def test_lifestyle_case01_fixture() -> None:
+    result = verify_case01("case01.json")
 
     assert [(r["type"], r["item_id"], r["detail"]) for r in result["fail_reasons"]] == [
         ("unknown_drug", "l2", "저해제"),
+        ("unknown_drug", "l2", "소염진통제"),
+        ("forbidden", "l3", "용량 변경 권유 표현"),
+    ]
+    assert result["item_checks"] == {"l2": "fallback", "l3": "fallback"}  # l1·l4 통과
+
+
+def test_lifestyle_case01_v2_fixture() -> None:
+    # guide_lifestyle_v2 실제 Claude 응답 (#264 리뷰, v1은 4장 중 2장 대체)
+    result = verify_case01("case01_v2.json")
+
+    assert [(r["type"], r["item_id"], r["detail"]) for r in result["fail_reasons"]] == [
         ("unknown_drug", "l2", "소염진통제"),
         ("forbidden", "l3", "용량 변경 권유 표현"),
     ]
