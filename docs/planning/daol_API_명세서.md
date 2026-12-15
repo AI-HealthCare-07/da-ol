@@ -1049,7 +1049,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | 24 | ✅ 약 수정 API(`PATCH /prescription-items`) 1차 제외 | 1차에서 만들지 않음(11/23 채민·설아). '복용 조건 확인 필요' 약은 처방전에서 횟수를 읽었으므로 회차마다 `PATCH /dose-conditions`(6장)로 고르면 됩니다. 약 상세(C-2)도 `PATCH /dose-conditions`를 씁니다. 확인이 끝난 약의 복용법 수정(REQ-MED-004·010)은 2차 | 설아 · 채민 |
 | 25 | ✅ 요일별 일과(`mon`~`sun`) 시점 | 12/18 뒤로. requirements USER-013 비고에 남김(12/15 설아) | 설아 |
 | 26 | ✅ 주말 일과가 없을 때 | 주말 → 평일 → 기본값. `weekend` 행 없이 평일 행을 씀, 평일 회차 조정은 주말에도 적용(`applies_to`). ERD 노트 두 곳 고침(12/15 설아) | 설아 |
-| 27 | 직접 조정 경고 기준 | 4시간 기준 대신 '같은 시각 422, 순서 뒤바뀜 경고'(12/15 설아 제안). `adjust_warning` 값 `interval_shortened` → `order_changed`로 ERD 노트도 고침 | 유정 확인 대기 |
+| 27 | ✅ 직접 조정 경고 기준 | '같은 시각 422, 순서 뒤바뀜 경고'(12/15 설아 제안, 유정 동의: 약마다 간격이 4·6~8·8·12시간 등으로 달라 공통 기준이 없음). '처방 간격보다 짧음'은 `interval_hours`가 생기면 다시 봄. `adjust_warning` 값 `interval_shortened` → `order_changed`로 ERD 노트도 고침 | 유정 · 설아 |
 | 28 | ✅ 진료 준비 질문 연결 | `add_auto_question()`·`resolve_questions_for_item()`(7-E), 풀리면 지우지 않고 '해결됨'(12/15 재경). #279 머지 뒤 연결 | 재경 |
 | 29 | ✅ 홈·처방 상세 칸 | 약마다 `schedule_id`·`is_adjusted`만, `calculated_time`은 미리 보기에서만(12/15 설아) | 설아 |
 | 30 | ✅ 알림 시각 | NOTI-005는 `intake_logs.scheduled_time` 기준. 재계산·조정 때 이 값을 조정 시각 ?? 계산 시각으로 채움(12/15 설아) | 설아 |
@@ -1250,7 +1250,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 에러: `NOT_FOUND`(404) 없는 시간표·다른 회원 / `VALIDATION_ERROR`(422) 시각 형식, 같은 약 다른 회차와 같은 시각(`fields.adjusted_time` "다른 회차와 같은 시각이에요", 복용 기록이 겹침), `needs_check` 회차(조건을 먼저 골라야 함), 복용이 끝난 약
 - 비고:
   - 바꾸는 화면에 "복용 시간을 자주 바꾸기 전에 약사와 상의하세요"를 늘 보여 줍니다(12/7 약사 확인).
-  - 경고 기준(12/15 설아 제안, 유정 확인 대기): `interval_hours`(n시간 간격)가 아직 없어 '처방보다 간격이 짧음'은 판단하지 않습니다. 같은 약 회차끼리 시각이 같아지면 422, 순서가 뒤바뀌면 `order_changed` 경고입니다. 간격 조건이 생기면 그때 더합니다.
+  - 경고 기준(12/15 설아 제안, 유정 동의): `interval_hours`(n시간 간격)가 아직 없어 '처방보다 간격이 짧음'은 판단하지 않습니다. 같은 약 회차끼리 시각이 같아지면 422, 순서가 뒤바뀌면 `order_changed` 경고입니다. 간격 조건이 생기면 그때 더합니다.
   - 경고가 있으면 `adjust_warning`에 남기고 `add_auto_question(reason=time_adjusted, context_detail="08:00")`을 부릅니다(약국). 조정을 지우거나 경고가 없어지면 그 약의 다른 회차에도 경고가 없을 때 `resolve_questions_for_item(reasons=[time_adjusted])`.
   - 놓친 회차 때문에 종료일을 늘리지 않습니다(12/7 결정).
   - `recalculate_schedule()`과 같이 회원 → 약 행을 잠근 뒤, 지금 이후 `pending`의 `scheduled_time`만 새 시각으로 다시 만듭니다.
@@ -3439,4 +3439,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
 | 2026-12-15 | 민정 | 4-10 2차 생활 일과·시간표 추가(REQ-USER-013·MED-011·MED-010): `GET·PUT /users/me/daily-routines`, `POST /users/me/daily-routines/preview`(변경 전후 팝업), `PATCH /dose-schedules/{schedule_id}`(직접 조정, 경고 `after_meal_moved_before`·`before_meal_moved_after`·`order_changed`), `[내부] routine_today()`. 공통 규칙: 요일별 일과는 12/18 뒤, 주말 → 평일 → 기본값(주말 일과 없으면 `weekend` 행 없음), 하루 = 기상 ~ 다음 기상 전(기본 일과도 00:00~07:00은 어제), 복용 기록 시각 = 조정 ?? 계산, '먹지 않음' 끼니는 `meal_skipped`. 4-9 25~33 (12/15 설아·재경 디코 답 반영) |
-| 2026-12-15 | 민정 | 4-11 처방 수정·삭제 추가(REQ-MED-004): `PATCH /prescriptions/{prescription_id}`(처방 정보·1회 용량 문구·복용 일수만, 처방일을 고쳐도 `start_date` 그대로, 지금 이후 `pending`만 다시 만듦, 용량·일수가 바뀌면 가이드 `is_outdated`), `DELETE /prescriptions/{prescription_id}`(지우기 전 미확인 자동 질문 삭제, CASCADE로 기록·가이드 삭제, 오늘 꽃만 다시 판정, 데모 회원 403). 4-10 '먹지 않음' 회차만 기록에서 빼기, 4-9 32~35 (12/15 설아 디코 답) |
+| 2026-12-15 | 민정 | 4-11 처방 수정·삭제 추가(REQ-MED-004): `PATCH /prescriptions/{prescription_id}`(처방 정보·1회 용량 문구·복용 일수만, 처방일을 고쳐도 `start_date` 그대로, 지금 이후 `pending`만 다시 만듦, 용량·일수가 바뀌면 가이드 `is_outdated`), `DELETE /prescriptions/{prescription_id}`(지우기 전 미확인 자동 질문 삭제, CASCADE로 기록·가이드 삭제, 오늘 꽃만 다시 판정, 데모 회원 403). 4-10 '먹지 않음' 회차만 기록에서 빼기, 4-9 32~35 (12/15 설아 디코 답). 4-9 27 경고 기준 확정(12/15 유정 동의) |
