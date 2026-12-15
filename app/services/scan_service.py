@@ -634,6 +634,7 @@ async def _read_ocr_page(deps: Deps, doc: ScanDoc, image: bytes) -> list[OcrLine
     - 워커가 처방 읽기를 여러 건 같이 돌려서, 자리가 없으면 CLOVA가 호출 제한(code=0025)으로 거절합니다(측정 3-7).
     - 자리를 기다린 시간은 페이지당 제한(OCR_TIMEOUT_SEC)에 넣지 않고, 남은 작업 시간(90초, 업로드 시각부터) 안에서만
       기다립니다. 넘으면 timeout입니다.
+    - 자리를 얻은 뒤 취소·시간 초과를 다시 봅니다. 기다리는 동안 취소된 처방의 사진을 CLOVA로 보내지 않습니다.
     - 자리는 재시도까지 쥐고 있고, 다시 부르기 전에 잠깐 기다립니다(OCR_RETRY_DELAY_SEC).
     """
     remaining = (JOB_TIMEOUT - (deps.now() - doc.processing_started_at)).total_seconds()
@@ -642,6 +643,7 @@ async def _read_ocr_page(deps: Deps, doc: ScanDoc, image: bytes) -> list[OcrLine
     except TimeoutError:
         raise ScanFailed(FailReason.TIMEOUT) from None
     try:
+        await _check_alive(deps, doc.scan_id)  # 기다리는 동안 취소·시간 초과됐으면 CLOVA를 부르지 않음
         return await _retry(
             lambda: deps.ocr.read_page(image),
             retries=OCR_MAX_RETRY,

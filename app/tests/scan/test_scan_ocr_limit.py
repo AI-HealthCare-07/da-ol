@@ -98,3 +98,37 @@ def test_ocr_waits_before_retry(monkeypatch):
 
     assert deps.repo.doc.status == DocumentStatus.OCR_DONE
     assert called_at[1] - called_at[0] >= 0.2  # 바로 다시 부르면 같은 호출 제한에 또 걸림
+
+
+def test_cancelled_while_waiting_for_slot_does_not_call_clova():
+    async def scenario():
+        slots = asyncio.Semaphore(1)
+        await slots.acquire()  # 다른 처방이 자리를 쓰는 중
+        ocr = FakeOcr()
+        deps = make_deps(ocr=ocr, ocr_slots=slots)
+        job = asyncio.create_task(sp.run_scan_job(deps, 42))
+        await asyncio.sleep(0.05)
+        await deps.repo.expire(42)  # 기다리는 중에 회원이 취소
+        slots.release()
+        await job
+        return ocr, deps
+
+    ocr, deps = run(scenario())
+
+    assert ocr.calls == 0
+    assert deps.repo.doc.status == DocumentStatus.EXPIRED
+
+
+def test_slot_returned_after_ocr_failure():
+    async def scenario():
+        slots = asyncio.Semaphore(1)
+        failed = make_deps(ocr=FakeOcr(fail_times=99), ocr_slots=slots)
+        await sp.run_scan_job(failed, 42)
+        ok = make_deps(ocr=FakeOcr(), ocr_slots=slots)
+        await asyncio.wait_for(sp.run_scan_job(ok, 42), 5)  # 자리가 안 돌아오면 여기서 멈춤
+        return failed, ok
+
+    failed, ok = run(scenario())
+
+    assert failed.repo.doc.fail_reason == FailReason.OCR_ERROR
+    assert ok.repo.doc.status == DocumentStatus.OCR_DONE
