@@ -13,9 +13,9 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.exceptions import AppError, ErrorCode
+from app.core.utils.kst import kst_day_start
 from app.models.chats import ChatMessage
 from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole
-from app.repositories.scan_repository import kst_day_start
 
 DAILY_CHAT_LIMIT = 50
 CHAT_RATE_LIMIT_MESSAGE = "오늘 사용량을 모두 사용했어요. 내일 다시 이용해 주세요"

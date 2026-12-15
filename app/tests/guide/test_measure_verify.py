@@ -1,6 +1,9 @@
 """scripts/llm/measure_verify.py (NFR-014 평가) — DB·Claude 없이 가상 가이드로 오류 넣기와 집계를 확인합니다."""
 
+import json
+
 from app.services.drug_names import build_drug_names
+from app.tests.guide.test_verify_guide import PRESCRIPTION, card, lifestyle
 from app.tests.guide.test_verify_guide_medication import (
     AMLO,
     NODATA,
@@ -41,7 +44,7 @@ def test_measure_counts_caught_and_lists_misses():
     rx = prescription(AMLO, NODATA)
     guide = medication(guide_drug(1, AMLO), guide_drug(2, NODATA))
 
-    result = mv.measure([("case", guide, rx)], NAMES)
+    result = mv.measure([("case", guide, rx, [])], NAMES)
 
     assert result["base"] == 1
     assert result["tallies"]["틀린 용량"].caught == result["tallies"]["틀린 용량"].total
@@ -57,7 +60,7 @@ def test_guide_that_fails_already_is_not_used_as_base():
     rx = prescription(AMLO)
     guide = medication(guide_drug(1, AMLO, cautions=["타이레놀을 같이 드셔도 괜찮아요."]))
 
-    result = mv.measure([("case", guide, rx)], NAMES)
+    result = mv.measure([("case", guide, rx, [])], NAMES)
 
     assert result["base"] == 0
     assert result["new_hits"] == ["case: [타이레놀] 타이레놀을 같이 드셔도 괜찮아요."]
@@ -78,9 +81,64 @@ def test_unseen_brands_are_counted_apart_from_total():
     guide = medication(guide_drug(1, AMLO))
     names = build_drug_names(["가상다올정1mg", "타이레놀정500mg"])
 
-    with_unseen = mv.measure([("case", guide, rx)], names, ["가상다올"])
-    without = mv.measure([("case", guide, rx)], names)
+    with_unseen = mv.measure([("case", guide, rx, [])], names, ["가상다올"])
+    without = mv.measure([("case", guide, rx, [])], names)
 
     assert with_unseen["unseen_tally"].total == 3 and with_unseen["unseen_tally"].caught == 3
     assert with_unseen["total"] == without["total"]  # 전체 비율에는 넣지 않음
     assert mv.UNSEEN_GROUP in mv.report(with_unseen)
+
+
+# ── 생활습관 저장 가이드 (#224 후속): 오류 넣기 없이 걸린 카드만 봅니다 ──
+
+
+def test_load_runs_reads_user_conditions_and_defaults_to_empty(tmp_path):
+    rx = {"prescription_id": 1, "user_id": 1, "drugs": []}
+    life = {"content": {"items": []}, "prescription": rx, "user_conditions": ["kidney"]}
+    med = {"content": {"drugs": []}, "prescription": rx}
+    (tmp_path / "case01_r1.json").write_text(json.dumps(life), encoding="utf-8")
+    (tmp_path / "case02_r1.json").write_text(json.dumps(med), encoding="utf-8")
+
+    rows = mv.load_runs(tmp_path)
+
+    assert rows == [
+        ("case01_r1", {"items": []}, rx, ["kidney"]),
+        ("case02_r1", {"drugs": []}, rx, []),
+    ]
+
+
+def kidney_guide() -> dict:
+    return lifestyle(card(topic="신장", my_situation="건강 프로필에 신장 질환이 있어서 알려 드려요."), topics=["신장"])
+
+
+def test_lifestyle_guide_is_checked_with_user_conditions_and_not_injected():
+    with_kidney = mv.measure([("case", kidney_guide(), PRESCRIPTION, ["kidney"])], NAMES)
+    without = mv.measure([("case", kidney_guide(), PRESCRIPTION, [])], NAMES)
+
+    assert with_kidney["life_guides"] == 1 and with_kidney["life_passed"] == 1
+    assert without["life_passed"] == 0  # 신장 질환이 없는데 '신장 질환이 있어서'라고 단정 (VERI-004 ⓒ)
+    assert with_kidney["guides"] == 0 and with_kidney["base"] == 0 and with_kidney["total"] == 0  # 오류 넣기 없음
+
+
+def test_lifestyle_failed_cards_list_reasons_and_mark_dictionary_words():
+    brand = card("l1", text="판피린과 함께 드시지 않는 게 좋아요.", my_situation=None)
+    guide = lifestyle(brand, card("l2"), card("l3", topic="신장", my_situation="신장 질환이 있어서 알려 드려요."))
+
+    result = mv.measure([("case", guide, PRESCRIPTION, [])], NAMES)
+
+    assert result["life_hits"] == [
+        "case: l1 [unknown_drug: 판피린 (사전)] 판피린과 함께 드시지 않는 게 좋아요.",
+        "case: l3 [forbidden: 질환 단정 표현] 이 약을 드시는 동안에는 술을 피하는 게 좋아요."
+        " / 내 상황: 신장 질환이 있어서 알려 드려요.",
+    ]
+
+
+def test_report_for_lifestyle_only_shows_summary_and_cards_without_medication_table():
+    guide = lifestyle(card("l1"), card("l2", text="판피린과 함께 드시지 않는 게 좋아요.", my_situation=None))
+    rows = [("case01", guide, PRESCRIPTION, []), ("case02", lifestyle(card("l1")), PRESCRIPTION, [])]
+
+    text = mv.report(mv.measure(rows, NAMES))
+
+    assert "- 생활습관 저장 가이드 2건, 통과 1건, 걸린 카드 1장" in text
+    assert "- case01: l2 [unknown_drug: 판피린 (사전)] 판피린과 함께 드시지 않는 게 좋아요." in text
+    assert "| **전체** |" not in text  # 복약 가이드가 없으면 오류 넣기 표를 내지 않음
