@@ -2720,6 +2720,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `guides.prompt_version_id`에는 생성에 쓴 프롬프트 버전을 저장합니다(7-B 평가 집계). 캐시를 다시 쓴 복약 가이드도 같습니다. LLM을 부르지 않은 생활습관 가이드는 `NULL`입니다.
   - 1회 용량의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `get_confirmed_prescription()`(설아)이 `dose_text`를 표현 사전(채민)으로 읽어 만듭니다. 직접 입력은 `min = max`입니다(✅ 5장 `get_confirmed_prescription()` 반영)
   - LLM을 부를 때마다 `llm_call_logs`에 목적·모델·토큰·응답 시간·성공 여부·프롬프트 버전을 남깁니다. 질문·답변 본문과 개인정보는 남기지 않습니다(NFR-004·006).
+  - (2차, USER-014) `llm_call_logs.is_demo`에는 호출할 때 회원이 데모 회원(`users.signup_type = demo`)이었는지 적습니다. LLM 클라이언트가 호출을 시작할 때 회원을 한 번 조회해 정하므로, 호출 중이나 24시간 뒤에 데모 회원이 지워져도 값이 남습니다. 회원이 없는 호출은 `false`입니다. 데모 전체 하루 AI 사용량 상한은 오늘(KST) `is_demo = true` 행 수로 셉니다(4장 `POST /auth/demo`).
   - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v1`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
 
 <!-- 유정 END -->
@@ -3200,3 +3201,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
 | 2026-12-15 | 설아 | 데모 계정으로 둘러보기(REQ-USER-014 2차): 4장 `POST /auth/demo` 추가, 4-0에 `DEMO_NOT_ALLOWED`·`DEMO_CLOSED`·`DEMO_UNAVAILABLE`, `GET /users/me`에 `is_demo`, `POST /prescriptions`·`POST /scans`·7-2·7-2-1·7-6 에러에 데모 제한, 7-B 집계에서 데모 제외, 1-1 `RATE_LIMITED` 설명. 3장 목록에 `/auth/demo`와 빠져 있던 7-2-1 줄 추가 (민정·채민·유정 허락) |
+| 2026-12-15 | 설아 | 7장 `llm_call_logs` 비고에 `is_demo`(2차, USER-014): 호출 시작 때 데모 회원 여부를 적고, 데모 전체 하루 AI 사용량 상한을 이 칸으로 셈 (유정 허락) |
