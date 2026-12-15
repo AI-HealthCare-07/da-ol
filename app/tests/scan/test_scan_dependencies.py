@@ -1,5 +1,6 @@
 import pytest
 
+from app.core.config import Config
 from app.dependencies import scan as scan_deps
 from app.dependencies.scan import NotConnected, get_scan_deps
 from app.dtos.scan import DocType
@@ -71,6 +72,27 @@ def test_llm_is_claude_structurer_and_shared_when_key_set(api_key, store):
 
     assert isinstance(first.llm, ClaudeStructurer)
     assert first.llm is second.llm  # 요청마다 새로 만들면 동시 호출 제한이 사라짐
+
+
+async def test_ocr_slots_shared_and_sized_from_config(store):
+    # 설정 객체는 바꾸지 않음: 실패 메시지에 설정 전체(키 포함)가 찍힐 수 있어서 개수만 꺼내 씀
+    size = scan_deps.config.OCR_MAX_CONCURRENCY
+    scan_deps._ocr_slots.cache_clear()
+    try:
+        first, second = get_scan_deps(store), get_scan_deps(store)
+
+        assert first.ocr_slots is second.ocr_slots  # 처방마다 새로 만들면 동시 호출 제한이 사라짐
+        for _ in range(size):
+            await first.ocr_slots.acquire()
+        assert first.ocr_slots.locked()  # 설정한 수만큼 자리가 참
+    finally:
+        scan_deps._ocr_slots.cache_clear()
+
+
+def test_concurrency_defaults():
+    # #282 6장: 개발용 키에서 CLOVA는 동시 5건까지 성공, Claude는 서버 전체 10건(NFR-002)
+    assert Config.model_fields["OCR_MAX_CONCURRENCY"].default == 5
+    assert Config.model_fields["LLM_MAX_CONCURRENCY"].default == 10
 
 
 def test_llm_not_connected_without_key(api_key, store):
