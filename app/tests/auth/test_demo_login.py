@@ -31,6 +31,7 @@ from app.models.enums import (
 from app.models.garden import DailyFlower
 from app.models.guides import Guide, PromptVersion
 from app.models.intake import IntakeLog
+from app.models.llm_logs import LlmCallLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
 from app.services.auth_service import AuthService, hash_refresh_token
@@ -469,3 +470,64 @@ class DemoPastIntakesTest(TestCase):
                 self.assertEqual(log.status, IntakeStatus.PENDING)
         self.assertTrue(any(log.status == IntakeStatus.TAKEN for log in logs))
         self.assertTrue(any(log.status == IntakeStatus.PENDING for log in logs))
+
+
+def _guide_content(guide_type: GuideType, item_ids: list[int]) -> dict:
+    """견본 가이드에 넣을 내용. 처방 약 id가 들어가는 자리는 실제 가이드와 같게 둡니다(복약 drugs[], 생활습관 items[])."""
+    check = {"result": "pass", "reasons": []}
+    if guide_type == GuideType.MEDICATION:
+        return {
+            "drugs": [
+                {"prescription_item_id": item_id, "cautions": [{"item_id": f"m{i}", "text": "주의", "check": check}]}
+                for i, item_id in enumerate(item_ids)
+            ]
+        }
+    return {
+        "items": [
+            {"item_id": f"l{i}", "prescription_item_id": item_id, "text": "생활", "check": check}
+            for i, item_id in enumerate(item_ids)
+        ]
+    }
+
+
+class DemoGuideCopyTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_drugs()
+        self.template = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+        for guide in await Guide.filter(user=self.template).prefetch_related("prescription__items"):
+            item_ids = sorted(item.id for item in guide.prescription.items)
+            await Guide.filter(id=guide.id).update(
+                status=GuideStatus.COMPLETED,
+                content=_guide_content(guide.guide_type, item_ids),
+                input_hash=f"hash-{guide.id}",
+            )
+
+    async def test_copies_completed_guides_with_new_prescription_item_ids(self):
+        user = await _demo_login()
+
+        guides = await Guide.filter(user=user).order_by("id").prefetch_related("prescription__items")
+        originals = await Guide.filter(user=self.template).order_by("id")
+        self.assertEqual(len(guides), 4)
+        for guide, original in zip(guides, originals, strict=True):
+            self.assertEqual(guide.guide_type, original.guide_type)
+            self.assertEqual(guide.status, GuideStatus.COMPLETED)
+            self.assertEqual(guide.input_hash, original.input_hash)
+            self.assertEqual(guide.prompt_version_id, original.prompt_version_id)  # type: ignore[attr-defined]
+            own_item_ids = sorted(item.id for item in guide.prescription.items)
+            key = "drugs" if guide.guide_type == GuideType.MEDICATION else "items"
+            self.assertEqual(sorted(e["prescription_item_id"] for e in guide.content[key]), own_item_ids)
+            # 처방 약 id만 바뀌고 검증 결과(check)·문장은 그대로
+            self.assertEqual(
+                _guide_content(guide.guide_type, own_item_ids),
+                guide.content,
+            )
+
+    async def test_template_guides_are_left_as_is_and_no_llm_is_called(self):
+        before = [(g.id, g.content) for g in await Guide.filter(user=self.template).order_by("id")]
+
+        await _demo_login()
+
+        after = [(g.id, g.content) for g in await Guide.filter(user=self.template).order_by("id")]
+        self.assertEqual(after, before)
+        self.assertEqual(await LlmCallLog.all().count(), 0)

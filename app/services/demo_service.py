@@ -11,6 +11,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.models.enums import DayType, Gender, IntakeStatus, PrescriptionSource, PrescriptionStatus
+from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
@@ -43,6 +44,8 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: da
     - 복용 기록은 시작일(오늘−6일)부터 처방이 끝나는 날까지 만듭니다(`create_prescription()`과 같은 함수).
       지난 6일은 먹은 것(5·2일 전은 그날 가장 늦은 회차만 안 먹음), 오늘은 지금보다 이른 회차를 먹은 것으로 두고,
       날짜마다 `judge_flower()`로 꽃을 판정합니다. 부르는 쪽이 새 회원 행을 만든 트랜잭션이라 잠금 순서를 지킵니다.
+    - 가이드는 내용·상태·검증 결과(`check`)·`input_hash`를 그대로 복사하고, 내용 안의 `prescription_item_id`만 새 값으로
+      바꿉니다. LLM을 부르지 않습니다.
     - 반환: {원본 처방 약 id: 복사한 처방 약 id}. 가이드의 `prescription_item_id`를 바꿀 때 씁니다.
     - 원본 회원이 없으면 아무것도 복사하지 않고 빈 dict입니다.
     """
@@ -56,6 +59,7 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: da
     from_start = datetime.combine(start, time.min, tzinfo=config.TIMEZONE)
     logs: list[IntakeLog] = []
     item_ids: dict[int, int] = {}
+    prescription_ids: dict[int, int] = {}
     prescriptions = (
         await Prescription.filter(user_id=template.id, status=PrescriptionStatus.ACTIVE).order_by("id").using_db(conn)
     )
@@ -69,6 +73,7 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: da
             status=PrescriptionStatus.ACTIVE,
             using_db=conn,
         )
+        prescription_ids[prescription.id] = copied.id
         items = (
             await PrescriptionItem.filter(prescription_id=prescription.id)
             .order_by("id")
@@ -110,7 +115,40 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: da
         await User.filter(id=user_id).using_db(conn).select_for_update().get()  # judge_flower는 회원 행을 잠근 뒤(4장)
         for days_ago in range(DEMO_PAST_DAYS, -1, -1):
             await judge_flower(conn, user_id, today - timedelta(days=days_ago))
+    await _copy_guides(conn, user_id, prescription_ids, item_ids)
     return item_ids
+
+
+async def _copy_guides(
+    conn: BaseDBAsyncClient, user_id: int, prescription_ids: dict[int, int], item_ids: dict[int, int]
+) -> None:
+    guides = await Guide.filter(prescription_id__in=list(prescription_ids)).order_by("id").using_db(conn)
+    for guide in guides:
+        await Guide.create(
+            user_id=user_id,
+            prescription_id=prescription_ids[guide.prescription_id],  # type: ignore[attr-defined]
+            guide_type=guide.guide_type,
+            status=guide.status,
+            content=_with_new_item_ids(guide.content, item_ids),
+            prompt_version_id=guide.prompt_version_id,  # type: ignore[attr-defined]
+            input_hash=guide.input_hash,
+            used_default_profile=guide.used_default_profile,
+            using_db=conn,
+        )
+
+
+def _with_new_item_ids(value: Any, item_ids: dict[int, int]) -> Any:
+    """가이드 내용 안의 `prescription_item_id`(복약 drugs[], 생활습관 items[])를 복사한 처방 약 id로 바꾼 새 값."""
+    if isinstance(value, dict):
+        return {
+            key: item_ids[item]
+            if key == "prescription_item_id" and item in item_ids
+            else _with_new_item_ids(item, item_ids)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_with_new_item_ids(item, item_ids) for item in value]
+    return value
 
 
 def _mark_past_doses(logs: list[IntakeLog], now_kst: datetime) -> None:
