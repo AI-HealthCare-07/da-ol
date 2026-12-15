@@ -11,16 +11,26 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
-from app.core.llm.prompts import PromptRef
+from app.core.llm.prompts import GUIDE_MEDICATION_V1, PromptRef, reset_prompt_cache
 from app.core.queue import enqueue_guide
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, GuideStatus, GuideType, PrescriptionSource, PromptKind
-from app.models.guides import Guide
+from app.models.enums import (
+    AttemptType,
+    ConditionCode,
+    DrugDataSource,
+    GuideStatus,
+    GuideType,
+    PrescriptionSource,
+    PromptKind,
+)
+from app.models.guides import Guide, GuideAttempt, PromptVersion
 from app.models.prescriptions import Prescription, PrescriptionItem
-from app.models.users import User
+from app.models.users import HealthProfile, User, UserCondition
 from app.services.drug_names import clear_drug_names_cache
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
 from app.services.guide_verify import VerifyError, verify_guide
+from app.services.lifestyle_guide import LIFESTYLE_PROMPT
+from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_query import PrescriptionNotFoundError
 from app.tests.prescription import test_confirmed_prescription as seed
 
@@ -86,16 +96,6 @@ class GuideGenerationTest(TestCase):
 
         assert await Guide.filter(prescription_id=self.prescription.id).count() == 0
 
-    async def test_run_marks_lifestyle_failed_until_connected(self):
-        async with in_transaction() as db:
-            guide_ids = await start_guide_generation(db, self.prescription.id, BackgroundTasks())
-
-        await run_guide_generation(guide_ids["lifestyle"])
-
-        guide = await Guide.get(id=guide_ids["lifestyle"])
-        assert guide.status == GuideStatus.FAILED
-        assert guide.content is None
-
     async def test_run_with_unknown_guide_does_nothing(self):
         await run_guide_generation(999999)
 
@@ -112,7 +112,7 @@ class GuideGenerationTest(TestCase):
         assert guide.content == {"drugs": []}
 
     async def test_run_updates_updated_at(self):
-        """실패로 바꿀 때 updated_at도 현재 시각으로 바뀜."""
+        """상태를 바꿀 때 updated_at도 현재 시각으로 바뀜."""
         async with in_transaction() as db:
             guide_ids = await start_guide_generation(db, self.prescription.id, BackgroundTasks())
         old = datetime(2026, 1, 1, tzinfo=config.TIMEZONE)
@@ -130,6 +130,7 @@ class MedicationGenerationTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         clear_drug_names_cache()  # 다른 테스트에서 사용한 상표명 사전 데이터 제거
+        reset_prompt_cache()  # 다른 테스트가 남긴 프롬프트 버전 id 제거 (VERI-006에서 가이드마다 조회)
         self.user = await User.create(kakao_id="kakao-med-guide", nickname="복약가이드테스터")
         self.amozaltan = await Drug.create(
             item_seq="TEST_2001",
@@ -279,8 +280,22 @@ class MedicationGenerationTest(TestCase):
         guide = await Guide.get(id=self.guide_id)
         assert guide.input_hash is not None and len(guide.input_hash) == 64
 
+    async def test_saves_prompt_version_even_on_cache_hit(self):
+        # 평가(7-B)를 프롬프트 버전별로 집계할 수 있도록 캐시 재사용 가이드에도 버전 저장 (#260 리뷰)
+        prompt = await PromptVersion.create(
+            kind=MEDICATION_PROMPT.kind, version=MEDICATION_PROMPT.version, content="본문", model="m"
+        )
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+        await run_guide_generation(second_id, writer)
+
+        assert writer.drugs == []
+        assert (await Guide.get(id=self.guide_id)).prompt_version_id == prompt.id
+        assert (await Guide.get(id=second_id)).prompt_version_id == prompt.id
+
     async def test_hash_uses_shared_medication_prompt(self):
-        # 프롬프트를 올리면 같은 약 구성이라도 키가 달라져 앞 가이드를 다시 쓰지 않음 (#253 리뷰)
+        # 프롬프트 버전 상향 시 동일 약물 구성이라도 캐시 키가 달라져 기존 가이드 재사용 중단(#253 리뷰)
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
         second_id = await self._second_guide()
         writer = FakeWriter(LLM_TEXT)
@@ -295,7 +310,7 @@ class MedicationGenerationTest(TestCase):
     async def test_cache_hit_skips_llm(self):
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
         second_id = await self._second_guide()
-        writer = FakeWriter(LlmCallFailed("api"))  # 불리면 실패하도록
+        writer = FakeWriter(LlmCallFailed("api"))  # 호출 시 예외 발생(결과: 실패)
 
         await run_guide_generation(second_id, writer)
 
@@ -464,3 +479,394 @@ class MedicationGenerationTest(TestCase):
         with patch("app.services.guide_service.load_drug_names", mock):
             await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
         mock.assert_awaited_once()
+
+    # ── 시도 기록·출처 확인됨 (REQ-VERI-006, 명세 6-5·7-1) ──
+
+    async def _attempts(self, guide_id: int | None = None) -> list[GuideAttempt]:
+        return await GuideAttempt.filter(guide_id=guide_id or self.guide_id).order_by("attempt_no")
+
+    async def test_completed_records_initial_attempt(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        [row] = await self._attempts()
+        assert (row.attempt_no, row.attempt_type, row.verify_passed, row.failure_reasons, row.error_message) == (
+            1,
+            AttemptType.INITIAL,
+            True,
+            [],
+            None,
+        )
+        assert row.verify_ms is not None
+
+    async def test_replaced_records_failure_reasons_without_sentence(self):
+        bad_text = json.dumps(
+            {
+                "drugs": [
+                    {
+                        "drug_no": "d1",
+                        "cautions": ["술과 함께 드시면 안 돼요."],
+                        "side_effects": [],
+                        "see_doctor_if": [],
+                    }
+                ]
+            }
+        )
+
+        await run_guide_generation(self.guide_id, FakeWriter(bad_text))
+
+        [row] = await self._attempts()
+        assert row.verify_passed is False
+        assert [(r["type"], r["item_id"]) for r in row.failure_reasons] == [("forbidden", "d1-c1")]
+        assert "술과 함께" not in json.dumps(row.failure_reasons, ensure_ascii=False)
+        assert all("drug_name" not in r for r in row.failure_reasons)
+
+    async def test_drug_level_failure_records_result(self):
+        result = {
+            "passed": False,
+            "fail_reasons": [{"type": "missing_drug", "prescription_item_id": 1, "item_id": None, "detail": "x"}],
+            "item_checks": {},
+            "duration_ms": 3,
+        }
+        with patch("app.services.guide_service.verify_guide", return_value=result):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        [row] = await self._attempts()
+        assert (row.verify_passed, row.verify_ms, row.error_message) == (False, 3, None)
+        assert row.failure_reasons[0]["type"] == "missing_drug"
+
+    async def test_verify_error_records_error_type(self):
+        with patch("app.services.guide_service.verify_guide", side_effect=VerifyError("boom")):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        [row] = await self._attempts()
+        assert (row.verify_passed, row.failure_reasons, row.error_message) == (None, None, "VerifyError")
+
+    async def test_fallback_error_records_error_type(self):
+        result = {"fail_reasons": [{"type": "forbidden", "item_id": "d1-c1"}], "item_checks": {"d1-c1": "fallback"}}
+        with (
+            patch("app.services.guide_service.verify_guide", return_value=result),
+            patch("app.services.guide_service.apply_fallbacks", side_effect=ValueError("boom")),
+        ):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        [row] = await self._attempts()
+        assert (row.verify_passed, row.error_message) == (None, "ValueError")
+
+    async def test_llm_error_records_error_type(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))
+
+        [row] = await self._attempts()
+        assert (row.verify_passed, row.failure_reasons, row.error_message, row.verify_ms) == (
+            None,
+            None,
+            "LlmCallFailed",
+            None,
+        )
+
+    async def test_timeout_records_error_type(self):
+        with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT, delay=1))
+
+        [row] = await self._attempts()
+        assert row.error_message == "TimeoutError"
+
+    async def test_cache_hit_records_one_attempt(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+
+        await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
+
+        [row] = await self._attempts(second_id)
+        assert (row.attempt_no, row.verify_passed) == (1, True)
+
+    async def test_retry_records_next_attempt_number(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))
+        await Guide.filter(id=self.guide_id).update(status=GuideStatus.GENERATING)  # 7-2 [다시 시도]가 바꾼 것처럼
+
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT), attempt_type=AttemptType.USER_RETRY)
+
+        rows = await self._attempts()
+        assert [(r.attempt_no, r.attempt_type, r.verify_passed) for r in rows] == [
+            (1, AttemptType.INITIAL, None),
+            (2, AttemptType.USER_RETRY, True),
+        ]
+
+    async def test_attempt_record_error_keeps_guide_status(self):
+        with patch.object(GuideAttempt, "create", side_effect=RuntimeError("db down")):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        assert (await Guide.get(id=self.guide_id)).status == GuideStatus.COMPLETED
+
+    async def test_saves_prompt_version_on_guide_and_attempt(self):
+        version = await PromptVersion.create(
+            kind=GUIDE_MEDICATION_V1.kind, version=GUIDE_MEDICATION_V1.version, content="…", model="test-model"
+        )
+
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        [row] = await self._attempts()
+        assert row.prompt_version_id == version.id
+        assert (await Guide.get(id=self.guide_id)).prompt_version_id == version.id
+
+    async def test_unregistered_prompt_leaves_version_null(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        [row] = await self._attempts()
+        assert row.prompt_version_id is None
+        assert (await Guide.get(id=self.guide_id)).prompt_version_id is None
+
+    async def test_completed_marks_verified(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.content["drugs"][0]["cautions"][0]["check"] == "verified"
+
+    async def test_replaced_marks_only_passed_items_verified(self):
+        text = json.dumps(
+            {
+                "drugs": [
+                    {
+                        "drug_no": "d1",
+                        "cautions": ["술과 함께 드시면 안 돼요.", "어지러울 수 있어요."],
+                        "side_effects": [],
+                        "see_doctor_if": [],
+                    }
+                ]
+            }
+        )
+
+        await run_guide_generation(self.guide_id, FakeWriter(text))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED_WITH_REPLACEMENTS
+        assert [c["check"] for c in guide.content["drugs"][0]["cautions"]] == ["fallback", "verified"]
+
+    async def test_cache_hit_marks_verified_again(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+
+        await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
+
+        second = await Guide.get(id=second_id)
+        assert second.content["drugs"][0]["cautions"][0]["check"] == "verified"
+
+
+# 허가정보 모양을 흉내 낸 가상 주의사항
+LIFESTYLE_PRECAUTIONS = """1. 다음 환자에는 투여하지 말 것.
+1) 중증의 신장애 환자
+2. 일반적 주의
+1) 이 약을 복용하는 동안 음주를 피할 것.
+2) 어지러움이 나타날 수 있으므로 운전에 주의할 것.
+3) 고령자에게는 신중히 투여할 것.
+"""
+
+
+class FakeLifestyleWriter:
+    """`LifestyleWriter`의 테스트용 대역. `texts`에 있는 주제는 그 문장으로, 나머지는 기본 문장으로 응답합니다."""
+
+    def __init__(self, texts: dict[str, str] | None = None, error: Exception | None = None, delay: float = 0):
+        self.texts = texts or {}
+        self.error = error
+        self.delay = delay
+        self.topics: list[str] | None = None
+
+    async def write(self, cards, topics, *, user_id):
+        self.topics = topics
+        await asyncio.sleep(self.delay)
+        if self.error:
+            raise self.error
+        items = [
+            {
+                "item_id": card["item_id"],
+                "text": self.texts.get(card["topic"], "의사·약사에게 꼭 알려 주세요."),
+                "my_situation": "건강 프로필에 입력하신 내용이라 알려 드려요.",
+            }
+            for card in cards
+        ]
+        return json.dumps({"items": items}, ensure_ascii=False)
+
+
+class LifestyleGenerationTest(TestCase):
+    """생활습관 가이드 생성 연결 (7-7 처리 순서 2~6). 처방은 공용 테스트 처방 Case 01, LLM은 가짜."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        clear_drug_names_cache()
+        reset_prompt_cache()  # 프롬프트 버전 id 캐시가 다른 테스트의 행을 가리키지 않게
+        self.user = await User.create(
+            kakao_id="kakao-life-guide", nickname="생활가이드테스터", birth_date=date(1950, 1, 1)
+        )
+        self.drug = await Drug.create(
+            item_seq="TEST_2001",
+            item_name="아모잘탄정5/50밀리그램",
+            item_name_norm="아모잘탄정5/50mg",
+            data_fetched_at=date(2026, 11, 20),
+            data_source=DrugDataSource.PERMIT,
+            precautions=LIFESTYLE_PRECAUTIONS,
+            is_oral=True,
+        )
+        rx = await seed.create_seed_prescription(self.user, 1, {"SEED_1001": self.drug})
+        async with in_transaction() as db:
+            self.guide_id = (await start_guide_generation(db, rx.id, BackgroundTasks()))["lifestyle"]
+
+    async def asyncTearDown(self):
+        clear_drug_names_cache()
+        await super().asyncTearDown()
+
+    async def _add_profile(self, *conditions: ConditionCode) -> None:
+        await HealthProfile.create(user=self.user, drinks_per_week=2, is_smoker=False)
+        for code in conditions:
+            await UserCondition.create(user=self.user, condition_code=code)
+
+    async def _run(self, writer: FakeLifestyleWriter) -> Guide:
+        await run_guide_generation(self.guide_id, writer)
+        return await Guide.get(id=self.guide_id)
+
+    async def test_completed_with_profile_topics(self):
+        # 음주·신장·나이는 건강 프로필 기준, 공통은 항상 포함
+        await self._add_profile(ConditionCode.KIDNEY)
+        writer = FakeLifestyleWriter()
+
+        guide = await self._run(writer)
+
+        assert writer.topics == ["음주", "신장", "65세 이상", "공통"]
+        assert guide.status == GuideStatus.COMPLETED
+        assert [(i["topic"], i["is_contraindication"]) for i in guide.content["items"]] == [
+            ("음주", False),
+            ("신장", True),
+            ("65세 이상", False),
+            ("공통", False),
+        ]
+        assert guide.used_default_profile is False
+
+    async def test_without_profile_uses_common_topic_only(self):
+        # 생년월일이 있어도 건강 프로필이 없으면 공통만 확인 (명세 7-1 topics)
+        writer = FakeLifestyleWriter()
+
+        guide = await self._run(writer)
+
+        assert writer.topics == ["공통"]
+        assert guide.status == GuideStatus.COMPLETED
+        assert guide.used_default_profile is True
+
+    async def test_retry_after_profile_added_updates_flag(self):
+        # 실패 뒤 프로필을 입력하고 다시 시도하면 새 프로필 기준으로 생성
+        guide = await self._run(FakeLifestyleWriter(error=LlmCallFailed("api")))
+        assert (guide.status, guide.used_default_profile) == (GuideStatus.FAILED, True)
+        await self._add_profile()
+        await Guide.filter(id=self.guide_id).update(status=GuideStatus.GENERATING)
+
+        guide = await self._run(FakeLifestyleWriter())
+
+        assert (guide.status, guide.used_default_profile) == (GuideStatus.COMPLETED, False)
+
+    async def test_retry_without_cards_clears_prompt_version(self):
+        # 재시도에서 고른 줄이 없으면 LLM을 호출하지 않아 이전 프롬프트 버전을 삭제 (7-7 비고, #264 리뷰)
+        prompt = await PromptVersion.create(
+            kind=LIFESTYLE_PROMPT.kind, version=LIFESTYLE_PROMPT.version, content="본문", model="m"
+        )
+        await Drug.filter(id=self.drug.id).update(
+            precautions="1. 일반적 주의\n1) 이 약을 복용하는 동안 음주를 피할 것."
+        )
+        await self._add_profile()
+        guide = await self._run(FakeLifestyleWriter(error=LlmCallFailed("api")))
+        assert (guide.status, guide.prompt_version_id) == (GuideStatus.FAILED, prompt.id)
+        await HealthProfile.filter(user=self.user).update(drinks_per_week=0)
+        await Guide.filter(id=self.guide_id).update(status=GuideStatus.GENERATING)
+
+        guide = await self._run(FakeLifestyleWriter())
+
+        assert (guide.status, guide.content["items"]) == (GuideStatus.COMPLETED, [])
+        assert guide.prompt_version_id is None
+
+    async def test_no_lines_completes_without_llm(self):
+        await Drug.filter(id=self.drug.id).update(precautions="1. 일반적 주의\n1) 정해진 용법을 지킬 것.")
+        writer = FakeLifestyleWriter()
+
+        guide = await self._run(writer)
+
+        assert writer.topics is None
+        assert guide.status == GuideStatus.COMPLETED
+        assert (guide.content["topics"], guide.content["items"]) == (["공통"], [])
+
+    async def test_bad_card_removed_and_contraindication_replaced(self):
+        # 금기가 아닌 카드는 제외, 금기 카드는 고정 문장으로 대체 (7-1 비고 표)
+        await self._add_profile(ConditionCode.KIDNEY)
+        bad = "이 약을 드시면 안 돼요."
+
+        guide = await self._run(FakeLifestyleWriter({"음주": bad, "신장": bad}))
+
+        assert guide.status == GuideStatus.COMPLETED_WITH_REPLACEMENTS
+        assert [(i["topic"], i["check"]) for i in guide.content["items"]] == [
+            ("신장", "fallback"),
+            ("65세 이상", None),
+            ("공통", None),
+        ]
+        assert guide.content["items"][0]["text"] == "이 약은 신장 관련 주의가 필요해요. 의사·약사에게 꼭 알려 주세요"
+
+    async def test_passes_kind_and_user_conditions_to_verify(self):
+        # 기저질환을 넘기지 않으면 신장 카드의 my_situation이 질환 단정으로 걸림 (VERI-004 ⓒ)
+        await self._add_profile(ConditionCode.KIDNEY, ConditionCode.DIABETES)
+
+        with patch("app.services.guide_service.verify_guide", wraps=verify_guide) as spy:
+            await self._run(FakeLifestyleWriter())
+
+        assert spy.call_args.kwargs["kind"] == "lifestyle"
+        assert spy.call_args.kwargs["user_conditions"] == ["diabetes", "kidney"]
+
+    async def test_saves_prompt_version(self):
+        prompt = await PromptVersion.create(
+            kind=LIFESTYLE_PROMPT.kind, version=LIFESTYLE_PROMPT.version, content="본문", model="m"
+        )
+
+        guide = await self._run(FakeLifestyleWriter())
+
+        assert guide.prompt_version_id == prompt.id
+
+    # ── 시도 기록 (REQ-VERI-006, 명세 6-5: 생활습관도 한 줄) ──
+
+    async def test_records_attempt_with_lifestyle_prompt_version(self):
+        prompt = await PromptVersion.create(
+            kind=LIFESTYLE_PROMPT.kind, version=LIFESTYLE_PROMPT.version, content="본문", model="m"
+        )
+
+        await self._run(FakeLifestyleWriter())
+
+        [row] = await GuideAttempt.filter(guide_id=self.guide_id)
+        assert (row.attempt_no, row.attempt_type, row.verify_passed, row.prompt_version_id) == (
+            1,
+            AttemptType.INITIAL,
+            True,
+            prompt.id,
+        )
+
+    async def test_llm_error_records_error_type(self):
+        await self._run(FakeLifestyleWriter(error=LlmCallFailed("api")))
+
+        [row] = await GuideAttempt.filter(guide_id=self.guide_id)
+        assert (row.verify_passed, row.error_message) == (None, "LlmCallFailed")
+
+    async def test_no_lines_records_passed_attempt(self):
+        await Drug.filter(id=self.drug.id).update(precautions="1. 일반적 주의\n1) 정해진 용법을 지킬 것.")
+
+        await self._run(FakeLifestyleWriter())
+
+        [row] = await GuideAttempt.filter(guide_id=self.guide_id)
+        assert (row.verify_passed, row.failure_reasons) == (True, [])
+
+    async def test_llm_error_marks_failed(self):
+        guide = await self._run(FakeLifestyleWriter(error=LlmCallFailed("api")))
+
+        assert guide.status == GuideStatus.FAILED
+        assert guide.content is None
+
+    async def test_empty_text_marks_failed(self):
+        guide = await self._run(FakeLifestyleWriter({"공통": " "}))
+
+        assert guide.status == GuideStatus.FAILED
+
+    async def test_timeout_marks_failed(self):
+        with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
+            guide = await self._run(FakeLifestyleWriter(delay=1))
+
+        assert guide.status == GuideStatus.FAILED

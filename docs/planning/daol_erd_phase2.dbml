@@ -642,7 +642,7 @@ Table guide_attempts [headercolor: #F97316] {
   attempt_no int [not null]
   attempt_type attempt_type [not null]
   verify_passed boolean [note: 'LLM 오류로 검증까지 못 가면 NULL']
-  failure_reasons jsonb [note: "예: [{type:'dose_mismatch', drug:'...'}, {type:'missing_drug', drug:'...'}]"]
+  failure_reasons jsonb [note: "verify_guide() fail_reasons에서 {type, prescription_item_id, item_id, detail}만. 문장 원문·약 이름은 저장 안 함(unknown_drug의 detail은 null). 예: [{type:'forbidden', prescription_item_id:502, item_id:'d1-h1', detail:'복용 중단 권유 표현'}] (명세 6-5)"]
   error_message varchar(300)
   prompt_version_id bigint [ref: >? prompt_versions.id]
   verify_ms int [note: 'NFR-014 검증 5초 목표']

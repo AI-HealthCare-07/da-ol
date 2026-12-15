@@ -1,21 +1,26 @@
-"""가이드 조회 및 재시도(API 명세서 7-1 ~ 7-3, GUIDE-001·004·006·007). 담당: AI B 유정
+"""가이드 조회·재시도·다시 만들기(API 명세서 7-1 ~ 7-3, GUIDE-001·004·005·006·007). 담당: AI B 유정 (다시 만들기 채민)
 
 - `get_prescription_guides()`: 7-1 처방 1건의 복약·생활습관 가이드를 조회합니다. 생성 중이면 현재 상태만 반환합니다.
 - `retry_guides()`: 7-2 실패한 가이드를 생성 중 상태로 되돌리고 생성 작업을 재등록합니다.
+- `regenerate_guides()`: 7-2-1 다 만든 가이드를 캐시 없이 새로 만듭니다(GUIDE-005 2차, 하루 3회).
 - `list_guides()`: 7-3 내 가이드 목록을 조회합니다. 상태는 복약 가이드 기준입니다.
 """
 
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import BackgroundTasks
 from tortoise.exceptions import IntegrityError
+from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug
-from app.models.enums import GuideStatus, GuideType
+from app.dtos.users import kst_today
+from app.models.enums import AttemptType, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
+from app.models.users import HealthProfile
 from app.services.guide_service import _change_status, is_guide_timed_out
 from app.services.guide_text import build_easy_text
 from app.services.prescription_query import (
@@ -29,10 +34,27 @@ from app.services.prescription_query import (
 DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다."
 FINISHED_STATUSES = (GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS)
 GUIDE_TYPES = (GuideType.MEDICATION, GuideType.LIFESTYLE)
+IN_PROGRESS_STATUSES = (GuideStatus.GENERATING, GuideStatus.VERIFYING)
+REGEN_LIMIT = 3  # 처방 하나에 하루 '다시 만들기' 횟수 (GUIDE-005)
 
 
 class GuideNotFailedError(Exception):
     """다시 시도할 가이드가 없음(이미 완성됐거나 만드는 중). API는 GUIDE_NOT_FAILED(409)."""
+
+
+class GuideNotCompletedError(Exception):
+    """다시 만들 수 없음: 복약 가이드가 다 만든 상태가 아님. API는 GUIDE_NOT_COMPLETED(409)."""
+
+
+class GuideRegenLimitError(Exception):
+    """오늘 '다시 만들기' 3회를 다 씀. API는 RATE_LIMITED(429)."""
+
+
+def regen_left(guide: Guide, today: date) -> int:
+    """오늘(KST) 남은 '다시 만들기' 횟수. `regen_date`가 오늘이 아니면 REGEN_LIMIT입니다(7-1·7-2-1)."""
+    if guide.regen_date != today:
+        return REGEN_LIMIT
+    return max(REGEN_LIMIT - guide.regen_count, 0)
 
 
 async def _check_owner(prescription_id: int, user_id: int) -> None:
@@ -107,6 +129,8 @@ async def _guide_body(guide: Guide | None, guide_type: GuideType, prescription_i
     body = {"guide_id": guide.id, "status": guide.status.value}
     if guide.status in FINISHED_STATUSES:
         body["created_at"] = guide.created_at.astimezone(config.TIMEZONE)
+        if guide_type == GuideType.MEDICATION:
+            body["regen_left"] = regen_left(guide, kst_today())
         body["content"] = await _medication_content(guide) if guide_type == GuideType.MEDICATION else guide.content
     return body
 
@@ -116,14 +140,16 @@ async def get_prescription_guides(prescription_id: int, *, user_id: int) -> dict
     await _check_owner(prescription_id, user_id)
     guides = await _load_guides(prescription_id)
     medication = guides.get(GuideType.MEDICATION)
+    lifestyle = guides.get(GuideType.LIFESTYLE)
     # 생성 중·실패 응답에도 동일한 키를 포함 (프론트 응답 타입 단일화, 7-1 비고)
     return {
         "prescription_id": prescription_id,
         "is_outdated": medication.is_outdated if medication else None,
-        "used_default_profile": medication.used_default_profile if medication else None,
+        # 건강 프로필을 쓰는 생활습관 가이드 기준 (복약 가이드는 프로필을 읽지 않음)
+        "used_default_profile": lifestyle.used_default_profile if lifestyle else None,
         "disclaimer": DISCLAIMER,
         "medication": await _guide_body(medication, GuideType.MEDICATION, prescription_id),
-        "lifestyle": await _guide_body(guides.get(GuideType.LIFESTYLE), GuideType.LIFESTYLE, prescription_id),
+        "lifestyle": await _guide_body(lifestyle, GuideType.LIFESTYLE, prescription_id),
     }
 
 
@@ -150,12 +176,76 @@ async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: 
             # 실패 상태가 아닌 가이드는 유지 (이미 완료되었거나 생성 중)
             body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
             continue
-        background_tasks.add_task(enqueue_guide, guide.id)
+        background_tasks.add_task(enqueue_guide, guide.id, attempt_type=AttemptType.USER_RETRY)  # VERI-006 시도 종류
         body[guide_type.value] = {"guide_id": guide.id, "status": GuideStatus.GENERATING.value}
         retried = True
     if not retried:
         raise GuideNotFailedError
     return body
+
+
+async def regenerate_guides(prescription_id: int, *, user_id: int, background_tasks: BackgroundTasks) -> dict[str, Any]:
+    """7-2-1 다 만든 가이드를 캐시 없이 새로 만듭니다(GUIDE-005). 이전 내용은 지웁니다.
+
+    - 횟수는 복약 행의 `regen_date`·`regen_count`에만 셉니다(하루 3회, KST). 실패해도 돌려주지 않습니다.
+    - 복약 행을 잠그고 상태 확인·횟수·`generating` 변경을 한 트랜잭션에서 해, 동시에 눌러도 한 번만 셉니다.
+    - 생활습관은 만드는 중만 아니면 함께 다시 만들고, 행이 없으면 새로 만듭니다.
+    """
+    await _check_owner(prescription_id, user_id)
+    await _load_guides(prescription_id)  # 30초 넘게 멈춘 생성 중 행을 먼저 failed로 (7-1과 같음)
+    today = kst_today()
+    now = datetime.now(config.TIMEZONE)
+    # 지금 건강 프로필 기준으로 다시 만듦 → 7-1 배너(used_default_profile)도 같이 바뀜 (#275 리뷰)
+    used_default = not await HealthProfile.exists(user_id=user_id)
+    restart = {
+        "status": GuideStatus.GENERATING,
+        "content": None,
+        "updated_at": now,
+        "used_default_profile": used_default,
+    }
+    async with in_transaction() as conn:
+        medication = (
+            await Guide.filter(prescription_id=prescription_id, guide_type=GuideType.MEDICATION)
+            .select_for_update()
+            .using_db(conn)
+            .first()
+        )
+        if medication is None or medication.status not in FINISHED_STATUSES:
+            raise GuideNotCompletedError
+        if regen_left(medication, today) == 0:
+            raise GuideRegenLimitError
+        count = medication.regen_count + 1 if medication.regen_date == today else 1
+        await Guide.filter(id=medication.id).using_db(conn).update(regen_date=today, regen_count=count, **restart)
+        restarted = [medication.id]
+
+        lifestyle = (
+            await Guide.filter(prescription_id=prescription_id, guide_type=GuideType.LIFESTYLE)
+            .select_for_update()
+            .using_db(conn)
+            .first()
+        )
+        if lifestyle is None:
+            lifestyle = await Guide.create(
+                user_id=user_id,
+                prescription_id=prescription_id,
+                guide_type=GuideType.LIFESTYLE,
+                used_default_profile=used_default,
+                using_db=conn,
+            )
+            restarted.append(lifestyle.id)
+        elif lifestyle.status not in IN_PROGRESS_STATUSES:
+            await Guide.filter(id=lifestyle.id).using_db(conn).update(**restart)
+            restarted.append(lifestyle.id)
+    for guide_id in restarted:  # 커밋 뒤 등록, 캐시를 거치지 않음(NFR-013)
+        background_tasks.add_task(
+            enqueue_guide, guide_id, use_cache=False, attempt_type=AttemptType.MANUAL_REGENERATE
+        )  # VERI-006 시도 종류
+    lifestyle_status = GuideStatus.GENERATING if lifestyle.id in restarted else lifestyle.status
+    return {
+        "prescription_id": prescription_id,
+        "medication": {"guide_id": medication.id, "status": GuideStatus.GENERATING.value},
+        "lifestyle": {"guide_id": lifestyle.id, "status": lifestyle_status.value},
+    }
 
 
 async def list_guides(user_id: int, *, page: int = 1, size: int = 20) -> dict[str, Any]:

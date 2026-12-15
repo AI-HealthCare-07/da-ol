@@ -1,17 +1,33 @@
 # 메모리 측정용 compose 덮어쓰기 (#66, 결과: docs/memory_measurement.md)
 # 배포와 같게 --reload 없이 uvicorn 프로세스 3개로, 소스 마운트 없이 이미지 그대로 띄웁니다.
+# 워커(app/worker.py)가 처방 읽기·가이드 생성을 하므로 fastapi·worker·redis를 같이 띄웁니다(3-7).
+# fastapi가 저장한 원본을 워커가 읽어야 해서 둘 다 upload_volume만 마운트합니다.
+# 암호화 키는 .env의 DATA_ENCRYPTION_KEY를 둘이 같이 씁니다. 로컬 DB에 그 키로 저장된 행이 있으면
+# 다른 키로는 fastapi가 시작 검사에서 멈춥니다(12/15 재측정 때 임시 키 덮어쓰기를 뺌).
 #
 #   docker build -f app/Dockerfile -t daol-measure:app .
-#   MEASURE_ENC_KEY=<임시 키> docker compose -p daol -f docker-compose.yml -f scripts/memory/compose.measure.yml up -d --no-deps fastapi
+#   docker compose -p daol -f docker-compose.yml -f scripts/memory/compose.measure.yml up -d --no-deps redis fastapi worker
 services:
   fastapi:
     container_name: fastapi-measure
     image: daol-measure:app
     build: !reset null
-    environment:
-      DATA_ENCRYPTION_KEY: ${MEASURE_ENC_KEY}  # .env에 키가 없을 때만. 측정용 로컬 DB에만 쓰는 임시 키
     command: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 3
-    volumes: !reset []
+    volumes: !override
+      - upload_volume:/app/uploads
     depends_on: !override
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    container_name: worker-measure
+    image: daol-measure:app
+    build: !reset null
+    volumes: !override
+      - upload_volume:/app/uploads
+    restart: "no"
+
+  redis:
+    container_name: redis-measure

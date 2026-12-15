@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from tortoise import fields, models
 
-from app.models.enums import GuideStatus, GuideType, PromptKind
+from app.models.enums import AttemptType, GuideStatus, GuideType, PromptKind
 
 
 class PromptVersion(models.Model):
@@ -53,3 +53,25 @@ class Guide(models.Model):
     class Meta:
         table = "guides"
         unique_together = (("prescription", "guide_type"),)
+
+
+class GuideAttempt(models.Model):
+    """[2차] 가이드 시도마다 검증 결과 한 줄 (ERD guide_attempts, VERI-006, 명세 6-5). 화면에는 보이지 않습니다."""
+
+    id = fields.BigIntField(primary_key=True)
+    guide: fields.ForeignKeyRelation[Guide] = fields.ForeignKeyField(
+        "models.Guide", related_name="attempts", on_delete=fields.CASCADE
+    )
+    attempt_no = fields.IntField(description="그 가이드의 몇 번째 시도 (1부터)")
+    attempt_type = fields.CharEnumField(AttemptType, max_length=30)
+    verify_passed = fields.BooleanField(null=True, description="LLM 오류로 검증까지 못 가면 NULL")
+    failure_reasons = fields.JSONField(null=True, description="{type, prescription_item_id, item_id, detail}만")
+    error_message = fields.CharField(max_length=300, null=True, description="예외 종류 이름만")
+    prompt_version: fields.ForeignKeyNullableRelation[PromptVersion] = fields.ForeignKeyField(
+        "models.PromptVersion", related_name="guide_attempts", null=True, on_delete=fields.SET_NULL
+    )
+    verify_ms = fields.IntField(null=True, description="NFR-014 검증 5초 목표")
+    created_at = fields.DatetimeField(auto_now_add=True)
+
+    class Meta:
+        table = "guide_attempts"

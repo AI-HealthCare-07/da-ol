@@ -1,11 +1,11 @@
 import { api } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
-import { mockGetGuides, mockGetPrescriptionGuides, mockRetryGuides } from "./mock";
+import { mockGetGuides, mockGetPrescriptionGuides, mockRegenerateGuides, mockRetryGuides } from "./mock";
 
 // 명세 7장 가이드 API. D-1 가이드 목록, D-2 복약·생활습관 가이드에서만 씁니다.
 
 export type GuideStatus = "generating" | "verifying" | "completed" | "completed_with_replacements" | "failed";
-export type Check = null | "fallback"; // 1차는 null(표시 없음)과 fallback(확인 필요)만
+export type Check = null | "fallback" | "verified"; // null(표시 없음), fallback(확인 필요), verified(출처 확인됨, 2차 VERI-006 · 복약 가이드만)
 export type Source = { drug_id: number; name: string } | { rag_document_id: number; name: string };
 export type DatedSource = Source & { data_fetched_at: string };
 
@@ -93,9 +93,11 @@ export type Done<C> = {
   created_at: string;
   content: C;
 };
+// regen_left: 오늘(KST) 남은 '다시 만들기' 횟수 0~3 (2차 GUIDE-005, 명세 7-1·7-2-1). 다 만든 복약 가이드에만 옵니다.
+export type MedicationDone = Done<MedicationContent> & { regen_left: number };
 export type MedicationGuide =
   | InProgress
-  | Done<MedicationContent>
+  | MedicationDone
   | { guide_id: number | null; status: "failed"; fallback?: { drugs: FallbackDrug[] } };
 export type LifestyleGuide = InProgress | Done<LifestyleContent> | { guide_id: number | null; status: "failed" };
 
@@ -152,4 +154,10 @@ export function getPrescriptionGuides(id: number, signal?: AbortSignal): Promise
 export function retryGuides(id: number): Promise<GuideRetryResponse> {
   if (USE_MOCK) return mockRetryGuides(id);
   return api<GuideRetryResponse>(`/prescriptions/${id}/guides/retry`, { method: "POST" });
+}
+
+// 7-2-1 다시 만들기 (202, 2차 GUIDE-005). 응답 모양은 7-2와 같고, 이후 진행 상태는 7-1로 확인
+export function regenerateGuides(id: number): Promise<GuideRetryResponse> {
+  if (USE_MOCK) return mockRegenerateGuides(id);
+  return api<GuideRetryResponse>(`/prescriptions/${id}/guides/regenerate`, { method: "POST" });
 }

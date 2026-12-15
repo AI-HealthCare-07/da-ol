@@ -8,7 +8,7 @@ import pytest
 from tortoise.contrib.test import TestCase
 
 from app.core import config
-from app.models.enums import GuideStatus, GuideType, PrescriptionSource
+from app.models.enums import AttemptType, GuideStatus, GuideType, PrescriptionSource
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
@@ -28,12 +28,13 @@ class GenerateGuideJobTest(TestCase):
         )
 
     async def test_job_runs_guide_generation_on_db(self):
-        """워커 함수가 실제 DB의 가이드 행을 바꿈. 생활습관 가이드는 아직 생성 로직이 없어 failed가 됨(run_guide_generation 규칙)."""
+        """워커 함수가 실제 DB 가이드 행을 갱신. 약 미포함 처방이므로 생활습관 가이드는 LLM 호출 없이 빈 목록으로 완료 처리."""
         guide = await self.make_guide(GuideType.LIFESTYLE, GuideStatus.GENERATING)
 
         await generate_guide({}, guide.id)
 
-        assert (await Guide.get(id=guide.id)).status == GuideStatus.FAILED
+        updated = await Guide.get(id=guide.id)
+        assert (updated.status, updated.content["items"]) == (GuideStatus.COMPLETED, [])
 
     async def test_job_skips_guide_not_generating(self):
         """같은 가이드가 두 번 들어와도(다시 시도 등) 이미 끝난 가이드는 건드리지 않음."""
@@ -76,8 +77,20 @@ async def test_job_passes_use_cache() -> None:
     ):
         await generate_guide({}, 7, use_cache=False)
 
-    run.assert_awaited_once_with(7, use_cache=False)
+    run.assert_awaited_once_with(7, use_cache=False, attempt_type=AttemptType.INITIAL)
     restart.assert_awaited_once_with(7)
+
+
+@pytest.mark.asyncio
+async def test_job_passes_attempt_type() -> None:
+    """큐에 넣을 때의 시도 종류(문자열)를 AttemptType으로 바꿔 넘김 (VERI-006)."""
+    with (
+        patch("app.worker.restart_guide_timer", new=AsyncMock()),
+        patch("app.worker.run_guide_generation", new=AsyncMock()) as run,
+    ):
+        await generate_guide({}, 7, attempt_type="user_retry")
+
+    run.assert_awaited_once_with(7, use_cache=True, attempt_type=AttemptType.USER_RETRY)
 
 
 @pytest.mark.asyncio
