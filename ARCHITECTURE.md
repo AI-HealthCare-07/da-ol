@@ -203,7 +203,7 @@ flowchart LR
 | --- | --- |
 | CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11). 멘토님 권고로 다른 OCR과 비교해 보니 테스트 처방 13건 칸별 정확도가 CLOVA 100%, Claude Haiku 5.5(이미지 입력) 92.7~96.6%, PaddleOCR 86.7%(실행 실패 포함 80.9%)로 CLOVA를 유지함(Haiku는 약 이름을 비슷한 글자로 바꿔 적고 신뢰도를 주지 않음, PaddleOCR은 로컬·무료지만 약 이름 오인식·약봉투 사진 실행 실패, [`docs/ocr_service_comparison.md`](docs/ocr_service_comparison.md), #68). **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
 | Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
-| OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106) 가이드 근거 대조(VERI-003 3차, 12/15)에도 같은 모델로 가이드 문장과 공공데이터 원문의 유사도를 잽니다. 보내는 글에 회원 정보가 없어 마스킹 대상이 아니고, 유사도는 '출처 확인됨' 표시에만 씁니다(`docs/verify_performance.md` 7장) |
+| OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106). 가이드 근거 대조(VERI-003 3차, 12/15)에도 같은 모델로 가이드 문장과 공공데이터 원문의 유사도를 잽니다. 보내는 글에 회원 정보가 없어 마스킹 대상이 아니고, 유사도는 '출처 확인됨' 표시에만 씁니다(`docs/verify_performance.md` 7장) |
 | 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
 
 ### D11. AWS 계정은 배포할 수 있을 때 만들고, 첫 배포는 수동
