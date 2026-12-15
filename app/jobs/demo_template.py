@@ -5,6 +5,7 @@
 
 - 처방은 공용 테스트 처방(`docs/test-prescriptions/README.md`) 중 Case 07(만성질환 4종)과
   Case 05(식전·취침 전)입니다. 두 병원 처방이 한 약통에 모이는 모습을 보여 줍니다.
+  Case 05의 모사프리드정 5mg는 같은 성분·용량의 원조약 가스모틴정 5mg로 넣습니다(복제약은 제조사 이름으로만 등록돼 정확 일치가 없음).
 - 약은 실제 공공데이터(`drugs`, `SEED_` 제외)에서 이름으로 찾습니다. 하나라도 없으면 아무것도 만들지 않고 멈춥니다
   (AGENTS.md 7장: 약 정보는 `drugs`에서만).
 - 가이드는 `create_prescription()`이 실제 파이프라인(큐 → 워커 → LLM → 검증)으로 만듭니다.
@@ -72,7 +73,7 @@ DEMO_TEMPLATE_PRESCRIPTIONS: list[dict[str, Any]] = [
         "drugs": [
             _drug("란스톤엘에프디티정 30mg", 1, 14, [("breakfast", "before_meal", 30)]),
             _drug(
-                "모사프리드정 5mg",
+                "가스모틴정 5mg",  # Case 05의 모사프리드정 5mg와 같은 성분·용량. 모사프리드 복제약은 공공데이터에 제조사 이름으로만 있어 정확 일치가 없음
                 3,
                 14,
                 [("breakfast", "before_meal", 30), ("lunch", "before_meal", 30), ("dinner", "before_meal", 30)],

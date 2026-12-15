@@ -55,7 +55,7 @@ DEMO_TEMPLATE_DRUG_NAMES = (
     "크레스토정 10mg",
     "아스피린프로텍트정 100mg",
     "란스톤엘에프디티정 30mg",
-    "모사프리드정 5mg",
+    "가스모틴정 5mg",
     "하루날디정 0.2mg",
 )
 # 쿠키에 Secure가 붙어 있어서 https 주소로 불러야 클라이언트가 쿠키를 다시 보냅니다(test_auth_apis.py와 같음).
@@ -99,6 +99,21 @@ class DemoTemplateTest(TestCase):
         item_drugs = [item.drug.item_name for p in prescriptions for item in p.items]
         self.assertEqual(sorted(item_drugs), sorted(DEMO_TEMPLATE_DRUG_NAMES))
         self.assertEqual(await Guide.filter(user=saved).count(), 4)
+
+    async def test_finds_drugs_by_public_data_names(self):
+        # 공공데이터(drugs)의 실제 이름은 제조사·성분이 붙어 있습니다. 이름 정리 규칙으로 정확히 맞는지 봅니다(12/15 로컬 실행에서
+        # 모사프리드정 5mg를 못 찾은 일). 나머지 6개는 로컬 DB에서 찾은 이름 그대로입니다.
+        public_names = tuple(
+            "가스모틴정5밀리그램(모사프리드시트르산염수화물)" if name == "가스모틴정 5mg" else name
+            for name in DEMO_TEMPLATE_DRUG_NAMES
+        )
+        await _create_template_drugs(public_names)
+
+        user = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        item_names = await PrescriptionItem.filter(prescription__user=user).values_list("drug__item_name", flat=True)
+        self.assertIn("가스모틴정5밀리그램(모사프리드시트르산염수화물)", item_names)
+        self.assertEqual(len(item_names), 7)
 
     async def test_skips_when_template_already_exists(self):
         await _create_template_drugs()
@@ -355,7 +370,7 @@ class DemoHomeTest(TestCase):
         body = home.json()
         assert body["is_today"] is True
         assert body["has_active_prescription"] is True
-        # Case 07: 노바스크 1 + 다이아벡스 2 + 크레스토 1 + 아스피린 1, Case 05: 란스톤 1 + 모사프리드 3 + 하루날디 1
+        # Case 07: 노바스크 1 + 다이아벡스 2 + 크레스토 1 + 아스피린 1, Case 05: 란스톤 1 + 가스모틴 3 + 하루날디 1
         assert body["day_summary"]["total_count"] == 10
         drug_names = {item["drug_name"] for slot in body["slots"] for item in slot["items"]}
         assert len(drug_names) == 7
