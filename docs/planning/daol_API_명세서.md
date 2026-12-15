@@ -498,7 +498,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 관련 요구사항: REQ-MED-005, REQ-MED-016
 - 관련 화면: A-2 홈(체크리스트, 요일 미니 약통에서 지난 날짜를 눌렀을 때)
 - 관련 테이블: `intake_logs`, `prescription_items`, `dose_conditions`, `dose_schedules`, `drugs`, `daily_flowers`
-- Path / Query: Query `date`(`YYYY-MM-DD`, 생략하면 오늘(KST)). 조회는 오늘−6일 ~ 오늘(요일 미니 약통 7일), 수정은 오늘−3일 ~ 오늘
+- Path / Query: Query `date`(`YYYY-MM-DD`, 생략하면 오늘(KST)). 조회는 오늘−6일 ~ 오늘(이번 주 일~토 요일 미니 약통의 지난 날짜가 모두 들어가는 범위), 수정은 오늘−3일 ~ 오늘
 - Request Body: 없음
 - Response Body (200):
 
@@ -1116,13 +1116,13 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     "uses_default_routine": true,
     "has_active_prescription": true,
     "week": [
-      { "date": "2026-11-14", "done_count": 0, "total_count": 0, "bloomed": false },
       { "date": "2026-11-15", "done_count": 0, "total_count": 0, "bloomed": false },
       { "date": "2026-11-16", "done_count": 0, "total_count": 0, "bloomed": false },
       { "date": "2026-11-17", "done_count": 3, "total_count": 3, "bloomed": true },
       { "date": "2026-11-18", "done_count": 2, "total_count": 3, "bloomed": false },
       { "date": "2026-11-19", "done_count": 4, "total_count": 4, "bloomed": true },
-      { "date": "2026-11-20", "done_count": 2, "total_count": 4, "bloomed": false }
+      { "date": "2026-11-20", "done_count": 2, "total_count": 4, "bloomed": false },
+      { "date": "2026-11-21", "done_count": 0, "total_count": 4, "bloomed": false }
     ],
     "day_summary": { "log_date": "2026-11-20", "done_count": 2, "total_count": 4 },
     "flower": { "bloomed": false },
@@ -1212,7 +1212,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     - 병용 주의(REQ-MED-007)로 띄워 먹어야 하는 조합은 2차라 아직 보지 않습니다.
   - `slot_label`: 칸의 끼니와 식전/식후로 `아침 식전 / 아침 식후 / 점심 식전 / … / 저녁 식후`, 취침 전이면 `취침 전`, 조건을 모르면 `null`(화면은 시각만 표시)입니다.
   - `next_dose`: 오늘(`is_today: true`)만 채웁니다. `slot_status`가 `due`인 첫 칸입니다. 없거나 지난 날짜면 `null`입니다. 화면은 지금 시각과 비교해 "저녁까지 1시간"처럼 보여 줍니다.
-  - `week`: 선택한 날짜와 상관없이 항상 오늘−6일 ~ 오늘 7일입니다. 개수는 `day_summary`와 같은 규칙(필요시 약 제외)이고, `bloomed`는 `daily_flowers` 행이 있는지입니다. `total_count: 0`이면 빈 동그라미로 보여 줍니다. 날짜별 집계 한 번으로 조회합니다.
+  - `week`: 선택한 날짜와 상관없이 항상 오늘이 든 주의 일요일 ~ 토요일 7일입니다(12/14 디스코드). 오늘 이후 날짜는 미리 만든 기록으로 `total_count`만 세고 `done_count: 0`·`bloomed: false`입니다(체크는 오늘−3일 ~ 오늘만 가능). 화면은 오늘 이후 칸을 흐리게, 누를 수 없게 보여 줍니다. 개수는 `day_summary`와 같은 규칙(필요시 약 제외)이고, `bloomed`는 `daily_flowers` 행이 있는지입니다. `total_count: 0`이면 빈 동그라미로 보여 줍니다. 날짜별 집계 한 번으로 조회합니다.
   - `schedule_check_items`는 오늘만 담고, 지난 날짜면 빈 배열입니다. 복용 중인 약만 담습니다. `timing_unknown` 카드의 [처방 상세에서 확인하기]는 그 약의 약 상세(C-2, `GET /prescription-items/{prescription_item_id}`)로 보내고, 거기서 회차마다 `PATCH /dose-conditions`(6장)로 고칩니다(4-9 23).
   - `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다.
   - `generating_guides`: 복약·생활습관 가이드 중 하나라도 `generating`·`verifying`인 처방입니다(7-1 상태 값). 있으면 맨 위에 "약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요"를 띄우고, 누르면 D-2로 갑니다. 홈은 이 값 때문에 다시 부르지 않습니다(진행 상황은 D-2가 7-1로 확인). 7-1의 30초 규칙에 따라 오래된 `generating`은 이 목록에서 뺍니다.
@@ -3253,6 +3253,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
 | 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |
 | 2026-12-14 | 재경 | 7-E `GET·POST·PATCH·DELETE /visit-questions` 추가(REQ-MED-015 진료 준비 질문 목록, 2차): 직접 작성·버튼 추가·병원/약국 이동·물어봤어요·답변 메모(최대 500자)·자동 질문 고정 문구·원인 해소 시 `resolved_at`·처방 삭제 시 미확인 자동 질문 삭제 |
+| 2026-12-14 | 설아 | 5장 `GET /home` `week`: 오늘−6일 ~ 오늘 → 이번 주 일요일 ~ 토요일, 오늘 이후 칸은 done 0·bloomed false(응답 예시도 11/15~11/21로). 4장 `GET /intakes` 조회 범위 설명 문구만 맞춤. 조회(오늘−6일)·체크(오늘−3일) 범위는 그대로 (12/14 디스코드) |
 | 2026-12-14 | 채민 | 7-2-1 가이드 다시 만들기 추가(REQ-GUIDE-005 2차, 유정에게서 넘겨받음): `POST .../guides/regenerate`, 처방 하나에 하루 3회(복약 행 `regen_count`, KST), 초과 `RATE_LIMITED`(429), 다 만들기 전 `GUIDE_NOT_COMPLETED`(409), 캐시 없이 새로 만듦. 7-1 `medication.regen_left`, 프로필 배너 비고의 "1차는 다시 만들기가 없어서" 문장 고침 |
 | 2026-12-14 | 채민 | 6장 6-5 `record_guide_attempt()` 추가(REQ-VERI-006 2차): 가이드 시도마다 `guide_attempts`에 통과 여부·실패 사유(종류·`item_id`만, 문장·약 이름 없음)·시도 종류·프롬프트 버전·검증 시간 저장, 경로별로 남는 줄 표. `verify_guide()` 관련 테이블 줄과 비고(`item_checks`는 계속 fallback만, '출처 확인됨'은 7-7 `mark_verified()`), 0장 내부 함수 표에 한 줄 |
 | 2026-12-14 | 채민 | 7-1 `check`에 2차 `verified`('출처 확인됨') 기준과 예시, 7-2 [다시 시도]가 `attempt_type="user_retry"`를 넘김, 7-7 관련 테이블에 `guide_attempts`와 처리 순서 6에 `mark_verified()`·`record_guide_attempt()`·`guides.prompt_version_id` 채우기(REQ-VERI-006 2차. 유정 담당 구역이라 PR에서 확인 요청) |

@@ -41,7 +41,7 @@ from app.services.prescription_query import (
     item_end_date,
 )
 
-VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (요일 미니 약통 7일)
+VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (이번 주 일~토 요일 미니 약통의 지난 날짜가 모두 들어감)
 EDIT_DAYS = 4  # 수정: 오늘−3일 ~ 오늘
 
 CheckReason = Literal["meal_unknown", "timing_unknown"]
