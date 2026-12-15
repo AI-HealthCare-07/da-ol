@@ -40,6 +40,16 @@ LLM_TEXT = json.dumps(
 )
 
 
+async def same_embedding(texts):
+    """모든 문장이 같은 방향 → 유사도 1.0 (근거 있음)."""
+    return [[1.0, 0.0] for _ in texts]
+
+
+async def distinct_embedding(texts):
+    """문장마다 다른 축 → 유사도 0.0 (근거 없음)."""
+    return [[1.0 if i == k else 0.0 for i in range(len(texts))] for k in range(len(texts))]
+
+
 class FakeWriter:
     """`MedicationWriter`의 테스트용 대역으로 전달받은 약 목록을 `drugs`에 기록하고, 준비한 응답을 반환하거나 예외를 발생시킵니다.
     delay: 응답 지연 재현을 위한 대기 시간(초 단위)"""
@@ -616,7 +626,8 @@ class MedicationGenerationTest(TestCase):
         assert (await Guide.get(id=self.guide_id)).prompt_version_id is None
 
     async def test_completed_marks_verified(self):
-        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        with patch("app.services.guide_evidence.embed_texts", same_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.content["drugs"][0]["cautions"][0]["check"] == "verified"
@@ -635,20 +646,39 @@ class MedicationGenerationTest(TestCase):
             }
         )
 
-        await run_guide_generation(self.guide_id, FakeWriter(text))
+        with patch("app.services.guide_evidence.embed_texts", same_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(text))
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.COMPLETED_WITH_REPLACEMENTS
         assert [c["check"] for c in guide.content["drugs"][0]["cautions"]] == ["fallback", "verified"]
 
     async def test_cache_hit_marks_verified_again(self):
-        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
-        second_id = await self._second_guide()
+        with patch("app.services.guide_evidence.embed_texts", same_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+            second_id = await self._second_guide()
 
-        await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
+            await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
 
         second = await Guide.get(id=second_id)
         assert second.content["drugs"][0]["cautions"][0]["check"] == "verified"
+
+    # ── 근거 대조 (REQ-VERI-003 3차, 명세 6-6) ──
+
+    async def test_low_similarity_leaves_unmarked(self):
+        with patch("app.services.guide_evidence.embed_texts", distinct_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED
+        assert guide.content["drugs"][0]["cautions"][0]["check"] is None
+
+    async def test_embedding_failure_keeps_status_and_leaves_unmarked(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))  # conftest 기본 가짜는 실패
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED
+        assert guide.content["drugs"][0]["cautions"][0]["check"] is None
 
 
 # 허가정보 모양을 흉내 낸 가상 주의사항

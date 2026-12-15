@@ -147,7 +147,8 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 | `LLM_MODEL` | `claude-haiku-5-5` | 호출 모델(개발용) |
 | `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
 | `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
-| `LLM_MAX_CONCURRENCY` | `4` | 앱 전체 동시 호출 수 |
+| `LLM_MAX_CONCURRENCY` | `10` | 프로세스 하나의 동시 호출 수. 지금 Claude 호출은 모두 워커 하나에서 나가서 곧 서버 전체 값 |
+| `OCR_MAX_CONCURRENCY` | `5` | 워커 하나의 CLOVA 동시 호출 수. 넘으면 CLOVA가 호출 제한(code=0025)으로 거절 |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI 임베딩 모델(`OPENAI_API_KEY` 필요, 1536차원 고정) |
 
 DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.

@@ -244,7 +244,9 @@ def new_doc(**kw):
     return sp.ScanDoc(**base)
 
 
-def make_deps(llm_responses=(GOOD_LLM,), ocr=None, doc=None, files=None):
+def make_deps(llm_responses=(GOOD_LLM,), ocr=None, doc=None, files=None, ocr_slots=None):
+    """ocr_slots를 넘기면 그 CLOVA 동시 호출 자리를 씁니다(여러 처방이 같은 자리를 나눠 쓰는 시험)."""
+    extra = {"ocr_slots": ocr_slots} if ocr_slots is not None else {}
     return sp.Deps(
         repo=FakeRepo(doc or new_doc()),
         ocr=ocr or FakeOcr(),
@@ -253,6 +255,7 @@ def make_deps(llm_responses=(GOOD_LLM,), ocr=None, doc=None, files=None):
         instructions=FakeInstructions(),
         files=files or FakeFiles(),
         now=lambda: NOW,
+        **extra,
     )
 
 
