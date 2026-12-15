@@ -3011,6 +3011,115 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 구현: `app/services/stat_service.py`, 응답 모양 `app/dtos/stat.py`, 라우터 `app/apis/v1/stat_routers.py`
 
 <!-- 채민 END -->
+---
+
+## 7-E. 진료 준비 질문 목록 (2차)
+<!-- 재경 START -->
+담당: 재경(REQ-MED-015) · 관련 테이블: `visit_questions`, `prescriptions`, `prescription_items`, `guides`, `chat_messages`
+
+- 기본 규칙:
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`).
+  - 없는 항목이거나 다른 회원의 질문·처방·가이드·챗봇 답변에 접근하면 모두 같은 문구(`"질문을 찾을 수 없어요"`)로 `404 NOT_FOUND`를 반환합니다(AGENTS.md 5장).
+  - 질문 출처(`source`): `auto`(시스템 자동 고정 문구) / `button`(가이드·챗봇 '진료 준비에 추가' 버튼) / `manual`(회원 직접 작성).
+  - 질문 이유(`reason`)와 기본 대상(`target`):
+    - `pharmacy`(약국에 물어볼 것): `routine_conflict`(일과로 조건 불가), `time_adjusted`(조건 벗어난 시간 변경), `dur_warning`(병용 주의·같은 성분), `condition_check`(복용 조건 확인), `verify_failed`(검증 대체된 약 정보)
+    - `hospital`(병원에 물어볼 것): `chat_out_of_scope`(처방 변경·진단 질문), `user_written`(직접 작성 기본값)
+    - 회원이 `PATCH`로 `hospital` ↔ `pharmacy`를 언제든 옮길 수 있습니다.
+  - 개인정보 보호(`NFR-004`): `question_text`와 `answer_memo`는 저장할 때 `mask_text()`로 개인정보를 가린 뒤 `encrypt_text()`(AES-256)로 암호화하고, 조회할 때 `decrypt_text()`로 복호화합니다.
+  - 자동 추가(`source = auto`): 일과 충돌(`MED-009`), 조건 벗어난 시각 변경(`MED-010`), 병용 주의(`MED-007`), 복용 조건 확인(`MED-008`) 발생 시 LLM 없이 상황별 고정 문구로 추가합니다(연결 예정). 같은 `(user_id, reason, prescription_item_id)`의 `source = auto` 질문은 부분 유니크 인덱스로 중복을 막고, 기존 질문이 `해결됨`(`resolved_at != null`) 상태였다면 새로 만들지 않고 다시 엽니다.
+  - 일과 변경·처방 수정으로 원인이 해소되면 삭제하지 않고 `resolved_at`을 기록해 `is_resolved: true`('해결됨')로 표시합니다(연결 예정).
+  - 처방 삭제(`MED-004`) 시 처방을 지우기 전 같은 트랜잭션에서 해당 처방의 자동 질문(`source = auto`) 중 `is_asked = false`인 항목을 함께 삭제합니다(연결 예정).
+
+### [GET] /api/v1/visit-questions
+- 설명: 진료 준비 질문 목록과 병원·약국 탭별 총 개수를 조회합니다.
+- Query: `target` (선택) — `hospital` / `pharmacy` (생략 시 전체)
+- Response Body (200):
+  ```json
+  {
+    "hospital_count": 1,
+    "pharmacy_count": 2,
+    "questions": [
+      {
+        "id": 1,
+        "source": "auto",
+        "reason": "routine_conflict",
+        "reason_label": "일과로 복용 조건을 지키기 어려워요",
+        "question_text": "생활 일과상 타이레놀정500밀리그램의 복용 조건(1일 3회 식후)을 지키기 어려운데, 언제 복용하면 될까요?",
+        "target": "pharmacy",
+        "prescription_id": 10,
+        "prescription_item_id": 21,
+        "drug_name": "타이레놀정500밀리그램",
+        "hospital_name": "다올내과의원",
+        "guide_id": null,
+        "chat_message_id": null,
+        "is_asked": false,
+        "answer_memo": null,
+        "is_resolved": false,
+        "resolved_at": null,
+        "created_at": "2026-12-14T18:00:00+09:00"
+      }
+    ]
+  }
+  ```
+- 비고:
+  - 정렬 순서: 미해결(`is_resolved: false`) → 해결됨(`is_resolved: true`), 그 안에서 미확인(`is_asked: false`) → 확인함(`is_asked: true`), 최신 등록순(`created_at DESC, id DESC`).
+  - `hospital_count`와 `pharmacy_count`는 `target` 쿼리 필터와 무관하게 회원의 전체 질문(미확인·확인함·해결됨 모두 포함)을 기준으로 계산합니다.
+
+### [POST] /api/v1/visit-questions
+- 설명: 회원이 질문을 직접 작성(`source = manual`)하거나, 가이드 대체 항목(`VERI-005`)·챗봇 처방 변경 안내(`CHAT-005`) 아래 '진료 준비에 추가' 버튼(`source = button`)으로 질문을 추가합니다.
+- Request Body:
+  ```json
+  {
+    "source": "manual",
+    "question_text": "아침 약을 깜빡했을 때 점심에 같이 먹어도 되나요?",
+    "target": "hospital",
+    "reason": "user_written",
+    "prescription_id": null,
+    "prescription_item_id": null,
+    "guide_id": null,
+    "chat_message_id": null
+  }
+  ```
+- 입력 규칙:
+  - `source`: `manual`(기본값) 또는 `button`만 허용 (`auto`는 422 `fields.source`).
+  - `question_text`: 필수, 공백 제외 1~200자 (`fields.question_text`).
+  - `reason`: `manual`일 때 생략하면 `user_written`. `button`일 때는 `verify_failed`·`chat_out_of_scope`만 허용하며(`fields.reason`), 생략하면 `guide_id`가 있을 때 `verify_failed`, `chat_message_id`가 있을 때 `chat_out_of_scope`로 자동 설정합니다.
+  - `target`: 선택 (`hospital` / `pharmacy`), 생략하면 `reason`의 기본값 사용.
+  - `prescription_id`, `prescription_item_id`, `guide_id`, `chat_message_id`: 선택 (버튼 추가 시에는 `guide_id` 또는 `chat_message_id` 중 하나 필수, 누락 시 422 `fields.source`).
+- Response Body (201): 생성(또는 중복 반환)된 단건 질문 객체 (`GET`의 `questions[]` 항목과 동일)
+- 에러:
+  - `NOT_FOUND` (404): 존재하지 않거나 다른 회원의 처방·처방 약·가이드·챗봇 답변(삭제된 대화 포함)
+  - `VALIDATION_ERROR` (422): 빈 문자열·200자 초과(`fields.question_text`), 허용되지 않은 `source`(`fields.source`)·`reason`(`fields.reason`), 처방과 약 불일치(`fields.prescription_item_id`), 가이드와 처방 불일치(`fields.guide_id`)
+- 비고:
+  - 직접 작성(`source = manual`)은 같은 약(`prescription_item_id`)에도 여러 질문을 등록할 수 있습니다.
+  - 같은 챗봇 답변(`chat_message_id`)에서 `chat_out_of_scope` 버튼을 중복으로 누르면 새로 만들지 않고 기존 질문을 `201`로 반환합니다.
+
+### [PATCH] /api/v1/visit-questions/{question_id}
+- 설명: 질문의 병원/약국 구분(`target`), '물어봤어요' 체크(`is_asked`), 답변 메모(`answer_memo`), 직접 작성 질문 문구(`question_text`)를 수정합니다. 보낸 칸만 수정합니다.
+- Request Body:
+  ```json
+  {
+    "target": "pharmacy",
+    "is_asked": true,
+    "answer_memo": "다음 진료 전까지 임의로 용량을 바꾸지 말라고 안내받음"
+  }
+  ```
+- 입력 규칙:
+  - `question_text`: `source = manual`인 질문만 수정 가능 (`auto`·`button` 수정 시 422 `fields.question_text`), 공백 제외 1~200자.
+  - `target`: `hospital` / `pharmacy` (`null` 전달 시 422 `fields.target`).
+  - `is_asked`: `true` / `false` (`null` 전달 시 422 `fields.is_asked`).
+  - `answer_memo`: 최대 500자 (`null` 또는 공백만 보내면 메모 삭제). 답변 메모 저장으로 처방이 자동 변경되지는 않습니다.
+- Response Body (200): 수정된 단건 질문 객체
+- 에러:
+  - `NOT_FOUND` (404): 없는 질문이거나 다른 회원의 질문
+  - `VALIDATION_ERROR` (422): 자동·버튼 질문 문구 수정 시도(`fields.question_text`), 글자 수 초과(`fields.question_text` / `fields.answer_memo`), 필수 값 `null` 전달
+
+### [DELETE] /api/v1/visit-questions/{question_id}
+- 설명: 진료 준비 질문을 삭제합니다.
+- Response Body (204): 없음
+- 에러:
+  - `NOT_FOUND` (404): 없는 질문이거나 다른 회원의 질문
+<!-- 재경 END -->
 
 ---
 
@@ -3143,6 +3252,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-14 | 민정 | 6장 `POST /scans` 비고: PDF 그리기·읽기를 워커로 옮긴 처리 순서(큐, 90초는 업로드 시각부터, Redis 장애 시 202 뒤 `timeout`), 실패 사유 `ocr_error`에 "PDF 페이지를 그리지 못함". 원본 이미지 API: 읽는 중(`uploaded`) `DOCUMENT_NOT_READY`(409) 다시 넣음(12/2 #153에서 뺀 것, 업로드 때 이미지를 만들지 않게 돼서), 그림이 없는 PDF 페이지(그리다 실패했거나 그리기 전에 시간 초과)는 404 (NFR-002, 채민·설아 확인) |
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
 | 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |
+| 2026-12-14 | 재경 | 7-E `GET·POST·PATCH·DELETE /visit-questions` 추가(REQ-MED-015 진료 준비 질문 목록, 2차): 직접 작성·버튼 추가·병원/약국 이동·물어봤어요·답변 메모(최대 500자)·자동 질문 고정 문구·원인 해소 시 `resolved_at`·처방 삭제 시 미확인 자동 질문 삭제 |
 | 2026-12-14 | 설아 | 5장 `GET /home` `week`: 오늘−6일 ~ 오늘 → 이번 주 일요일 ~ 토요일, 오늘 이후 칸은 done 0·bloomed false(응답 예시도 11/15~11/21로). 4장 `GET /intakes` 조회 범위 설명 문구만 맞춤. 조회(오늘−6일)·체크(오늘−3일) 범위는 그대로 (12/14 디스코드) |
 | 2026-12-14 | 채민 | 7-2-1 가이드 다시 만들기 추가(REQ-GUIDE-005 2차, 유정에게서 넘겨받음): `POST .../guides/regenerate`, 처방 하나에 하루 3회(복약 행 `regen_count`, KST), 초과 `RATE_LIMITED`(429), 다 만들기 전 `GUIDE_NOT_COMPLETED`(409), 캐시 없이 새로 만듦. 7-1 `medication.regen_left`, 프로필 배너 비고의 "1차는 다시 만들기가 없어서" 문장 고침 |
 | 2026-12-14 | 채민 | 6장 6-5 `record_guide_attempt()` 추가(REQ-VERI-006 2차): 가이드 시도마다 `guide_attempts`에 통과 여부·실패 사유(종류·`item_id`만, 문장·약 이름 없음)·시도 종류·프롬프트 버전·검증 시간 저장, 경로별로 남는 줄 표. `verify_guide()` 관련 테이블 줄과 비고(`item_checks`는 계속 fallback만, '출처 확인됨'은 7-7 `mark_verified()`), 0장 내부 함수 표에 한 줄 |
