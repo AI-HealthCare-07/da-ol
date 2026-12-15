@@ -1,7 +1,7 @@
 """scan_repository(DB) 테스트. conftest의 테스트 DB를 씁니다(docker compose의 db가 켜져 있어야 함)."""
 
 import base64
-from datetime import UTC, timedelta
+from datetime import timedelta
 
 import pytest
 from tortoise import timezone
@@ -17,12 +17,10 @@ from app.models.enums import PrescriptionSource, TextSource
 from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.repositories.scan_repository import (
-    KST,
     NewPage,
     ScanRepository,
     check_stored_rows_readable,
     encrypt_plain_rows,
-    kst_day_start,
 )
 from app.tests.scan.fakes import GOOD_LLM, FakeCatalog, FakeFiles, FakeInstructions, FakeLlm, FakeOcr
 
@@ -402,13 +400,3 @@ class ScanRepositoryTest(TestCase):
         assert got.status == DocumentStatus.OCR_DONE, got.fail_reason
         assert got.parsed_result["drugs"]
         assert await self.repo.load_masked_lines(doc.scan_id)  # 문서 종류를 다시 고를 때 쓸 가린 줄
-
-
-def test_kst_day_start():
-    from datetime import datetime
-
-    # UTC 11/26 15:30 = 한국 11/27 00:30 → 한국 기준 11/27 00:00
-    start = kst_day_start(datetime(2026, 11, 26, 15, 30, tzinfo=UTC))
-    assert start == datetime(2026, 11, 27, 0, 0, tzinfo=KST)
-    # 시간대 없는 시각은 이미 한국 시간으로 봄
-    assert kst_day_start(datetime(2026, 11, 27, 13, 5)) == datetime(2026, 11, 27, 0, 0)

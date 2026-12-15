@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.core.queue import enqueue_scan
+from app.core.utils.kst import kst_day_start
 from app.dependencies.scan import get_create_prescription, get_file_store_dep, get_fill_default_meals, get_scan_deps
 from app.dependencies.security import get_request_user
 from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest
@@ -29,7 +30,6 @@ from app.dtos.scan import (
     ScanStatusResponse,
 )
 from app.models.users import User
-from app.repositories.scan_repository import kst_day_start
 from app.services import dose_condition_service, scan_service
 from app.services.dose_condition_service import DoseConditionNotFoundError, DoseConditionValidationError
 from app.services.file_store import FileStore
