@@ -22,10 +22,12 @@ from app.models.enums import (
     Gender,
     GuideStatus,
     GuideType,
+    IntakeStatus,
     PrescriptionSource,
     PrescriptionStatus,
     SignupType,
 )
+from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import Prescription, PrescriptionItem
@@ -371,3 +373,43 @@ class DemoHomeTest(TestCase):
         items = {item.id: item for item in await PrescriptionItem.filter(prescription__user=user)}
         for item_id, last in last_dates.items():
             self.assertEqual(last, end_date_of(items[item_id].start_date, items[item_id].total_days))
+
+
+class DemoPastIntakesTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_drugs()
+        await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+        self.user = await _demo_login()
+
+    async def _statuses(self, day: date) -> list[str]:
+        return await IntakeLog.filter(user=self.user, log_date=day).values_list("status", flat=True)
+
+    async def test_flowers_on_full_days_and_empty_soil_on_partial_days(self):
+        flowers = set(await DailyFlower.filter(user=self.user).values_list("log_date", flat=True))
+
+        self.assertEqual(flowers, {DEMO_TODAY - timedelta(days=d) for d in (6, 4, 3, 1)})
+
+    async def test_past_days_have_records_and_partial_days_have_a_missed_dose(self):
+        for days_ago in range(1, 7):
+            statuses = await self._statuses(DEMO_TODAY - timedelta(days=days_ago))
+            self.assertEqual(len(statuses), 10)
+            if days_ago in (5, 2):
+                self.assertIn(IntakeStatus.MISSED, statuses)
+                self.assertIn(IntakeStatus.TAKEN, statuses)
+            else:
+                self.assertTrue(all(s == IntakeStatus.TAKEN for s in statuses))
+
+    async def test_today_doses_before_now_are_taken(self):
+        logs = await IntakeLog.filter(user=self.user, log_date=DEMO_TODAY)
+        now_time = DEMO_NOW.time().replace(tzinfo=None)
+
+        self.assertEqual(len(logs), 10)
+        for log in logs:
+            if log.scheduled_time < now_time:
+                self.assertEqual(log.status, IntakeStatus.TAKEN)
+                self.assertIsNotNone(log.taken_at)
+            else:
+                self.assertEqual(log.status, IntakeStatus.PENDING)
+        self.assertTrue(any(log.status == IntakeStatus.TAKEN for log in logs))
+        self.assertTrue(any(log.status == IntakeStatus.PENDING for log in logs))

@@ -10,15 +10,18 @@ from typing import Any
 from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
-from app.models.enums import DayType, Gender, PrescriptionSource, PrescriptionStatus
+from app.models.enums import DayType, Gender, IntakeStatus, PrescriptionSource, PrescriptionStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
+from app.services.intake_service import judge_flower
 from app.services.prescription_service import build_intake_logs
 
 DEMO_TEMPLATE_KAKAO_ID = "demo_template"
 # 샘플 처방 시작일을 오늘−6일로 옮겨 홈 요일 미니 약통·화단에 지난 기록이 보이게 합니다(명세 4장 '복사 규칙').
 DEMO_PAST_DAYS = 6
+# 지난 6일 중 일부만 먹은 날(며칠 전). 그날 가장 늦은 회차를 안 먹은 것으로 둬서 빈 흙이 됩니다. 나머지 날은 다 먹어 꽃이 핍니다.
+DEMO_PARTIAL_DAYS_AGO = frozenset({5, 2})
 
 # 체험용 추가 정보. 샘플 처방의 하루날디정(전립선 약) 때문에 남성으로 둡니다.
 DEMO_PROFILE: dict[str, Any] = {"name": "김다올", "birth_date": date(1962, 5, 15), "gender": Gender.MALE}
@@ -33,11 +36,13 @@ DEMO_HEALTH_PROFILE: dict[str, Any] = {
 }
 
 
-async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, today: date) -> dict[int, int]:
+async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: datetime) -> dict[int, int]:
     """원본 회원의 처방·약·복용 조건·시간표를 데모 회원에게 복사합니다. 부른 쪽 트랜잭션에서 돌고 커밋하지 않습니다.
 
     - 시작일·처방일은 오늘−6일. `source = ocr`, `document = None`이라 직접 입력 하루 3회에 세지 않습니다.
-    - 복용 기록은 오늘 0시부터 처방이 끝나는 날까지 `pending`으로 만듭니다(`create_prescription()`과 같은 함수).
+    - 복용 기록은 시작일(오늘−6일)부터 처방이 끝나는 날까지 만듭니다(`create_prescription()`과 같은 함수).
+      지난 6일은 먹은 것(5·2일 전은 그날 가장 늦은 회차만 안 먹음), 오늘은 지금보다 이른 회차를 먹은 것으로 두고,
+      날짜마다 `judge_flower()`로 꽃을 판정합니다. 부르는 쪽이 새 회원 행을 만든 트랜잭션이라 잠금 순서를 지킵니다.
     - 반환: {원본 처방 약 id: 복사한 처방 약 id}. 가이드의 `prescription_item_id`를 바꿀 때 씁니다.
     - 원본 회원이 없으면 아무것도 복사하지 않고 빈 dict입니다.
     """
@@ -45,8 +50,10 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, today: 
     if template is None:
         return {}
 
+    now_kst = now.astimezone(config.TIMEZONE)
+    today = now_kst.date()
     start = today - timedelta(days=DEMO_PAST_DAYS)
-    from_today = datetime.combine(today, time.min, tzinfo=config.TIMEZONE)
+    from_start = datetime.combine(start, time.min, tzinfo=config.TIMEZONE)
     logs: list[IntakeLog] = []
     item_ids: dict[int, int] = {}
     prescriptions = (
@@ -95,11 +102,33 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, today: 
                 start_date=start,
                 total_days=item.total_days,
                 slots=[slot for slot in slots if slot is not None],
-                now_kst=from_today,
+                now_kst=from_start,
             )
     if logs:
+        _mark_past_doses(logs, now_kst)
         await IntakeLog.bulk_create(logs, using_db=conn)
+        await User.filter(id=user_id).using_db(conn).select_for_update().get()  # judge_flower는 회원 행을 잠근 뒤(4장)
+        for days_ago in range(DEMO_PAST_DAYS, -1, -1):
+            await judge_flower(conn, user_id, today - timedelta(days=days_ago))
     return item_ids
+
+
+def _mark_past_doses(logs: list[IntakeLog], now_kst: datetime) -> None:
+    """지난 날은 먹은 것(일부만 먹은 날은 가장 늦은 회차를 안 먹음), 오늘은 지금보다 이른 회차를 먹은 것으로 바꿉니다."""
+    today = now_kst.date()
+    latest: dict[date, time] = {}
+    for log in logs:
+        latest[log.log_date] = max(latest.get(log.log_date, log.scheduled_time), log.scheduled_time)
+    for log in logs:
+        at = datetime.combine(log.log_date, log.scheduled_time, tzinfo=config.TIMEZONE)
+        if at >= now_kst:
+            continue
+        days_ago = (today - log.log_date).days
+        if days_ago in DEMO_PARTIAL_DAYS_AGO and log.scheduled_time == latest[log.log_date]:
+            log.status = IntakeStatus.MISSED
+        else:
+            log.status = IntakeStatus.TAKEN
+            log.taken_at = at
 
 
 async def _copy_condition(conn: BaseDBAsyncClient, condition: DoseCondition, item_id: int) -> tuple[int, time] | None:
