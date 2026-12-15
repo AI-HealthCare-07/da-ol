@@ -2227,7 +2227,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 하는 일: 복약 가이드의 LLM 문장을 그 약의 공공데이터 원문 문장과 임베딩 유사도로 대조해, 같은 칸 원문 문장 중 최고 코사인 값이 `HIGH`(0.75) 이상이면 `check: "verified"`를 붙입니다. 그 밖의 문장은 표시하지 않고, **문장을 지우거나 바꾸지 않습니다.**
 
   ```python
-  async def check_evidence(content: dict, drugs: list[MedicationDrug]) -> dict:  # 표시를 붙인 content
+  async def check_evidence(content: dict, drugs: list[MedicationDrug], *, user_id: int | None = None) -> dict:  # 표시를 붙인 content
   ```
 
   | 가이드 칸 | 대조할 문장 | 원문 (`build_drug_sources()` 칸을 문장으로 나눈 것) |
@@ -2241,7 +2241,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 기준값: 0.75. 공용 테스트 처방 12건에서 근거 없는 예(같은 약 다른 칸 원문)의 최고 점수가 0.718이라 그 위로 잡았습니다. 생성 문장 213개 중 14개(6.6%)가 `verified`가 됩니다. 근거 있는 문장도 점수가 낮게 나오는 경우가 많아(물집·흑변 경고 0.30대) 낮은 점수로 지우거나 '확인 필요'를 붙이지 않습니다(12/15 채민 결정, `docs/verify_performance.md` 7장).
 - 시간: 문장·원문 문장을 한 번에 모아 임베딩하고, 원문 문장 임베딩은 `(drug_id, data_fetched_at)`로 메모리에 둡니다. 전체를 5초로 제한합니다(NFR-014).
 - 에러: 임베딩 실패·키 없음·5초 초과면 예외를 던지지 않고 표시 없이 그대로 돌려줍니다(가이드를 `failed`로 만들지 않음, 확인하지 않은 문장에 '출처 확인됨'을 붙이지 않음). 로그는 예외 종류만 남깁니다.
-- 개인정보: OpenAI로 보내는 것은 LLM이 쓴 가이드 문장과 공공데이터 원문뿐이고 회원 정보가 없어 마스킹 대상이 아닙니다. 임베딩 호출은 LLM 사용 기록(`llm_call_logs`)에 남지 않습니다.
+- 개인정보: OpenAI로 보내는 것은 LLM이 쓴 가이드 문장과 공공데이터 원문뿐이고 회원 정보가 없어 마스킹 대상이 아닙니다. 임베딩 호출은 LLM 사용 기록(`llm_call_logs`)에 `purpose = embed`로 남깁니다(100개 묶음마다 한 줄, `user_id`는 7-7이 넘기는 그 가이드의 회원, 7-6 질문 임베딩과 같음).
 - `guide_attempts`·가이드 상태는 바꾸지 않습니다(표시만 정함).
 
 <!-- 채민 END -->
@@ -3291,3 +3291,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 6-6 `check_evidence()` 추가(REQ-VERI-003 3차, #283 리뷰로 `mark_verified()` 삭제): 임베딩 유사도 0.75 이상인 복약 문장에만 `verified`, 문장 제거·`needs_check` 없음(측정 `docs/verify_performance.md` 7장). 7-1 `check` 비고·7-7 처리 순서 6에 3차 줄, 6장 비고·6-5 `prompt_version_id` 비고 정리 |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
 | 2026-12-15 | 유정 | 7-6 ④ 근거 검색: 약 정보는 `drugs`, 생활 지침은 `search_chunks()`로 질문과 가까운 `rag_chunks` 조각 5개(코사인 거리, `langchain-postgres` 대신 SQL 직접 조회, `source_type = guideline`, 질문은 `mask_text()` 후 임베딩, `llm_call_logs` `purpose = embed` 기록, #262 리뷰). `sources` 생활 지침 근거 `rag_document_id`를 1차로, 관련 테이블에 `rag_chunks` 추가. 7-7 1차 가이드는 근거 검색 미사용으로 수정 |
+| 2026-12-15 | 채민 | 6-6 `check_evidence()`: 근거 대조 임베딩도 `llm_call_logs`에 `purpose = embed`로 남김(함수 모양에 `user_id`, 7-7이 그 가이드 회원을 넘김, #290 리뷰) |
