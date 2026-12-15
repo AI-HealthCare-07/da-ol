@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Literal
 
 from dateutil.relativedelta import relativedelta
@@ -84,6 +85,9 @@ class UserMeResponse(BaseModel):
 
     @classmethod
     def from_user(cls, user: User) -> "UserMeResponse":
+        image_url = user.profile_image_url
+        if image_url and image_url.startswith("profiles/"):
+            image_url = f"/api/v1/users/me/profile-image?v={Path(image_url).stem}"
         return cls(
             user_id=user.id,
             nickname=user.nickname,
@@ -91,7 +95,7 @@ class UserMeResponse(BaseModel):
             name=user.name,
             birth_date=user.birth_date,
             gender=user.gender,
-            profile_image_url=user.profile_image_url,
+            profile_image_url=image_url,
             is_profile_completed=user.is_profile_completed,
             created_at=user.created_at.astimezone(config.TIMEZONE),  # 명세 예시처럼 +09:00
         )

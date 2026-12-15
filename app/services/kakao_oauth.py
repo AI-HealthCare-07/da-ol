@@ -1,5 +1,10 @@
-"""카카오 로그인 · 연결 끊기 REST API 클라이언트 (명세 4-1, 7-F REQ-USER-011)."""
+"""카카오 로그인 · 연결 끊기 REST API 클라이언트 (명세 4-1, 7-F REQ-USER-011).
 
+카카오 토큰은 1차에 저장하지 않으므로(4-8) 사용자 정보를 받은 뒤 버립니다.
+Bearer 분기는 2차 알림(NOTI-005)에서 토큰을 저장하면 쓰입니다.
+"""
+
+import logging
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +22,8 @@ KAKAO_UNLINK_URL = "https://kapi.kakao.com/v1/user/unlink"
 
 KAKAO_LOGIN_FAILED_MESSAGE = "카카오 로그인에 실패했어요. 다시 시도해 주세요"
 KAKAO_UNLINK_FAILED_MESSAGE = "카카오 연결 해제에 실패했어요. 다시 시도해 주세요"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -64,7 +71,7 @@ class KakaoOAuthClient:
         """회원탈퇴 시 카카오 앱 연결을 끊습니다(REQ-USER-011).
 
         저장된 사용자 액세스 토큰이 있으면 Bearer로 호출하고, 토큰이 없거나 만료(401)된 경우
-        KAKAO_ADMIN_KEY가 설정되어 있으면 Admin Key(target_id_type=user_id)로 연결을 해제합니다.
+        Admin Key(target_id_type=user_id)로 연결을 해제합니다. Admin Key가 없으면 502로 막습니다.
         """
         async with self._client() as client:
             if encrypted_access_token:
@@ -72,8 +79,10 @@ class KakaoOAuthClient:
                 ok = await self._unlink_with_bearer(client, raw_token)
                 if ok:
                     return
-            if config.KAKAO_ADMIN_KEY:
-                await self._unlink_with_admin_key(client, kakao_id)
+            if not config.KAKAO_ADMIN_KEY:
+                logger.warning("kakao unlink skipped: admin key missing")
+                raise kakao_unavailable(KAKAO_UNLINK_FAILED_MESSAGE)
+            await self._unlink_with_admin_key(client, kakao_id)
 
     def _client(self) -> AbstractAsyncContextManager[httpx.AsyncClient]:
         if self._http_client is not None:

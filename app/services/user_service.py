@@ -27,27 +27,6 @@ WITHDRAWN_RETENTION = timedelta(days=30)  # 탈퇴 후 30일 보관 후 영구 �
 logger = logging.getLogger(__name__)
 
 
-def build_profile_image_url(storage_key: str) -> str:
-    """저장소 키(profiles/{user_id}/{uuid}.jpg)를 응답용 URL로 변환합니다."""
-    backend = str(config.FILE_STORE_BACKEND).strip().lower()
-    if backend == "s3":
-        prefix = config.AWS_S3_PREFIX.strip("/")
-        full_key = f"{prefix}/{storage_key}" if prefix else storage_key
-        return f"https://{config.AWS_S3_BUCKET}.s3.{config.AWS_REGION}.amazonaws.com/{full_key}"
-    return f"/uploads/{storage_key}"
-
-
-def extract_profile_storage_key(url: str | None) -> str | None:
-    """우리 저장소에 올린 프로필 이미지 URL에서 삭제용 상대 경로(profiles/...)를 추출합니다."""
-    if not url:
-        return None
-    marker = f"{PROFILE_IMAGE_PREFIX}/"
-    idx = url.find(marker)
-    if idx == -1:
-        return None
-    return url[idx:]
-
-
 def _parse_nickname_or_raise(nickname: str | None) -> str | None:
     if nickname is None:
         return None
@@ -108,13 +87,13 @@ async def _apply_nickname_update(user: User, cleaned_nickname: str | None) -> bo
     return True
 
 
-def _apply_image_update(user: User, new_image_url: str | None, remove_profile_image: bool) -> tuple[bool, str | None]:
-    if new_image_url is not None:
-        old_key = extract_profile_storage_key(user.profile_image_url)
-        user.profile_image_url = new_image_url
+def _apply_image_update(user: User, new_storage_key: str | None, remove_profile_image: bool) -> tuple[bool, str | None]:
+    if new_storage_key is not None:
+        old_key = user.profile_image_url
+        user.profile_image_url = new_storage_key
         return True, old_key
     if remove_profile_image and user.profile_image_url is not None:
-        old_key = extract_profile_storage_key(user.profile_image_url)
+        old_key = user.profile_image_url
         user.profile_image_url = None
         return True, old_key
     return False, None
@@ -153,7 +132,7 @@ class UserService:
         self,
         user_id: int,
         cleaned_nickname: str | None,
-        new_image_url: str | None,
+        new_storage_key: str | None,
         remove_profile_image: bool,
     ) -> tuple[User, str | None]:
         async with in_transaction():
@@ -161,7 +140,7 @@ class UserService:
             update_fields: list[str] = []
             if await _apply_nickname_update(user, cleaned_nickname):
                 update_fields.append("nickname")
-            image_changed, old_storage_key = _apply_image_update(user, new_image_url, remove_profile_image)
+            image_changed, old_storage_key = _apply_image_update(user, new_storage_key, remove_profile_image)
             if image_changed:
                 update_fields.append("profile_image_url")
             if update_fields:
@@ -191,16 +170,14 @@ class UserService:
 
         store = file_store or get_file_store(config)
         new_storage_key: str | None = None
-        new_image_url: str | None = None
         if prepared_image is not None:
             cleaned_bytes, image_kind = prepared_image
             new_storage_key = f"{PROFILE_IMAGE_PREFIX}/{user_id}/{uuid.uuid4().hex}.{image_kind}"
             await store.save(new_storage_key, cleaned_bytes, content_type=MIME_BY_KIND[image_kind])
-            new_image_url = build_profile_image_url(new_storage_key)
 
         try:
             user, old_storage_key = await self._persist_user_updates(
-                user_id, cleaned_nickname, new_image_url, remove_profile_image
+                user_id, cleaned_nickname, new_storage_key, remove_profile_image
             )
         except BaseException:
             await _delete_key_quietly(store, new_storage_key, "profile image rollback")
@@ -298,7 +275,10 @@ class UserService:
 
 
 async def purge_withdrawn_users(now: datetime, file_store: FileStore | None = None) -> int:
-    """탈퇴한 지 30일이 지난 회원의 저장 파일과 DB 행(CASCADE로 전체 데이터)을 영구 삭제합니다(REQ-USER-011)."""
+    """탈퇴한 지 30일이 지난 회원의 저장 파일과 DB 행(CASCADE로 전체 데이터)을 영구 삭제합니다(REQ-USER-011).
+
+    파일 삭제가 하나라도 실패하면 user.delete()를 건너뛰어 다음 주기에 다시 시도합니다(NFR-004).
+    """
     cutoff = now - WITHDRAWN_RETENTION
     expired_users = await User.filter(status=UserStatus.WITHDRAWN, withdrawn_at__lte=cutoff).all()
     if not expired_users:
@@ -308,12 +288,13 @@ async def purge_withdrawn_users(now: datetime, file_store: FileStore | None = No
     deleted_count = 0
     for user in expired_users:
         try:
-            await _delete_key_quietly(store, extract_profile_storage_key(user.profile_image_url), "withdrawn profile")
+            await store.delete_prefix(f"{PROFILE_IMAGE_PREFIX}/{user.id}/")
             pages = await DocumentPage.filter(document__user_id=user.id).values_list("file_path", "image_path")
             for file_path, image_path in pages:
-                await _delete_key_quietly(store, file_path, "withdrawn scan file")
-                if image_path != file_path:
-                    await _delete_key_quietly(store, image_path, "withdrawn scan image")
+                if file_path:
+                    await store.delete(file_path)
+                if image_path and image_path != file_path:
+                    await store.delete(image_path)
             await user.delete()
             deleted_count += 1
         except Exception as err:

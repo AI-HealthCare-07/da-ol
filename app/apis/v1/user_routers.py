@@ -1,4 +1,4 @@
-"""회원 API (명세 4장, 7-F REQ-USER-009·011). 명세·구현: 민정 / 수정·탈퇴: 재경"""
+"""회원 API (명세 4장, 7-F). 명세: 민정 / 구현: POST /profile 민정, GET /me·건강 프로필 설아(11/23), PATCH·DELETE /me 재경"""
 
 from typing import Annotated
 
@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 
 from app.apis.v1.auth_routers import delete_refresh_cookie
 from app.core import config
+from app.core.exceptions import AppError, ErrorCode
 from app.dependencies.security import get_logged_in_user, get_request_user
 from app.dtos.users import HealthProfileRequest, HealthProfileResponse, ProfileRequest, UserMeResponse
 from app.models.users import User
@@ -31,6 +32,23 @@ def get_user_service() -> UserService:
 
 def get_profile_file_store() -> FileStore:
     return get_file_store(config)
+
+
+@user_router.get("/profile-image", status_code=status.HTTP_200_OK)
+async def get_my_profile_image(
+    user: Annotated[User, Depends(get_request_user)],
+    file_store: Annotated[FileStore, Depends(get_profile_file_store)],
+) -> Response:
+    """내 프로필 이미지 조회 (USER-009, E-1). 구현: 재경"""
+    if not user.profile_image_url:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "프로필 이미지가 없어요")
+    try:
+        data = await file_store.read(user.profile_image_url)
+    except FileNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "프로필 이미지를 찾을 수 없어요") from None
+
+    media_type = "image/png" if user.profile_image_url.endswith(".png") else "image/jpeg"
+    return Response(content=data, media_type=media_type)
 
 
 @user_router.post("/profile", response_model=UserMeResponse, status_code=status.HTTP_200_OK)

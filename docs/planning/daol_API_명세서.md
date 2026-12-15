@@ -1000,7 +1000,7 @@ PR된 `daol_erd_phase1.dbml`과 맞춘 결과입니다.
 | 처방 저장 응답 | `source`, `status`, `schedule_status`(`ok / needs_check`), `is_as_needed` | `prescriptions`, `schedule_status` 그대로 |
 | 복용 기록 | `log_date` + `scheduled_time`(스냅샷) | `intake_logs` 그대로. 일시(`scheduled_at`) 칸은 없음 |
 | 가이드 상태 | 처방 저장 응답에 넣지 않고 7-1로 조회 | `guides` 종류별 2행 |
-| 내 정보 | `profile_image_url`, `talk_message_agreed` 없음 | 1차 ERD에 칸 없음 |
+| 내 정보 | `profile_image_url`, `talk_message_agreed` 없음 | 1차 ERD에 칸 없음 | 2차 7-F 반영
 | 약관 동의 | 약관 버전 없음 | 1차 ERD에 칸 없음 |
 
 ERD 쪽에 제안할 것(ERD 담당자 확인):
@@ -3018,6 +3018,16 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 담당: 재경 · 관련 요구사항: REQ-USER-009, REQ-USER-011 · 관련 화면: E-1 마이페이지(내 정보 탭) · 관련 테이블: `users`, `refresh_tokens`, `document_pages`
 
+### [GET] /api/v1/users/me/profile-image
+- 설명: 로그인 회원의 프로필 이미지를 바이너리(`image/jpeg` 또는 `image/png`)로 반환합니다. 비공개 저장소(SSE-S3)를 직접 열지 않고 인증 API를 통해 조회합니다.
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-USER-009
+- 관련 화면: E-1 마이페이지(내 정보 탭)
+- 관련 테이블: `users`
+- Response Body (200): 이미지 바이너리 (`Content-Type: image/jpeg` 또는 `image/png`)
+- 에러:
+  - `NOT_FOUND` (404): 등록된 프로필 이미지가 없거나 파일을 찾을 수 없을 때
+
 ### [PATCH] /api/v1/users/me
 - 설명: 로그인 회원의 닉네임(2~10자, 중복 불가)과 프로필 이미지(JPG/PNG, 5MB 이하)를 수정합니다. 이름·생년월일·성별·이메일은 수정할 수 없습니다.
 - 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
@@ -3028,7 +3038,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `nickname` (선택, string): 앞뒤 공백 제거 후 2~10자
   - `profile_image` (선택, file): `jpg` 또는 `png`, 최대 5MB (업로드 시 EXIF 메타데이터 제거 후 저장)
   - `remove_profile_image` (선택, boolean, 기본 `false`): `true`면 기존 프로필 이미지를 삭제하고 기본 이미지(`null`)로 되돌림
-- Response Body (200): `GET /api/v1/users/me`와 동일한 형식 (`profile_image_url` 포함)
+- Response Body (200): `GET /api/v1/users/me`와 동일한 형식 (`profile_image_url`은 캐시 갱신용 버전 쿼리 포함)
   ```json
   {
     "user_id": 17,
@@ -3037,13 +3047,14 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "name": "김다올",
     "birth_date": "1995-05-05",
     "gender": "female",
-    "profile_image_url": "[https://bucket.s3.ap-northeast-2.amazonaws.com/profiles/17/abc123.jpg](https://bucket.s3.ap-northeast-2.amazonaws.com/profiles/17/abc123.jpg)",
+    "profile_image_url": "/api/v1/users/me/profile-image?v=a1b2c3d4e5f6",
     "is_profile_completed": true,
     "created_at": "2026-12-01T10:00:00+09:00"
   }
   ```
 - 에러:
-  - `VALIDATION_ERROR` (422): 닉네임 2~10자 위반(`fields.nickname`), 손상된 이미지 파일(`INVALID_FILE`)
+  - `VALIDATION_ERROR` (422): 닉네임 2~10자 위반(`fields.nickname`)
+  - `INVALID_FILE` (422): 손상되었거나 픽셀 상한을 초과한 이미지 파일
   - `NICKNAME_ALREADY_EXISTS` (409): 이미 다른 회원이 사용 중인 닉네임
   - `FILE_TOO_LARGE` (413): 프로필 이미지 5MB 초과
   - `UNSUPPORTED_FILE_TYPE` (415): `jpg`, `png` 외 파일 형식
@@ -3057,11 +3068,13 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - Request Body: 없음
 - Response Body (204): 없음 (`Set-Cookie`로 `refresh_token` 쿠키 삭제)
 - 에러:
-  - `EXTERNAL_API_ERROR` (502): 카카오 연결 해제 API 호출 실패
+  - `EXTERNAL_API_ERROR` (502): 카카오 연결 해제 API 호출 실패 또는 `KAKAO_ADMIN_KEY` 설정이 없을 때
 - 비고:
+  - 1차에서는 카카오 토큰을 저장하지 않으므로 `KAKAO_ADMIN_KEY`로 연결을 끊습니다(추후 토큰 저장 시 `Bearer` 우선 호출 후 만료 시 Admin Key 폴백).
+  - 카카오 연결 끊기를 먼저 수행한 뒤 DB 상태를 변경합니다. 카카오 호출 실패(502) 시 탈퇴는 진행되지 않으며 화면에는 `"잠시 후 다시 시도해 주세요"`를 안내합니다.
   - 탈퇴 즉시 `users.status = 'withdrawn'`, `users.withdrawn_at = 현재 시각`으로 전환되어 기존 액세스·리프레시 토큰으로 모든 API 접근이 차단됩니다.
   - 탈퇴 후 30일 동안은 같은 카카오 계정으로 재가입할 수 없습니다(`POST /api/v1/auth/kakao`에서 `403 REJOIN_RESTRICTED`).
-  - 10분 주기 정리 작업(`app/jobs/cleanup.py`의 `purge_withdrawn_users`)이 `withdrawn_at + 30일`이 지난 회원의 프로필·처방전 저장 파일과 `users` 행(CASCADE로 건강 프로필·처방·복약·챗봇 데이터 포함)을 영구 삭제합니다.
+  - 10분 주기 정리 작업(`app/jobs/cleanup.py`의 `purge_withdrawn_users`)이 `withdrawn_at + 30일`이 지난 회원의 프로필·처방전 저장 파일과 `users` 행(CASCADE로 건강 프로필·처방·복약·챗봇 데이터 포함)을 영구 삭제합니다. 파일 삭제가 하나라도 실패하면 회원 행을 지우지 않고 다음 주기에 다시 시도합니다.
 
 <!-- 재경 END -->
 

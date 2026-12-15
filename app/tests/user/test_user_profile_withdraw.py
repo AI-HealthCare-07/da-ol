@@ -2,7 +2,10 @@
 
 import io
 from datetime import date, timedelta
+from urllib.parse import parse_qs
 
+import httpx
+import pytest
 from fastapi import status
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
@@ -10,8 +13,9 @@ from tortoise import timezone
 from tortoise.contrib.test import TestCase
 
 from app.apis.v1.user_routers import get_profile_file_store
+from app.core import config
 from app.core.crypto import encrypt_text
-from app.core.exceptions import ErrorCode
+from app.core.exceptions import AppError, ErrorCode
 from app.main import app
 from app.models.enums import Gender, UserStatus
 from app.models.users import RefreshToken, User
@@ -41,6 +45,11 @@ class _FakeKakaoClient(KakaoOAuthClient):
 
     async def unlink_user(self, kakao_id: str, encrypted_access_token: str | None = None) -> None:
         self.unlinked.append((kakao_id, encrypted_access_token))
+
+
+class _FailingDeleteStore(LocalFileStore):
+    async def delete_prefix(self, prefix: str) -> None:
+        raise OSError("simulated S3 delete_prefix failure")
 
 
 class UserProfileWithdrawTest(TestCase):
@@ -81,7 +90,6 @@ class UserProfileWithdrawTest(TestCase):
 
     async def test_update_nickname_and_validation(self) -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            # 정상 닉네임 변경
             res = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -90,7 +98,6 @@ class UserProfileWithdrawTest(TestCase):
             assert res.status_code == status.HTTP_200_OK
             assert res.json()["nickname"] == "새닉네임"
 
-            # 다른 회원과 중복된 닉네임 -> 409 NICKNAME_ALREADY_EXISTS
             dup_res = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -99,7 +106,6 @@ class UserProfileWithdrawTest(TestCase):
             assert dup_res.status_code == status.HTTP_409_CONFLICT
             assert dup_res.json()["code"] == ErrorCode.NICKNAME_ALREADY_EXISTS
 
-            # 1자 닉네임 -> 422 VALIDATION_ERROR
             short_res = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -108,9 +114,13 @@ class UserProfileWithdrawTest(TestCase):
             assert short_res.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
             assert "nickname" in short_res.json()["fields"]
 
-    async def test_update_and_remove_profile_image(self) -> None:
+    async def test_update_get_and_remove_profile_image(self) -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            # PNG 업로드
+            # 등록 전 조회 -> 404
+            empty_get = await client.get("/api/v1/users/me/profile-image", headers=self._auth_headers(self.user))
+            assert empty_get.status_code == status.HTTP_404_NOT_FOUND
+
+            # PNG 업로드 후 인증 경로 반환 및 이미지 조회
             res = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -119,9 +129,14 @@ class UserProfileWithdrawTest(TestCase):
             assert res.status_code == status.HTTP_200_OK
             first_url = res.json()["profile_image_url"]
             assert first_url is not None
-            assert "/profiles/" in first_url
+            assert first_url.startswith("/api/v1/users/me/profile-image?v=")
 
-            # JPG로 교체 (기존 PNG 삭제 확인)
+            img_res = await client.get(first_url, headers=self._auth_headers(self.user))
+            assert img_res.status_code == status.HTTP_200_OK
+            assert img_res.headers["content-type"] == "image/png"
+            assert len(img_res.content) > 0
+
+            # JPG로 교체 (버전 쿼리 변경 및 JPEG 반환 확인)
             res2 = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -132,7 +147,11 @@ class UserProfileWithdrawTest(TestCase):
             assert second_url is not None
             assert second_url != first_url
 
-            # 기본 이미지로 되돌리기
+            img_res2 = await client.get(second_url, headers=self._auth_headers(self.user))
+            assert img_res2.status_code == status.HTTP_200_OK
+            assert img_res2.headers["content-type"] == "image/jpeg"
+
+            # 기본 이미지로 되돌리기 -> 이후 조회 404
             res3 = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -141,9 +160,11 @@ class UserProfileWithdrawTest(TestCase):
             assert res3.status_code == status.HTTP_200_OK
             assert res3.json()["profile_image_url"] is None
 
+            after_rm = await client.get("/api/v1/users/me/profile-image", headers=self._auth_headers(self.user))
+            assert after_rm.status_code == status.HTTP_404_NOT_FOUND
+
     async def test_profile_image_rejects_invalid_type_and_oversize(self) -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            # PDF 업로드 시 415 UNSUPPORTED_FILE_TYPE
             bad_type = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -152,7 +173,6 @@ class UserProfileWithdrawTest(TestCase):
             assert bad_type.status_code == status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
             assert bad_type.json()["code"] == ErrorCode.UNSUPPORTED_FILE_TYPE
 
-            # 5MB 초과 시 413 FILE_TOO_LARGE
             oversize = await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
@@ -166,24 +186,20 @@ class UserProfileWithdrawTest(TestCase):
         tokens = await auth_service.issue_tokens(self.user)
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            # 프로필 사진 먼저 등록
             await client.patch(
                 "/api/v1/users/me",
                 headers=self._auth_headers(self.user),
                 files={"profile_image": ("avatar.png", _make_png_bytes(), "image/png")},
             )
 
-            # 회원탈퇴 호출
             del_res = await client.delete("/api/v1/users/me", headers=self._auth_headers(self.user))
             assert del_res.status_code == status.HTTP_204_NO_CONTENT
             assert len(self.fake_kakao.unlinked) == 1
             assert self.fake_kakao.unlinked[0][0] == "kakao_user_1"
 
-            # 탈퇴 직후 기존 액세스 토큰 차단(401)
             me_res = await client.get("/api/v1/users/me", headers=self._auth_headers(self.user))
             assert me_res.status_code == status.HTTP_401_UNAUTHORIZED
 
-        # DB 상태 및 리프레시 토큰 무효화 확인
         refreshed_user = await User.get(id=self.user.id)
         assert refreshed_user.status == UserStatus.WITHDRAWN
         assert refreshed_user.withdrawn_at is not None
@@ -196,6 +212,67 @@ class UserProfileWithdrawTest(TestCase):
         assert await purge_withdrawn_users(timezone.now() + timedelta(days=29), file_store=self.store) == 0
         assert await User.filter(id=self.user.id).exists()
 
-        # 30일 경과 후 영구 삭제됨
+        # 30일 경과 후 파일 삭제 실패 시 회원 행을 남기고 다음 주기에 재시도
+        failing_store = _FailingDeleteStore("uploads/test_profiles")
+        assert await purge_withdrawn_users(timezone.now() + timedelta(days=31), file_store=failing_store) == 0
+        assert await User.filter(id=self.user.id).exists()
+
+        # 정상 저장소로 재시도 시 영구 삭제됨
         assert await purge_withdrawn_users(timezone.now() + timedelta(days=31), file_store=self.store) == 1
         assert not await User.filter(id=self.user.id).exists()
+
+
+async def test_kakao_unlink_user_flows(monkeypatch: pytest.MonkeyPatch) -> None:
+    # a. 토큰 없음 + 어드민 키 없음 -> 502, 요청 0번
+    monkeypatch.setattr(config, "KAKAO_ADMIN_KEY", "")
+    calls_a: list[httpx.Request] = []
+
+    def handler_a(request: httpx.Request) -> httpx.Response:
+        calls_a.append(request)
+        return httpx.Response(200, json={"id": 123})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_a)) as http_a:
+        client_a = KakaoOAuthClient(http_client=http_a)
+        with pytest.raises(AppError) as exc_a:
+            await client_a.unlink_user("123", None)
+        assert exc_a.value.status_code == status.HTTP_502_BAD_GATEWAY
+        assert exc_a.value.code == ErrorCode.EXTERNAL_API_ERROR
+        assert len(calls_a) == 0
+
+    # b. Bearer 401 -> 어드민 키로 다시 요청 (요청 2번, 두 번째 본문에 target_id_type=user_id&target_id=123)
+    monkeypatch.setattr(config, "KAKAO_ADMIN_KEY", "test_admin_key")
+    calls_b: list[httpx.Request] = []
+
+    def handler_b(request: httpx.Request) -> httpx.Response:
+        calls_b.append(request)
+        if len(calls_b) == 1:
+            return httpx.Response(401, json={"code": -401})
+        return httpx.Response(200, json={"id": 123})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_b)) as http_b:
+        client_b = KakaoOAuthClient(http_client=http_b)
+        await client_b.unlink_user("123", encrypt_text("expired_token"))
+        assert len(calls_b) == 2
+        assert calls_b[0].headers["Authorization"] == "Bearer expired_token"
+        assert calls_b[1].headers["Authorization"] == "KakaoAK test_admin_key"
+        body_b = parse_qs(calls_b[1].content.decode())
+        assert body_b == {"target_id_type": ["user_id"], "target_id": ["123"]}
+
+    # c. 어드민 키 응답 400 (code: -101, 이미 연결 해제됨) -> 성공
+    def handler_c(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"code": -101, "msg": "NotRegisteredUserException"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_c)) as http_c:
+        client_c = KakaoOAuthClient(http_client=http_c)
+        await client_c.unlink_user("123", None)
+
+    # d. 어드민 키 응답 400 (code: -2, 잘못된 인자 등) -> 502
+    def handler_d(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"code": -2, "msg": "BadRequest"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_d)) as http_d:
+        client_d = KakaoOAuthClient(http_client=http_d)
+        with pytest.raises(AppError) as exc_d:
+            await client_d.unlink_user("123", None)
+        assert exc_d.value.status_code == status.HTTP_502_BAD_GATEWAY
+        assert exc_d.value.code == ErrorCode.EXTERNAL_API_ERROR

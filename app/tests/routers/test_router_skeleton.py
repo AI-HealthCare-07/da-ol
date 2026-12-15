@@ -49,6 +49,7 @@ PHASE2_ROUTES = {
     ("PUT", "/chat/messages/{message_id}/feedback"),
     ("PATCH", "/users/me"),
     ("DELETE", "/users/me"),
+    ("GET", "/users/me/profile-image"),
 }
 
 # 3차 API (명세 7-D 등)
