@@ -446,8 +446,9 @@ def test_v2_stop_advice_fails(text: str) -> None:
         # 술
         "과도하게 술을 드시면 안 되고, 다른 약을 드시고 있으면 의사·약사에게 알려 주세요.",
         "술을 많이 드시면 안 되고, 식사를 거의 못 하는 경우에도 의사·약사에게 알려 주세요.",
-        # 하지 말라는 안전 문장
-        "이런 증상이 나타나면 드시는 것을 멈추지 말고 의사·약사와 상의해 주세요.",
+        # 하지 말라는 안전 문장. "증상이 나타나면 드시는 것을 멈추지 말고"는 원문 중지 지시를 뒤집은 문장이라
+        # v5부터 걸려요(#263, test_verify_guide.py test_reversed_stop_instruction_fails)
+        "의사·약사와 상의 없이 드시는 것을 멈추지 마세요.",
     ],
 )
 def test_v2_not_stop_advice_passes(text: str) -> None:
