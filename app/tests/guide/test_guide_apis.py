@@ -74,6 +74,16 @@ class GuideApiTest(TestCase):
         assert body["is_outdated"] is False
         assert body["disclaimer"]
 
+    async def test_used_default_profile_follows_lifestyle_guide(self):
+        """건강 프로필은 생활습관 가이드에만 사용하므로 그 행의 값을 반환합니다(7-1 비고)."""
+        await self.make_guide(GuideType.MEDICATION, GuideStatus.COMPLETED, {"drugs": [], "sources": []})
+        lifestyle = await self.make_guide(GuideType.LIFESTYLE, GuideStatus.COMPLETED, {"items": []})
+        await Guide.filter(id=lifestyle.id).update(used_default_profile=True)
+
+        body = (await self.request("GET", f"{URL}/{self.rx.id}/guides")).json()
+
+        assert body["used_default_profile"] is True
+
     async def test_completed_adds_how_to_take_from_prescription(self):
         """how_to_take는 저장하지 않고 조회 시 확정 처방 값으로 채웁니다(7-1 비고)."""
         content = {

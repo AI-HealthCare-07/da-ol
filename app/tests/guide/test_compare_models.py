@@ -2,8 +2,19 @@
 
 import json
 
+import pytest
+
 from scripts.llm import compare_models
-from scripts.llm.compare_models import call_cost, case_sections, check_row, replay, save_run, summary_table
+from scripts.llm.compare_models import (
+    call_cost,
+    case_sections,
+    check_row,
+    parse_efforts,
+    replay,
+    report,
+    save_run,
+    summary_table,
+)
 
 STOP = {"type": "forbidden", "item_id": "d1-c1", "detail": "복용 중단 권유 표현"}
 UNKNOWN = {"type": "unknown_drug", "item_id": "d1-c1", "detail": "사이클로스포린"}
@@ -47,8 +58,13 @@ def test_summary_table_counts_each_status_and_reason():
         row("claude-sonnet-5-5", "통과", []),
     ]
     table = summary_table(rows)
-    assert "| `claude-haiku-5-5` | 2 | 1 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 0.0008 |" in table
-    assert "| `claude-sonnet-5-5` | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 0.0160 |" in table
+    assert (
+        "| `claude-haiku-5-5` | 2 | 1 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 4.0 | 0.0008 |" in table
+    )
+    assert (
+        "| `claude-sonnet-5-5` | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3000 | 1000 | 4.0 | 4.0 | 0.0160 |"
+        in table
+    )
 
 
 def test_case_sections_marks_failed_sentence_with_reason():
@@ -78,3 +94,34 @@ def test_replay_rechecks_saved_json_without_llm(tmp_path, monkeypatch):
     assert "fail_reasons" not in saved and saved["prescription"] == {"drugs": []}
     rows = replay(tmp_path)
     assert [(r["case"], r["status"]) for r in rows] == [(1, "통과"), (2, "실패(api)")]
+
+
+def test_summary_table_shows_max_latency():
+    slow = {**row("claude-haiku-5-5", "통과", []), "latency_ms": 31000}
+    table = summary_table([row("claude-haiku-5-5", "통과", []), slow])
+    assert "| 17.5 | 31.0 |" in table
+
+
+def test_parse_efforts_defaults_to_low():
+    models = ["claude-haiku-5-5", "claude-sonnet-5-5"]
+    assert parse_efforts("", models) == {"claude-haiku-5-5": "low", "claude-sonnet-5-5": "low"}
+    assert parse_efforts("claude-haiku-5-5=max,claude-sonnet-5-5=medium", models) == {
+        "claude-haiku-5-5": "max",
+        "claude-sonnet-5-5": "medium",
+    }
+
+
+@pytest.mark.parametrize("text", ["claude-haiku-5-5=highest", "claude-opus-5-5=max", "claude-haiku-5-5"])
+def test_parse_efforts_rejects_wrong_value(text):
+    with pytest.raises(SystemExit):
+        parse_efforts(text, ["claude-haiku-5-5", "claude-sonnet-5-5"])
+
+
+def test_report_header_shows_effort_and_max_tokens():
+    rows = [
+        {**row("claude-haiku-5-5", "통과", []), "effort": "max", "max_tokens": 16000},
+        {**row("claude-sonnet-5-5", "통과", []), "effort": "medium", "max_tokens": 16000},
+    ]
+    assert "effort: claude-haiku-5-5=max, claude-sonnet-5-5=medium · max_tokens: 16000" in report(rows, "t")
+    # effort가 없는 예전 기록은 low·4096으로 표시
+    assert "effort: claude-haiku-5-5=low · max_tokens: 4096" in report([row("claude-haiku-5-5", "통과", [])], "t")
