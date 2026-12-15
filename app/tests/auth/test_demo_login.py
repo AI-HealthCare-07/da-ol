@@ -3,6 +3,8 @@
 from datetime import date, datetime
 
 from fastapi import BackgroundTasks
+from httpx import ASGITransport, AsyncClient
+from starlette import status
 from tortoise.contrib.test import TestCase
 
 from app.core import config
@@ -12,11 +14,14 @@ from app.jobs.demo_template import (
     create_demo_template,
     wait_for_template_guides,
 )
+from app.main import app
 from app.models.drugs import Drug
 from app.models.enums import ConsentType, DrugDataSource, Gender, GuideStatus, GuideType, SignupType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
-from app.models.users import HealthProfile, User, UserCondition, UserConsent
+from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
+from app.services.auth_service import hash_refresh_token
+from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
 from app.services.text_rules import normalize_drug_name
 
 
@@ -40,6 +45,8 @@ DEMO_TEMPLATE_DRUG_NAMES = (
     "모사프리드정 5mg",
     "하루날디정 0.2mg",
 )
+# 쿠키에 Secure가 붙어 있어서 https 주소로 불러야 클라이언트가 쿠키를 다시 보냅니다(test_auth_apis.py와 같음).
+BASE_URL = "https://test"
 TEMPLATE_NOW = datetime(2026, 12, 15, 9, 0, tzinfo=config.TIMEZONE)
 
 
@@ -192,3 +199,57 @@ class DemoTemplateResetTest(TestCase):
         self.assertEqual(await Prescription.filter(user_id=new.id).count(), 2)
         self.assertTrue(await User.exists(id=other.id))
         self.assertEqual(await Drug.all().count(), len(DEMO_TEMPLATE_DRUG_NAMES))
+
+
+class DemoLoginApiTest(TestCase):
+    async def _post_demo(self, client: AsyncClient):
+        return await client.post("/api/v1/auth/demo")
+
+    async def test_creates_demo_user_and_returns_tokens(self):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            response = await self._post_demo(client)
+
+        assert response.status_code == status.HTTP_200_OK
+        body = response.json()
+        assert body["token_type"] == "Bearer"
+        assert body["expires_in"] == 1800
+        assert body["is_new_user"] is True
+        assert body["is_profile_completed"] is True
+        assert body["user"]["nickname"].startswith("체험회원")
+
+        user = await User.get(id=body["user"]["user_id"])
+        assert user.kakao_id.startswith("demo:")
+        assert user.signup_type == SignupType.DEMO
+        assert user.is_profile_completed is True
+        assert (user.name, user.birth_date, user.gender) == (
+            DEMO_PROFILE["name"],
+            DEMO_PROFILE["birth_date"],
+            DEMO_PROFILE["gender"],
+        )
+        consents = await UserConsent.filter(user=user, agreed=True).values_list("consent_type", flat=True)
+        assert set(consents) == {ConsentType.TERMS, ConsentType.PRIVACY, ConsentType.SENSITIVE_HEALTH}
+        profile = await HealthProfile.get(user=user)
+        assert profile.drinks_per_week == DEMO_HEALTH_PROFILE["drinks_per_week"]
+        assert await UserCondition.filter(user=user).count() == 0
+
+        cookie = response.headers["set-cookie"]
+        assert "refresh_token=" in cookie and "HttpOnly" in cookie and "Path=/api/v1/auth" in cookie
+        stored = await RefreshToken.get(token_hash=hash_refresh_token(response.cookies["refresh_token"]))
+        assert stored.user_id == user.id  # type: ignore[attr-defined]
+
+    async def test_each_call_creates_a_new_demo_user(self):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            first = (await self._post_demo(client)).json()["user"]
+            second = (await self._post_demo(client)).json()["user"]
+
+        assert first["user_id"] != second["user_id"]
+        assert first["nickname"] != second["nickname"]
+        assert await User.filter(signup_type=SignupType.DEMO).count() == 2
+
+    async def test_access_token_works_for_users_me(self):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            token = (await self._post_demo(client)).json()["access_token"]
+            me = await client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})
+
+        assert me.status_code == status.HTTP_200_OK
+        assert me.json()["is_profile_completed"] is True

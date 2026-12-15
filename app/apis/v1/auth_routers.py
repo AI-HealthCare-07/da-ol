@@ -57,6 +57,23 @@ async def kakao_login(
     )
 
 
+@auth_router.post("/demo", response_model=KakaoLoginResponse, status_code=status.HTTP_200_OK)
+async def demo_login(
+    response: Response,
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> KakaoLoginResponse:
+    """데모 계정으로 둘러보기(REQ-USER-014): 새 데모 회원을 만들고 `/auth/kakao`와 같은 모양으로 로그인합니다."""
+    result = await auth_service.demo_login()
+    set_refresh_cookie(response, result.tokens.refresh_token)
+    return KakaoLoginResponse(
+        access_token=result.tokens.access_token,
+        expires_in=ACCESS_TOKEN_EXPIRES_IN,
+        is_new_user=result.is_new_user,
+        is_profile_completed=result.user.is_profile_completed,
+        user=LoginUser(user_id=result.user.id, nickname=result.user.nickname),
+    )
+
+
 @auth_router.post("/refresh", response_model=TokenRefreshResponse, status_code=status.HTTP_200_OK)
 async def refresh(
     response: Response,

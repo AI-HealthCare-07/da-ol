@@ -8,6 +8,7 @@
 import hashlib
 import secrets
 import string
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -18,8 +19,9 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.exceptions import AppError, ErrorCode
-from app.models.enums import UserStatus
-from app.models.users import RefreshToken, User
+from app.models.enums import ConsentType, SignupType, UserStatus
+from app.models.users import HealthProfile, RefreshToken, User, UserConsent
+from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
 from app.services.jwt import JwtService
 from app.services.kakao_oauth import KakaoOAuthClient
 
@@ -33,6 +35,8 @@ NICKNAME_SUFFIX_CHARS = string.ascii_lowercase + string.digits
 NICKNAME_PREFIX_WHEN_TOO_LONG = NICKNAME_MAX - NICKNAME_SUFFIX_LEN  # 6자
 DEFAULT_NICKNAME = "다올이"  # 카카오 닉네임을 못 받았을 때
 NICKNAME_MAX_TRIES = 10
+DEMO_NICKNAME_BASE = "체험회원"  # + 무작위 4자리 (명세 4장 `POST /auth/demo`)
+DEMO_CONSENTS = (ConsentType.TERMS, ConsentType.PRIVACY, ConsentType.SENSITIVE_HEALTH)
 
 
 def refresh_token_expired() -> AppError:
@@ -130,6 +134,37 @@ class AuthService:
                         return existing
             candidate = nickname_with_suffix(base, random_suffix())
 
+        raise AppError(status.HTTP_500_INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "잠시 후 다시 시도해 주세요")
+
+    # ---- 데모 계정으로 둘러보기 (REQ-USER-014, 명세 4장 `POST /auth/demo`) ----
+    async def demo_login(self) -> LoginResult:
+        """부를 때마다 새 데모 회원을 만들고 로그인합니다. 추가 정보·필수 동의·건강 프로필은 체험용 값으로 채웁니다."""
+        user = await self._create_demo_user()
+        tokens = await self.issue_tokens(user)
+        return LoginResult(user=user, is_new_user=True, tokens=tokens)
+
+    @staticmethod
+    async def _create_demo_user() -> User:
+        for _ in range(NICKNAME_MAX_TRIES):
+            nickname = nickname_with_suffix(DEMO_NICKNAME_BASE, random_suffix())
+            if await User.filter(nickname=nickname).exists():
+                continue
+            try:
+                async with in_transaction() as conn:
+                    user = await User.create(
+                        kakao_id=f"demo:{uuid.uuid4().hex}",
+                        nickname=nickname,
+                        is_profile_completed=True,
+                        signup_type=SignupType.DEMO,
+                        using_db=conn,
+                        **DEMO_PROFILE,
+                    )
+                    for consent_type in DEMO_CONSENTS:
+                        await UserConsent.create(user=user, consent_type=consent_type, agreed=True, using_db=conn)
+                    await HealthProfile.create(user=user, using_db=conn, **DEMO_HEALTH_PROFILE)
+                return user
+            except IntegrityError:  # 동시에 같은 닉네임이 들어온 경우
+                continue
         raise AppError(status.HTTP_500_INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "잠시 후 다시 시도해 주세요")
 
     # ---- 토큰 ----
