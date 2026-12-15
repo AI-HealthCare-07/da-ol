@@ -33,7 +33,12 @@ GUIDE_COMPLETED = {
                         "easy_text": "하루 두 번, 아침과 저녁 식사 후 30분에 1캡슐씩 드세요.",
                     },
                     "cautions": [
-                        {"item_id": "d1-c1", "text": "가상 주의 문장이에요.", "sources": [DRUG_SOURCE], "check": None}
+                        {
+                            "item_id": "d1-c1",
+                            "text": "가상 주의 문장이에요.",
+                            "sources": [DRUG_SOURCE],
+                            "check": "verified",
+                        }
                     ],
                     "side_effects": [
                         {
@@ -41,7 +46,7 @@ GUIDE_COMPLETED = {
                             "symptom": "가상 부작용이에요.",
                             "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요",
                             "sources": [DRUG_SOURCE],
-                            "check": None,
+                            "check": "verified",
                         }
                     ],
                     "see_doctor_if": [
