@@ -44,6 +44,7 @@ class ErrorCode(StrEnum):
 
     # 7 가이드·챗봇
     GUIDE_NOT_FAILED = "GUIDE_NOT_FAILED"
+    GUIDE_NOT_COMPLETED = "GUIDE_NOT_COMPLETED"  # 7-2-1 다시 만들기 (2차)
 
     # 7-B 만족도 평가 (2차)
     FEEDBACK_NOT_ALLOWED = "FEEDBACK_NOT_ALLOWED"

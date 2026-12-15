@@ -8,7 +8,7 @@ import pytest
 from tortoise.contrib.test import TestCase
 
 from app.core import config
-from app.models.enums import GuideStatus, GuideType, PrescriptionSource
+from app.models.enums import AttemptType, GuideStatus, GuideType, PrescriptionSource
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
@@ -77,8 +77,20 @@ async def test_job_passes_use_cache() -> None:
     ):
         await generate_guide({}, 7, use_cache=False)
 
-    run.assert_awaited_once_with(7, use_cache=False)
+    run.assert_awaited_once_with(7, use_cache=False, attempt_type=AttemptType.INITIAL)
     restart.assert_awaited_once_with(7)
+
+
+@pytest.mark.asyncio
+async def test_job_passes_attempt_type() -> None:
+    """큐에 넣을 때의 시도 종류(문자열)를 AttemptType으로 바꿔 넘김 (VERI-006)."""
+    with (
+        patch("app.worker.restart_guide_timer", new=AsyncMock()),
+        patch("app.worker.run_guide_generation", new=AsyncMock()) as run,
+    ):
+        await generate_guide({}, 7, attempt_type="user_retry")
+
+    run.assert_awaited_once_with(7, use_cache=True, attempt_type=AttemptType.USER_RETRY)
 
 
 @pytest.mark.asyncio
