@@ -281,9 +281,37 @@ async def test_check_evidence_cache_keeps_drugs_in_use(embed, monkeypatch):
     """캐시 약 수에 상한이 있고, 이번에 쓰는 약은 지워지지 않습니다(#283 리뷰)."""
     monkeypatch.setattr("app.services.guide_evidence.MAX_CACHED_DRUGS", 2)
     drug = {k: _drug(k, k * 10, precautions="어지러울 수 있습니다.") for k in (1, 2, 3)}
-    await check_evidence({"drugs": [_one_item(10), _one_item(20)]}, [drug[1], drug[2]])
+    await check_evidence({"drugs": [_one_item(10)]}, [drug[1]])  # 약 1이 가장 오래됨
+    await check_evidence({"drugs": [_one_item(20)]}, [drug[2]])
 
     content = await check_evidence({"drugs": [_one_item(10), _one_item(30)]}, [drug[1], drug[3]])
 
     assert [entry["cautions"][0]["check"] for entry in content["drugs"]] == ["verified", "verified"]
     assert {key[0] for key in _source_vectors} == {10, 30}
+
+
+async def test_check_evidence_survives_eviction_by_concurrent_guide(monkeypatch):
+    """워커가 가이드를 동시에 만들 때, 임베딩을 기다리는 사이 다른 가이드가 캐시에서 이 약을 지워도
+    `KeyError`로 `failed`가 되지 않습니다(#283 리뷰, 유정)."""
+    clear_evidence_cache()
+    monkeypatch.setattr("app.services.guide_evidence.MAX_CACHED_DRUGS", 2)
+    drug = {k: _drug(k, k * 10, precautions="어지러울 수 있습니다.") for k in (1, 2, 3)}
+    vectors = {"어지러울 수 있어요.": SAME, "어지러울 수 있습니다.": SAME}
+    monkeypatch.setattr("app.services.guide_evidence.embed_texts", FakeEmbed(vectors))
+    await check_evidence({"drugs": [_one_item(10)]}, [drug[1]])  # 약 1 원문을 캐시에
+
+    async def embed(texts):  # A는 원문이 캐시에 있어 가이드 문장 1개만 보냄 → 느리게, B는 원문까지 2개 → 빠르게
+        await asyncio.sleep(0.2 if len(texts) == 1 else 0.05)
+        return [vectors[t] for t in texts]
+
+    monkeypatch.setattr("app.services.guide_evidence.embed_texts", embed)
+
+    a, b = await asyncio.gather(
+        check_evidence({"drugs": [_one_item(10)]}, [drug[1]]),  # 가이드 A: 약 1, 느림
+        check_evidence({"drugs": [_one_item(20), _one_item(30)]}, [drug[2], drug[3]]),  # 가이드 B: 약 2·3
+    )
+
+    assert a["drugs"][0]["cautions"][0]["check"] == "verified"
+    assert [entry["cautions"][0]["check"] for entry in b["drugs"]] == ["verified", "verified"]
+    assert len(_source_vectors) == 2
+    clear_evidence_cache()

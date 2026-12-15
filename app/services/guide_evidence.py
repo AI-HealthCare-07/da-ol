@@ -114,26 +114,27 @@ def clear_evidence_cache() -> None:
 async def _vectors(
     targets: list[EvidenceTarget],
 ) -> tuple[dict[str, array], dict[tuple[int, Any], dict[str, array]]]:
-    """가이드 문장과 캐시에 없는 원문 문장을 임베딩합니다. 100개 묶음을 한꺼번에 보냅니다(차례로 보내면 약이 많을 때 5초 초과)."""
-    missing = {
-        (t.source_key, sentence)
-        for t in targets
-        for sentence in t.pool
-        if sentence not in _source_vectors.get(t.source_key, {})
-    }
+    """가이드 문장과 캐시에 없는 원문 문장을 임베딩합니다. 100개 묶음을 한꺼번에 보냅니다(차례로 보내면 약이 많을 때 5초 초과).
+
+    반환하는 원문 캐시는 이번에 쓰는 약의 것만 담고, 기다리기 전에 잡아 둔 dict입니다. 기다리는 사이 다른 가이드가
+    `_source_vectors`에서 이 약을 지워도(워커는 가이드를 동시에 만듦) 이 dict는 그대로라 `KeyError`가 나지 않습니다(#283 리뷰).
+    """
+    held = {t.source_key: _source_vectors.get(t.source_key, {}) for t in targets}
+    missing = {(t.source_key, sentence) for t in targets for sentence in t.pool if sentence not in held[t.source_key]}
     texts = list(dict.fromkeys(t.text for t in targets))
     sources = sorted({sentence for _, sentence in missing})
     inputs = texts + sources
     chunks = [inputs[i : i + BATCH_SIZE] for i in range(0, len(inputs), BATCH_SIZE)]
     results = await asyncio.gather(*(embed_texts(chunk) for chunk in chunks))
     by_text = dict(zip(inputs, (array("f", v) for chunk in results for v in chunk), strict=True))
-    for key in {t.source_key for t in targets}:  # 이번에 쓰는 약은 맨 뒤로(지워지지 않게)
-        _source_vectors[key] = _source_vectors.pop(key, {})
     for key, sentence in missing:
-        _source_vectors[key][sentence] = by_text[sentence]
+        held[key][sentence] = by_text[sentence]
+    for key, vectors in held.items():  # 이번에 쓰는 약은 맨 뒤로(지워지지 않게)
+        _source_vectors.pop(key, None)
+        _source_vectors[key] = vectors
     while len(_source_vectors) > MAX_CACHED_DRUGS:  # 가장 오래 안 쓴 약부터
         del _source_vectors[next(iter(_source_vectors))]
-    return by_text, _source_vectors
+    return by_text, held
 
 
 async def check_evidence(content: dict[str, Any], drugs: list[MedicationDrug]) -> dict[str, Any]:
