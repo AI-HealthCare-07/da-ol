@@ -210,6 +210,7 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
 # 배포 서버: docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
 ```
 
+- 둘러보기는 `.env`에 `DEMO_ENABLED=true`일 때만 열립니다(기본 false, 꺼져 있으면 `POST /auth/demo`가 404).
 - 가이드 4개가 다 만들어질 때까지 최대 3분 기다리고, 하나라도 실패하거나 시간이 넘으면 실패로 끝납니다. 이때는 워커 로그를 보고 `--reset`으로 다시 만듭니다.
 - 먼저 가이드 프롬프트(지금 버전)가 등록됐는지 봅니다. 프롬프트 파일 버전이 바뀌었으면 `scripts/llm/register_prompts.py`를 먼저 돌립니다. 워커가 30초 안에 가이드를 못 만들면 바로 멈추는데, 워커가 계속 재시작하면 이미지가 오래된 것이니 `docker compose up -d --build worker`로 다시 띄웁니다(12/15 로컬에서 `arq`가 없는 옛 이미지).
 - 약 7개 중 하나라도 공공데이터에서 찾지 못하면 아무것도 만들지 않고 못 찾은 약 이름을 알려 줍니다(시드의 `SEED_…` 약은 쓰지 않음).
