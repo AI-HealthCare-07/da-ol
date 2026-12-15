@@ -1,3 +1,4 @@
+import { ApiError } from "@/shared/api/client";
 import { FALLBACK_FIXED_TEXT } from "./constants";
 import type {
   GuideListResponse,
@@ -88,6 +89,7 @@ const GUIDE_COMPLETED: GuideResponse = {
     guide_id: 9001,
     status: "completed_with_replacements",
     created_at: "2026-11-20T09:01:10+09:00",
+    regen_left: 3,
     content: {
       drugs: [
         {
@@ -321,8 +323,30 @@ export function mockGetGuides(): Promise<GuideListResponse> {
 
 // D-1 가짜 목록과 맞춥니다: 만드는 중·실패 번호만 따로, 나머지는 완성
 export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
+  // 다시 만들기 직후 한 번은 만드는 중을 보여 줍니다(진행 화면 확인용)
+  if (mockRegenPending.delete(id)) return Promise.resolve({ ...structuredClone(GUIDE_IN_PROGRESS), prescription_id: id });
   const guide = [GUIDE_IN_PROGRESS, GUIDE_FAILED].find((g) => g.prescription_id === id) ?? GUIDE_COMPLETED;
-  return Promise.resolve({ ...structuredClone(guide), prescription_id: id });
+  const body = { ...structuredClone(guide), prescription_id: id };
+  if ("regen_left" in body.medication) body.medication.regen_left = mockRegenLeft.get(id) ?? 3;
+  return Promise.resolve(body);
+}
+
+// 백엔드 7-2-1 다시 만들기: 처방마다 하루 3회, 넘으면 429 RATE_LIMITED (새로고침하면 다시 3회)
+const mockRegenLeft = new Map<number, number>();
+const mockRegenPending = new Set<number>();
+
+export function mockRegenerateGuides(id: number): Promise<GuideRetryResponse> {
+  const left = mockRegenLeft.get(id) ?? 3;
+  if (left === 0) {
+    return Promise.reject(new ApiError(429, { code: "RATE_LIMITED", message: "오늘은 더 이상 다시 만들 수 없어요" }));
+  }
+  mockRegenLeft.set(id, left - 1);
+  mockRegenPending.add(id);
+  return Promise.resolve({
+    prescription_id: id,
+    medication: { guide_id: 9001, status: "generating" },
+    lifestyle: { guide_id: 9002, status: "generating" },
+  });
 }
 
 // 백엔드 GUIDE_RETRY

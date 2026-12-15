@@ -1,6 +1,6 @@
 """7장 가이드·챗봇 API의 응답 예시 (가짜 응답 API용).
 
-- API 명세서 7-1 ~ 7-6의 응답 예시를 그대로 옮겼습니다. 약·병원 이름은 모두 가상입니다.
+- API 명세서 7-1 ~ 7-6(7-2-1 포함)의 응답 예시를 그대로 옮겼습니다. 약·병원 이름은 모두 가상입니다.
 - 실제 구현이 들어오면 라우터는 이 예시 대신 DB·AI 결과를 돌려줍니다. 테스트와 Swagger 예시로는 계속 씁니다.
 """
 
@@ -18,6 +18,7 @@ GUIDE_COMPLETED = {
         "guide_id": 9001,
         "status": "completed_with_replacements",
         "created_at": "2026-11-20T09:01:10+09:00",
+        "regen_left": 3,
         "content": {
             "drugs": [
                 {
@@ -155,6 +156,13 @@ GUIDE_RETRY = {
     "prescription_id": 123,
     "medication": {"guide_id": 9001, "status": "generating"},
     "lifestyle": {"guide_id": 9002, "status": "completed"},
+}
+
+# 7-2-1 다시 만들기 (202, 2차)
+GUIDE_REGENERATE = {
+    "prescription_id": 123,
+    "medication": {"guide_id": 9001, "status": "generating"},
+    "lifestyle": {"guide_id": 9002, "status": "generating"},
 }
 
 # 7-3 내 가이드 목록
