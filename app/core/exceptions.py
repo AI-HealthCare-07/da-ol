@@ -1,5 +1,7 @@
 """명세 1-1 에러 응답 형식 `{"code": ..., "message": ...}`을 내려주는 공용 예외. 모든 에러가 이 형식으로 나갑니다."""
 
+import logging
+import traceback
 from enum import StrEnum
 from typing import Any
 
@@ -7,6 +9,8 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import ORJSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+logger = logging.getLogger("daol.error")
 
 
 class ErrorCode(StrEnum):
@@ -183,8 +187,18 @@ async def http_exception_handler(_request: Request, exc: Exception) -> ORJSONRes
     )
 
 
-async def unhandled_error_handler(_request: Request, _exc: Exception) -> ORJSONResponse:
+async def unhandled_error_handler(request: Request, exc: Exception) -> ORJSONResponse:
     """예상 못 한 서버 오류. 에러 내용은 응답에 넣지 않고 서버 로그에만 남습니다."""
+    tb = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ else []
+    frame = tb[-1] if tb else None
+    where = f"{frame.filename}:{frame.lineno}" if frame else "-"
+    logger.error(
+        "unhandled server error: %s %s error=%s at=%s",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+        where,
+    )
     return ORJSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"code": ErrorCode.INTERNAL_ERROR.value, "message": INTERNAL_MESSAGE},
