@@ -5,6 +5,7 @@ from dataclasses import field
 from enum import StrEnum
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -48,7 +49,7 @@ class Config(BaseSettings):
     CLOVA_OCR_URL: str = ""
     CLOVA_OCR_SECRET: str = ""
     # 워커 프로세스 하나의 CLOVA 동시 호출 수. 개발용 키는 동시 5건까지 성공, 넘으면 code=0025로 거절(측정 3-7)
-    OCR_MAX_CONCURRENCY: int = 5
+    OCR_MAX_CONCURRENCY: int = Field(default=5, ge=1)  # 0이면 자리가 없어 모든 처방 읽기가 timeout
 
     # Claude API (app/core/llm). 개발 모델은 Haiku, 배포 모델은 고도화 주간에 결정(ARCHITECTURE D7)
     ANTHROPIC_API_KEY: str = ""
@@ -57,7 +58,7 @@ class Config(BaseSettings):
     LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
     # 프로세스 하나의 동시 호출 수. Claude 호출은 모두 워커 프로세스 하나에서 나가서 곧 서버 전체 값(NFR-002 10건, 측정 3-7)
-    LLM_MAX_CONCURRENCY: int = 10
+    LLM_MAX_CONCURRENCY: int = Field(default=10, ge=1)
 
     # OpenAI 임베딩 (RAG 근거 조각·질문 벡터). 운영진 키는 text-embedding-3-small만 허용(NFR-006 비고)
     OPENAI_API_KEY: str = ""
