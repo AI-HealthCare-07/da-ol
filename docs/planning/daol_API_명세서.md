@@ -105,7 +105,7 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 질환 자료 근거(2차)는 `rag_document_id` (7-1 비고) |
+| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
 | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
 | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 사용량 차감 규칙은 2차(CHAT-006) |
 
@@ -3291,4 +3291,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 6-6 `check_evidence()` 추가(REQ-VERI-003 3차, #283 리뷰로 `mark_verified()` 삭제): 임베딩 유사도 0.75 이상인 복약 문장에만 `verified`, 문장 제거·`needs_check` 없음(측정 `docs/verify_performance.md` 7장). 7-1 `check` 비고·7-7 처리 순서 6에 3차 줄, 6장 비고·6-5 `prompt_version_id` 비고 정리 |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
 | 2026-12-15 | 유정 | 7-6 ④ 근거 검색: 약 정보는 `drugs`, 생활 지침은 `search_chunks()`로 질문과 가까운 `rag_chunks` 조각 5개(코사인 거리, `langchain-postgres` 대신 SQL 직접 조회, `source_type = guideline`, 질문은 `mask_text()` 후 임베딩, `llm_call_logs` `purpose = embed` 기록, #262 리뷰). `sources` 생활 지침 근거 `rag_document_id`를 1차로, 관련 테이블에 `rag_chunks` 추가. 7-7 1차 가이드는 근거 검색 미사용으로 수정 |
+| 2026-12-15 | 민정 | 1-3 SSE 표 `sources` 행을 7-6과 같게 맞춤: 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`), 가이드 쪽 설명인 "(7-1 비고)"는 뺌 (#290 리뷰 "다음 PR" 3번) |
 | 2026-12-15 | 채민 | 6-6 `check_evidence()`: 근거 대조 임베딩도 `llm_call_logs`에 `purpose = embed`로 남김(함수 모양에 `user_id`, 7-7이 그 가이드 회원을 넘김, #290 리뷰) |
