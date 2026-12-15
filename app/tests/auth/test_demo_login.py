@@ -1,9 +1,23 @@
 """데모 계정으로 둘러보기(REQ-USER-014, 명세 4장 `POST /auth/demo`) 테스트. docker compose의 db가 켜져 있어야 합니다."""
 
+from datetime import date, datetime
+
+from fastapi import BackgroundTasks
 from tortoise.contrib.test import TestCase
 
-from app.models.enums import SignupType
-from app.models.users import User
+from app.core import config
+from app.jobs.demo_template import (
+    DEMO_TEMPLATE_KAKAO_ID,
+    DemoTemplateError,
+    create_demo_template,
+    wait_for_template_guides,
+)
+from app.models.drugs import Drug
+from app.models.enums import ConsentType, DrugDataSource, Gender, GuideStatus, GuideType, SignupType
+from app.models.guides import Guide
+from app.models.prescriptions import Prescription
+from app.models.users import HealthProfile, User, UserCondition, UserConsent
+from app.services.text_rules import normalize_drug_name
 
 
 class DemoSignupTypeTest(TestCase):
@@ -15,3 +29,166 @@ class DemoSignupTypeTest(TestCase):
         saved = await User.get(id=user.id)
 
         self.assertEqual(saved.signup_type, SignupType.DEMO)
+
+
+DEMO_TEMPLATE_DRUG_NAMES = (
+    "노바스크정 5mg",
+    "다이아벡스정 500mg",
+    "크레스토정 10mg",
+    "아스피린프로텍트정 100mg",
+    "란스톤엘에프디티정 30mg",
+    "모사프리드정 5mg",
+    "하루날디정 0.2mg",
+)
+TEMPLATE_NOW = datetime(2026, 12, 15, 9, 0, tzinfo=config.TIMEZONE)
+
+
+async def _create_template_drugs(names: tuple[str, ...] = DEMO_TEMPLATE_DRUG_NAMES) -> None:
+    for i, name in enumerate(names):
+        await Drug.create(
+            item_seq=f"20990{i:04d}",
+            item_name=name,
+            item_name_norm=normalize_drug_name(name),
+            is_oral=True,
+            data_fetched_at=date(2026, 12, 1),
+            data_source=DrugDataSource.PERMIT,
+            is_otc=False,
+        )
+
+
+class DemoTemplateTest(TestCase):
+    async def test_creates_template_user_with_profile_and_two_prescriptions(self):
+        await _create_template_drugs()
+
+        user = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        saved = await User.get(kakao_id=DEMO_TEMPLATE_KAKAO_ID)
+        self.assertEqual(saved.id, user.id)
+        self.assertEqual(saved.signup_type, SignupType.DEMO)
+        self.assertTrue(saved.is_profile_completed)
+        self.assertIsNotNone(saved.name)
+        self.assertIsNotNone(saved.birth_date)
+        self.assertEqual(saved.gender, Gender.MALE)
+        consents = await UserConsent.filter(user=saved, agreed=True).values_list("consent_type", flat=True)
+        self.assertEqual(set(consents), {ConsentType.TERMS, ConsentType.PRIVACY, ConsentType.SENSITIVE_HEALTH})
+        self.assertTrue(await HealthProfile.exists(user=saved))
+        self.assertEqual(await UserCondition.filter(user=saved).count(), 0)
+
+        prescriptions = await Prescription.filter(user=saved).order_by("id").prefetch_related("items__drug")
+        self.assertEqual([p.hospital_name for p in prescriptions], ["화원대학내과", "구지속편한내과"])
+        item_drugs = [item.drug.item_name for p in prescriptions for item in p.items]
+        self.assertEqual(sorted(item_drugs), sorted(DEMO_TEMPLATE_DRUG_NAMES))
+        self.assertEqual(await Guide.filter(user=saved).count(), 4)
+
+    async def test_skips_when_template_already_exists(self):
+        await _create_template_drugs()
+        await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        again = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        self.assertIsNone(again)
+        self.assertEqual(await User.filter(kakao_id=DEMO_TEMPLATE_KAKAO_ID).count(), 1)
+        self.assertEqual(await Prescription.filter(user__kakao_id=DEMO_TEMPLATE_KAKAO_ID).count(), 2)
+
+    async def test_stops_without_creating_anything_when_a_drug_is_missing(self):
+        await _create_template_drugs(DEMO_TEMPLATE_DRUG_NAMES[:-1])
+
+        with self.assertRaises(DemoTemplateError) as caught:
+            await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        self.assertIn("하루날디정 0.2mg", str(caught.exception))
+        self.assertFalse(await User.exists(kakao_id=DEMO_TEMPLATE_KAKAO_ID))
+        self.assertEqual(await Prescription.all().count(), 0)
+
+    async def test_ignores_seed_drugs(self):
+        await _create_template_drugs(DEMO_TEMPLATE_DRUG_NAMES[:-1])
+        await Drug.create(
+            item_seq="SEED_1011",
+            item_name="하루날디정 0.2mg",
+            item_name_norm=normalize_drug_name("하루날디정 0.2mg"),
+            is_oral=True,
+            data_fetched_at=date(2026, 11, 24),
+            data_source=DrugDataSource.PERMIT,
+            is_otc=False,
+        )
+
+        with self.assertRaises(DemoTemplateError):
+            await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+
+class _FakeClock:
+    """기다리는 동안 시간이 흐른 것처럼 보이게 하고, 한 번 쉴 때마다 `on_sleep`을 부릅니다."""
+
+    def __init__(self, on_sleep=None):
+        self.now = 0.0
+        self.on_sleep = on_sleep
+
+    def monotonic(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        if self.on_sleep is not None:
+            await self.on_sleep()
+
+
+class DemoTemplateWaitTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_drugs()
+        self.user = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+    async def _set_all(self, status: GuideStatus) -> None:
+        await Guide.filter(user=self.user).update(status=status)
+
+    async def test_returns_when_all_guides_are_done(self):
+        async def finish():
+            await Guide.filter(user=self.user, guide_type=GuideType.MEDICATION).update(status=GuideStatus.COMPLETED)
+            await Guide.filter(user=self.user, guide_type=GuideType.LIFESTYLE).update(
+                status=GuideStatus.COMPLETED_WITH_REPLACEMENTS
+            )
+
+        clock = _FakeClock(on_sleep=finish)
+
+        await wait_for_template_guides(self.user.id, timeout=180, sleep=clock.sleep, monotonic=clock.monotonic)
+
+        self.assertLess(clock.now, 180)
+
+    async def test_fails_with_reset_hint_when_a_guide_failed(self):
+        await self._set_all(GuideStatus.COMPLETED)
+        failed = await Guide.filter(user=self.user, guide_type=GuideType.LIFESTYLE).first()
+        await Guide.filter(id=failed.id).update(status=GuideStatus.FAILED)
+        clock = _FakeClock()
+
+        with self.assertRaises(DemoTemplateError) as caught:
+            await wait_for_template_guides(self.user.id, timeout=180, sleep=clock.sleep, monotonic=clock.monotonic)
+
+        self.assertIn("실패", str(caught.exception))
+        self.assertIn("--reset", str(caught.exception))
+        self.assertEqual(clock.now, 0)  # 시간 초과까지 기다리지 않고 바로 멈춤
+
+    async def test_fails_when_guides_are_not_done_in_time(self):
+        clock = _FakeClock()
+
+        with self.assertRaises(DemoTemplateError) as caught:
+            await wait_for_template_guides(self.user.id, timeout=180, sleep=clock.sleep, monotonic=clock.monotonic)
+
+        self.assertIn("--reset", str(caught.exception))
+        self.assertGreaterEqual(clock.now, 180)
+
+
+class DemoTemplateResetTest(TestCase):
+    async def test_reset_recreates_only_the_template_user(self):
+        await _create_template_drugs()
+        other = await User.create(kakao_id="kakao-other", nickname="다른회원", is_profile_completed=True)
+        old = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        new = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW, reset=True)
+
+        self.assertIsNotNone(new)
+        self.assertNotEqual(new.id, old.id)
+        self.assertFalse(await User.exists(id=old.id))
+        self.assertEqual(await Prescription.filter(user_id=old.id).count(), 0)
+        self.assertEqual(await Prescription.filter(user_id=new.id).count(), 2)
+        self.assertTrue(await User.exists(id=other.id))
+        self.assertEqual(await Drug.all().count(), len(DEMO_TEMPLATE_DRUG_NAMES))
