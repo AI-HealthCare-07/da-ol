@@ -377,9 +377,9 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 에러: `NOT_FOUND`(404) 둘러보기가 꺼져 있음(서버 `DEMO_ENABLED=false`) / `RATE_LIMITED`(429) 같은 IP에서 오늘 만든 데모 회원이 한도를 넘음 → "오늘은 더 둘러볼 수 없어요. 카카오로 시작해 보세요" / `DEMO_UNAVAILABLE`(503) → "지금은 둘러보기를 쓸 수 없어요"
 - 비고:
   - 데모 회원: `kakao_id = demo:<uuid>`, `signup_type = demo`, `is_profile_completed = true`. 이름·생년월일·성별은 체험용 값, 필수 동의 3개는 `agreed = true`로 넣어 추가 정보 입력(A-1-2)을 건너뜁니다. 닉네임은 `체험회원` + 무작위 4자리이고, 겹치면 `/auth/kakao`와 같은 규칙으로 다시 붙입니다. 건강 프로필은 원본 회원과 같게 넣고 기저질환은 넣지 않습니다.
-  - 데모 원본 회원: `kakao_id = demo_template`, `signup_type = demo`인 회원 1명입니다. 배포 때 스크립트로 한 번 만들고, 공용 테스트 처방 2건을 실제 파이프라인으로 등록해 가이드를 만들어 둡니다. 원본 회원으로는 로그인하지 않고, 24시간 삭제·IP 한도에서 뺍니다.
+  - 데모 원본 회원: `kakao_id = demo_template`, `signup_type = demo`인 회원 1명입니다. 배포 때 `uv run python -m app.jobs.demo_template`으로 한 번 만들고, 공용 테스트 처방 2건(Case 07·05)을 실제 파이프라인으로 등록해 가이드를 만들어 둡니다(가이드가 다 만들어질 때까지 기다림, 다시 만들기는 `--reset`). 원본 회원으로는 로그인하지 않고, 24시간 삭제·IP 한도에서 뺍니다.
   - 복사 규칙: 원본 회원의 처방·약·복용 조건·시간표와 가이드를 복사합니다. 처방 시작일은 오늘−6일로 옮기고, `document`와 `continued_from_item`은 `null`입니다. 가이드는 `content`·`status`·검증 결과(`check`)를 그대로 두고 복약 가이드의 `prescription_item_id`만 새 값으로 바꿉니다. 그래서 둘러보기 1번에 LLM을 부르지 않습니다. 지난 6일 복용 기록과 꽃은 새로 만듭니다. 응답·조회 어디에도 원본 회원의 id는 나오지 않습니다.
-  - 회원·처방·기록·가이드는 한 트랜잭션으로 만듭니다. 중간에 실패하면 회원 행도 남지 않습니다. 원본 회원이 없거나 원본 가이드가 `completed`가 아니면 `DEMO_UNAVAILABLE`입니다.
+  - 회원·처방·기록·가이드는 한 트랜잭션으로 만듭니다. 중간에 실패하면 회원 행도 남지 않습니다. 원본 회원이 없거나 원본 가이드가 다 만든 상태(`completed`·`completed_with_replacements`, 7-2-1과 같음)가 아니면 `DEMO_UNAVAILABLE`입니다.
   - IP 한도: 같은 IP에서 하루(KST 0시 기준) 5개(제안값)까지 만듭니다. IP는 Nginx가 덮어쓰는 `X-Real-IP`만 보고(`X-Forwarded-For` 앞부분은 방문자가 바꿀 수 있음), Redis 카운터로 셉니다. IP는 DB에 저장하지 않습니다. Redis에 연결하지 못하면 `DEMO_UNAVAILABLE`입니다.
   - 데모 회원은 만든 지 24시간이 지나면 정리 작업(cleanup)이 지웁니다. 연결된 행은 CASCADE로 같이 지워집니다. 지워진 뒤 재발급을 부르면 `REFRESH_TOKEN_EXPIRED`(401)이고, 프론트는 로그인 화면에 "둘러보기 시간이 끝났어요"를 보여 줍니다.
   - 데모 회원 기능 제한:
