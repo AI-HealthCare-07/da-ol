@@ -4,7 +4,11 @@ from app.models.enums import QuestionReason, QuestionSource, QuestionTarget
 
 
 class VisitQuestion(models.Model):
-    """[2차] 진료 준비 질문 목록 (ERD visit_questions, MED-015, 명세 7-E). 담당: 재경"""
+    """[2차] 진료 준비 질문 목록 (ERD visit_questions, MED-015, 명세 7-E). 담당: 재경
+
+    - question_text, answer_memo는 저장 시 mask_text() -> encrypt_text(), 조회 시 decrypt_text() 처리합니다.
+    - (user_id, reason, prescription_item_id) 중복 방지는 source = 'auto' 행에만 부분 유니크 인덱스로 적용합니다.
+    """
 
     id = fields.BigIntField(primary_key=True)
     user: fields.ForeignKeyRelation = fields.ForeignKeyField(
@@ -24,13 +28,15 @@ class VisitQuestion(models.Model):
     )
     source = fields.CharEnumField(QuestionSource, max_length=20)
     reason = fields.CharEnumField(QuestionReason, max_length=30)
-    question_text = fields.CharField(max_length=200, description="자동 추가는 고정 문구 (LLM 생성 안 함)")
+    question_text = fields.TextField(description="질문 내용 (마스킹 후 AES-256 암호화, DTO에서 최대 200자 검사)")
     target = fields.CharEnumField(QuestionTarget, max_length=20)
     is_asked = fields.BooleanField(default=False, description="'물어봤어요'")
-    answer_memo = fields.CharField(max_length=500, null=True, description="메모로 처방을 자동 변경하지 않음")
+    answer_memo = fields.TextField(
+        null=True, description="답변 메모 (마스킹 후 AES-256 암호화, DTO에서 최대 500자 검사)"
+    )
     resolved_at = fields.DatetimeField(null=True, description="원인이 풀리면 지우지 않고 '해결됨'")
     created_at = fields.DatetimeField(auto_now_add=True)
 
     class Meta:
         table = "visit_questions"
-        unique_together = (("user", "reason", "prescription_item"),)
+        indexes = (("user_id", "reason", "prescription_item_id"),)

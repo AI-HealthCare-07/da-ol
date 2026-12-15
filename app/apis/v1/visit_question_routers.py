@@ -19,6 +19,8 @@ from app.services.visit_question_service import VisitQuestionNotFoundError, Visi
 
 visit_question_router = APIRouter(prefix="/visit-questions", tags=["visit-questions"])
 
+NOT_FOUND_MESSAGE = "질문을 찾을 수 없어요"
+
 
 @visit_question_router.get("", response_model=VisitQuestionListResponse, status_code=status.HTTP_200_OK)
 async def get_visit_questions(
@@ -37,14 +39,14 @@ async def create_visit_question(
     """질문 직접 추가 또는 가이드·챗봇 '진료 준비에 추가' 버튼 저장 (REQ-MED-015)."""
     try:
         return await visit_question_service.create_question(None, user.id, request)
-    except VisitQuestionNotFoundError as exc:
-        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, str(exc)) from None
+    except VisitQuestionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE) from None
     except VisitQuestionRuleError as exc:
         raise AppError(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             ErrorCode.VALIDATION_ERROR,
             VALIDATION_MESSAGE,
-            extra={"fields": {"body": str(exc)}},
+            extra={"fields": {exc.field: exc.message}},
         ) from None
 
 
@@ -57,14 +59,14 @@ async def update_visit_question(
     """병원/약국 이동, '물어봤어요' 체크, 답변 메모, 직접 작성 질문 수정 (REQ-MED-015)."""
     try:
         return await visit_question_service.update_question(None, user.id, question_id, request)
-    except VisitQuestionNotFoundError as exc:
-        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, str(exc)) from None
+    except VisitQuestionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE) from None
     except VisitQuestionRuleError as exc:
         raise AppError(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             ErrorCode.VALIDATION_ERROR,
             VALIDATION_MESSAGE,
-            extra={"fields": {"body": str(exc)}},
+            extra={"fields": {exc.field: exc.message}},
         ) from None
 
 
@@ -76,6 +78,6 @@ async def delete_visit_question(
     """진료 준비 질문 삭제 (REQ-MED-015)."""
     try:
         await visit_question_service.delete_question(None, user.id, question_id)
-    except VisitQuestionNotFoundError as exc:
-        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, str(exc)) from None
+    except VisitQuestionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
