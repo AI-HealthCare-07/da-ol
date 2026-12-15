@@ -34,31 +34,20 @@ from tortoise.transactions import in_transaction
 from app.core import config
 from app.core.db.databases import TORTOISE_ORM
 from app.models.drugs import Drug
-from app.models.enums import ConsentType, Gender, GuideStatus, SignupType
+from app.models.enums import ConsentType, GuideStatus, SignupType
 from app.models.guides import Guide
 from app.models.users import HealthProfile, User, UserConsent
+from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE, DEMO_TEMPLATE_KAKAO_ID
 from app.services.prescription_service import create_prescription
 from app.services.text_rules import normalize_drug_name
 
 logger = logging.getLogger(__name__)
 
-DEMO_TEMPLATE_KAKAO_ID = "demo_template"
 DEMO_TEMPLATE_NICKNAME = "데모원본"
 WAIT_TIMEOUT_SECONDS = 180  # 가이드 하나 30초 제한(7-1) × 4개를 워커가 나눠 처리해도 넉넉하게
 WAIT_INTERVAL_SECONDS = 2
 DONE_STATUSES = (GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS)  # 7-2-1 '다 만든 상태'와 같음
 RESET_HINT = "`uv run python -m app.jobs.demo_template --reset`으로 다시 만들어 주세요"
-
-# 체험용 추가 정보. 하루날디정(전립선 약)이 있어 남성으로 둡니다.
-DEMO_PROFILE: dict[str, Any] = {"name": "김다올", "birth_date": date(1962, 5, 15), "gender": Gender.MALE}
-# 생활습관 가이드에 회원 상황 카드(음주)가 나오도록 일주일 2번 마심. 기저질환은 넣지 않습니다.
-DEMO_HEALTH_PROFILE: dict[str, Any] = {
-    "height_cm": 170,
-    "weight_kg": 70,
-    "is_smoker": False,
-    "drinks_per_week": 2,
-    "exercise_per_week": 2,
-}
 
 # (끼니, 복용 조건, 분). 공용 테스트 처방 README의 정답값과 같습니다.
 _Dose = tuple[str | None, str, int | None]
