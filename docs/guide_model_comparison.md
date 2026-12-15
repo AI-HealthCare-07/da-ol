@@ -13,6 +13,7 @@
 - 호출당 비용은 Haiku `$0.0021`, Sonnet `$0.0415`로 약 20배 차이입니다. LLM 클라이언트는 앱 전역에서 단일 인스턴스로 사용되므로 Sonnet으로 전환 시 처방 인식(구조화) 모델도 함께 변경됩니다. 처방 인식 정확도는 Haiku 기준으로만 측정했습니다(`docs/ocr_service_comparison.md`).
 - effort 비교(4-3)에서 Haiku high의 통과 수는 Sonnet low와 같은 14회였지만, 18번 중 12번이 가이드 시간 제한 30초를 넘었습니다. Haiku medium과 Sonnet medium은 low보다 통과 수가 늘지 않았습니다. 두 모델 모두 현재 설정(`low`)을 유지합니다.
 - Haiku low 통과 2회(case 8)는 모두 원문의 "복용을 즉각 중지"를 "멈추지 말고"로 반대로 쓴 문장이라, 실제로 쓸 수 있는 통과는 0회입니다(6장).
+- 프롬프트 v2(`verify_rules_v5`)에서 Haiku low 대체는 18회에서 14회로, 대체 문장은 64개에서 34개로 줄었습니다. 중단·변경 권유는 43건에서 12건으로 줄었지만 처방에 없는 약 이름은 28건에서 25건으로 거의 같습니다(5장).
 
 ## 2. 비교 대상
 
@@ -87,6 +88,10 @@ LLM 클라이언트는 앱 전체에 하나(`get_llm_client()`, 모델 `LLM_MODE
 | 2026-12-12 | `guide_medication_v1` (`verify_rules_v4`) | Sonnet medium | 11 / 7 / 0 | `docs/guide_model_runs/2026-12-12_guide_medication_v1_haiku-5-5-max_sonnet-5-5-medium.md` |
 | 2026-12-12 | `guide_medication_v1` (`verify_rules_v4`) | Haiku medium | 2 / 16 / 0 | `docs/guide_model_runs/2026-12-12_guide_medication_v1_haiku-5-5-medium.md` |
 | 2026-12-12 | `guide_medication_v1` (`verify_rules_v4`) | Haiku high | 14 / 3 / 1 | `docs/guide_model_runs/2026-12-12_guide_medication_v1_haiku-5-5-high.md` |
+| 2026-12-15 | `guide_medication_v1` (`verify_rules_v5` 재검증) | Haiku low | 0 / 18 / 0 | `docs/guide_model_runs/2026-12-08_guide_medication_v1_replay_2026-12-15.md` |
+| 2026-12-15 | `guide_medication_v1` (`verify_rules_v5` 재검증) | Sonnet low | 14 / 4 / 0 | `docs/guide_model_runs/2026-12-08_guide_medication_v1_replay_2026-12-15.md` |
+| 2026-12-15 | `guide_medication_v2` (`verify_rules_v5`) | Haiku low | 4 / 14 / 0 | `docs/guide_model_runs/2026-12-15_guide_medication_v2_haiku-5-5-low_sonnet-5-5-low.md` |
+| 2026-12-15 | `guide_medication_v2` (`verify_rules_v5`) | Sonnet low | 16 / 2 / 0 | `docs/guide_model_runs/2026-12-15_guide_medication_v2_haiku-5-5-low_sonnet-5-5-low.md` |
 
 12/09 재검증은 12/08 저장 문장을 `--replay`로 v3 규칙(#211 v2 + #213)에 다시 넣은 결과이며 Claude는 다시 부르지 않았습니다. 사유별로 중단·변경 권유는 Haiku 40·Sonnet 0, 처방에 없는 약 이름은 Haiku 28·Sonnet 4로 v2(#211)와 같습니다.
 
