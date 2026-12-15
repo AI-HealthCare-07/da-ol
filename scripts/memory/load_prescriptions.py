@@ -64,10 +64,14 @@ async def one(client: httpx.AsyncClient, headers: dict[str, str], body: dict[str
     statuses = {"medication": "generating", "lifestyle": "generating"}
     while time.perf_counter() - t0 < TIMEOUT_SEC:
         await asyncio.sleep(1)
-        detail = (await client.get(f"{BASE}/prescriptions/{prescription_id}", headers=headers)).json()
+        # 화면(D-2)이 부르는 7-1 API. 30초 지난 가이드를 DB에서도 failed로 바꿔서, 워커가 꺼내도 건너뜀.
+        # GET /prescriptions/{id}는 보여 주는 값만 바꾸고 DB는 generating으로 둬서 워커가 그대로 만듦(#282 리뷰)
+        guides = (await client.get(f"{BASE}/prescriptions/{prescription_id}/guides", headers=headers)).json()
         for kind in statuses:
-            statuses[kind] = detail["guide"][f"{kind}_status"] or "none"
-            if statuses[kind] not in IN_PROGRESS and kind not in done:
+            if kind in done:  # 끝난 뒤의 값으로 덮어쓰지 않음
+                continue
+            statuses[kind] = (guides.get(kind) or {}).get("status") or "none"
+            if statuses[kind] not in IN_PROGRESS:
                 done[kind] = time.perf_counter() - t0
         if len(done) == len(statuses):
             break
@@ -82,7 +86,8 @@ async def main() -> None:
     headers = {"Authorization": f"Bearer {token_file.read_text().strip()}"}
     async with httpx.AsyncClient(timeout=120) as client:
         drugs = [drug_body(await find_drug(client, headers, q)) for q in DRUG_QUERIES]
-        # 약 순서 120가지 중 시작 위치를 시각으로 정해, 구간·실행마다 캐시에 안 걸리는 순서를 씀
+        # 약 순서 120가지 중 시작 위치를 시각으로 정함. 구간끼리 순서가 겹칠 수 있으니(10건 다음 20건이면 약 24%),
+        # 잰 뒤 워커 로그의 캐시 사용(guide cache hit)이 0건인지 확인(memory_measurement.md 7장)
         orders = list(itertools.permutations(drugs))
         offset = int(time.time()) % len(orders)
         bodies = [{"drugs": list(orders[(offset + no) % len(orders)])} for no in range(count)]
