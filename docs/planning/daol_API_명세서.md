@@ -63,7 +63,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 | `NOT_FOUND` | 404 | 대상이 없거나 다른 회원의 데이터. 없는 주소를 부른 경우도 같음("요청한 주소를 찾을 수 없어요") |
 | `METHOD_NOT_ALLOWED` | 405 | 주소는 있는데 지원하지 않는 방식(GET·POST 등)으로 부름. 프론트 호출 실수일 때만 생김("지원하지 않는 요청 방식이에요") |
 | `VALIDATION_ERROR` | 422 | 입력값 오류. 대표 `message`는 "입력한 내용을 확인해 주세요"이고, 항목별 사유는 `fields`에 `{ "필드 경로": "사유 문장" }` 형식으로 담습니다(아래 예시) |
-| `RATE_LIMITED` | 429 | 호출 제한 초과(OCR·가이드·챗봇) |
+| `RATE_LIMITED` | 429 | 호출 제한 초과(OCR·가이드·챗봇·데모 회원 제한) |
 | `EXTERNAL_API_ERROR` | 502 | CLOVA OCR·LLM·공공데이터 호출 실패 |
 | `INTERNAL_ERROR` | 500 | 그 외 서버 오류("잠시 후 다시 시도해 주세요"). 오류 내용은 응답에 넣지 않고 서버 로그에만 남김 |
 
@@ -183,6 +183,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 인증 | POST | `/auth/kakao` | 카카오 인가 코드로 로그인·가입, 토큰 발급 | USER-002 | A-1 | 민정 | 리뷰 요청 |
 | 인증 | POST | `/auth/refresh` | 토큰 재발급 | USER-006 | - | 민정 | 리뷰 요청 |
 | 인증 | POST | `/auth/logout` | 로그아웃(리프레시 토큰 무효화) | USER-006 | 공통 헤더 | 민정 | 리뷰 요청 |
+| 인증 | POST | `/auth/demo` | 데모 계정으로 둘러보기: 데모 회원 만들기·토큰 발급(2차) | USER-014 | A-1 | 설아 | 리뷰 요청 |
 | 회원 | GET | `/users/me` | 내 정보 | USER-008 | E-1 | 설아(명세 4장) | 확정 |
 | 회원 | POST | `/users/me/profile` | 추가 정보 입력 + 필수 약관 동의 | USER-002 | A-1 | 민정 | 리뷰 요청 |
 | 회원 | GET | `/users/me/health-profile` | 건강 프로필 조회 | USER-010 | E-2 | 설아(명세 4장) | 확정 |
@@ -204,6 +205,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 처방 등록 | PATCH | `/dose-conditions/{condition_id}` | '복용 조건 확인 필요' 항목을 회원이 고름 | MED-008 | B-2 | 채민 | 리뷰 요청 |
 | 가이드 | GET | `/prescriptions/{prescription_id}/guides` | 복약·생활습관 가이드 보기(만드는 중이면 진행 상태) | GUIDE-001·002·004·006·007 | D-2, C-1 | 유정 | 리뷰 요청 |
 | 가이드 | POST | `/prescriptions/{prescription_id}/guides/retry` | 실패 화면의 [다시 시도] | GUIDE-007 | D-2 | 유정 | 리뷰 요청 |
+| 가이드 | POST | `/prescriptions/{prescription_id}/guides/regenerate` | 다 만든 가이드 [다시 만들기](2차, 7-2-1) | GUIDE-005 | D-2 | 채민 | 리뷰 요청 |
 | 가이드 | GET | `/guides` | 내 가이드 목록 | GUIDE-004 | D-1 | 유정 | 리뷰 요청 |
 | 챗봇 | GET | `/chat/suggestions` | 추천 질문 3개 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions` | 채팅창을 열 때 새 대화 만들기 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
@@ -251,6 +253,9 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | `INTAKE_FUTURE_DATE` | 422 | 내일 이후 날짜의 기록을 체크 | "아직 오지 않은 날은 체크할 수 없어요" |
 | `DRUG_NOT_FOUND` | 422 | 직접 입력(4장)·OCR 확정(6장)에서 `drugs`에 없는 `drug_id`를 보냄 | "약을 다시 검색해서 골라 주세요" |
 | `PRESCRIPTION_ALREADY_ENDED` | 422 | 시작일과 총 일수로 계산한 종료일이 오늘보다 이전 | "이미 복용이 끝난 처방이에요. 시작일을 확인해 주세요" |
+| `DEMO_NOT_ALLOWED` | 403 | (2차, USER-014) 데모 회원이 데모에서 막은 기능(사진 업로드 `POST /scans`, 가이드 다시 만들기 7-2-1)을 부름 | "카카오로 시작하면 쓸 수 있어요" + [카카오로 시작하기] |
+| `DEMO_CLOSED` | 429 | (2차, USER-014) 데모 회원 전체의 오늘 AI 사용량이 상한을 넘었는데 데모 회원이 AI를 쓰는 기능(직접 입력·가이드 다시 시도·챗봇 질문)을 부름 | "오늘 데모 체험이 마감됐어요. 카카오로 시작해 보세요" + [카카오로 시작하기] |
+| `DEMO_UNAVAILABLE` | 503 | (2차, USER-014) 둘러보기를 지금 만들 수 없음(데모 원본 회원이 없거나 가이드가 다 만들어지지 않음, Redis 연결 실패) | "지금은 둘러보기를 쓸 수 없어요" |
 
 `REJOIN_RESTRICTED`는 1-1 형식에 날짜 하나를 더해서 내려줍니다.
 
@@ -349,6 +354,46 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 이 기기의 토큰 행만 `revoked_at`을 채우고, 다른 기기의 로그인은 유지됩니다.
   - 액세스 토큰은 블랙리스트를 두지 않아 만료(30분)까지 유효합니다. 프론트는 메모리의 액세스 토큰을 지우고 메인 페이지로 이동합니다.
 
+### [POST] /api/v1/auth/demo (2차)
+- 설명: 로그인 화면의 [로그인 없이 둘러보기]입니다. 부를 때마다 새 데모 회원을 만들고, 샘플 처방·완성된 가이드·지난 6일 복용 기록을 넣은 뒤 로그인합니다.
+- 인증: 불필요
+- 관련 요구사항: REQ-USER-014
+- 관련 화면: A-1-1 로그인(둘러보기 버튼은 이 화면에만 둠)
+- 관련 테이블: `users`, `user_consents`, `health_profiles`, `refresh_tokens`, `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `intake_logs`, `daily_flowers`, `guides`
+- Path / Query: 없음
+- Request Body: 없음
+- Response Body (200): `POST /auth/kakao`와 같은 모양입니다. 리프레시 토큰도 같은 쿠키로 내려줍니다(4-1).
+
+  ```json
+  {
+    "access_token": "eyJhbGciOiJIUzI1NiIs...",
+    "token_type": "Bearer",
+    "expires_in": 1800,
+    "is_new_user": true,
+    "is_profile_completed": true,
+    "user": { "user_id": 203, "nickname": "체험회원k2m7" }
+  }
+  ```
+- 에러: `NOT_FOUND`(404) 둘러보기가 꺼져 있음(서버 `DEMO_ENABLED=false`) / `RATE_LIMITED`(429) 같은 IP에서 오늘 만든 데모 회원이 한도를 넘음 → "오늘은 더 둘러볼 수 없어요. 카카오로 시작해 보세요" / `DEMO_UNAVAILABLE`(503) → "지금은 둘러보기를 쓸 수 없어요"
+- 비고:
+  - 데모 회원: `kakao_id = demo:<uuid>`, `signup_type = demo`, `is_profile_completed = true`. 이름·생년월일·성별은 체험용 값, 필수 동의 3개는 `agreed = true`로 넣어 추가 정보 입력(A-1-2)을 건너뜁니다. 닉네임은 `체험회원` + 무작위 4자리이고, 겹치면 `/auth/kakao`와 같은 규칙으로 다시 붙입니다. 건강 프로필은 원본 회원과 같게 넣고 기저질환은 넣지 않습니다.
+  - 데모 원본 회원: `kakao_id = demo_template`, `signup_type = demo`인 회원 1명입니다. 배포 때 스크립트로 한 번 만들고, 공용 테스트 처방 2건을 실제 파이프라인으로 등록해 가이드를 만들어 둡니다. 원본 회원으로는 로그인하지 않고, 24시간 삭제·IP 한도에서 뺍니다.
+  - 복사 규칙: 원본 회원의 처방·약·복용 조건·시간표와 가이드를 복사합니다. 처방 시작일은 오늘−6일로 옮기고, `document`와 `continued_from_item`은 `null`입니다. 가이드는 `content`·`status`·검증 결과(`check`)를 그대로 두고 복약 가이드의 `prescription_item_id`만 새 값으로 바꿉니다. 그래서 둘러보기 1번에 LLM을 부르지 않습니다. 지난 6일 복용 기록과 꽃은 새로 만듭니다. 응답·조회 어디에도 원본 회원의 id는 나오지 않습니다.
+  - 회원·처방·기록·가이드는 한 트랜잭션으로 만듭니다. 중간에 실패하면 회원 행도 남지 않습니다. 원본 회원이 없거나 원본 가이드가 `completed`가 아니면 `DEMO_UNAVAILABLE`입니다.
+  - IP 한도: 같은 IP에서 하루(KST 0시 기준) 5개(제안값)까지 만듭니다. IP는 Nginx가 덮어쓰는 `X-Real-IP`만 보고(`X-Forwarded-For` 앞부분은 방문자가 바꿀 수 있음), Redis 카운터로 셉니다. IP는 DB에 저장하지 않습니다. Redis에 연결하지 못하면 `DEMO_UNAVAILABLE`입니다.
+  - 데모 회원은 만든 지 24시간이 지나면 정리 작업(cleanup)이 지웁니다. 연결된 행은 CASCADE로 같이 지워집니다. 지워진 뒤 재발급을 부르면 `REFRESH_TOKEN_EXPIRED`(401)이고, 프론트는 로그인 화면에 "둘러보기 시간이 끝났어요"를 보여 줍니다.
+  - 데모 회원 기능 제한:
+
+    | 기능 | API | 데모 회원 |
+    | --- | --- | --- |
+    | 사진 업로드 | `POST /scans` | 막음 → `DEMO_NOT_ALLOWED`(403) |
+    | 가이드 다시 만들기 | 7-2-1 | 막음 → `DEMO_NOT_ALLOWED`(403) |
+    | 처방 직접 입력 | `POST /prescriptions` | 하루 3회, 4번째부터 `RATE_LIMITED`(429). 샘플 처방은 `source = ocr`라 세지 않음 |
+    | 챗봇 질문 | 7-6 | 하루 10회(일반 회원 50회, CHAT-006과 같은 차감 규칙) |
+    | 가이드 다시 시도 | 7-2 | 일반 회원과 같음 |
+
+  - 데모 전체 하루 AI 사용량 상한: LLM을 부를 때마다 `llm_call_logs.is_demo`에 데모 회원 여부를 적습니다. 직접 입력·가이드 다시 시도·챗봇 질문은 시작 전에 오늘(KST) `is_demo = true` 행 수를 보고, 300개(제안값) 이상이면 `DEMO_CLOSED`(429)입니다. 세기와 호출 사이에 잠금이 없어 진행 중인 호출만큼 조금 넘을 수 있습니다(7-C 알약 확인 하루 20회와 같은 수준).
+
 ### [GET] /api/v1/users/me
 - 설명: 로그인한 회원의 정보입니다. 앱을 처음 열 때 추가 정보 입력 화면으로 보낼지 판단하는 데도 씁니다.
 - 인증: 필요(`PROFILE_REQUIRED` 예외 API)
@@ -368,6 +413,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
     "birth_date": "1958-03-14",
     "gender": "female",
     "is_profile_completed": true,
+    "is_demo": false,
     "created_at": "2026-11-20T10:12:00+09:00"
   }
   ```
@@ -377,6 +423,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `is_profile_completed`는 `users.is_profile_completed` 값입니다. 추가 정보 입력과 필수 약관 3종 동의를 마칠 때 `true`가 됩니다.
   - `users.gender`는 enum이 없는 `varchar(10)`이라 값을 이 문서에서 `male / female`로 정합니다. ERD에 enum 추가를 제안합니다(4-8).
   - 내 정보 화면(REQ-USER-008)은 2차지만, 라우팅에 필요해서 API는 1차에 만듭니다.
+  - `is_demo`(2차, USER-014)는 `users.signup_type = demo`이면 `true`입니다. 프론트는 `true`면 화면 위쪽에 둘러보는 중 안내를 띄우고, 사진 업로드·가이드 다시 만들기 버튼 대신 '카카오로 시작하면 쓸 수 있어요'를 보여 줍니다.
 
 ### [POST] /api/v1/users/me/profile
 - 설명: 최초 로그인 직후 추가 정보(이름·생년월일·성별)와 필수 약관 동의를 받습니다. 성공하면 서비스 화면으로 들어갈 수 있습니다.
@@ -762,7 +809,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   }
   ```
   위 예시는 18:00에 등록한 경우라 첫 복용이 그날 저녁 19:00입니다. `conditions_to_confirm`은 6장 확정 응답과 같은 칸이며, 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열입니다.
-- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`, 먹는 약이 아닌 이름은 `drugs[0].drug_name` "먹는 약만 등록할 수 있어요") / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내
+- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`, 먹는 약이 아닌 이름은 `drugs[0].drug_name` "먹는 약만 등록할 수 있어요") / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내 / (2차, USER-014) `RATE_LIMITED`(429) 데모 회원이 오늘 직접 입력을 3번 함 → "데모에서는 하루 3번까지 직접 입력할 수 있어요" / `DEMO_CLOSED`(429) 데모 전체 하루 AI 사용량 상한
 - 비고:
   - `end_date`는 ERD에 칸이 없어 `start_date + total_days − 1`로 계산해서 내려줍니다.
   - `schedule_status`는 ERD `schedule_status`(`ok / needs_check`) 값을 약 단위로 모은 것입니다. 회차 하나라도 `needs_check`이면 `needs_check`, 필요시 약은 시간표가 없어 `null`입니다.
@@ -1640,7 +1687,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
     "image_delete_due_at": "2026-11-20T21:30:00+09:00"
   }
   ```
-- 에러: `VALIDATION_ERROR`(422) 파일 없음·`doc_type` 누락이나 잘못된 값 → 해당 칸 표시 / `FILE_TOO_LARGE`(413)·`UNSUPPORTED_FILE_TYPE`(415)·`ENCRYPTED_PDF`(422)·`INVALID_FILE`(422)·`TOO_MANY_PAGES`(422) → 올리는 단계에서 `message` 표시 후 다시 고르기 / `RATE_LIMITED`(429) OCR 호출 제한 초과 → "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요" / `EXTERNAL_API_ERROR`는 여기서 돌려주지 않습니다(읽기 실패는 상태 조회의 `ocr_failed`로 알림)
+- 에러: `VALIDATION_ERROR`(422) 파일 없음·`doc_type` 누락이나 잘못된 값 → 해당 칸 표시 / `FILE_TOO_LARGE`(413)·`UNSUPPORTED_FILE_TYPE`(415)·`ENCRYPTED_PDF`(422)·`INVALID_FILE`(422)·`TOO_MANY_PAGES`(422) → 올리는 단계에서 `message` 표시 후 다시 고르기 / `RATE_LIMITED`(429) OCR 호출 제한 초과 → "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요" / `DEMO_NOT_ALLOWED`(403) 데모 회원(2차, USER-014) → "카카오로 시작하면 쓸 수 있어요" / `EXTERNAL_API_ERROR`는 여기서 돌려주지 않습니다(읽기 실패는 상태 조회의 `ocr_failed`로 알림)
 - 비고:
   - 파일 크기·형식·암호·손상 검사는 요청을 받을 때 끝내고, 통과한 경우에만 `202`를 돌려줍니다.
   - PDF 페이지는 그 파일 자리에 펼쳐서 번호를 매깁니다(예: 사진 1장 + 3쪽 PDF → 1, 2, 3, 4). 페이지마다 PNG로 그리는 일은 요청 안에서 하지 않고 읽기 작업(워커)이 OCR 전에 합니다(NFR-002). 업로드 때는 그림 경로(`image_path`)만 정해 둡니다.
@@ -2459,7 +2506,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "lifestyle": { "guide_id": 9002, "status": "completed" }
   }
   ```
-- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_FAILED`(409) 실패한 가이드가 없음(이미 완성됐거나 만드는 중) → 7-1을 다시 불러 현재 상태 표시
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_FAILED`(409) 실패한 가이드가 없음(이미 완성됐거나 만드는 중) → 7-1을 다시 불러 현재 상태 표시 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014)
 - 비고:
   - 이후 진행 상태는 7-1로 확인합니다.
   - 다시 시도할 때 `status = generating`과 함께 `updated_at`을 지금 시각으로 바꿔, 30초를 새로 셉니다. 가이드 행이 없으면 새로 만듭니다.
@@ -2483,7 +2530,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "lifestyle": { "guide_id": 9002, "status": "generating" }
   }
   ```
-- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_COMPLETED`(409) 복약 가이드가 다 만든 상태(`completed`·`completed_with_replacements`)가 아님("가이드를 다 만든 뒤에 다시 만들 수 있어요") → 7-1을 다시 불러 현재 상태 표시 / `RATE_LIMITED`(429) 오늘 3회를 다 씀("오늘은 더 이상 다시 만들 수 없어요") → 지금 가이드를 그대로 두고 안내만 표시
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_COMPLETED`(409) 복약 가이드가 다 만든 상태(`completed`·`completed_with_replacements`)가 아님("가이드를 다 만든 뒤에 다시 만들 수 있어요") → 7-1을 다시 불러 현재 상태 표시 / `RATE_LIMITED`(429) 오늘 3회를 다 씀("오늘은 더 이상 다시 만들 수 없어요") → 지금 가이드를 그대로 두고 안내만 표시 / `DEMO_NOT_ALLOWED`(403) 데모 회원(USER-014) → "카카오로 시작하면 쓸 수 있어요"
 - 비고:
   - 횟수: 처방 하나에 하루 3회(KST 0시 기준)입니다. 복약 행의 `regen_date`·`regen_count`에만 셉니다(7-1·7-3이 복약 행을 대표로 씀). `regen_date`가 오늘이 아니면 `regen_count = 1`, 오늘이면 1을 더합니다. 3회째까지 받고 4회째에 429입니다.
   - 횟수는 누른 순간 씁니다. 새로 만들다 실패(`failed`)해도 돌려주지 않습니다. 실패하면 7-2 [다시 시도]로 만들고, 다시 시도는 횟수에 세지 않습니다.
@@ -2617,7 +2664,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   event: done
   data: {"message_id": 812, "show_profile_link": false}
   ```
-- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성. SSE 도중 실패는 `error` 이벤트로 보냅니다.
+- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
   - 처리 순서: ① 질문 가리기(`mask_text()`) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources` ⑧ 답변 저장 → `done`
   - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다.
@@ -2628,7 +2675,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 범위 밖 안내는 LLM을 쓰지 않는 고정 문구입니다. '진료 준비에 추가' 버튼은 2차(MED-015)에 붙입니다.
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
   - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`.
-  - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다.
+  - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
 
 ### 7-7. 내부 함수: `start_guide_generation(db, prescription_id, background_tasks)`
 - 설명: 확정된 처방으로 복약 가이드와 생활습관 가이드를 따로, 동시에 만들기 시작합니다. 바로 돌아오고, 실제 생성은 백그라운드에서 합니다.
@@ -2775,6 +2822,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 - 저장할 때 대상의 `prompt_version_id`를 함께 적습니다(프롬프트 버전별 만족도, REQ-VERI-006). 다시 누르면 그때의 버전으로 바뀝니다.
 - `(user_id, guide_id)`, `(user_id, chat_message_id)`가 각각 유일합니다. 동시에 두 번 눌러도 행은 하나만 남고 나중 값이 이깁니다.
+- 데모 회원(`users.signup_type = demo`, USER-014)도 평가를 남길 수 있지만, 만족도를 집계할 때는 뺍니다. 데모 회원은 24시간 뒤 지워지므로 평가도 함께 지워집니다.
 
 ### [GET] /api/v1/guides/{guide_id}/feedback
 - 설명: 이 가이드에 내가 남긴 평가를 돌려줍니다. D-2가 탭을 열 때 부릅니다.
@@ -3151,3 +3199,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 7-2-1 다시 만들기가 `attempt_type=manual_regenerate`로 큐에 넣음(#275·#276 연결, VERI-006) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
+| 2026-12-15 | 설아 | 데모 계정으로 둘러보기(REQ-USER-014 2차): 4장 `POST /auth/demo` 추가, 4-0에 `DEMO_NOT_ALLOWED`·`DEMO_CLOSED`·`DEMO_UNAVAILABLE`, `GET /users/me`에 `is_demo`, `POST /prescriptions`·`POST /scans`·7-2·7-2-1·7-6 에러에 데모 제한, 7-B 집계에서 데모 제외, 1-1 `RATE_LIMITED` 설명. 3장 목록에 `/auth/demo`와 빠져 있던 7-2-1 줄 추가 (민정·채민·유정 허락) |
