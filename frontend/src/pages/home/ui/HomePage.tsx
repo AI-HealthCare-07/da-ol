@@ -34,10 +34,15 @@ export default function HomePage() {
   const selectDate = (ymd: string) =>
     setParams(ymd === (serverToday ?? todayKST()) ? {} : { date: ymd }, { replace: true });
 
+  // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
+  const requestSeq = useRef(0);
+
   // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 날짜를 바꿀 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
   const loadHome = useCallback(() => {
+    const seq = ++requestSeq.current;
     getHome(date)
       .then((h) => {
+        if (seq !== requestSeq.current) return;
         if (h.is_today) {
           setServerToday(h.date);
           if (date) setParams({}, { replace: true }); // 주소에 오늘 날짜가 있으면 date 없이
@@ -49,6 +54,7 @@ export default function HomePage() {
         setCurrent(first < 0 ? h.slots.length : first);
       })
       .catch((err) => {
+        if (seq !== requestSeq.current) return;
         // 주소의 날짜가 조회 범위(오늘−6일 ~ 오늘) 밖이거나 형식이 틀리면 422 → 오늘로 다시 엶
         if (date && err instanceof ApiError && err.status === 422) setParams({}, { replace: true });
         else setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
@@ -135,8 +141,10 @@ export default function HomePage() {
   // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
   const onSaveError = (err: unknown) => {
     alert(err instanceof ApiError ? err.message : "저장하지 못했어요. 다시 눌러 주세요");
+    const seq = ++requestSeq.current;
     getHome(date)
       .then((h) => {
+        if (seq !== requestSeq.current) return;
         setHome(h);
         setBloomAnim(false);
       })
