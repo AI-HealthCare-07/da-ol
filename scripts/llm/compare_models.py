@@ -41,12 +41,12 @@ if str(ROOT_DIR) not in sys.path:
 from app.core import config  # noqa: E402
 from app.core.db.databases import TORTOISE_ORM  # noqa: E402
 from app.core.llm.client import LlmCallFailed, build_llm_client  # noqa: E402
-from app.core.llm.prompts import GUIDE_MEDICATION_V1  # noqa: E402
 from app.models.drugs import Drug  # noqa: E402
 from app.models.llm_logs import LlmCallLog  # noqa: E402
 from app.services.guide_verify import verify_guide  # noqa: E402
 from app.services.medication_guide import (  # noqa: E402
     MEDICATION_MAX_TOKENS,
+    MEDICATION_PROMPT,
     MedicationDrug,
     MedicationFormatError,
     MedicationWriter,
@@ -299,10 +299,10 @@ async def main() -> None:
             config.LLM_TIMEOUT_SEC = args.timeout  # `build_llm_client()`가 읽기 전에 변경
         # 같은 날 `effort` 조합별 실행 결과 덮어쓰기 방지용 폴더명에 조합 표기
         tag = "_".join(f"{m.removeprefix('claude-')}-{efforts[m]}" for m in models)
-        run_dir = OUT_DIR / f"{date.today().isoformat()}_{GUIDE_MEDICATION_V1.name}_{tag}"
+        run_dir = OUT_DIR / f"{date.today().isoformat()}_{MEDICATION_PROMPT.name}_{tag}"
         rows = await generate(cases, models, args.repeat, run_dir, efforts, args.max_tokens)
         out = OUT_DIR / f"{run_dir.name}.md"
-        title = GUIDE_MEDICATION_V1.name
+        title = MEDICATION_PROMPT.name
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out.write_text(report(rows, title), encoding="utf-8")
     print(summary_table(rows))
