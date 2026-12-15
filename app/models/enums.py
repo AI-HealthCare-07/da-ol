@@ -235,4 +235,4 @@ class LlmPurpose(StrEnum):
     PARSE = "parse"
     VERIFY = "verify"
     CLASSIFY = "classify"
-    EMBED = "embed"  # 질문 임베딩(7-6 근거 검색), 적재 스크립트 기록 제외(#262 리뷰)
+    EMBED = "embed"  # 앱 실행 중 임베딩(7-6 질문 검색, 6-6 근거 대조), 적재 스크립트 기록 제외(#262 리뷰)

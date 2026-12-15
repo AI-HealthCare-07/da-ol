@@ -57,3 +57,18 @@ async def test_embed_texts_fails_on_timeout():
 
     with pytest.raises(EmbeddingFailed, match="ConnectTimeout"):
         await embed_texts(["a"], transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"not json",
+        b'{"data": [{"index": 0}]}',
+        b'{"data": null}',
+        b'{"data": [{"index": 0, "embedding": null}]}',
+    ],
+)
+async def test_embed_texts_fails_on_broken_response(content):
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=content))
+    with pytest.raises(EmbeddingFailed, match="응답 형식 오류"):
+        await embed_texts(["a"], transport=transport)

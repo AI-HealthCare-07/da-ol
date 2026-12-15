@@ -2,7 +2,7 @@
 
 - 모델은 `EMBEDDING_MODEL`(`text-embedding-3-small`, `1536`차원)을 사용합니다. `rag_chunks.embedding`이 `vector(1536)`이므로 모델 변경 시 차원부터 확인합니다.
 - SDK 없이 `httpx`로 `POST /v1/embeddings`를 호출합니다. 테스트에서는 `transport`에 목업 응답을 주입합니다.
-- `log_call=True`이면 요청마다 `llm_call_logs`에 `purpose=embed`로 기록합니다. 질문 임베딩만 기록하고 적재 스크립트는 기록하지 않습니다(#262 리뷰, 11/30 회의).
+- `log_call=True`이면 요청마다 `llm_call_logs`에 `purpose=embed`로 기록합니다. 앱 실행 중 호출(7-6 질문 검색, 6-6 근거 대조)은 기록하고 적재 스크립트는 기록하지 않습니다(#262 리뷰, 11/30 회의).
 """
 
 from __future__ import annotations
@@ -55,9 +55,10 @@ async def embed_texts(
                     raise EmbeddingFailed(f"status={response.status_code}")
                 try:
                     data = sorted(response.json()["data"], key=lambda item: item["index"])
-                except (ValueError, KeyError):
+                    shape_ok = len(data) == len(batch) and all(len(item["embedding"]) == EMBEDDING_DIM for item in data)
+                except (ValueError, KeyError, TypeError):
                     raise EmbeddingFailed("응답 형식 오류") from None
-                if len(data) != len(batch) or any(len(item["embedding"]) != EMBEDDING_DIM for item in data):
+                if not shape_ok:
                     raise EmbeddingFailed("응답 개수 또는 차원 불일치")
                 success = True
             finally:
