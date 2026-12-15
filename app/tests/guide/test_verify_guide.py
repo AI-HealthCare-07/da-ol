@@ -96,6 +96,9 @@ def test_forbidden_sentences_fail(text: str, detail: str) -> None:
         "증상이 나타날 경우 복용을 멈추지 말고 알려 주세요.",
         "증상이 나타날 때는 복용을 멈추지 마세요.",
         "2주 드셔도 증상이 나아지지 않을 경우 약을 끊지 말고 상의하세요.",
+        # '임의로·함부로'가 중지 말 뒤에 와도 걸림 (#287 2차 리뷰)
+        "이런 증상이 나타나면 복용을 멈추지 말고 스스로 판단하지 마세요.",
+        "증상이 나타나면 약을 끊지 말고 함부로 양을 바꾸지 마세요.",
     ],
 )
 def test_reversed_stop_instruction_fails(text: str) -> None:

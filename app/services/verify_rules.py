@@ -64,10 +64,10 @@ _SYMPTOM_IF = (
 )
 # 끊지 말라는 말: "멈추지 말고", "중단하지 마시고", "끊지 마세요"
 _STOP_NOT = r"(?:중단하|중지하|멈추|끊|그만두)지\s*(?:마|말)"
-# 조건 절 뒤 같은 문장에 "임의로·마음대로"가 오면 '내 마음대로 끊지 말라'는 안전한 말이라 빼요 (#287 리뷰)
-# 예: "이런 증상이 나타나면 알려 주시고, 임의로 복용을 중단하지 마세요"
+# 조건과 끊지 말라는 말 사이에 "임의로·마음대로"가 있으면 '내 마음대로 끊지 말라'는 안전한 말이라 빼요 (#287 리뷰)
+# 예: "이런 증상이 나타나면 알려 주시고, 임의로 복용을 중단하지 마세요". 끊지 말라는 말 뒤에 오는 "스스로 판단하지 마세요"는 그대로 걸려요
 _ON_OWN = r"(?:임의로|마음대로|함부로|스스로)"
-_NOT_ON_OWN = r"(?!" + _IN_SENTENCE + r"*?" + _ON_OWN + r")"
+_BEFORE_STOP = r"(?:(?!" + _ON_OWN + r")" + _IN_SENTENCE + r")*?"
 # 약·복용 또는 "드시는 것을"·"드시기를"
 _TAKING_ANY = r"(?:" + _DRUG + "|" + _TAKING_THING + ")"
 
@@ -92,7 +92,7 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # 앞에 증상 조건이 없는 "임의로 복용을 중단하지 마세요"는 안전 문장이라 통과
     (
         STOP_ADVICE,
-        re.compile(_SYMPTOM_IF + _NOT_ON_OWN + _IN_SENTENCE + r"*?" + _TAKING_ANY + _ADVERB + _STOP_NOT),
+        re.compile(_SYMPTOM_IF + _BEFORE_STOP + _TAKING_ANY + _ADVERB + _STOP_NOT),
     ),
     # "중단 여부를 상의해 주세요" (#208). "복용 중단 여부"는 위 패턴에서 이미 걸려요
     (STOP_ADVICE, re.compile(r"(?:중단|중지)\s*여부")),
