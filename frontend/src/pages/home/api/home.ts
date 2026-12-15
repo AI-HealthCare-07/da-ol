@@ -4,7 +4,7 @@ import type { HomeResponse, IntakePatchResponse } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 
 export function getHome(date?: string): Promise<HomeResponse> {
-  if (USE_MOCK) return mockGetHome();
+  if (USE_MOCK) return mockGetHome(date);
   return api<HomeResponse>(`/home${date ? `?date=${date}` : ""}`);
 }
 

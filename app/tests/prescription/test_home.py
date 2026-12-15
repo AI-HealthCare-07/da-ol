@@ -179,11 +179,26 @@ class HomeTest(TestCase):
         await self.take(TODAY - timedelta(days=1), time(19, 0))
         await DailyFlower.create(user=self.user, log_date=TODAY - timedelta(days=1))
 
-        result = await self.home(TODAY - timedelta(days=3))  # 선택한 날짜와 상관없이 오늘 기준 7일
+        result = await self.home(TODAY - timedelta(days=3))  # 선택한 날짜와 상관없이 오늘이 든 주
 
-        assert [w.date for w in result.week] == [TODAY - timedelta(days=6 - i) for i in range(7)]
-        assert [(w.done_count, w.total_count, w.bloomed) for w in result.week[-2:]] == [(3, 3, True), (1, 3, False)]
+        # 11/20(금)이 든 주의 일~토
+        assert [w.date for w in result.week] == [date(2026, 11, 15) + timedelta(days=i) for i in range(7)]
+        assert [(w.done_count, w.total_count, w.bloomed) for w in result.week[-3:]] == [
+            (3, 3, True),
+            (1, 3, False),
+            (0, 3, False),
+        ]  # 목, 금(오늘), 토(오늘 이후: 미리 만든 기록 수만 셈)
         assert all(w.total_count == 3 for w in result.week)
+
+    async def test_week_starts_on_sunday(self):
+        await self.create([drug_line("다올정 10mg")])  # 11/14 ~ 11/23
+        sunday = date(2026, 11, 22)
+
+        result = await self.home(sunday, now=datetime(2026, 11, 22, 10, 0, tzinfo=KST))
+
+        # 일요일이면 오늘 ~ 토요일
+        assert [w.date for w in result.week] == [sunday + timedelta(days=i) for i in range(7)]
+        assert [w.total_count for w in result.week] == [3, 3, 0, 0, 0, 0, 0]  # 처방 끝(11/23) 뒤는 0
 
     async def test_week_matches_day_summary(self):
         await self.create([drug_line("다올정 10mg")])
@@ -191,7 +206,7 @@ class HomeTest(TestCase):
 
         result = await self.home()
 
-        today_week = result.week[-1]
+        today_week = next(w for w in result.week if w.date == TODAY)
         assert (today_week.done_count, today_week.total_count) == (
             result.day_summary.done_count,
             result.day_summary.total_count,
