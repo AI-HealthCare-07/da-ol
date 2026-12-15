@@ -59,13 +59,13 @@ flowchart LR
 
 처방이 확정되면 복약 가이드와 생활습관 가이드를 따로, 동시에 만듭니다(명세 7-7). API는 응답 뒤 작업을 Redis 큐에 넣고, 워커가 꺼내 만듭니다(D3).
 
-- **입력**: 복약 가이드는 `get_confirmed_prescription()`(확정 처방 + 회차별 조건) + 건강 프로필 + RAG 근거. 생활습관 가이드는 RAG 대신 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 맞는 항목만** 골라 넣습니다(11/27 회의).
+- **입력**: 복약 가이드는 `get_confirmed_prescription()`(확정 처방 + 회차별 조건) + 건강 프로필 + 약 공공데이터 원문(`drugs`, 명세 7-7). 생활습관 가이드는 RAG 대신 **지금 먹는 약의 주의사항(`drugs.precautions`)에서 건강 프로필에 맞는 항목만** 골라 넣습니다(11/27 회의).
 - **검증**: Claude로 생성 → `verify_guide()`(`kind="medication"` / `"lifestyle"`)가 처방과 숫자 대조·빠진 약·금지 표현 검사 → **통과한 것만** 저장·표시.
 - **걸린 항목**: 복약 가이드는 공공데이터 기본 문장으로 바꾸고, 생활습관 가이드는 그 항목을 뺍니다(`completed_with_replacements`). LLM 오류·30초 초과는 실패 + 다시 시도.
 
 ### 챗봇
 
-질문 → `mask_text()` → 응급·처방 변경 질문 먼저 판별(응급 안내를 AI 답변보다 먼저) → 근거 검색 → Claude 답변을 SSE로 흘려 보냄 → 답변 검사. 근거 검색 방식은 GUIDE-003(키워드 + 임베딩 → 재정렬 → 상위 5개)이 기준이고, 1차에 어디까지 넣을지는 RAG를 구현하면서 시간·품질을 보고 정합니다(박유정).
+질문 → `mask_text()` → 응급·처방 변경 질문 먼저 판별(응급 안내를 AI 답변보다 먼저) → 근거 검색 → Claude 답변을 SSE로 흘려 보냄 → 답변 검사. 1차 근거 검색은 약 정보는 `drugs`, 생활 지침은 `search_chunks()`(임베딩 거리 상위 5개, 명세 7-6 ④)이고, 키워드 검색·재정렬은 2차입니다(GUIDE-003, 박유정).
 
 ## 4. 결정 기록
 
@@ -203,7 +203,7 @@ flowchart LR
 | --- | --- |
 | CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11). 멘토님 권고로 다른 OCR과 비교해 보니 테스트 처방 13건 칸별 정확도가 CLOVA 100%, Claude Haiku 5.5(이미지 입력) 92.7~96.6%, PaddleOCR 86.7%(실행 실패 포함 80.9%)로 CLOVA를 유지함(Haiku는 약 이름을 비슷한 글자로 바꿔 적고 신뢰도를 주지 않음, PaddleOCR은 로컬·무료지만 약 이름 오인식·약봉투 사진 실행 실패, [`docs/ocr_service_comparison.md`](docs/ocr_service_comparison.md), #68). **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
 | Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
-| OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106) |
+| OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106). 가이드 근거 대조(VERI-003 3차, 12/15)에도 같은 모델로 가이드 문장과 공공데이터 원문의 유사도를 잽니다. 보내는 글에 회원 정보가 없어 마스킹 대상이 아니고, 유사도는 '출처 확인됨' 표시에만 씁니다(`docs/verify_performance.md` 7장) |
 | 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
 
 ### D11. AWS 계정은 배포할 수 있을 때 만들고, 첫 배포는 수동
@@ -292,4 +292,5 @@ flowchart LR
 | 2026-12-14 | D4에 S3 저장 암호화(SSE-S3)와 그 이유, `delete_prefix` 일부 실패 확인 추가 (#59 코멘트) |
 | 2026-12-14 | D3에 처방 읽기(PDF 그리기·OCR·구조화)를 워커로 옮긴 구현 반영(`enqueue_scan`·`read_scan`, 90초는 업로드 시각부터, 실패·취소 처리, 원본 이미지 409). 1·2·3장 그림·구성 요소·등록 흐름, D1, 6장 할 일 정리 |
 | 2026-12-14 | D8에 알약 사진(EXT-001, 3차)을 Claude 비전으로 보내는 흐름과 이유·한계 추가 (D10의 VLM 안을 고르지 않은 이유와 다른 경우) |
+| 2026-12-15 | 가이드·챗봇 입력: 1차 복약 가이드는 RAG 대신 `drugs` 원문, 챗봇 근거 검색은 `drugs` + `search_chunks()`(키워드·재정렬은 2차) (#290 리뷰) |
 | 2026-12-15 | D12 데모 계정으로 둘러보기 추가(방문자마다 임시 회원·원본 복사·IP 한도는 Redis·`X-Real-IP`·데모 AI 상한은 `llm_call_logs.is_demo`, 고르지 않은 안). D7 사용량 확인에 `is_demo` 한 줄 (12/14 회의록 안건 14, 12/15 팀장 결정) |

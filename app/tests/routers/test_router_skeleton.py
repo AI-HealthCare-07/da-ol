@@ -48,6 +48,10 @@ PHASE2_ROUTES = {
     ("PUT", "/guides/{guide_id}/feedback"),
     ("GET", "/chat/messages/{message_id}/feedback"),
     ("PUT", "/chat/messages/{message_id}/feedback"),
+    ("GET", "/visit-questions"),
+    ("POST", "/visit-questions"),
+    ("PATCH", "/visit-questions/{question_id}"),
+    ("DELETE", "/visit-questions/{question_id}"),
 }
 
 # 3차 API (명세 7-D 등)
@@ -59,7 +63,7 @@ PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh"), ("POST", "/
 
 
 def registered_routes() -> set[tuple[str, str]]:
-    routes = set()
+    routes: set[tuple[str, str]] = set()
     for route in app.routes:
         if isinstance(route, APIRoute) and route.path.startswith("/api/v1"):
             for method in route.methods:
@@ -84,6 +88,7 @@ async def test_routes_require_login(method: str, path: str) -> None:
         session_id=1,
         guide_id=1,
         message_id=1,
+        question_id=1,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)

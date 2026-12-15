@@ -236,3 +236,26 @@ class LlmPurpose(StrEnum):
     PARSE = "parse"
     VERIFY = "verify"
     CLASSIFY = "classify"
+    EMBED = "embed"  # 앱 실행 중 임베딩(7-6 질문 검색, 6-6 근거 대조), 적재 스크립트 기록 제외(#262 리뷰)
+
+
+# ---- [2차] 진료 준비 질문 목록 (MED-015, 명세 7-E) ----
+class QuestionSource(StrEnum):
+    AUTO = "auto"  # 시스템 자동 추가 (고정 문구)
+    BUTTON = "button"  # '진료 준비에 추가' 버튼 (VERI-005, CHAT-005)
+    MANUAL = "manual"  # 회원 직접 작성
+
+
+class QuestionReason(StrEnum):
+    ROUTINE_CONFLICT = "routine_conflict"  # MED-009 일과로 조건 불가 → 약국
+    TIME_ADJUSTED = "time_adjusted"  # MED-010 조건 벗어난 시간 변경 → 약국
+    DUR_WARNING = "dur_warning"  # MED-007 병용 주의·같은 성분 → 약국
+    CONDITION_CHECK = "condition_check"  # MED-008 복용 조건 확인 → 약국
+    VERIFY_FAILED = "verify_failed"  # VERI-005 대체된 약 정보 → 약국
+    CHAT_OUT_OF_SCOPE = "chat_out_of_scope"  # CHAT-005 처방 변경·진단 질문 → 병원
+    USER_WRITTEN = "user_written"  # 직접 작성 → 기본 병원
+
+
+class QuestionTarget(StrEnum):
+    HOSPITAL = "hospital"  # 병원에 물어볼 것
+    PHARMACY = "pharmacy"  # 약국에 물어볼 것
