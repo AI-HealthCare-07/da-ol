@@ -19,7 +19,7 @@ from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
 from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
-from app.services.intake_service import VIEW_DAYS, get_daily_intakes
+from app.services.intake_service import get_daily_intakes
 from app.services.prescription_query import earliest_ongoing_start
 
 BEDTIME = "bedtime"
@@ -185,14 +185,20 @@ def _next_dose(slots: list[HomeSlot], now_hm: str) -> NextDose | None:
 
 
 # ---- 요일 미니 약통 -----------------------------------------------------------------
+WEEK_DAYS = 7  # 요일 미니 약통: 이번 주 일요일 ~ 토요일
+
+
 async def _week(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[WeekDay]:
-    """오늘−6일 ~ 오늘. 날짜별 집계 한 번 + 꽃 조회 한 번(명세 5장 비고).
+    """이번 주 일요일 ~ 토요일. 날짜별 집계 한 번 + 꽃 조회 한 번(명세 5장 비고).
+
+    오늘 이후 날짜는 미리 만든 기록 수만 세고, 체크가 막혀 있어 done 0·꽃 없음입니다.
 
     개수 기준은 get_day_summary()와 같습니다: 필요시 약 기록 제외, done = taken 수.
     """
-    start = today - timedelta(days=VIEW_DAYS - 1)
+    start = today - timedelta(days=(today.weekday() + 1) % 7)  # 이번 주 일요일 (weekday: 월 0 ~ 일 6)
+    end = start + timedelta(days=WEEK_DAYS - 1)
     rows = await (
-        IntakeLog.filter(user_id=user_id, log_date__gte=start, log_date__lte=today, is_as_needed=False)
+        IntakeLog.filter(user_id=user_id, log_date__gte=start, log_date__lte=end, is_as_needed=False)
         .using_db(conn)
         .annotate(total=Count("id"), done=Count("id", _filter=Q(status=IntakeStatus.TAKEN)))
         .group_by("log_date")
@@ -200,11 +206,11 @@ async def _week(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[Week
     )
     counts = {row["log_date"]: (row["done"], row["total"]) for row in rows}
     bloomed = set(
-        await DailyFlower.filter(user_id=user_id, log_date__gte=start, log_date__lte=today)
+        await DailyFlower.filter(user_id=user_id, log_date__gte=start, log_date__lte=end)
         .using_db(conn)
         .values_list("log_date", flat=True)
     )
-    days = [start + timedelta(days=i) for i in range(VIEW_DAYS)]
+    days = [start + timedelta(days=i) for i in range(WEEK_DAYS)]
     return [
         WeekDay(date=d, done_count=counts.get(d, (0, 0))[0], total_count=counts.get(d, (0, 0))[1], bloomed=d in bloomed)
         for d in days

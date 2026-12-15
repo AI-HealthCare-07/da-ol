@@ -47,7 +47,7 @@ class HomeResponse(BaseModel):
     is_editable: bool
     uses_default_routine: bool
     has_active_prescription: bool  # false면 빈 상태("처방전을 찍어 약을 등록해 보세요")
-    week: list[WeekDay]  # 선택한 날짜와 상관없이 오늘−6일 ~ 오늘
+    week: list[WeekDay]  # 선택한 날짜와 상관없이 오늘이 든 주의 일요일 ~ 토요일
     day_summary: DaySummary
     flower: Flower
     next_dose: NextDose | None  # 오늘만. 지금 이후이고 done이 아닌 첫 칸

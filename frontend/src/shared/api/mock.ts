@@ -21,13 +21,13 @@ export const mockHome: HomeResponse = {
   uses_default_routine: true,
   has_active_prescription: true,
   week: [
-    { date: "2026-11-14", done_count: 0, total_count: 0, bloomed: false },
     { date: "2026-11-15", done_count: 0, total_count: 0, bloomed: false },
-    { date: "2026-11-16", done_count: 0, total_count: 0, bloomed: false },
+    { date: "2026-11-16", done_count: 6, total_count: 8, bloomed: false }, // 오늘−4일: 보기만(체크 기간 밖)
     { date: "2026-11-17", done_count: 8, total_count: 8, bloomed: true },
     { date: "2026-11-18", done_count: 6, total_count: 8, bloomed: false },
     { date: "2026-11-19", done_count: 8, total_count: 8, bloomed: true },
     { date: "2026-11-20", done_count: 2, total_count: 8, bloomed: false },
+    { date: "2026-11-21", done_count: 0, total_count: 8, bloomed: false }, // 오늘 이후: 미리 만든 기록 수만
   ],
   day_summary: { log_date: "2026-11-20", done_count: 2, total_count: 8 },
   flower: { bloomed: false },
@@ -57,8 +57,40 @@ export const mockHome: HomeResponse = {
 // ---- 가짜 모드 상태: 체크한 내용을 새로고침 전까지 기억합니다 ----
 let mockState: HomeResponse = structuredClone(mockHome);
 
-export function mockGetHome(): Promise<HomeResponse> {
-  return Promise.resolve(structuredClone(mockState));
+// GET /home?date= 흉내 (명세 5장): 오늘(11/20)이면 체크한 상태 그대로, 오늘−6일 ~ 어제면 같은 예시를 그날 week 값에 맞춰, 그 밖은 422
+// 지난 날짜에서 체크해도 오늘 예시에 반영됩니다(가짜 상태는 하루치만 기억)
+const MOCK_TODAY = mockHome.date;
+const MOCK_VIEW_FROM = "2026-11-14"; // 오늘−6일
+const MOCK_EDIT_FROM = "2026-11-17"; // 오늘−3일
+
+export function mockGetHome(date?: string): Promise<HomeResponse> {
+  if (!date || date === MOCK_TODAY) return Promise.resolve(structuredClone(mockState));
+  if (!(date >= MOCK_VIEW_FROM && date < MOCK_TODAY)) {
+    return Promise.reject(
+      new ApiError(422, { code: "VALIDATION_ERROR", message: "입력한 내용을 확인해 주세요", fields: { date: "오늘부터 6일 전까지만 볼 수 있어요" } }),
+    );
+  }
+  const day = structuredClone(mockState);
+  const w = day.week.find((x) => x.date === date) ?? { date, done_count: 0, total_count: 0, bloomed: false };
+  let left = w.done_count; // 앞 칸부터 그날 먹은 수만큼 체크
+  day.date = date;
+  day.is_today = false;
+  day.is_editable = date >= MOCK_EDIT_FROM;
+  day.day_summary = { log_date: date, done_count: w.done_count, total_count: w.total_count };
+  day.flower = { bloomed: w.bloomed };
+  day.next_dose = null;
+  day.schedule_check_items = [];
+  day.slots =
+    w.total_count === 0
+      ? []
+      : day.slots.map((s) => {
+          const items = s.items.map((i) => {
+            const taken = left-- > 0;
+            return { ...i, status: taken ? ("taken" as const) : ("missed" as const), taken_at: null };
+          });
+          return { ...s, items, slot_status: items.every((i) => i.status === "taken") ? ("done" as const) : ("late" as const) };
+        });
+  return Promise.resolve(day);
 }
 
 // PATCH /intakes/{intake_id} 흉내 (명세 4장): 같은 상태를 다시 보내면 그대로, 그날 기록이 모두 taken이면 꽃이 핌
