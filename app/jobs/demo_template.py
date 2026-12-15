@@ -34,11 +34,15 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.db.databases import TORTOISE_ORM
+from app.core.llm.prompts import PromptNotRegistered, get_prompt_version_id
 from app.models.drugs import Drug
 from app.models.enums import ConsentType, GuideStatus, SignupType
 from app.models.guides import Guide
 from app.models.users import HealthProfile, User, UserConsent
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE, DEMO_TEMPLATE_KAKAO_ID
+from app.services.guide_service import is_guide_timed_out
+from app.services.lifestyle_guide import LIFESTYLE_PROMPT
+from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_service import create_prescription
 from app.services.text_rules import normalize_drug_name
 
@@ -49,6 +53,10 @@ WAIT_TIMEOUT_SECONDS = 180  # 가이드 하나 30초 제한(7-1) × 4개를 워�
 WAIT_INTERVAL_SECONDS = 2
 DONE_STATUSES = (GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS)  # 7-2-1 '다 만든 상태'와 같음
 RESET_HINT = "`uv run python -m app.jobs.demo_template --reset`으로 다시 만들어 주세요"
+PROMPT_HINT = "가이드 프롬프트를 먼저 등록해 주세요: `uv run python scripts/llm/register_prompts.py`"
+WORKER_HINT = (
+    "worker·redis가 켜져 있는지(`docker compose ps worker redis`, 로그는 `docker compose logs --tail 40 worker`) 보고"
+)
 
 # (끼니, 복용 조건, 분). 공용 테스트 처방 README의 정답값과 같습니다.
 _Dose = tuple[str | None, str, int | None]
@@ -124,17 +132,20 @@ async def create_demo_template(
 
     가이드 생성 작업은 `background_tasks`에 등록됩니다.
     """
-    if reset:
-        await User.filter(kakao_id=DEMO_TEMPLATE_KAKAO_ID).delete()
-    elif await User.exists(kakao_id=DEMO_TEMPLATE_KAKAO_ID):
+    if not reset and await User.exists(kakao_id=DEMO_TEMPLATE_KAKAO_ID):
         return None
 
+    # 지우거나 만들기 전에 준비가 됐는지 먼저 봅니다. 그래야 --reset이 실패해도 기존 원본 회원이 남습니다.
+    await _check_guide_prompts()
     names = [drug["name"] for prescription in DEMO_TEMPLATE_PRESCRIPTIONS for drug in prescription["drugs"]]
     found = {name: await _find_drug(name) for name in names}
     missing = [name for name, drug in found.items() if drug is None]
     if missing:
         raise DemoTemplateError(f"공공데이터(drugs)에서 찾지 못한 약: {', '.join(missing)}")
     drug_ids = {name: drug.id for name, drug in found.items() if drug is not None}
+
+    if reset:
+        await User.filter(kakao_id=DEMO_TEMPLATE_KAKAO_ID).delete()
 
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     async with in_transaction() as conn:
@@ -161,6 +172,15 @@ async def create_demo_template(
     return user
 
 
+async def _check_guide_prompts() -> None:
+    """가이드가 지금 쓰는 프롬프트 버전이 DB에 있는지 봅니다. 없으면 워커가 LLM을 부르지 않고 바로 실패합니다."""
+    for prompt in (MEDICATION_PROMPT, LIFESTYLE_PROMPT):
+        try:
+            await get_prompt_version_id(prompt)
+        except PromptNotRegistered:
+            raise DemoTemplateError(f"가이드 프롬프트 {prompt.name}가 등록되지 않았어요. {PROMPT_HINT}") from None
+
+
 async def wait_for_template_guides(
     user_id: int,
     *,
@@ -172,9 +192,13 @@ async def wait_for_template_guides(
     """원본 회원의 가이드가 모두 다 만든 상태가 될 때까지 기다립니다. 실패하거나 시간이 넘으면 `DemoTemplateError`."""
     deadline = monotonic() + timeout
     while True:
-        statuses = await Guide.filter(user_id=user_id).values_list("status", flat=True)
+        guides = await Guide.filter(user_id=user_id).values_list("status", "updated_at")
+        statuses = [status for status, _ in guides]
         if any(status == GuideStatus.FAILED for status in statuses):
-            raise DemoTemplateError(f"원본 회원 가이드 만들기에 실패했어요. {RESET_HINT}")
+            raise DemoTemplateError(f"원본 회원 가이드 만들기에 실패했어요. 워커 로그를 보고 {RESET_HINT}")
+        # 워커가 30초 안에 끝내지 못한 가이드(화면에서는 실패로 보임, 7-1). 워커가 꺼져 있으면 여기서 바로 멈춥니다
+        if any(is_guide_timed_out(status, updated_at) for status, updated_at in guides):
+            raise DemoTemplateError(f"워커가 30초 안에 가이드를 만들지 못했어요. {WORKER_HINT} {RESET_HINT}")
         if statuses and all(status in DONE_STATUSES for status in statuses):
             return
         if monotonic() >= deadline:

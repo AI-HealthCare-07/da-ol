@@ -8,6 +8,7 @@ from starlette import status
 from tortoise.contrib.test import TestCase
 
 from app.core import config
+from app.core.llm.prompts import reset_prompt_cache
 from app.jobs.demo_template import (
     DEMO_TEMPLATE_KAKAO_ID,
     DemoTemplateError,
@@ -28,12 +29,14 @@ from app.models.enums import (
     SignupType,
 )
 from app.models.garden import DailyFlower
-from app.models.guides import Guide
+from app.models.guides import Guide, PromptVersion
 from app.models.intake import IntakeLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
 from app.services.auth_service import AuthService, hash_refresh_token
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
+from app.services.lifestyle_guide import LIFESTYLE_PROMPT
+from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_service import end_date_of
 from app.services.text_rules import normalize_drug_name
 
@@ -64,6 +67,10 @@ TEMPLATE_NOW = datetime(2026, 12, 15, 9, 0, tzinfo=config.TIMEZONE)
 
 
 async def _create_template_drugs(names: tuple[str, ...] = DEMO_TEMPLATE_DRUG_NAMES) -> None:
+    """견본에 필요한 약과 가이드 프롬프트(지금 쓰는 버전)를 넣습니다."""
+    reset_prompt_cache()  # 프롬프트 버전 id 캐시가 다른 테스트의 행을 가리키지 않게
+    for prompt in (MEDICATION_PROMPT, LIFESTYLE_PROMPT):
+        await PromptVersion.create(kind=prompt.kind, version=prompt.version, content="test", model="test-model")
     for i, name in enumerate(names):
         await Drug.create(
             item_seq=f"20990{i:04d}",
@@ -135,6 +142,17 @@ class DemoTemplateTest(TestCase):
         self.assertFalse(await User.exists(kakao_id=DEMO_TEMPLATE_KAKAO_ID))
         self.assertEqual(await Prescription.all().count(), 0)
 
+    async def test_stops_without_creating_anything_when_guide_prompts_are_not_registered(self):
+        await _create_template_drugs()
+        await PromptVersion.filter(kind=MEDICATION_PROMPT.kind).delete()
+        reset_prompt_cache()
+
+        with self.assertRaises(DemoTemplateError) as caught:
+            await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        self.assertIn("register_prompts", str(caught.exception))
+        self.assertFalse(await User.exists(kakao_id=DEMO_TEMPLATE_KAKAO_ID))
+
     async def test_ignores_seed_drugs(self):
         await _create_template_drugs(DEMO_TEMPLATE_DRUG_NAMES[:-1])
         await Drug.create(
@@ -202,6 +220,18 @@ class DemoTemplateWaitTest(TestCase):
         self.assertIn("--reset", str(caught.exception))
         self.assertEqual(clock.now, 0)  # 시간 초과까지 기다리지 않고 바로 멈춤
 
+    async def test_fails_fast_with_worker_hint_when_guides_stay_in_progress_past_30_seconds(self):
+        stale = datetime.now(config.TIMEZONE) - timedelta(seconds=31)
+        await Guide.filter(user=self.user).update(updated_at=stale)
+        clock = _FakeClock()
+
+        with self.assertRaises(DemoTemplateError) as caught:
+            await wait_for_template_guides(self.user.id, timeout=180, sleep=clock.sleep, monotonic=clock.monotonic)
+
+        self.assertIn("docker compose ps worker redis", str(caught.exception))
+        self.assertIn("--reset", str(caught.exception))
+        self.assertEqual(clock.now, 0)  # 3분을 기다리지 않고 바로 멈춤
+
     async def test_fails_when_guides_are_not_done_in_time(self):
         clock = _FakeClock()
 
@@ -213,6 +243,17 @@ class DemoTemplateWaitTest(TestCase):
 
 
 class DemoTemplateResetTest(TestCase):
+    async def test_reset_keeps_the_old_template_when_a_drug_is_missing(self):
+        await _create_template_drugs()
+        old = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+        await Drug.filter(item_name="하루날디정 0.2mg").delete()
+
+        with self.assertRaises(DemoTemplateError):
+            await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW, reset=True)
+
+        self.assertTrue(await User.exists(id=old.id))
+        self.assertEqual(await Prescription.filter(user_id=old.id).count(), 2)
+
     async def test_reset_recreates_only_the_template_user(self):
         await _create_template_drugs()
         other = await User.create(kakao_id="kakao-other", nickname="다른회원", is_profile_completed=True)
