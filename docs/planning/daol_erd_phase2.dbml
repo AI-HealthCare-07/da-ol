@@ -583,15 +583,15 @@ Table visit_questions [headercolor: #F97316] {
   chat_message_id bigint [ref: >? chat_messages.id, note: 'CHAT-005 답변에서 추가한 경우']
   source question_source [not null]
   reason question_reason [not null]
-  question_text varchar(200) [not null, note: '자동 추가는 고정 문구 (LLM 생성 안 함)']
+  question_text text [not null, note: '질문 내용. mask_text() 후 AES-256 암호화(NFR-004). 자동 추가는 고정 문구 (LLM 생성 안 함)']
   target question_target [not null, note: '기본값은 reason 기준, 회원이 언제든 옮길 수 있음']
   is_asked boolean [not null, default: false, note: "'물어봤어요'"]
-  answer_memo varchar(500) [note: '메모로 처방을 자동 변경하지 않음']
+  answer_memo text [note: '답변 메모. mask_text() 후 AES-256 암호화(NFR-004). 메모로 처방을 자동 변경하지 않음']
   resolved_at timestamptz [note: "원인이 풀리면 지우지 않고 '해결됨'"]
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (user_id, reason, prescription_item_id) [unique, note: '같은 이유·같은 약 중복 추가 방지. prescription_item_id가 NULL인 질문(직접 작성 등)은 PostgreSQL에서 중복 검사 대상이 아님']
+    (user_id, reason, prescription_item_id) [note: "source = 'auto' 일 때만 중복 방지 (부분 unique 인덱스 WHERE source = 'auto')"]
   }
   Note: '[2차] MED-015 진료 준비 질문 목록'
 }
