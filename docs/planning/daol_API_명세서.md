@@ -210,6 +210,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
+| 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `start_guide_generation()` | 처방 확정 후 가이드 생성 시작(비동기) | GUIDE-001·002 | - | 유정 | 리뷰 요청 |
 | 내부 | - | `get_confirmed_prescription()` | 확정 처방 + 회차별 복용 조건 조회 | OCR-004, MED-008 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `create_prescription()` | 처방 저장 → 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작(OCR 확정·직접 입력 공용) | OCR-004, MED-001·009 | - | 민정 | 리뷰 요청 |
@@ -2153,7 +2154,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 1차는 다시 쓰기가 없어서(1차 축소안) 검사는 가이드마다 한 번뿐이고, 틀린 문장에는 항상 `fallback`을 표시합니다. 그래서 `attempt_no`·`is_last_attempt` 입력은 두지 않습니다. 7-7 검증 호출에서도 두 인자를 빼 주세요 → 유정님 확인. 다시 쓰기는 2차에 `attempt_no`와 함께 추가합니다.
   - 약 단위 실패(`value_mismatch`·`text_number_mismatch`·`missing_value`·`missing_drug`)는 코드 틀 때문에 생기지 않아야 합니다. 생기면 7-7 합의대로 코드 오류로 기록하고 그 가이드를 `failed`로 처리합니다. 그래서 약 단위 대체 칸(`fallback_drug_ids`)은 두지 않습니다.
   - 문장을 무엇으로 바꾸는지는 7-1 비고 표를 따릅니다. 검증 함수는 표시만 하고 글은 바꾸지 않습니다.
-  - `item_checks`에는 2차에도 틀린 문장(`fallback`)만 담습니다. '출처 확인됨'(`check: "verified"`, VERI-006)은 이 함수가 아니라 7-7이 검증 뒤 `mark_verified()`로 붙입니다(기준은 7-1 `check` 비고). `item_checks`에 통과 문장을 섞으면 7-7의 상태 판정(`completed` / `completed_with_replacements`)과 문장 바꾸기가 틀어지기 때문입니다.
+  - `item_checks`에는 2차에도 틀린 문장(`fallback`)만 담습니다. '출처 확인됨'(`check: "verified"`, VERI-006)은 이 함수가 아니라 7-7이 검증 뒤 `mark_verified()`로 붙입니다(기준은 7-1 `check` 비고). 3차부터는 `check_evidence()`(6-6)가 붙이고, 이 함수는 근거 대조를 하지 않습니다. `item_checks`에 통과 문장을 섞으면 7-7의 상태 판정(`completed` / `completed_with_replacements`)과 문장 바꾸기가 틀어지기 때문입니다.
   - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 3차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
   - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 `guide_id`·가이드 종류·통과 여부·실패 종류·검사 시간을 서버 로그에 남깁니다. 프롬프트 버전(`guide_medication_v1` / `guide_lifestyle_v2`)은 로그가 아니라 `guides.prompt_version_id`에 저장하고, 로그의 `guide_id`로 찾습니다(생활습관 카드가 없어 LLM을 부르지 않으면 `NULL`, #264).
@@ -2217,7 +2218,31 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
   - 줄을 남기지 않는 경우: `verifying`으로 바꾸지 못함(7-1 조회가 먼저 `failed`로 바꿈), 7-1 조회 때 30초 초과로 `failed` 처리.
 - 에러: 저장이 실패해도(DB 오류) 예외를 던지지 않고 서버 로그만 남깁니다. 가이드 상태 저장을 막지 않기 위함입니다.
-- 비고: 같은 시도에서 `guides.prompt_version_id`도 같은 값으로 채웁니다(지금은 늘 `NULL`이라 7-B 평가 저장에서 버전을 알 수 없음).
+- 비고: `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
+
+### 6-6. [내부] check_evidence() (3차)
+
+- 관련 요구사항: REQ-VERI-003 (3차). 담당: 채민. `app/services/guide_evidence.py`
+- 호출하는 곳: 7-7 `run_guide_generation()`(유정)이 복약 가이드 상태가 `completed`·`completed_with_replacements`일 때 저장 직전에 한 번(`WrittenGuide.mark`). 생활습관 가이드는 부르지 않습니다.
+- 하는 일: 복약 가이드의 LLM 문장을 그 약의 공공데이터 원문 문장과 임베딩 유사도로 대조해, 같은 칸 원문 문장 중 최고 코사인 값이 `HIGH`(0.75) 이상이면 `check: "verified"`를 붙입니다. 그 밖의 문장은 표시하지 않고, **문장을 지우거나 바꾸지 않습니다.**
+
+  ```python
+  async def check_evidence(content: dict, drugs: list[MedicationDrug]) -> dict:  # 표시를 붙인 content
+  ```
+
+  | 가이드 칸 | 대조할 문장 | 원문 (`build_drug_sources()` 칸을 문장으로 나눈 것) |
+  | --- | --- | --- |
+  | `cautions` | `text` | 주의사항 |
+  | `side_effects` | `symptom` | 부작용 |
+  | `see_doctor_if` | `text` | 병원 갈 증상 줄 |
+
+  - 부작용 `what_to_do`는 원문에 없는 대처 안내라 대조하지 않습니다(VERI-004 금지 표현 검사로만 봄).
+  - 건너뛰는 항목: `check`가 이미 있는 항목(`fallback`), 공공데이터와 이어지지 않은 약(`drug_id` 없음), 출처(`sources`)가 비었거나 출처 `drug_id`가 그 약이 아닌 항목(2차 '출처 확인됨' 조건과 같음).
+- 기준값: 0.75. 공용 테스트 처방 12건에서 근거 없는 예(같은 약 다른 칸 원문)의 최고 점수가 0.718이라 그 위로 잡았습니다. 생성 문장 213개 중 14개(6.6%)가 `verified`가 됩니다. 근거 있는 문장도 점수가 낮게 나오는 경우가 많아(물집·흑변 경고 0.30대) 낮은 점수로 지우거나 '확인 필요'를 붙이지 않습니다(12/15 채민 결정, `docs/verify_performance.md` 7장).
+- 시간: 문장·원문 문장을 한 번에 모아 임베딩하고, 원문 문장 임베딩은 `(drug_id, data_fetched_at)`로 메모리에 둡니다. 전체를 5초로 제한합니다(NFR-014).
+- 에러: 임베딩 실패·키 없음·5초 초과면 예외를 던지지 않고 표시 없이 그대로 돌려줍니다(가이드를 `failed`로 만들지 않음, 확인하지 않은 문장에 '출처 확인됨'을 붙이지 않음). 로그는 예외 종류만 남깁니다.
+- 개인정보: OpenAI로 보내는 것은 LLM이 쓴 가이드 문장과 공공데이터 원문뿐이고 회원 정보가 없어 마스킹 대상이 아닙니다. 임베딩 호출은 LLM 사용 기록(`llm_call_logs`)에 남지 않습니다.
+- `guide_attempts`·가이드 상태는 바꾸지 않습니다(표시만 정함).
 
 <!-- 채민 END -->
 
@@ -2405,8 +2430,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `has_public_data: false`(약품 매칭 실패)인 약은 복용 방법만 보여 주고 "이 약은 안내 정보가 없어요"를 표시합니다.
   - `side_effects[].symptom`은 대처(`what_to_do`)가 같은 증상을 쉼표로 묶어 한 항목에 쓸 수 있습니다(예: "어지러움, 두통"). 화면은 받은 그대로 한 줄로 보여 줍니다(12/03 설아님 #171리뷰 결정).
   - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. 2차(VERI-006)부터 `verified`('출처 확인됨')를 더합니다.
-    - `verified` 기준: 복약 가이드의 `cautions`·`side_effects`·`see_doctor_if` 항목 중 `fallback`이 아니고, `sources`가 비어 있지 않고, 모든 출처의 `drug_id`가 그 약의 `drug_id`인 항목. 7-7이 검증 뒤 `mark_verified()`(`app/services/medication_guide.py`)로 붙여 저장합니다. 화면은 그 문장 옆에 '출처 확인됨'을 표시합니다.
-    - 생활습관 카드는 2차에 `verified`를 쓰지 않습니다(`null` 또는 `fallback`). 문장별 원문 근거 대조와 '확인 필요'(`needs_check`)는 VERI-003(3차)입니다.
+    - `verified` 기준: 복약 가이드의 `cautions`·`side_effects`·`see_doctor_if` 항목 중 `fallback`이 아니고, `sources`가 비어 있지 않고, 모든 출처의 `drug_id`가 그 약의 `drug_id`인 항목. 2차는 7-7이 검증 뒤 이 조건으로 붙였고, 3차부터는 아래 조건을 더해 `check_evidence()`(6-6)가 붙입니다. 화면은 그 문장 옆에 '출처 확인됨'을 표시합니다.
+    - 3차(VERI-003): 위 조건에 더해 그 문장과 같은 칸 공공데이터 원문 문장의 임베딩 유사도가 0.75 이상이어야 `verified`입니다(`check_evidence()`, 6-6). 그래서 '출처 확인됨'이 2차보다 훨씬 적게 붙습니다(측정 6.6%). 대조를 못 하면(임베딩 오류·5초 초과) 표시가 없습니다.
+    - 생활습관 카드는 2차에 `verified`를 쓰지 않습니다(`null` 또는 `fallback`). 3차 근거 대조(VERI-003)도 복약 가이드만 합니다. '확인 필요'(`needs_check`)는 측정 결과 근거 있는 문장에도 많이 붙게 되어 쓰지 않습니다(12/15, 6-6).
   - `fallback` 항목은 표시만 하지 않고 **문장을 바꿔서** 내려줍니다. 금지 표현이 나온 문장이 그대로 보이지 않게 하기 위함입니다.
 
     | 칸 | 바꿀 문장 |
@@ -2579,7 +2605,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 인증: 필요
 - 관련 요구사항: REQ-CHAT-001·002·004·005, REQ-VERI-004
 - 관련 화면: F-1 챗봇
-- 관련 테이블: `chat_sessions`, `chat_messages`, `rag_documents`, `prompt_versions`, `llm_call_logs`
+- 관련 테이블: `chat_sessions`, `chat_messages`, `rag_documents`, `rag_chunks`, `prompt_versions`, `llm_call_logs`
 - Path / Query: Path `session_id`(`chat_sessions.id`)
 - Request Body:
 
@@ -2595,7 +2621,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이면 답변 없이 바로 `done` |
   | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}` → 바로 `done` |
   | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`, 질환 자료 근거(2차)는 `rag_document_id` |
+  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`, 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
   | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
   | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 화면은 `error`도 끝으로 보고, `done`·`error` 없이 연결이 끊겨도 실패로 표시합니다 |
 
@@ -2619,7 +2645,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
 - 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성. SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
-  - 처리 순서: ① 질문 가리기(`mask_text()`) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources` ⑧ 답변 저장 → `done`
+  - 처리 순서: ① 질문 가리기(`mask_text()`) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources` ⑧ 답변 저장 → `done`
   - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다.
   - POST + `Authorization` 헤더를 쓰므로 프론트는 `EventSource` 대신 `fetch` 스트림으로 받습니다(설아님 참고). 배포는 nginx가 프론트와 `/api/`를 함께 내보내므로(ARCHITECTURE D2, 11/27 회의 안건 1) nginx 설정에서 SSE 응답 버퍼링 끄기와 대기 시간을 챙깁니다(ARCHITECTURE 6장 nginx 항목). 첫 배포 때 스트림이 한 번에 몰려오지 않고 조금씩 오는지 확인합니다.
   - 서버가 답변 중에 재시작되면 답변 메시지가 `streaming`에 남아 대화방이 막힙니다. 그래서 `ANSWER_IN_PROGRESS`는 `streaming` 메시지가 **60초 안에** 만들어졌을 때만 돌려주고, 60초가 지난 `streaming`은 `failed`로 바꾼 뒤 새 질문을 받습니다.
@@ -2647,7 +2673,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
        - 병원 갈 증상 원문(`see_doctor_source`): 위 두 원문에서 `중지`·`즉시`가 들어간 줄과, `의사와 상의`·`의사 또는 약사와 상의`가 `나타나`·`생기`·`증상`과 같은 줄에 있는 줄만 모읍니다. 비어 있으면 LLM 응답과 상관없이 `see_doctor_if`는 빈 목록입니다.
        - 원문은 칸마다 약 1개당 최대 3,000자로 줄 단위로 자릅니다(30초 안에 생성·검증). LLM이 쓴 항목은 칸별 최대 `cautions` 3개, `side_effects` 3개, `see_doctor_if` 2개만 씁니다.
        - 공공데이터에 없는 약(`has_public_data: false`)은 LLM에 보내지 않고 세 칸을 빈 목록으로 둡니다.
-     - 근거 검색(GUIDE-003)은 약품명으로 좁혀 상위 5개를 씁니다.
+     - 근거 검색(GUIDE-003, `rag_chunks`)은 1차 가이드에 쓰지 않습니다. 1차 자료는 약과 연결되지 않은 생활 지침이고, 질환 관리 근거는 2차입니다(7-1 `sources`).
      - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(`lifestyle_rules_v1`, #113).
   4. 숫자 칸과 `easy_text`는 확정 처방 값으로 코드 틀을 채우고, LLM은 설명 칸만 씁니다. 생활습관은 카드마다 `text`·`my_situation`만 LLM이 쓰고 나머지 칸은 코드가 채웁니다. 생활습관 프롬프트(`guide_lifestyle_v2`)에는 아래를 넣습니다.
      - 고른 줄을 쉬운 말로 풀되 새로운 의학 정보를 더하지 않기
@@ -2662,6 +2688,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 2차(VERI-006): 6번 상태를 저장할 때 `completed`·`completed_with_replacements`면 `WrittenGuide.mark()`를 씌웁니다. 복약 가이드는 `mark_verified()`로 통과 문장에 `check: "verified"`를 붙이고(7-1 비고 기준), 생활습관 가이드는 그대로 둡니다. 그리고 상태를 바꾸기 직전에 `record_guide_attempt()`(6-5)로 이번 시도를 `guide_attempts`에 한 줄 남깁니다(두 가이드 모두). 생성 단계 예외로 `failed`가 될 때도 남깁니다(경로별 줄은 6-5 표).
     - 시도 종류는 `run_guide_generation(guide_id, attempt_type=...)`로 받습니다. 첫 생성 `initial`(기본값), 7-2 [다시 시도] `user_retry`, GUIDE-005 다시 만들기 `manual_regenerate`.
     - 시도 기록의 `prompt_version_id`는 가이드 종류에 맞는 프롬프트(`MEDICATION_PROMPT`·`LIFESTYLE_PROMPT`)의 버전입니다. 등록 안 된 프롬프트면 `NULL`. `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
+  - 3차(VERI-003): 복약 가이드의 `WrittenGuide.mark()`는 `mark_verified()` 대신 `check_evidence()`(6-6, 비동기)입니다. 실패해도 상태는 그대로이고 표시만 없습니다.
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`(회원 기저질환 코드)를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
     - 두 가이드 모두 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 30초 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
@@ -3058,6 +3085,115 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 구현: `app/services/stat_service.py`, 응답 모양 `app/dtos/stat.py`, 라우터 `app/apis/v1/stat_routers.py`
 
 <!-- 채민 END -->
+---
+
+## 7-E. 진료 준비 질문 목록 (2차)
+<!-- 재경 START -->
+담당: 재경(REQ-MED-015) · 관련 테이블: `visit_questions`, `prescriptions`, `prescription_items`, `guides`, `chat_messages`
+
+- 기본 규칙:
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`).
+  - 없는 항목이거나 다른 회원의 질문·처방·가이드·챗봇 답변에 접근하면 모두 같은 문구(`"질문을 찾을 수 없어요"`)로 `404 NOT_FOUND`를 반환합니다(AGENTS.md 5장).
+  - 질문 출처(`source`): `auto`(시스템 자동 고정 문구) / `button`(가이드·챗봇 '진료 준비에 추가' 버튼) / `manual`(회원 직접 작성).
+  - 질문 이유(`reason`)와 기본 대상(`target`):
+    - `pharmacy`(약국에 물어볼 것): `routine_conflict`(일과로 조건 불가), `time_adjusted`(조건 벗어난 시간 변경), `dur_warning`(병용 주의·같은 성분), `condition_check`(복용 조건 확인), `verify_failed`(검증 대체된 약 정보)
+    - `hospital`(병원에 물어볼 것): `chat_out_of_scope`(처방 변경·진단 질문), `user_written`(직접 작성 기본값)
+    - 회원이 `PATCH`로 `hospital` ↔ `pharmacy`를 언제든 옮길 수 있습니다.
+  - 개인정보 보호(`NFR-004`): `question_text`와 `answer_memo`는 저장할 때 `mask_text()`로 개인정보를 가린 뒤 `encrypt_text()`(AES-256)로 암호화하고, 조회할 때 `decrypt_text()`로 복호화합니다.
+  - 자동 추가(`source = auto`): 일과 충돌(`MED-009`), 조건 벗어난 시각 변경(`MED-010`), 병용 주의(`MED-007`), 복용 조건 확인(`MED-008`) 발생 시 LLM 없이 상황별 고정 문구로 추가합니다(연결 예정). 같은 `(user_id, reason, prescription_item_id)`의 `source = auto` 질문은 부분 유니크 인덱스로 중복을 막고, 기존 질문이 `해결됨`(`resolved_at != null`) 상태였다면 새로 만들지 않고 다시 엽니다.
+  - 일과 변경·처방 수정으로 원인이 해소되면 삭제하지 않고 `resolved_at`을 기록해 `is_resolved: true`('해결됨')로 표시합니다(연결 예정).
+  - 처방 삭제(`MED-004`) 시 처방을 지우기 전 같은 트랜잭션에서 해당 처방의 자동 질문(`source = auto`) 중 `is_asked = false`인 항목을 함께 삭제합니다(연결 예정).
+
+### [GET] /api/v1/visit-questions
+- 설명: 진료 준비 질문 목록과 병원·약국 탭별 총 개수를 조회합니다.
+- Query: `target` (선택) — `hospital` / `pharmacy` (생략 시 전체)
+- Response Body (200):
+  ```json
+  {
+    "hospital_count": 1,
+    "pharmacy_count": 2,
+    "questions": [
+      {
+        "id": 1,
+        "source": "auto",
+        "reason": "routine_conflict",
+        "reason_label": "일과로 복용 조건을 지키기 어려워요",
+        "question_text": "생활 일과상 타이레놀정500밀리그램의 복용 조건(1일 3회 식후)을 지키기 어려운데, 언제 복용하면 될까요?",
+        "target": "pharmacy",
+        "prescription_id": 10,
+        "prescription_item_id": 21,
+        "drug_name": "타이레놀정500밀리그램",
+        "hospital_name": "다올내과의원",
+        "guide_id": null,
+        "chat_message_id": null,
+        "is_asked": false,
+        "answer_memo": null,
+        "is_resolved": false,
+        "resolved_at": null,
+        "created_at": "2026-12-14T18:00:00+09:00"
+      }
+    ]
+  }
+  ```
+- 비고:
+  - 정렬 순서: 미해결(`is_resolved: false`) → 해결됨(`is_resolved: true`), 그 안에서 미확인(`is_asked: false`) → 확인함(`is_asked: true`), 최신 등록순(`created_at DESC, id DESC`).
+  - `hospital_count`와 `pharmacy_count`는 `target` 쿼리 필터와 무관하게 회원의 전체 질문(미확인·확인함·해결됨 모두 포함)을 기준으로 계산합니다.
+
+### [POST] /api/v1/visit-questions
+- 설명: 회원이 질문을 직접 작성(`source = manual`)하거나, 가이드 대체 항목(`VERI-005`)·챗봇 처방 변경 안내(`CHAT-005`) 아래 '진료 준비에 추가' 버튼(`source = button`)으로 질문을 추가합니다.
+- Request Body:
+  ```json
+  {
+    "source": "manual",
+    "question_text": "아침 약을 깜빡했을 때 점심에 같이 먹어도 되나요?",
+    "target": "hospital",
+    "reason": "user_written",
+    "prescription_id": null,
+    "prescription_item_id": null,
+    "guide_id": null,
+    "chat_message_id": null
+  }
+  ```
+- 입력 규칙:
+  - `source`: `manual`(기본값) 또는 `button`만 허용 (`auto`는 422 `fields.source`).
+  - `question_text`: 필수, 공백 제외 1~200자 (`fields.question_text`).
+  - `reason`: `manual`일 때 생략하면 `user_written`. `button`일 때는 `verify_failed`·`chat_out_of_scope`만 허용하며(`fields.reason`), 생략하면 `guide_id`가 있을 때 `verify_failed`, `chat_message_id`가 있을 때 `chat_out_of_scope`로 자동 설정합니다.
+  - `target`: 선택 (`hospital` / `pharmacy`), 생략하면 `reason`의 기본값 사용.
+  - `prescription_id`, `prescription_item_id`, `guide_id`, `chat_message_id`: 선택 (버튼 추가 시에는 `guide_id` 또는 `chat_message_id` 중 하나 필수, 누락 시 422 `fields.source`).
+- Response Body (201): 생성(또는 중복 반환)된 단건 질문 객체 (`GET`의 `questions[]` 항목과 동일)
+- 에러:
+  - `NOT_FOUND` (404): 존재하지 않거나 다른 회원의 처방·처방 약·가이드·챗봇 답변(삭제된 대화 포함)
+  - `VALIDATION_ERROR` (422): 빈 문자열·200자 초과(`fields.question_text`), 허용되지 않은 `source`(`fields.source`)·`reason`(`fields.reason`), 처방과 약 불일치(`fields.prescription_item_id`), 가이드와 처방 불일치(`fields.guide_id`)
+- 비고:
+  - 직접 작성(`source = manual`)은 같은 약(`prescription_item_id`)에도 여러 질문을 등록할 수 있습니다.
+  - 같은 챗봇 답변(`chat_message_id`)에서 `chat_out_of_scope` 버튼을 중복으로 누르면 새로 만들지 않고 기존 질문을 `201`로 반환합니다.
+
+### [PATCH] /api/v1/visit-questions/{question_id}
+- 설명: 질문의 병원/약국 구분(`target`), '물어봤어요' 체크(`is_asked`), 답변 메모(`answer_memo`), 직접 작성 질문 문구(`question_text`)를 수정합니다. 보낸 칸만 수정합니다.
+- Request Body:
+  ```json
+  {
+    "target": "pharmacy",
+    "is_asked": true,
+    "answer_memo": "다음 진료 전까지 임의로 용량을 바꾸지 말라고 안내받음"
+  }
+  ```
+- 입력 규칙:
+  - `question_text`: `source = manual`인 질문만 수정 가능 (`auto`·`button` 수정 시 422 `fields.question_text`), 공백 제외 1~200자.
+  - `target`: `hospital` / `pharmacy` (`null` 전달 시 422 `fields.target`).
+  - `is_asked`: `true` / `false` (`null` 전달 시 422 `fields.is_asked`).
+  - `answer_memo`: 최대 500자 (`null` 또는 공백만 보내면 메모 삭제). 답변 메모 저장으로 처방이 자동 변경되지는 않습니다.
+- Response Body (200): 수정된 단건 질문 객체
+- 에러:
+  - `NOT_FOUND` (404): 없는 질문이거나 다른 회원의 질문
+  - `VALIDATION_ERROR` (422): 자동·버튼 질문 문구 수정 시도(`fields.question_text`), 글자 수 초과(`fields.question_text` / `fields.answer_memo`), 필수 값 `null` 전달
+
+### [DELETE] /api/v1/visit-questions/{question_id}
+- 설명: 진료 준비 질문을 삭제합니다.
+- Response Body (204): 없음
+- 에러:
+  - `NOT_FOUND` (404): 없는 질문이거나 다른 회원의 질문
+<!-- 재경 END -->
 
 ---
 
@@ -3190,6 +3326,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-14 | 민정 | 6장 `POST /scans` 비고: PDF 그리기·읽기를 워커로 옮긴 처리 순서(큐, 90초는 업로드 시각부터, Redis 장애 시 202 뒤 `timeout`), 실패 사유 `ocr_error`에 "PDF 페이지를 그리지 못함". 원본 이미지 API: 읽는 중(`uploaded`) `DOCUMENT_NOT_READY`(409) 다시 넣음(12/2 #153에서 뺀 것, 업로드 때 이미지를 만들지 않게 돼서), 그림이 없는 PDF 페이지(그리다 실패했거나 그리기 전에 시간 초과)는 404 (NFR-002, 채민·설아 확인) |
 | 2026-12-14 | 채민 | 7-C 알약 확인 추가(REQ-EXT-001, 3차, 설계까지만 하고 구현하지 않음 — #269 팀장 결정): `POST /pill-checks` 사진 1장 → 지금 먹는 처방 약 중 후보 최대 3개와 일치 점수(각인 50·모양 25·색 25). 각인 비교 표(사진에만 각인 있으면 뺌, 한 글자 차이는 3자 이상만), 각인 0점이면 `is_confident: false`, `reason`에 `no_match`와 화면 문구, 구현할 때 지킬 점 추가(#269 리뷰). 하루 20회, 사진 저장 안 함 |
 | 2026-12-14 | 채민 | 7-D `GET /stats/me?period=` 추가(`week`·`month`·`year`)(REQ-MED-021 복약 통계, 3차. 12/14 재경에게서 넘겨받음): 일주일(어제까지 7일, 요일·시간대 4개·놓치기 쉬운 시간대), 한 달(순응도·꽃 수·그달 안 최장 연속, 재경 동의), 1년(잔디·월별 순응도). 계산은 7-A와 같음 |
+| 2026-12-14 | 재경 | 7-E `GET·POST·PATCH·DELETE /visit-questions` 추가(REQ-MED-015 진료 준비 질문 목록, 2차): 직접 작성·버튼 추가·병원/약국 이동·물어봤어요·답변 메모(최대 500자)·자동 질문 고정 문구·원인 해소 시 `resolved_at`·처방 삭제 시 미확인 자동 질문 삭제 |
 | 2026-12-14 | 설아 | 5장 `GET /home` `week`: 오늘−6일 ~ 오늘 → 이번 주 일요일 ~ 토요일, 오늘 이후 칸은 done 0·bloomed false(응답 예시도 11/15~11/21로). 4장 `GET /intakes` 조회 범위 설명 문구만 맞춤. 조회(오늘−6일)·체크(오늘−3일) 범위는 그대로 (12/14 디스코드) |
 | 2026-12-14 | 채민 | 7-2-1 가이드 다시 만들기 추가(REQ-GUIDE-005 2차, 유정에게서 넘겨받음): `POST .../guides/regenerate`, 처방 하나에 하루 3회(복약 행 `regen_count`, KST), 초과 `RATE_LIMITED`(429), 다 만들기 전 `GUIDE_NOT_COMPLETED`(409), 캐시 없이 새로 만듦. 7-1 `medication.regen_left`, 프로필 배너 비고의 "1차는 다시 만들기가 없어서" 문장 고침 |
 | 2026-12-14 | 채민 | 6장 6-5 `record_guide_attempt()` 추가(REQ-VERI-006 2차): 가이드 시도마다 `guide_attempts`에 통과 여부·실패 사유(종류·`item_id`만, 문장·약 이름 없음)·시도 종류·프롬프트 버전·검증 시간 저장, 경로별로 남는 줄 표. `verify_guide()` 관련 테이블 줄과 비고(`item_checks`는 계속 fallback만, '출처 확인됨'은 7-7 `mark_verified()`), 0장 내부 함수 표에 한 줄 |
@@ -3198,5 +3335,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | #275 리뷰 반영: 7-2-1 다시 만들 때 `used_default_profile`을 지금 건강 프로필 기준으로 다시 넣음, VERI-006(#276) 연결 비고. 4장 `PUT /users/me/health-profile`·7-1 배너 문구 "입력한 건강 프로필은 [가이드 다시 만들기]를 누르면 반영돼요"(팀장 결정), 7-B 비고 담당 채민 |
 | 2026-12-15 | 채민 | 7-2-1 다시 만들기가 `attempt_type=manual_regenerate`로 큐에 넣음(#275·#276 연결, VERI-006) |
 | 2026-12-15 | 채민 | 6장 `verify_guide()` 비고: 생활습관 프롬프트 버전을 `guide_lifestyle_v2`로 맞추고(7-7·#264와 같게, 유정 요청), 프롬프트 버전은 서버 로그가 아니라 `guides.prompt_version_id`에 저장한다고 바로잡음(#281 리뷰) |
+| 2026-12-15 | 채민 | 6-6 `check_evidence()` 추가(REQ-VERI-003 3차, #283 리뷰로 `mark_verified()` 삭제): 임베딩 유사도 0.75 이상인 복약 문장에만 `verified`, 문장 제거·`needs_check` 없음(측정 `docs/verify_performance.md` 7장). 7-1 `check` 비고·7-7 처리 순서 6에 3차 줄, 6장 비고·6-5 `prompt_version_id` 비고 정리 |
 | 2026-12-15 | 채민 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v5`로 올리고 비고에 v5 규칙(ⓐ 증상 조건 뒤 "멈추지 말고"처럼 원문 중지 지시를 뒤집은 문장, "드시기를 멈추고", 조건 "~ㄹ 경우·때", "임의로·마음대로" 예외)을 적음(#263·#287 리뷰) |
 | 2026-12-15 | 재경 | 7-A `GET /gardens/me`에 `streak`(2차)·`rest_tokens_left`·`rest` 상태(3차) 추가 및 `[POST] /api/v1/gardens/me/rest-days`(REQ-MED-024 쉼표, 3차) 명세 작성 |
+| 2026-12-15 | 유정 | 7-6 ④ 근거 검색: 약 정보는 `drugs`, 생활 지침은 `search_chunks()`로 질문과 가까운 `rag_chunks` 조각 5개(코사인 거리, `langchain-postgres` 대신 SQL 직접 조회, `source_type = guideline`, 질문은 `mask_text()` 후 임베딩, `llm_call_logs` `purpose = embed` 기록, #262 리뷰). `sources` 생활 지침 근거 `rag_document_id`를 1차로, 관련 테이블에 `rag_chunks` 추가. 7-7 1차 가이드는 근거 검색 미사용으로 수정 |
+
