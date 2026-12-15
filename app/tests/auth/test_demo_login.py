@@ -1,13 +1,16 @@
 """데모 계정으로 둘러보기(REQ-USER-014, 명세 4장 `POST /auth/demo`) 테스트. docker compose의 db가 켜져 있어야 합니다."""
 
 from datetime import date, datetime, time, timedelta
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 from tortoise.contrib.test import TestCase
 
 from app.core import config
+from app.core.jwt.tokens import AccessToken
 from app.core.llm.prompts import reset_prompt_cache
 from app.jobs.demo_template import (
     DEMO_TEMPLATE_KAKAO_ID,
@@ -34,12 +37,21 @@ from app.models.intake import IntakeLog
 from app.models.llm_logs import LlmCallLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
+from app.services import demo_service
 from app.services.auth_service import AuthService, hash_refresh_token
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
 from app.services.lifestyle_guide import LIFESTYLE_PROMPT
 from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_service import end_date_of
 from app.services.text_rules import normalize_drug_name
+from app.tests.conftest import FakeQueue
+
+
+@pytest.fixture(autouse=True)
+def demo_enabled():
+    """이 파일의 테스트는 둘러보기를 켠 상태로 돕니다(기본값은 꺼짐, `DEMO_ENABLED`)."""
+    with patch.object(config, "DEMO_ENABLED", True):
+        yield
 
 
 class DemoSignupTypeTest(TestCase):
@@ -637,3 +649,149 @@ class DemoUnavailableTest(TestCase):
         response = await self._post_demo()
 
         assert response.status_code == status.HTTP_200_OK
+
+
+class DemoLoginAtomicTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.template = await _create_template_with_completed_guides()
+
+    async def test_failure_in_the_middle_leaves_no_demo_user(self):
+        async def copy_then_fail(conn, user_id, now):
+            await demo_service.copy_demo_prescriptions(conn, user_id, now)
+            raise RuntimeError("copy failed")
+
+        with (
+            patch("app.services.auth_service.copy_demo_prescriptions", new=copy_then_fail),
+            pytest.raises(RuntimeError),
+        ):
+            await _demo_login()
+
+        demo_users = User.filter(signup_type=SignupType.DEMO).exclude(id=self.template.id)
+        assert await demo_users.count() == 0
+        assert await UserConsent.exclude(user_id=self.template.id).count() == 0
+        assert await HealthProfile.exclude(user_id=self.template.id).count() == 0
+        assert await Prescription.exclude(user_id=self.template.id).count() == 0
+        assert await Guide.exclude(user_id=self.template.id).count() == 0
+
+
+async def _post_demo_with(headers: dict[str, str] | None = None):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+        return await client.post("/api/v1/auth/demo", headers=headers or {})
+
+
+def _created_demo_users():
+    return User.filter(signup_type=SignupType.DEMO).exclude(kakao_id=DEMO_TEMPLATE_KAKAO_ID)
+
+
+class DemoDisabledTest(TestCase):
+    async def test_404_when_demo_is_disabled(self):
+        await _create_template_with_completed_guides()
+
+        with patch.object(config, "DEMO_ENABLED", False):
+            response = await _post_demo_with()
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json()["code"] == "NOT_FOUND"
+        assert await _created_demo_users().count() == 0
+
+
+class DemoIpLimitTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_with_completed_guides()
+
+    async def test_sixth_demo_from_the_same_ip_is_rate_limited(self):
+        for _ in range(demo_service.DEMO_LOGINS_PER_IP_PER_DAY):
+            ok = await _post_demo_with({"X-Real-IP": "203.0.113.7"})
+            assert ok.status_code == status.HTTP_200_OK
+
+        response = await _post_demo_with({"X-Real-IP": "203.0.113.7"})
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert response.json() == {
+            "code": "RATE_LIMITED",
+            "message": "오늘은 더 둘러볼 수 없어요. 카카오로 시작해 보세요",
+        }
+        assert await _created_demo_users().count() == demo_service.DEMO_LOGINS_PER_IP_PER_DAY
+
+    async def test_changing_x_forwarded_for_does_not_bypass_the_limit(self):
+        for i in range(demo_service.DEMO_LOGINS_PER_IP_PER_DAY):
+            await _post_demo_with({"X-Real-IP": "203.0.113.7", "X-Forwarded-For": f"198.51.100.{i}"})
+
+        response = await _post_demo_with({"X-Real-IP": "203.0.113.7", "X-Forwarded-For": "198.51.100.99"})
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+
+    async def test_another_ip_is_counted_separately(self):
+        for _ in range(demo_service.DEMO_LOGINS_PER_IP_PER_DAY):
+            await _post_demo_with({"X-Real-IP": "203.0.113.7"})
+
+        response = await _post_demo_with({"X-Real-IP": "203.0.113.8"})
+
+        assert response.status_code == status.HTTP_200_OK
+
+    async def test_counter_expires_at_next_kst_midnight(self):
+        now = datetime(2026, 12, 15, 23, 30, tzinfo=config.TIMEZONE)
+        fake = FakeQueue()
+
+        with patch("app.core.queue.get_queue", new=AsyncMock(return_value=fake)):
+            count = await demo_service.count_demo_login(ip="203.0.113.7", now=now)
+
+        assert count == 1
+        ((key, expire_at),) = fake.expire_at.items()
+        assert "20261215" in key and "203.0.113.7" in key
+        assert expire_at == datetime(2026, 12, 16, 0, 0, tzinfo=config.TIMEZONE)
+
+
+class DemoRedisDownTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_with_completed_guides()
+        self.demo_user = await _demo_login()
+        self.normal_user = await User.create(
+            kakao_id="kakao-redis-down", nickname="일반회원", is_profile_completed=True
+        )
+
+    async def test_demo_login_is_503_when_redis_is_unreachable(self):
+        with patch("app.core.queue.get_queue", new=AsyncMock(side_effect=ConnectionError("redis down"))):
+            response = await _post_demo_with({"X-Real-IP": "203.0.113.7"})
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert response.json() == {"code": "DEMO_UNAVAILABLE", "message": "지금은 둘러보기를 쓸 수 없어요"}
+        assert await _created_demo_users().count() == 1  # setUp에서 만든 한 명뿐
+
+    async def test_other_features_work_when_redis_is_unreachable(self):
+        with patch("app.core.queue.get_queue", new=AsyncMock(side_effect=ConnectionError("redis down"))):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+                for user in (self.demo_user, self.normal_user):
+                    me = await client.get(
+                        "/api/v1/users/me", headers={"Authorization": f"Bearer {AccessToken.for_user(user)}"}
+                    )
+                    assert me.status_code == status.HTTP_200_OK
+                    home = await client.get(
+                        "/api/v1/home", headers={"Authorization": f"Bearer {AccessToken.for_user(user)}"}
+                    )
+                    assert home.status_code == status.HTTP_200_OK
+
+
+class UsersMeIsDemoTest(TestCase):
+    async def _me(self, user: User) -> dict:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            response = await client.get(
+                "/api/v1/users/me", headers={"Authorization": f"Bearer {AccessToken.for_user(user)}"}
+            )
+        assert response.status_code == status.HTTP_200_OK
+        return response.json()
+
+    async def test_is_demo_true_for_demo_user(self):
+        user = await User.create(
+            kakao_id="demo:me", nickname="체험회원me12", signup_type=SignupType.DEMO, is_profile_completed=True
+        )
+
+        assert (await self._me(user))["is_demo"] is True
+
+    async def test_is_demo_false_for_kakao_user(self):
+        user = await User.create(kakao_id="kakao-me", nickname="일반회원me", is_profile_completed=True)
+
+        assert (await self._me(user))["is_demo"] is False

@@ -35,6 +35,9 @@ class Config(BaseSettings):
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
 
+    # 데모 계정으로 둘러보기 (REQ-USER-014). 꺼져 있으면 `POST /auth/demo`가 404
+    DEMO_ENABLED: bool = False
+
     COOKIE_DOMAIN: str = "localhost"
 
     # DB 민감 정보 암호화 키 (AES-256, app/core/crypto.py). 32바이트 base64. 비어 있으면 앱이 시작하지 않음

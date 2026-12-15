@@ -4,12 +4,16 @@
 복사하는 함수를 둡니다.
 """
 
+import logging
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+from redis.exceptions import RedisError
+from starlette import status
 from tortoise.backends.base.client import BaseDBAsyncClient
 
-from app.core import config
+from app.core import config, queue
+from app.core.exceptions import AppError, ErrorCode
 from app.models.enums import (
     DayType,
     Gender,
@@ -25,6 +29,8 @@ from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, 
 from app.models.users import User
 from app.services.intake_service import judge_flower
 from app.services.prescription_service import build_intake_logs
+
+logger = logging.getLogger(__name__)
 
 DEMO_TEMPLATE_KAKAO_ID = "demo_template"
 # 샘플 처방 시작일을 오늘−6일로 옮겨 홈 요일 미니 약통·화단에 지난 기록이 보이게 합니다(명세 4장 '복사 규칙').
@@ -43,6 +49,40 @@ DEMO_HEALTH_PROFILE: dict[str, Any] = {
     "drinks_per_week": 2,
     "exercise_per_week": 2,
 }
+
+
+# 같은 IP에서 하루(KST 0시 기준) 만들 수 있는 데모 회원 수(제안값, 명세 4장 'IP 한도')
+DEMO_LOGINS_PER_IP_PER_DAY = 5
+
+
+async def count_demo_login(ip: str, now: datetime) -> int:
+    """오늘 이 IP에서 데모 회원을 만든 횟수를 Redis에서 1 올리고 돌려줍니다. 키는 다음 KST 0시에 사라집니다.
+
+    IP는 DB에 저장하지 않습니다. Redis 연결 오류는 그대로 올립니다.
+    """
+    today = now.astimezone(config.TIMEZONE).date()
+    key = f"demo:ip:{today:%Y%m%d}:{ip}"
+    redis = await queue.get_queue()
+    count = await redis.incr(key)
+    await redis.expireat(key, datetime.combine(today + timedelta(days=1), time(0), tzinfo=config.TIMEZONE))
+    return count
+
+
+async def check_demo_ip_limit(ip: str, now: datetime) -> None:
+    """IP 한도를 넘으면 429 `RATE_LIMITED`, Redis에 닿지 못하면 503 `DEMO_UNAVAILABLE`입니다."""
+    try:
+        count = await count_demo_login(ip, now)
+    except (RedisError, OSError) as e:
+        logger.warning("demo ip count failed: error=%s", type(e).__name__)
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.DEMO_UNAVAILABLE, "지금은 둘러보기를 쓸 수 없어요"
+        ) from e
+    if count > DEMO_LOGINS_PER_IP_PER_DAY:
+        raise AppError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            ErrorCode.RATE_LIMITED,
+            "오늘은 더 둘러볼 수 없어요. 카카오로 시작해 보세요",
+        )
 
 
 # 7-2-1 '다 만든 상태'와 같음. 일부 문장을 원문으로 바꾼 가이드도 회원 화면에 정상으로 보입니다.
