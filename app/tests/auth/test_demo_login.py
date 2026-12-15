@@ -272,6 +272,10 @@ class DemoTemplateResetTest(TestCase):
 
 
 class DemoLoginApiTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_with_completed_guides()
+
     async def _post_demo(self, client: AsyncClient):
         return await client.post("/api/v1/auth/demo")
 
@@ -314,7 +318,7 @@ class DemoLoginApiTest(TestCase):
 
         assert first["user_id"] != second["user_id"]
         assert first["nickname"] != second["nickname"]
-        assert await User.filter(signup_type=SignupType.DEMO).count() == 2
+        assert await User.filter(signup_type=SignupType.DEMO).exclude(kakao_id=DEMO_TEMPLATE_KAKAO_ID).count() == 2
 
     async def test_access_token_works_for_users_me(self):
         async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
@@ -337,8 +341,7 @@ async def _demo_login(now: datetime = DEMO_NOW) -> User:
 class DemoSampleCopyTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        await _create_template_drugs()
-        self.template = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+        self.template = await _create_template_with_completed_guides()
 
     async def _items_of(self, user_id: int) -> list[PrescriptionItem]:
         return (
@@ -400,8 +403,7 @@ class DemoSampleCopyTest(TestCase):
 class DemoHomeTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        await _create_template_drugs()
-        await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+        await _create_template_with_completed_guides()
 
     async def test_home_shows_todays_doses(self):
         async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
@@ -435,8 +437,7 @@ class DemoHomeTest(TestCase):
 class DemoPastIntakesTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        await _create_template_drugs()
-        await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+        await _create_template_with_completed_guides()
         self.user = await _demo_login()
 
     async def _statuses(self, day: date) -> list[str]:
@@ -596,3 +597,43 @@ class DemoTemplateIdsHiddenTest(TestCase):
                 detail = await client.get(f"/api/v1/prescriptions/{prescription_id}", headers=headers)
                 guides = await client.get(f"/api/v1/prescriptions/{prescription_id}/guides", headers=headers)
                 assert (detail.status_code, guides.status_code) == (404, 404)
+
+
+class DemoUnavailableTest(TestCase):
+    async def _post_demo(self):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            return await client.post("/api/v1/auth/demo")
+
+    async def _assert_unavailable(self):
+        response = await self._post_demo()
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert response.json() == {"code": "DEMO_UNAVAILABLE", "message": "지금은 둘러보기를 쓸 수 없어요"}
+        assert await User.filter(signup_type=SignupType.DEMO).exclude(kakao_id=DEMO_TEMPLATE_KAKAO_ID).count() == 0
+        assert await RefreshToken.all().count() == 0
+
+    async def test_503_without_template(self):
+        await self._assert_unavailable()
+
+    async def test_503_while_template_guides_are_generating(self):
+        await _create_template_drugs()
+        await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        await self._assert_unavailable()
+
+    async def test_503_when_a_template_guide_failed(self):
+        template = await _create_template_with_completed_guides()
+        failed = await Guide.filter(user=template, guide_type=GuideType.LIFESTYLE).first()
+        await Guide.filter(id=failed.id).update(status=GuideStatus.FAILED, content=None)
+
+        await self._assert_unavailable()
+
+    async def test_guides_completed_with_replacements_are_ready(self):
+        template = await _create_template_with_completed_guides()
+        await Guide.filter(user=template, guide_type=GuideType.MEDICATION).update(
+            status=GuideStatus.COMPLETED_WITH_REPLACEMENTS
+        )
+
+        response = await self._post_demo()
+
+        assert response.status_code == status.HTTP_200_OK

@@ -10,7 +10,15 @@ from typing import Any
 from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
-from app.models.enums import DayType, Gender, IntakeStatus, PrescriptionSource, PrescriptionStatus
+from app.models.enums import (
+    DayType,
+    Gender,
+    GuideStatus,
+    GuideType,
+    IntakeStatus,
+    PrescriptionSource,
+    PrescriptionStatus,
+)
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
@@ -35,6 +43,27 @@ DEMO_HEALTH_PROFILE: dict[str, Any] = {
     "drinks_per_week": 2,
     "exercise_per_week": 2,
 }
+
+
+# 7-2-1 '다 만든 상태'와 같음. 일부 문장을 원문으로 바꾼 가이드도 회원 화면에 정상으로 보입니다.
+TEMPLATE_READY_STATUSES = frozenset({GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS})
+
+
+async def is_demo_template_ready() -> bool:
+    """원본 회원이 있고, 처방마다 복약·생활습관 가이드가 다 만든 상태인지 봅니다. 아니면 둘러보기는 503입니다."""
+    template = await User.get_or_none(kakao_id=DEMO_TEMPLATE_KAKAO_ID)
+    if template is None:
+        return False
+    prescription_ids = await Prescription.filter(user_id=template.id, status=PrescriptionStatus.ACTIVE).values_list(
+        "id", flat=True
+    )
+    if not prescription_ids:
+        return False
+    guides = await Guide.filter(prescription_id__in=list(prescription_ids)).values_list(
+        "prescription_id", "guide_type", "status"
+    )
+    ready = {(pid, guide_type) for pid, guide_type, status in guides if status in TEMPLATE_READY_STATUSES}
+    return all((pid, guide_type) in ready for pid in prescription_ids for guide_type in GuideType)
 
 
 async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: datetime) -> dict[int, int]:

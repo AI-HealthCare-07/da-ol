@@ -21,7 +21,12 @@ from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.models.enums import ConsentType, SignupType, UserStatus
 from app.models.users import HealthProfile, RefreshToken, User, UserConsent
-from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE, copy_demo_prescriptions
+from app.services.demo_service import (
+    DEMO_HEALTH_PROFILE,
+    DEMO_PROFILE,
+    copy_demo_prescriptions,
+    is_demo_template_ready,
+)
 from app.services.jwt import JwtService
 from app.services.kakao_oauth import KakaoOAuthClient
 
@@ -139,7 +144,14 @@ class AuthService:
     # ---- 데모 계정으로 둘러보기 (REQ-USER-014, 명세 4장 `POST /auth/demo`) ----
     async def demo_login(self, now: datetime | None = None) -> LoginResult:
         """부를 때마다 새 데모 회원을 만들고 로그인합니다. 추가 정보·필수 동의·건강 프로필은 체험용 값으로 채우고,
-        원본 회원의 샘플 처방을 복사합니다(명세 4장 '복사 규칙')."""
+        원본 회원의 샘플 처방을 복사합니다(명세 4장 '복사 규칙').
+
+        원본 회원이 없거나 가이드가 다 만들어지지 않았으면 회원을 만들지 않고 503 `DEMO_UNAVAILABLE`입니다.
+        """
+        if not await is_demo_template_ready():
+            raise AppError(
+                status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.DEMO_UNAVAILABLE, "지금은 둘러보기를 쓸 수 없어요"
+            )
         user = await self._create_demo_user(now or datetime.now(tz=config.TIMEZONE))
         tokens = await self.issue_tokens(user)
         return LoginResult(user=user, is_new_user=True, tokens=tokens)
