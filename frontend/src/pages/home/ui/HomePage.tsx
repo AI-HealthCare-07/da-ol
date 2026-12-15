@@ -5,7 +5,6 @@ import { DoseConditionPicker } from "@/features/prescription";
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
-import { todayKST } from "@/shared/lib/date";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -27,33 +26,47 @@ export default function HomePage() {
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? undefined;
-  // 서버가 오늘(is_today)이라고 준 날짜. 받기 전에는 기기의 한국 시간 오늘 (가짜 모드는 11/20)
+  // 서버가 오늘(is_today)이라고 준 날짜. 2차부터 하루는 일과 기준(명세 4-10 routine_today())이라
+  // 기기의 한국 날짜와 다를 수 있어서 '오늘'은 이 값으로만 판단합니다(#294). 아직 모르면 null (가짜 모드는 11/20)
   const [serverToday, setServerToday] = useState<string | null>(null);
+  const serverTodayRef = useRef(serverToday); // 콜백·타이머 안에서 최신 값을 읽으려고
+  useEffect(() => {
+    serverTodayRef.current = serverToday;
+  }, [serverToday]);
 
   // 요일 칸을 누르면 그 날짜로. 오늘이면 date 없이, 뒤로 가기 기록은 쌓지 않음
-  const selectDate = (ymd: string) =>
-    setParams(ymd === (serverToday ?? todayKST()) ? {} : { date: ymd }, { replace: true });
+  // 오늘을 아직 모르면 date를 붙여 부르고, 응답이 is_today면 그때 지움(아래 loadHome)
+  const selectDate = (ymd: string) => setParams(ymd === serverToday ? {} : { date: ymd }, { replace: true });
 
   // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
   const requestSeq = useRef(0);
-  // 홈을 불러온 때의 한국 날짜. 화면을 켜 둔 채 날짜가 바뀌면(자정) 다시 불러오는 기준
-  const loadedDay = useRef(todayKST());
+  // 오늘 응답을 받고 주소의 date만 지울 때, 주소가 바뀌어 같은 오늘을 한 번 더 부르지 않게
+  const skipNextLoad = useRef(false);
+  // 마지막으로 홈을 부른 시각. 날짜 바뀜 확인(아래)을 불러온 직후에 또 하지 않게
+  const lastLoadAt = useRef(0);
 
   // 홈 불러오기 + 지금 칸을 첫 안 먹은 칸으로. 처음 열 때, 날짜를 바꿀 때, 끼니를 고른 뒤(칸 수가 바뀔 수 있음) 부릅니다
   const loadHome = useCallback(() => {
-    // 주소에 오늘 날짜가 있으면 요청 없이 date만 지움 → 주소가 바뀐 뒤 한 번만 불러옴 (가짜 모드는 오늘이 11/20이라 응답을 받은 뒤 지움)
-    if (date && date === todayKST()) {
-      setParams({}, { replace: true });
+    if (skipNextLoad.current && !date) {
+      skipNextLoad.current = false;
       return;
     }
     const seq = ++requestSeq.current;
-    loadedDay.current = todayKST();
+    lastLoadAt.current = Date.now();
     getHome(date)
       .then((h) => {
         if (seq !== requestSeq.current) return;
         if (h.is_today) {
           setServerToday(h.date);
-          if (date) setParams({}, { replace: true }); // 주소에 오늘 날짜가 있으면 date 없이
+          if (date) {
+            skipNextLoad.current = true; // 받은 오늘 응답을 그대로 쓰고 주소의 date만 지움
+            setParams({}, { replace: true });
+          }
+        } else if (serverTodayRef.current === null) {
+          // 지난 날짜로 바로 열면(화단에서 들어옴, 새로고침) 오늘을 모르므로 date 없이 한 번 물어봄. 오늘 이후 칸을 막는 데 씀
+          getHome()
+            .then((t) => setServerToday(t.date))
+            .catch(() => {});
         }
         setHome(h);
         setBloomAnim(false);
@@ -75,8 +88,9 @@ export default function HomePage() {
     return () => window.clearTimeout(timer.current);
   }, [loadHome]);
 
-  // 화면을 켜 둔 채 날짜가 바뀌면(자정) 다시 불러오기: 화면으로 돌아올 때 + 켜 둔 동안 1분마다 날짜만 비교 (와이어프레임 A-2)
-  // 보던 날짜는 그대로 다시 부르고, 조회 범위를 벗어났으면 422 처리로 오늘이 열림. 저장 중이면 다음 확인 때
+  // 화면을 켜 둔 채 서버의 '오늘'이 바뀌면 다시 불러오기 (와이어프레임 A-2)
+  // 하루가 바뀌는 시각은 서버가 정해서(4-10) 기기 시계로는 알 수 없습니다. date 없이 홈을 불러 날짜만 비교합니다.
+  // 화면으로 돌아올 때 + 켜 둔 동안 5분마다, 요청은 1분에 한 번까지. 저장 중이면 다음 확인 때
   const savingRef = useRef(saving);
   useEffect(() => {
     savingRef.current = saving;
@@ -84,11 +98,18 @@ export default function HomePage() {
   useEffect(() => {
     const checkDayChange = () => {
       if (document.visibilityState !== "visible" || savingRef.current) return;
-      if (todayKST() === loadedDay.current) return;
-      setServerToday(null);
-      loadHome();
+      if (Date.now() - lastLoadAt.current < 60_000) return;
+      lastLoadAt.current = Date.now();
+      getHome()
+        .then((t) => {
+          if (t.date === serverTodayRef.current) return;
+          const known = serverTodayRef.current !== null;
+          setServerToday(t.date);
+          if (known) loadHome(); // 보던 날짜를 다시 부름. 조회 범위를 벗어났으면 422 처리로 오늘이 열림
+        })
+        .catch(() => {}); // 확인 실패는 다음 확인 때 다시
     };
-    const interval = window.setInterval(checkDayChange, 60_000);
+    const interval = window.setInterval(checkDayChange, 5 * 60_000);
     document.addEventListener("visibilitychange", checkDayChange);
     window.addEventListener("focus", checkDayChange);
     return () => {
@@ -243,7 +264,7 @@ export default function HomePage() {
   const curDone = current !== DONE && slotDone[current];
   const d = new Date(`${home.date}T00:00:00+09:00`);
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
-  const today = home.is_today ? home.date : (serverToday ?? todayKST()); // 오늘 이후 칸 판단
+  const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
 
   return (
     <div className="pb-6">
@@ -273,7 +294,8 @@ export default function HomePage() {
           {home.week.map((w) => {
             const wd = new Date(`${w.date}T00:00:00+09:00`);
             const ratio = w.total_count ? w.done_count / w.total_count : 0;
-            const future = w.date > today;
+            // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
+            const future = today === null ? w.date > home.date : w.date > today;
             return (
               <button
                 key={w.date}
