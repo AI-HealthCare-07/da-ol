@@ -95,6 +95,13 @@ def test_concurrency_defaults():
     assert Config.model_fields["LLM_MAX_CONCURRENCY"].default == 10
 
 
+def test_concurrency_at_least_one():
+    # 0이면 세마포어가 자리를 하나도 안 줘서 모든 처방 읽기가 90초 뒤 timeout이 됨(#288 리뷰). 설정 객체는 만들지 않고 칸 조건만 봄
+    for name in ("OCR_MAX_CONCURRENCY", "LLM_MAX_CONCURRENCY"):
+        lower = [getattr(m, "ge", None) for m in Config.model_fields[name].metadata]
+        assert 1 in lower, name
+
+
 def test_llm_not_connected_without_key(api_key, store):
     api_key("")
 
