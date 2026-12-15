@@ -19,7 +19,7 @@ from app.main import app
 from app.models.enums import FeedbackRating, FeedbackTarget, GuideStatus, GuideType
 from app.models.feedbacks import Feedback
 from app.models.guides import Guide
-from app.models.users import User
+from app.models.users import HealthProfile, User
 from app.services.guide_query import GuideRegenLimitError, _load_guides, regenerate_guides
 from app.tests.prescription.test_confirmed_prescription import create_seed_prescription
 
@@ -184,6 +184,28 @@ class GuideRegenerateTest(TestCase):
         with patch("app.services.guide_query.enqueue_guide", new=AsyncMock()):
             missing = await self.request("POST", f"{URL}/999999/guides/regenerate")
         assert missing.status_code == status.HTTP_404_NOT_FOUND
+
+    async def test_regenerate_uses_current_health_profile(self):
+        """프로필 없이 만든 가이드도 프로필을 넣은 뒤 다시 만들면 배너 기준이 바뀝니다(7-1 비고, #275 리뷰)."""
+        medication = await self.make_guide(
+            GuideType.MEDICATION, GuideStatus.COMPLETED, COMPLETED_CONTENT, used_default_profile=True
+        )
+        lifestyle = await self.make_guide(GuideType.LIFESTYLE, GuideStatus.FAILED, used_default_profile=True)
+        await HealthProfile.create(user=self.user)
+
+        await self.regenerate()
+
+        for guide_id in (medication.id, lifestyle.id):
+            assert (await Guide.get(id=guide_id)).used_default_profile is False
+
+    async def test_new_lifestyle_row_follows_health_profile(self):
+        """행이 없어 새로 만드는 생활습관도 지금 프로필 기준으로 넣습니다."""
+        await self.make_guide(GuideType.MEDICATION, GuideStatus.COMPLETED, COMPLETED_CONTENT)
+
+        await self.regenerate()
+
+        lifestyle = await Guide.get(prescription_id=self.rx.id, guide_type=GuideType.LIFESTYLE)
+        assert lifestyle.used_default_profile is True  # 프로필 없음
 
     async def test_feedback_is_kept(self):
         """다시 만들어도 가이드 평가(7-B)는 지우지 않습니다."""

@@ -20,6 +20,7 @@ from app.dtos.users import kst_today
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
+from app.models.users import HealthProfile
 from app.services.guide_service import _change_status, is_guide_timed_out
 from app.services.guide_text import build_easy_text
 from app.services.prescription_query import (
@@ -192,7 +193,14 @@ async def regenerate_guides(prescription_id: int, *, user_id: int, background_ta
     await _load_guides(prescription_id)  # 30초 넘게 멈춘 생성 중 행을 먼저 failed로 (7-1과 같음)
     today = kst_today()
     now = datetime.now(config.TIMEZONE)
-    restart = {"status": GuideStatus.GENERATING, "content": None, "updated_at": now}
+    # 지금 건강 프로필 기준으로 다시 만듦 → 7-1 배너(used_default_profile)도 같이 바뀜 (#275 리뷰)
+    used_default = not await HealthProfile.exists(user_id=user_id)
+    restart = {
+        "status": GuideStatus.GENERATING,
+        "content": None,
+        "updated_at": now,
+        "used_default_profile": used_default,
+    }
     async with in_transaction() as conn:
         medication = (
             await Guide.filter(prescription_id=prescription_id, guide_type=GuideType.MEDICATION)
@@ -216,7 +224,11 @@ async def regenerate_guides(prescription_id: int, *, user_id: int, background_ta
         )
         if lifestyle is None:
             lifestyle = await Guide.create(
-                user_id=user_id, prescription_id=prescription_id, guide_type=GuideType.LIFESTYLE, using_db=conn
+                user_id=user_id,
+                prescription_id=prescription_id,
+                guide_type=GuideType.LIFESTYLE,
+                used_default_profile=used_default,
+                using_db=conn,
             )
             restarted.append(lifestyle.id)
         elif lifestyle.status not in IN_PROGRESS_STATUSES:
