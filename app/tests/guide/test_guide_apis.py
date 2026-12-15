@@ -17,7 +17,7 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, GuideStatus, GuideType
+from app.models.enums import AttemptType, DrugDataSource, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import PrescriptionItem
 from app.models.users import User
@@ -191,7 +191,7 @@ class GuideApiTest(TestCase):
             "lifestyle": {"guide_id": lifestyle.id, "status": "completed"},
         }
         assert (await Guide.get(id=medication.id)).status == GuideStatus.GENERATING
-        run.assert_awaited_once_with(medication.id)
+        run.assert_awaited_once_with(medication.id, attempt_type=AttemptType.USER_RETRY)
 
     async def test_retry_without_failed_guide_is_409(self):
         await self.make_guide(GuideType.MEDICATION, GuideStatus.COMPLETED, {"drugs": [], "sources": []})

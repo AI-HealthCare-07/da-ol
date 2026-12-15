@@ -17,7 +17,7 @@ from app.core import config
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug
 from app.dtos.users import kst_today
-from app.models.enums import GuideStatus, GuideType
+from app.models.enums import AttemptType, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile
@@ -176,7 +176,7 @@ async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: 
             # 실패 상태가 아닌 가이드는 유지 (이미 완료되었거나 생성 중)
             body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
             continue
-        background_tasks.add_task(enqueue_guide, guide.id)
+        background_tasks.add_task(enqueue_guide, guide.id, attempt_type=AttemptType.USER_RETRY)  # VERI-006 시도 종류
         body[guide_type.value] = {"guide_id": guide.id, "status": GuideStatus.GENERATING.value}
         retried = True
     if not retried:
@@ -237,7 +237,9 @@ async def regenerate_guides(prescription_id: int, *, user_id: int, background_ta
             await Guide.filter(id=lifestyle.id).using_db(conn).update(**restart)
             restarted.append(lifestyle.id)
     for guide_id in restarted:  # 커밋 뒤 등록, 캐시를 거치지 않음(NFR-013)
-        background_tasks.add_task(enqueue_guide, guide_id, use_cache=False)
+        background_tasks.add_task(
+            enqueue_guide, guide_id, use_cache=False, attempt_type=AttemptType.MANUAL_REGENERATE
+        )  # VERI-006 시도 종류
     lifestyle_status = GuideStatus.GENERATING if lifestyle.id in restarted else lifestyle.status
     return {
         "prescription_id": prescription_id,
