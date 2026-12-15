@@ -25,7 +25,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -87,8 +87,10 @@ IMAGE_TTL = timedelta(hours=3)  # image_delete_due_at
 JOB_TIMEOUT = timedelta(seconds=90)  # ocr_failed(timeout)
 OCR_TIMEOUT_SEC = 10  # 페이지당
 OCR_MAX_RETRY = 2
+OCR_RETRY_DELAY_SEC = 1.0  # OCR 재시도 전 기다림. 바로 다시 부르면 같은 호출 제한(CLOVA code=0025)에 또 걸림
 PDF_TEXT_TIMEOUT_SEC = 10  # 전자 PDF 글자 읽기(페이지당). 넘으면 그 페이지는 OCR
 LLM_MAX_RETRY = 1
+UNLIMITED_OCR_SLOTS = 1_000  # Deps를 직접 만들 때(테스트 등) 기본값: 사실상 제한 없음
 NEEDS_CHECK_BELOW = 0.8
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_TOTAL_BYTES = 30 * 1024 * 1024
@@ -517,9 +519,19 @@ class Deps:
     now: Callable[[], datetime]  # 시간대 있는 현재 시각(Tortoise use_tz 설정과 맞추기)
     # 전자 PDF 바로 읽기(REQ-OCR-002 2차). 줄마다 단어 목록, 바로 읽을 수 없으면 None. 테스트에서 가짜로 바꿈
     read_pdf_text: Callable[[bytes, int], list[list[str]] | None] = read_pdf_page_text
+    # CLOVA 동시 호출 자리(REQ-NFR-002). 워커 프로세스에 하나를 두고 처방 읽기가 나눠 씀(get_scan_deps)
+    ocr_slots: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(UNLIMITED_OCR_SLOTS))
 
 
-async def _retry(make_call: Callable[[], Awaitable], *, retries: int, fail: FailReason, timeout: float | None = None):
+async def _retry(
+    make_call: Callable[[], Awaitable],
+    *,
+    retries: int,
+    fail: FailReason,
+    timeout: float | None = None,
+    delay: float = 0,
+):
+    """실패하면 retries번 더 부릅니다. timeout은 시도 한 번당, delay는 다시 부르기 전에 기다리는 시간입니다."""
     for attempt in range(retries + 1):
         try:
             return await asyncio.wait_for(make_call(), timeout)
@@ -529,6 +541,8 @@ async def _retry(make_call: Callable[[], Awaitable], *, retries: int, fail: Fail
                 # 예외를 연결하면 로그·스택에 남을 수 있음. 원인을 남길 땐 에러 종류 이름만 기록
                 logger.warning("scan retry failed: reason=%s error=%s", fail.value, type(e).__name__)
                 raise ScanFailed(fail) from None
+            if delay:
+                await asyncio.sleep(delay)
 
 
 async def _check_alive(deps: Deps, scan_id: int) -> ScanDoc:
@@ -585,7 +599,7 @@ async def _read_pdf_lines(deps: Deps, pdf_page: tuple[bytes, int] | None) -> lis
     return [make_line(0, i, [OcrWord(w, 1.0) for w in line]) for i, line in enumerate(words)]
 
 
-async def _draw_pdf_pages(deps: Deps, scan_id: int) -> None:
+async def _draw_pdf_pages(deps: Deps, scan_id: int) -> ScanDoc:
     """① 앞에서 PDF 페이지를 그려 둡니다(OCR과 B-2 원본 보기용, NFR-002). 업로드 요청에서는 그리지 않습니다.
 
     - 그리기 전에 취소·시간 초과를 봅니다. 90초는 업로드 시각부터라 큐에서 기다린 시간도 들어갑니다.
@@ -608,10 +622,35 @@ async def _draw_pdf_pages(deps: Deps, scan_id: int) -> None:
             raise
         raise ScanFailed(FailReason.OCR_ERROR) from None
     try:
-        await _check_alive(deps, scan_id)
+        return await _check_alive(deps, scan_id)
     except ScanCancelled:
         await _delete_files_quietly(deps, scan_id)
         raise
+
+
+async def _read_ocr_page(deps: Deps, doc: ScanDoc, image: bytes) -> list[OcrLine]:
+    """CLOVA 자리(`Deps.ocr_slots`)를 얻은 뒤 한 페이지를 읽습니다(REQ-NFR-002).
+
+    - 워커가 처방 읽기를 여러 건 같이 돌려서, 자리가 없으면 CLOVA가 호출 제한(code=0025)으로 거절합니다(측정 3-7).
+    - 자리를 기다린 시간은 페이지당 제한(OCR_TIMEOUT_SEC)에 넣지 않고, 남은 작업 시간(90초, 업로드 시각부터) 안에서만
+      기다립니다. 넘으면 timeout입니다.
+    - 자리는 재시도까지 쥐고 있고, 다시 부르기 전에 잠깐 기다립니다(OCR_RETRY_DELAY_SEC).
+    """
+    remaining = (JOB_TIMEOUT - (deps.now() - doc.processing_started_at)).total_seconds()
+    try:
+        await asyncio.wait_for(deps.ocr_slots.acquire(), timeout=max(remaining, 0))
+    except TimeoutError:
+        raise ScanFailed(FailReason.TIMEOUT) from None
+    try:
+        return await _retry(
+            lambda: deps.ocr.read_page(image),
+            retries=OCR_MAX_RETRY,
+            fail=FailReason.OCR_ERROR,
+            timeout=OCR_TIMEOUT_SEC,
+            delay=OCR_RETRY_DELAY_SEC,
+        )
+    finally:
+        deps.ocr_slots.release()
 
 
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
@@ -620,7 +659,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
         if from_saved_lines:
             lines = [_line_from_dict(d) for d in await deps.repo.load_masked_lines(scan_id)]
         else:
-            await _draw_pdf_pages(deps, scan_id)
+            doc = await _draw_pdf_pages(deps, scan_id)
             # ① 읽기 (step=reading) → ② 줄로 묶자마자 가리기
             # 가리기 전 글자는 이 함수의 메모리에만 있고, 저장·로그·LLM으로 나가지 않습니다.
             lines: list[OcrLine] = []
@@ -632,12 +671,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
                 if raw_lines is not None:
                     direct_pages.append(page_no)
                 else:  # 이미지 페이지이거나 바로 읽을 수 없는 PDF 페이지
-                    raw_lines = await _retry(
-                        lambda image=image: deps.ocr.read_page(image),
-                        retries=OCR_MAX_RETRY,
-                        fail=FailReason.OCR_ERROR,
-                        timeout=OCR_TIMEOUT_SEC,
-                    )
+                    raw_lines = await _read_ocr_page(deps, doc, image)
                 lines.extend(mask_lines([replace(ln, page_no=page_no) for ln in raw_lines], user_name=owner_name))
                 await _check_alive(deps, scan_id)
             if direct_pages:
