@@ -9,6 +9,7 @@ import {
 } from "../api/guide";
 import GuideFeedback from "./GuideFeedback";
 import GuideFooter from "./GuideFooter";
+import GuideRegenerate from "./GuideRegenerate";
 import LifestyleGuide from "./LifestyleGuide";
 import MedicationGuide from "./MedicationGuide";
 import ProfileBanner from "./ProfileBanner";
@@ -38,7 +39,7 @@ export default function GuidePage() {
   const navigate = useNavigate();
   const [data, setData] = useState<GuideResponse | null>(null);
   const [tab, setTab] = useState<Tab>("medication");
-  const [pollRound, setPollRound] = useState(0); // [다시 시도]가 받아들여지면 조회를 다시 시작
+  const [pollRound, setPollRound] = useState(0); // [다시 시도]·[다시 만들기]가 받아들여지면 조회를 다시 시작
 
   useEffect(() => {
     if (!Number.isInteger(prescriptionId)) {
@@ -69,6 +70,8 @@ export default function GuidePage() {
 
   const restartPolling = () => setPollRound((n) => n + 1);
   const feedbackGuideId = data ? ratableGuideId(data, tab) : null;
+  // 다시 만들기(2차 GUIDE-005)는 복약 탭의 다 만든 가이드에서만. 평가 아래·출처 위 (와이어프레임 D-2)
+  const regenLeft = data && tab === "medication" && "regen_left" in data.medication ? data.medication.regen_left : null;
 
   return (
     <div className="px-5 pt-2">
@@ -101,6 +104,9 @@ export default function GuidePage() {
             <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
           )}
           {feedbackGuideId !== null && <GuideFeedback key={feedbackGuideId} guideId={feedbackGuideId} />}
+          {regenLeft !== null && (
+            <GuideRegenerate prescriptionId={prescriptionId} regenLeft={regenLeft} onRegenerated={restartPolling} />
+          )}
           <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
         </>
       )}

@@ -113,7 +113,7 @@ flowchart LR
 - **Redis 캐시**: 캐싱(NFR-013, 2차)은 Redis 없이 DB 칸으로 만들었습니다(12/11). Redis는 지금 큐로만 쓰고, 시맨틱 캐시처럼 DB로 어려운 캐시가 필요해질 때 다시 검토합니다.
   - 복약 가이드를 만들 때 입력 해시(`guides.input_hash`: 프롬프트 버전·모델·가이드 내용 규칙 버전·약 순서대로 약과 공공데이터 원문)를 저장하고, 같은 해시로 검증까지 통과한(`completed`) 가이드가 있으면 LLM을 부르지 않고 그 내용을 다시 씁니다(`app/services/guide_cache.py`). 대체(`completed_with_replacements`)는 그 처방의 검증 결과가 섞여 있어서 다시 쓰지 않습니다.
   - 용량·횟수·날짜와 회원 정보는 키에 넣지 않습니다(가이드 문장에 들어가지 않음). 그래서 회원 구분 없이 다시 쓰고, 다시 쓰기 전에 지금 처방으로 검증해 실패 사유가 하나라도 있으면 버리고 LLM으로 새로 만듭니다.
-  - '다시 만들기'(GUIDE-005, 아직 없음)는 만들 때 `run_guide_generation(..., use_cache=False)`로 불러 캐시를 거치지 않게 합니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
+  - '다시 만들기'(GUIDE-005, 명세 7-2-1)는 `enqueue_guide(guide_id, use_cache=False)`로 등록해 캐시를 거치지 않게 합니다. 일관성 평가는 캐시 없이 생성한 결과로 합니다([`docs/consistency.md`](docs/consistency.md)).
 
 ### D4. 처방전 원본: FileStore(로컬/S3) + 10분 정리 작업
 
