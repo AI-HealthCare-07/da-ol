@@ -4,14 +4,17 @@
 복사하는 함수를 둡니다.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from tortoise.backends.base.client import BaseDBAsyncClient
 
-from app.models.enums import Gender, PrescriptionSource, PrescriptionStatus
+from app.core import config
+from app.models.enums import DayType, Gender, PrescriptionSource, PrescriptionStatus
+from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
+from app.services.prescription_service import build_intake_logs
 
 DEMO_TEMPLATE_KAKAO_ID = "demo_template"
 # 샘플 처방 시작일을 오늘−6일로 옮겨 홈 요일 미니 약통·화단에 지난 기록이 보이게 합니다(명세 4장 '복사 규칙').
@@ -34,6 +37,7 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, today: 
     """원본 회원의 처방·약·복용 조건·시간표를 데모 회원에게 복사합니다. 부른 쪽 트랜잭션에서 돌고 커밋하지 않습니다.
 
     - 시작일·처방일은 오늘−6일. `source = ocr`, `document = None`이라 직접 입력 하루 3회에 세지 않습니다.
+    - 복용 기록은 오늘 0시부터 처방이 끝나는 날까지 `pending`으로 만듭니다(`create_prescription()`과 같은 함수).
     - 반환: {원본 처방 약 id: 복사한 처방 약 id}. 가이드의 `prescription_item_id`를 바꿀 때 씁니다.
     - 원본 회원이 없으면 아무것도 복사하지 않고 빈 dict입니다.
     """
@@ -42,6 +46,8 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, today: 
         return {}
 
     start = today - timedelta(days=DEMO_PAST_DAYS)
+    from_today = datetime.combine(today, time.min, tzinfo=config.TIMEZONE)
+    logs: list[IntakeLog] = []
     item_ids: dict[int, int] = {}
     prescriptions = (
         await Prescription.filter(user_id=template.id, status=PrescriptionStatus.ACTIVE).order_by("id").using_db(conn)
@@ -81,12 +87,23 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, today: 
                 using_db=conn,
             )
             item_ids[item.id] = copied_item.id
-            for condition in item.conditions:
-                await _copy_condition(conn, condition, copied_item.id)
+            slots = [await _copy_condition(conn, condition, copied_item.id) for condition in item.conditions]
+            logs += build_intake_logs(
+                user_id=user_id,
+                prescription_item_id=copied_item.id,
+                dose_text=item.dose_text,
+                start_date=start,
+                total_days=item.total_days,
+                slots=[slot for slot in slots if slot is not None],
+                now_kst=from_today,
+            )
+    if logs:
+        await IntakeLog.bulk_create(logs, using_db=conn)
     return item_ids
 
 
-async def _copy_condition(conn: BaseDBAsyncClient, condition: DoseCondition, item_id: int) -> None:
+async def _copy_condition(conn: BaseDBAsyncClient, condition: DoseCondition, item_id: int) -> tuple[int, time] | None:
+    """복용 조건과 시간표를 복사하고, 복용 기록을 만들 (복사한 조건 id, 평일 시각)을 돌려줍니다. 시각이 없으면 None."""
     copied = await DoseCondition.create(
         prescription_item_id=item_id,
         slot_no=condition.slot_no,
@@ -100,7 +117,10 @@ async def _copy_condition(conn: BaseDBAsyncClient, condition: DoseCondition, ite
         user_confirmed=condition.user_confirmed,
         using_db=conn,
     )
+    slot: tuple[int, time] | None = None
     for schedule in condition.schedules:
+        if schedule.day_type == DayType.WEEKDAY and schedule.calculated_time is not None:
+            slot = (copied.id, schedule.calculated_time)
         await DoseSchedule.create(
             dose_condition_id=copied.id,
             day_type=schedule.day_type,
@@ -111,3 +131,4 @@ async def _copy_condition(conn: BaseDBAsyncClient, condition: DoseCondition, ite
             group_key=schedule.group_key,
             using_db=conn,
         )
+    return slot

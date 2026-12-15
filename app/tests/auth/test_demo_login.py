@@ -27,6 +27,7 @@ from app.models.enums import (
     SignupType,
 )
 from app.models.guides import Guide
+from app.models.intake import IntakeLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
 from app.services.auth_service import AuthService, hash_refresh_token
@@ -335,3 +336,38 @@ class DemoSampleCopyTest(TestCase):
             created_at__gte=datetime.combine(DEMO_TODAY, time.min, config.TIMEZONE),
         ).count()
         self.assertEqual(manual_today, 0)
+
+
+class DemoHomeTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_drugs()
+        await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+    async def test_home_shows_todays_doses(self):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            token = (await client.post("/api/v1/auth/demo")).json()["access_token"]
+            home = await client.get("/api/v1/home", headers={"Authorization": f"Bearer {token}"})
+
+        assert home.status_code == status.HTTP_200_OK
+        body = home.json()
+        assert body["is_today"] is True
+        assert body["has_active_prescription"] is True
+        # Case 07: 노바스크 1 + 다이아벡스 2 + 크레스토 1 + 아스피린 1, Case 05: 란스톤 1 + 모사프리드 3 + 하루날디 1
+        assert body["day_summary"]["total_count"] == 10
+        drug_names = {item["drug_name"] for slot in body["slots"] for item in slot["items"]}
+        assert len(drug_names) == 7
+
+    async def test_doses_continue_until_each_prescription_ends(self):
+        user = await _demo_login()
+
+        last_dates = {
+            item.id: await IntakeLog.filter(prescription_item=item)
+            .order_by("-log_date")
+            .first()
+            .values_list("log_date", flat=True)
+            for item in await PrescriptionItem.filter(prescription__user=user)
+        }
+        items = {item.id: item for item in await PrescriptionItem.filter(prescription__user=user)}
+        for item_id, last in last_dates.items():
+            self.assertEqual(last, end_date_of(items[item_id].start_date, items[item_id].total_days))
