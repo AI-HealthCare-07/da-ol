@@ -10,7 +10,7 @@ import secrets
 import string
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from starlette import status
 from tortoise import timezone
@@ -21,7 +21,7 @@ from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.models.enums import ConsentType, SignupType, UserStatus
 from app.models.users import HealthProfile, RefreshToken, User, UserConsent
-from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
+from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE, copy_demo_prescriptions
 from app.services.jwt import JwtService
 from app.services.kakao_oauth import KakaoOAuthClient
 
@@ -137,14 +137,16 @@ class AuthService:
         raise AppError(status.HTTP_500_INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "잠시 후 다시 시도해 주세요")
 
     # ---- 데모 계정으로 둘러보기 (REQ-USER-014, 명세 4장 `POST /auth/demo`) ----
-    async def demo_login(self) -> LoginResult:
-        """부를 때마다 새 데모 회원을 만들고 로그인합니다. 추가 정보·필수 동의·건강 프로필은 체험용 값으로 채웁니다."""
-        user = await self._create_demo_user()
+    async def demo_login(self, now: datetime | None = None) -> LoginResult:
+        """부를 때마다 새 데모 회원을 만들고 로그인합니다. 추가 정보·필수 동의·건강 프로필은 체험용 값으로 채우고,
+        원본 회원의 샘플 처방을 복사합니다(명세 4장 '복사 규칙')."""
+        today = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE).date()
+        user = await self._create_demo_user(today)
         tokens = await self.issue_tokens(user)
         return LoginResult(user=user, is_new_user=True, tokens=tokens)
 
     @staticmethod
-    async def _create_demo_user() -> User:
+    async def _create_demo_user(today: date) -> User:
         for _ in range(NICKNAME_MAX_TRIES):
             nickname = nickname_with_suffix(DEMO_NICKNAME_BASE, random_suffix())
             if await User.filter(nickname=nickname).exists():
@@ -162,6 +164,7 @@ class AuthService:
                     for consent_type in DEMO_CONSENTS:
                         await UserConsent.create(user=user, consent_type=consent_type, agreed=True, using_db=conn)
                     await HealthProfile.create(user=user, using_db=conn, **DEMO_HEALTH_PROFILE)
+                    await copy_demo_prescriptions(conn, user.id, today)
                 return user
             except IntegrityError:  # 동시에 같은 닉네임이 들어온 경우
                 continue

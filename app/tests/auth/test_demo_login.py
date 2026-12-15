@@ -1,6 +1,6 @@
 """데모 계정으로 둘러보기(REQ-USER-014, 명세 4장 `POST /auth/demo`) 테스트. docker compose의 db가 켜져 있어야 합니다."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
@@ -16,12 +16,22 @@ from app.jobs.demo_template import (
 )
 from app.main import app
 from app.models.drugs import Drug
-from app.models.enums import ConsentType, DrugDataSource, Gender, GuideStatus, GuideType, SignupType
+from app.models.enums import (
+    ConsentType,
+    DrugDataSource,
+    Gender,
+    GuideStatus,
+    GuideType,
+    PrescriptionSource,
+    PrescriptionStatus,
+    SignupType,
+)
 from app.models.guides import Guide
-from app.models.prescriptions import Prescription
+from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
-from app.services.auth_service import hash_refresh_token
+from app.services.auth_service import AuthService, hash_refresh_token
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
+from app.services.prescription_service import end_date_of
 from app.services.text_rules import normalize_drug_name
 
 
@@ -253,3 +263,75 @@ class DemoLoginApiTest(TestCase):
 
         assert me.status_code == status.HTTP_200_OK
         assert me.json()["is_profile_completed"] is True
+
+
+DEMO_NOW = datetime(2026, 12, 15, 10, 0, tzinfo=config.TIMEZONE)
+DEMO_TODAY = DEMO_NOW.date()
+
+
+async def _demo_login(now: datetime = DEMO_NOW) -> User:
+    result = await AuthService().demo_login(now=now)
+    return result.user
+
+
+class DemoSampleCopyTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_drugs()
+        self.template = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+    async def _items_of(self, user_id: int) -> list[PrescriptionItem]:
+        return (
+            await PrescriptionItem.filter(prescription__user_id=user_id)
+            .order_by("id")
+            .prefetch_related("conditions__schedules")
+        )
+
+    async def test_copies_two_prescriptions_starting_six_days_ago(self):
+        user = await _demo_login()
+
+        prescriptions = await Prescription.filter(user=user).order_by("id")
+        start = DEMO_TODAY - timedelta(days=6)
+        self.assertEqual([p.hospital_name for p in prescriptions], ["화원대학내과", "구지속편한내과"])
+        for p in prescriptions:
+            self.assertEqual(p.source, PrescriptionSource.OCR)
+            self.assertIsNone(p.document_id)  # type: ignore[attr-defined]
+            self.assertEqual(p.prescribed_date, start)
+            self.assertEqual(p.status, PrescriptionStatus.ACTIVE)
+
+        items = await self._items_of(user.id)
+        template_items = await self._items_of(self.template.id)
+        self.assertEqual(len(items), 7)
+        for item, original in zip(items, template_items, strict=True):
+            self.assertEqual(item.drug_id, original.drug_id)  # type: ignore[attr-defined]
+            self.assertEqual(
+                (item.dose_text, item.times_per_day, item.total_days),
+                (original.dose_text, original.times_per_day, original.total_days),
+            )
+            self.assertEqual(item.start_date, start)
+            self.assertIsNone(item.continued_from_item_id)  # type: ignore[attr-defined]
+            self.assertGreater(end_date_of(item.start_date, item.total_days), DEMO_TODAY)  # 오늘 이후까지 이어짐
+            conditions = [(c.slot_no, c.condition_type, c.meal, c.offset_minutes) for c in item.conditions]
+            original_conditions = [(c.slot_no, c.condition_type, c.meal, c.offset_minutes) for c in original.conditions]
+            self.assertEqual(sorted(conditions), sorted(original_conditions))
+            times = sorted(s.calculated_time for c in item.conditions for s in c.schedules)
+            original_times = sorted(s.calculated_time for c in original.conditions for s in c.schedules)
+            self.assertEqual(times, original_times)
+
+    async def test_template_is_left_as_is(self):
+        before = [(p.id, p.prescribed_date) for p in await Prescription.filter(user=self.template).order_by("id")]
+
+        await _demo_login()
+
+        after = [(p.id, p.prescribed_date) for p in await Prescription.filter(user=self.template).order_by("id")]
+        self.assertEqual(after, before)
+
+    async def test_samples_do_not_count_as_todays_manual_input(self):
+        user = await _demo_login()
+
+        manual_today = await Prescription.filter(
+            user=user,
+            source=PrescriptionSource.MANUAL,
+            created_at__gte=datetime.combine(DEMO_TODAY, time.min, config.TIMEZONE),
+        ).count()
+        self.assertEqual(manual_today, 0)
