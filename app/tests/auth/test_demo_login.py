@@ -490,18 +490,24 @@ def _guide_content(guide_type: GuideType, item_ids: list[int]) -> dict:
     }
 
 
+async def _create_template_with_completed_guides() -> User:
+    """견본을 만들고, 워커가 가이드를 다 만든 것처럼 가이드 4개를 completed + 내용으로 채웁니다."""
+    await _create_template_drugs()
+    template = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+    for guide in await Guide.filter(user=template).prefetch_related("prescription__items"):
+        item_ids = sorted(item.id for item in guide.prescription.items)
+        await Guide.filter(id=guide.id).update(
+            status=GuideStatus.COMPLETED,
+            content=_guide_content(guide.guide_type, item_ids),
+            input_hash=f"hash-{guide.id}",
+        )
+    return template
+
+
 class DemoGuideCopyTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        await _create_template_drugs()
-        self.template = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
-        for guide in await Guide.filter(user=self.template).prefetch_related("prescription__items"):
-            item_ids = sorted(item.id for item in guide.prescription.items)
-            await Guide.filter(id=guide.id).update(
-                status=GuideStatus.COMPLETED,
-                content=_guide_content(guide.guide_type, item_ids),
-                input_hash=f"hash-{guide.id}",
-            )
+        self.template = await _create_template_with_completed_guides()
 
     async def test_copies_completed_guides_with_new_prescription_item_ids(self):
         user = await _demo_login()
@@ -531,3 +537,62 @@ class DemoGuideCopyTest(TestCase):
         after = [(g.id, g.content) for g in await Guide.filter(user=self.template).order_by("id")]
         self.assertEqual(after, before)
         self.assertEqual(await LlmCallLog.all().count(), 0)
+
+
+def _id_values(value, key: str | None = None):
+    """응답 JSON 안의 (칸 이름, 값)을 모두 돌려줍니다. id 칸만 골라 보려고 씁니다."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _id_values(v, k)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _id_values(v, key)
+    elif key is not None:
+        yield key, value
+
+
+class DemoTemplateIdsHiddenTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.template = await _create_template_with_completed_guides()
+
+    async def test_demo_responses_never_show_template_ids(self):
+        template_ids = {
+            "user_id": {self.template.id},
+            "prescription_id": set(await Prescription.filter(user=self.template).values_list("id", flat=True)),
+            "prescription_item_id": set(
+                await PrescriptionItem.filter(prescription__user=self.template).values_list("id", flat=True)
+            ),
+            "guide_id": set(await Guide.filter(user=self.template).values_list("id", flat=True)),
+        }
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            login = (await client.post("/api/v1/auth/demo")).json()
+            headers = {"Authorization": f"Bearer {login['access_token']}"}
+            bodies = [login]
+            for path in ("/api/v1/home", "/api/v1/prescriptions", "/api/v1/guides"):
+                bodies.append((await client.get(path, headers=headers)).json())
+            for prescription_id in await Prescription.filter(user_id=login["user"]["user_id"]).values_list(
+                "id", flat=True
+            ):
+                bodies.append((await client.get(f"/api/v1/prescriptions/{prescription_id}", headers=headers)).json())
+                guides = (await client.get(f"/api/v1/prescriptions/{prescription_id}/guides", headers=headers)).json()
+                assert all(entry["how_to_take"] is not None for entry in guides["medication"]["content"]["drugs"])
+                bodies.append(guides)
+            for item_id in await PrescriptionItem.filter(prescription__user_id=login["user"]["user_id"]).values_list(
+                "id", flat=True
+            ):
+                bodies.append((await client.get(f"/api/v1/prescription-items/{item_id}", headers=headers)).json())
+
+        seen = [(key, value) for body in bodies for key, value in _id_values(body) if key in template_ids]
+        assert seen  # id 칸을 실제로 훑었는지
+        leaked = [(key, value) for key, value in seen if value in template_ids[key]]
+        assert leaked == []
+
+    async def test_demo_user_gets_404_for_template_prescriptions(self):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            token = (await client.post("/api/v1/auth/demo")).json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            for prescription_id in await Prescription.filter(user=self.template).values_list("id", flat=True):
+                detail = await client.get(f"/api/v1/prescriptions/{prescription_id}", headers=headers)
+                guides = await client.get(f"/api/v1/prescriptions/{prescription_id}/guides", headers=headers)
+                assert (detail.status_code, guides.status_code) == (404, 404)
