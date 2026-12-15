@@ -199,6 +199,20 @@ uv run python -m ai_worker.main
 uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
 
+**데모 원본 회원 만들기** (로그인 화면 [로그인 없이 둘러보기]용, REQ-USER-014, ARCHITECTURE D12)
+
+둘러보기는 원본 회원(`kakao_id=demo_template`)의 처방 2건(공용 테스트 처방 Case 07·05)과 가이드를 복사해 데모 회원을 만듭니다. DB에 원본 회원이 없으면 둘러보기가 503이 되니, DB·공공데이터(`drugs`)·프롬프트 등록을 마치고 **워커와 Redis를 켠 뒤** 한 번 실행합니다.
+
+```bash
+uv run python -m app.jobs.demo_template            # 이미 있으면 가이드 상태만 확인하고 끝남
+uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 다시 만듦
+# 배포 서버: docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
+```
+
+- 가이드 4개가 다 만들어질 때까지 최대 3분 기다리고, 하나라도 실패하거나 시간이 넘으면 실패로 끝납니다. 이때는 워커 로그를 보고 `--reset`으로 다시 만듭니다.
+- 약 7개 중 하나라도 공공데이터에서 찾지 못하면 아무것도 만들지 않고 못 찾은 약 이름을 알려 줍니다(시드의 `SEED_…` 약은 쓰지 않음).
+- 가이드 프롬프트나 모델을 바꾼 뒤에도 `--reset`으로 다시 만들어야 둘러보기에 새 가이드가 보입니다. 다른 회원·`drugs`·이미 만든 데모 회원은 그대로입니다.
+
 ### 6. 서버 배포 (AWS EC2)
 
 배포는 맥에서 `scripts/deployment.sh`로 합니다. 처음 서버 세팅, 새 서버 첫 HTTPS 인증서 발급, 평소 배포, 롤백, 배포 뒤 확인 순서는 [`docs/deploy.md`](docs/deploy.md)를 봅니다.
