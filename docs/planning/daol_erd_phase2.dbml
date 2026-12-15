@@ -344,7 +344,7 @@ Table daily_routines [headercolor: #F97316] {
   indexes {
     (user_id, day_type) [unique]
   }
-  Note: "[2차] USER-013 생활 일과. 바꾸면 모든 약 시간표 재계산(MED-011). 하루 = 기상 ~ 다음 기상 전. 적용 순서: 요일별 값(mon~sun) → 평일·주말 값 → 기본값(07:00 / 08:00·12:30·18:30 / 23:00, '기본값 사용 중' 표시)"
+  Note: "[2차] USER-013 생활 일과. 바꾸면 모든 약 시간표 재계산(MED-011). 하루 = 기상 ~ 다음 기상 전. 적용 순서: (요일별 값 mon~sun, 12/18 뒤) → 토·일이면 weekend → weekday → 기본값(07:00 / 08:00·12:30·18:30 / 23:00, '기본값 사용 중' 표시). 주말을 따로 입력하지 않으면 weekend 행 없이 주말에도 weekday를 씀(12/15 설아, 명세 4-10)"
 }
 
 // ---------------------------------------------------------------------
@@ -539,11 +539,11 @@ Table dose_conditions [headercolor: #3B82F6] {
 Table dose_schedules [headercolor: #3B82F6] {
   id bigint [pk, increment]
   dose_condition_id bigint [not null, ref: > dose_conditions.id]
-  day_type day_type [not null, note: "생활 일과 종류별로 계산. 1차는 기본 일과로 'weekday' 한 행만. [2차] 생활 일과(daily_routines)가 있으면 그 day_type별로 계산"]
+  day_type day_type [not null, note: "생활 일과 종류별로 계산. 1차는 기본 일과로 'weekday' 한 행만. [2차] 생활 일과(daily_routines)가 있으면 그 day_type별로 계산. 주말 일과가 없으면 weekend 행을 만들지 않음(명세 4-10)"]
   calculated_time time [note: 'needs_check 이면 NULL (임의로 정하지 않음)']
   status schedule_status [not null, default: 'ok']
   adjusted_time time [note: "[2차] 회원이 직접 바꾼 시각 (MED-010). 재계산해도 유지 + '직접 조정한 시각' 표시"]
-  adjust_warning varchar(30) [note: '[2차] 마지막 조정의 경고 종류: after_meal_moved_before / before_meal_moved_after / interval_shortened. 경고가 있으면 진료 준비 질문(visit_questions, reason=time_adjusted) 자동 추가 = 이력 역할 (MED-010)']
+  adjust_warning varchar(30) [note: '[2차] 마지막 조정의 경고 종류: after_meal_moved_before / before_meal_moved_after / order_changed(같은 약 회차 순서가 뒤바뀜. 간격 조건이 없어 '처방보다 짧음'은 아직 안 봄, 12/15 명세 4-10). 경고가 있으면 진료 준비 질문(visit_questions, reason=time_adjusted) 자동 추가 = 이력 역할 (MED-010)']
   group_key varchar(30) [note: '[2차] 30분 이내 묶음 표시용. 식전·식후끼리, 시간 띄울 조합(dur_contraindications.needs_time_gap)은 안 묶음 (MED-009)']
   updated_at timestamptz [not null, default: `now()`]
 
