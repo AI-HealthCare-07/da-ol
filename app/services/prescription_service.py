@@ -41,6 +41,7 @@ from app.models.enums import (
     ParsedBy,
     PrescriptionSource,
     PrescriptionStatus,
+    QuestionReason,
     ScheduleStatus,
     TimeBasis,
 )
@@ -53,6 +54,7 @@ from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
 from app.services.text_rules import has_sure_non_oral_word
+from app.services.visit_question_service import add_auto_question, resolve_questions_for_item
 
 # ---------------------------------------------------------------------------
 # 규칙 값 (명세 4장 POST /prescriptions 표, create_prescription() 처리 순서 1)
@@ -666,14 +668,17 @@ async def recalculate_schedule(
         )
 
     # 2. 시간표 갱신: 회원 일과로 weekday 행, 주말 일과가 있으면 weekend 행도(명세 4-10 '시간표 행')
-    use_times = await _update_schedule_rows(conn, timed, routines)
+    use_times, skipped = await _update_schedule_rows(conn, timed, routines)
     times = use_times[DayType.WEEKDAY]
 
     # 3·4. 지금 이후 pending 지우고, 약 전체가 ok면 다시 만들기
     prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
     user_id: int = prescription.user_id  # type: ignore[attr-defined]
     today = now_kst.date()
-    all_ok = await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst)
+    await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
+    # 기록은 meal_skipped 회차만 빼고 만들어도, 시간표 상태는 회차가 하나라도 확인 필요면 needs_check
+    all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
+    await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped))
 
     # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
     await judge_flower(conn, user_id, today)
@@ -706,10 +711,13 @@ async def rebuild_future_logs(
     use_times: dict[DayType, dict[int, time | None]],
     routines: Routines,
     now_kst: datetime,
+    skipped: frozenset[tuple[DayType, int]] = frozenset(),
 ) -> bool:
     """한 약의 지금 이후 pending을 지우고, 약 전체가 ok면 새 시간표('쓰는 시각')로 다시 만듭니다. 전체 ok였는지 돌려줍니다.
 
     taken·missed와 지난 기록은 그대로. 오늘 회차는 옛 시각이 아직 안 지났으면 오늘부터, 지났으면 내일부터.
+    `skipped`의 (일과 종류, condition_id)는 끼니를 먹지 않아 시각이 없는 회차(meal_skipped): 그 회차만 기록을 안 만들고
+    같은 약의 나머지 회차는 만듭니다. 그 밖의 확인 필요 회차가 있으면 약 전체 기록을 안 만듦(1차 규칙, 명세 4-10·12/15 설아).
     recalculate_schedule()과 PUT /users/me/daily-routines가 같이 씁니다. 꽃 판정은 부른 쪽이 합니다.
     """
     times = use_times[DayType.WEEKDAY]
@@ -734,7 +742,11 @@ async def rebuild_future_logs(
     )
 
     # 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
-    all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
+    all_ok = all(
+        at is not None or (day_type, cid) in skipped
+        for day_type, per_day in use_times.items()
+        for cid, at in per_day.items()
+    )
     if all_ok:
         existing = await (
             IntakeLog.filter(prescription_item_id=item.id, log_date__gte=today)
@@ -776,9 +788,31 @@ async def rebuild_future_logs(
     return all_ok
 
 
+async def sync_routine_conflict(
+    conn: BaseDBAsyncClient, user_id: int, item: PrescriptionItem, *, has_skipped: bool
+) -> None:
+    """끼니를 먹지 않아 시각을 못 정한 회차가 있으면 진료 준비 질문(routine_conflict)을 더하고, 모두 풀리면 '해결됨'.
+
+    질문 함수는 7-E(재경). 같은 약·같은 사유는 한 개만 남고, 풀리면 지우지 않습니다(명세 4-10, 12/15 재경).
+    """
+    if has_skipped:
+        drug_id = item.drug_id  # type: ignore[attr-defined]
+        drug = await Drug.filter(id=drug_id).using_db(conn).first() if drug_id else None  # 5-0 표시 이름
+        await add_auto_question(
+            conn, user_id=user_id, reason=QuestionReason.ROUTINE_CONFLICT,
+            prescription_id=item.prescription_id,  # type: ignore[attr-defined]
+            prescription_item_id=item.id,
+            drug_name=drug.item_name if drug else item.drug_name_raw,
+        )  # fmt: skip
+    else:
+        await resolve_questions_for_item(
+            conn, user_id=user_id, prescription_item_id=item.id, reasons=[QuestionReason.ROUTINE_CONFLICT]
+        )
+
+
 async def _update_schedule_rows(
     conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
-) -> dict[DayType, dict[int, time | None]]:
+) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
     """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.
 
     weekday 행은 늘, weekend 행은 주말 일과가 있을 때만(없으면 남은 weekend 행을 지움, 명세 4-10).
@@ -798,6 +832,7 @@ async def _update_schedule_rows(
         computed[day_type] = slots
     # 일과 종류별 회차의 '쓰는 시각' = adjusted_time ?? calculated_time, 확인 필요면 None(명세 4-10)
     use_times: dict[DayType, dict[int, time | None]] = {day_type: {} for day_type, _ in day_routines}
+    skipped: set[tuple[DayType, int]] = set()
     for condition in timed:
         weekday_row = next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
         for day_type, _ in day_routines:
@@ -824,13 +859,15 @@ async def _update_schedule_rows(
                 )
             at = (row.adjusted_time or slot.calculated_time) if slot.calculated_time is not None else None
             use_times[day_type][condition.id] = at
+            if slot.reason == "meal_skipped":
+                skipped.add((day_type, condition.id))
     if routines.weekend is None:  # 주말 일과가 없으면 주말에도 weekday 행을 씀. 남은 weekend 행은 지움
         await (
             DoseSchedule.filter(dose_condition_id__in=[c.id for c in timed], day_type=DayType.WEEKEND)
             .using_db(conn)
             .delete()
         )
-    return use_times
+    return use_times, frozenset(skipped)
 
 
 async def _remaining_to_confirm(conn: BaseDBAsyncClient, prescription_id: int) -> int:

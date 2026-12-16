@@ -25,7 +25,13 @@ from app.services.daily_routine import DEFAULT_ROUTINE, Routines
 from app.services.daily_routine_service import DailyRoutineValidationError, routine_today, validated_routines
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import display_drug_name, earliest_ongoing_start, item_end_date
-from app.services.prescription_service import SlotSchedule, calculate_schedule, condition_doses, rebuild_future_logs
+from app.services.prescription_service import (
+    SlotSchedule,
+    calculate_schedule,
+    condition_doses,
+    rebuild_future_logs,
+    sync_routine_conflict,
+)
 
 
 @dataclass(frozen=True)
@@ -232,8 +238,12 @@ async def save_daily_routines(
         await _apply(conn, p)
 
     for item in items:
+        mine = [p for p in planned if p.item.id == item.id and not p.removed]
+        skipped = frozenset((p.day_type, p.condition.id) for p in mine if p.slot.reason == "meal_skipped")
         if item.id in changed_items:
-            await rebuild_future_logs(conn, user_id, item, _use_times(planned, item.id), routines, now_kst)
+            await rebuild_future_logs(conn, user_id, item, _use_times(mine), routines, now_kst, skipped)
+        if mine:  # 필요시 약은 시간표가 없어 질문도 없음
+            await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped))
     if changed_items:
         await judge_flower(conn, user_id, now_kst.date())
 
@@ -257,10 +267,9 @@ async def _apply(conn: BaseDBAsyncClient, p: PlannedRow) -> None:
         await DoseSchedule.filter(id=p.row.id).using_db(conn).update(**values)
 
 
-def _use_times(planned: list[PlannedRow], item_id: int) -> dict[DayType, dict[int, time | None]]:
-    """한 약의 저장 뒤 일과 종류별 '쓰는 시각'(rebuild_future_logs 입력). 없어질 weekend 행은 뺌."""
+def _use_times(mine: list[PlannedRow]) -> dict[DayType, dict[int, time | None]]:
+    """한 약의 저장 뒤 일과 종류별 '쓰는 시각'(rebuild_future_logs 입력). 없어질 weekend 행은 빼고 넘기세요."""
     result: dict[DayType, dict[int, time | None]] = {DayType.WEEKDAY: {}}
-    for p in planned:
-        if p.item.id == item_id and not p.removed:
-            result.setdefault(p.day_type, {})[p.condition.id] = p.after_use_time
+    for p in mine:
+        result.setdefault(p.day_type, {})[p.condition.id] = p.after_use_time
     return result

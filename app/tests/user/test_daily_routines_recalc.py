@@ -13,10 +13,11 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.dtos.daily_routine import DailyRoutinesPutRequest
-from app.models.enums import DayType, IntakeStatus
+from app.models.enums import DayType, IntakeStatus, QuestionReason
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseSchedule
 from app.models.users import DailyRoutine, User
+from app.models.visit_questions import VisitQuestion
 from app.services.daily_routine_service import DailyRoutineValidationError
 from app.services.prescription_service import create_prescription
 from app.services.routine_schedule import save_daily_routines
@@ -37,6 +38,9 @@ LATE_WEEKEND = {**DEFAULT, "wake_time": "09:00", "breakfast_time": "10:00"}
 BREAKFAST_1 = {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}
 DINNER_2 = {"dose_no": 2, "meal": "dinner", "timing": "after_meal", "offset_min": 30}
 LUNCH_BEFORE_2 = {"dose_no": 2, "meal": "lunch", "timing": "before_meal", "offset_min": 30}
+MEAL_UNKNOWN_1 = {"dose_no": 1, "meal": None, "timing": "after_meal", "offset_min": 30}
+BREAKFAST_2 = {"dose_no": 2, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}
+NO_BREAKFAST = {**DEFAULT, "breakfast_time": None}
 
 
 def line(doses: list[dict[str, Any]], name: str = "아침저녁약") -> dict[str, Any]:
@@ -177,3 +181,47 @@ class TestDailyRoutinesRecalc(TestCase):
         assert await DailyRoutine.filter(user_id=self.user.id).count() == 0
         lunch = await self.row(2)
         assert lunch is not None and lunch.calculated_time == time(12, 0)
+
+    # ---- 끼니 건너뛰기 (명세 4-10, 12/15 설아) ----------------------------------------
+    async def conflict_questions(self) -> list[VisitQuestion]:
+        return await VisitQuestion.filter(user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT)
+
+    async def test_skipped_meal_dose_only_has_no_logs(self) -> None:
+        await self.create()
+
+        await self.save(NO_BREAKFAST)
+
+        breakfast = await self.row(1)
+        assert breakfast is not None and (breakfast.calculated_time, breakfast.status.value) == (None, "needs_check")
+        assert [at for at, _ in await self.times(THU)] == [time(19, 0)]  # 저녁 기록은 생김
+        [question] = await self.conflict_questions()
+        assert question.resolved_at is None
+
+    async def test_weekend_only_skip_removes_weekend_logs_only(self) -> None:
+        await self.create()
+
+        await self.save(DEFAULT, {**LATE_WEEKEND, "breakfast_time": None})
+
+        assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(19, 0)]
+        assert [at for at, _ in await self.times(SAT)] == [time(19, 0)]
+
+    async def test_meal_unknown_with_skipped_keeps_first_phase_rule(self) -> None:
+        # 회차 1은 끼니를 모름(meal_unknown) → 그 약은 기록 없음(건너뛴 회차가 있어도)
+        await self.create([MEAL_UNKNOWN_1, BREAKFAST_2])
+        assert await self.times(THU) == []
+
+        await self.save(NO_BREAKFAST)
+
+        assert await self.times(THU) == []
+
+    async def test_restoring_meal_brings_logs_back_and_resolves_question(self) -> None:
+        await self.create()
+        await self.save(NO_BREAKFAST)
+
+        await self.save(DEFAULT)
+
+        breakfast = await self.row(1)
+        assert breakfast is not None and (breakfast.calculated_time, breakfast.status.value) == (time(8, 30), "ok")
+        assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(19, 0)]
+        [question] = await self.conflict_questions()
+        assert question.resolved_at is not None  # 지우지 않고 해결됨

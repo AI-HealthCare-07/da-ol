@@ -11,10 +11,11 @@ from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
-from app.models.enums import DayType, DoseConditionType, IntakeStatus, MealType, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, IntakeStatus, MealType, QuestionReason, ScheduleStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import DailyRoutine, User
+from app.models.visit_questions import VisitQuestion
 from app.services.prescription_service import PrescriptionValidationError, create_prescription, recalculate_schedule
 
 KST = config.TIMEZONE
@@ -372,3 +373,26 @@ class RecalculateScheduleTest(TestCase):
             await DoseSchedule.filter(dose_condition__prescription_item_id=item.id, day_type=DayType.WEEKEND).count()
             == 0
         )
+
+    async def test_picking_a_skipped_meal_makes_other_dose_logs_and_question(self):
+        # 회원이 아침을 먹지 않음. 끼니를 모르던 두 회차를 아침·저녁으로 고르면 아침 회차만 기록 없음
+        [item] = await self.create([line("두번약", [MEAL_UNKNOWN_1, MEAL_UNKNOWN_2])])
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=None,
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        first, second = await self.conditions(item)
+        await DoseCondition.filter(id=first.id).update(meal=MealType.BREAKFAST, user_confirmed=True)
+        await DoseCondition.filter(id=second.id).update(meal=MealType.DINNER, user_confirmed=True)
+
+        result = await self.recalc(item)
+
+        assert result.dose_times == {first.id: None, second.id: "19:00"}
+        assert result.schedule_status == "needs_check"  # 기록은 생겨도 아침 회차는 확인 필요
+        assert [(d, t) for d, t, _ in await self.logs(item)] == [
+            (date(2026, 11, 21), time(19, 0)),
+            (date(2026, 11, 22), time(19, 0)),
+        ]
+        assert await VisitQuestion.filter(
+            user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT, prescription_item_id=item.id
+        ).exists()
