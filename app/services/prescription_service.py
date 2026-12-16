@@ -47,6 +47,7 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
@@ -71,23 +72,6 @@ ALLOWED_TIMINGS = MEAL_TIMINGS | {DoseConditionType.BEDTIME.value}
 ALLOWED_MEALS = {m.value for m in MealType}
 ALLOWED_PARSED_BY = {ParsedBy.RULE.value, ParsedBy.USER.value}  # llm은 2차(4-8 E9)
 MEAL_ORDER = [MealType.BREAKFAST.value, MealType.LUNCH.value, MealType.DINNER.value]
-
-
-@dataclass(frozen=True)
-class Routine:
-    """하루 일과. 1차는 기본 일과 하나만 씁니다(회원 일과는 2차, REQ-MED-011)."""
-
-    wake: time = time(7, 0)
-    breakfast: time = time(8, 0)
-    lunch: time = time(12, 30)
-    dinner: time = time(18, 30)
-    bedtime: time = time(23, 0)
-
-    def meal_time(self, meal: str) -> time:
-        return {"breakfast": self.breakfast, "lunch": self.lunch, "dinner": self.dinner}[meal]
-
-
-DEFAULT_ROUTINE = Routine()
 
 
 class PrescriptionValidationError(Exception):
