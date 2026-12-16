@@ -209,8 +209,8 @@ class _PromptClient:
 
 async def test_writer_uses_shared_medication_prompt():
     # 캐시 키와 작성기가 같은 상수를 봐야 프롬프트를 올릴 때 한쪽만 바뀌지 않음 (#253 리뷰)
-    v2 = PromptRef(PromptKind.GUIDE_MEDICATION, "v2")
+    v3 = PromptRef(PromptKind.GUIDE_MEDICATION, "v3")
     client = _PromptClient()
-    with patch("app.services.medication_guide.MEDICATION_PROMPT", v2):
+    with patch("app.services.medication_guide.MEDICATION_PROMPT", v3):
         await MedicationWriter(client).write([drug()], user_id=None)
-    assert client.prompt == v2
+    assert client.prompt == v3
