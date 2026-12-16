@@ -11,10 +11,10 @@ from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
-from app.models.enums import DoseConditionType, IntakeStatus, MealType, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, IntakeStatus, MealType, ScheduleStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.prescription_service import PrescriptionValidationError, create_prescription, recalculate_schedule
 
 KST = config.TIMEZONE
@@ -282,3 +282,93 @@ class RecalculateScheduleTest(TestCase):
 
         assert result.dose_times == {condition.id: "23:00"}
         assert await DoseSchedule.filter(dose_condition_id=condition.id, status=ScheduleStatus.OK).count() == 1
+
+    # ---- 회원 일과 (명세 4-10, 2차) -----------------------------------------------------
+    async def save_routine(self, day_type: DayType, breakfast: time, dinner: time) -> None:
+        await DailyRoutine.create(
+            user=self.user, day_type=day_type, wake_time=time(6, 0), breakfast_time=breakfast,
+            lunch_time=time(12, 30), dinner_time=dinner, sleep_time=time(23, 0),
+        )  # fmt: skip
+
+    async def schedules(self, item: PrescriptionItem) -> list[tuple[DayType, time | None, time | None]]:
+        rows = await DoseSchedule.filter(dose_condition__prescription_item_id=item.id).order_by(
+            "day_type", "dose_condition_id"
+        )
+        return [(r.day_type, r.calculated_time, r.adjusted_time) for r in rows]
+
+    async def test_member_weekday_routine_is_used(self):
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        await self.save_routine(DayType.WEEKDAY, time(7, 0), time(18, 0))
+
+        result = await self.recalc(item)
+
+        assert list(result.dose_times.values()) == ["07:30", "18:30"]
+        assert await self.schedules(item) == [
+            (DayType.WEEKDAY, time(7, 30), None),
+            (DayType.WEEKDAY, time(18, 30), None),
+        ]
+
+    async def test_weekend_routine_makes_weekend_rows_and_weekend_logs(self):
+        # 11/21은 토요일. 평일은 기본 일과, 주말은 아침 10:00·저녁 20:00
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        await self.save_routine(DayType.WEEKEND, time(10, 0), time(20, 0))
+
+        result = await self.recalc(item)
+
+        assert list(result.dose_times.values()) == ["08:30", "19:00"]  # 응답은 평일 시각
+        assert await self.schedules(item) == [
+            (DayType.WEEKDAY, time(8, 30), None),
+            (DayType.WEEKDAY, time(19, 0), None),
+            (DayType.WEEKEND, time(10, 30), None),
+            (DayType.WEEKEND, time(20, 30), None),
+        ]
+        later = [(d, t) for d, t, _ in await self.logs(item) if d >= date(2026, 11, 21)]
+        assert later == [
+            (
+                date(2026, 11, 21),
+                time(8, 30),
+            ),  # 10:00 전에 지난 평일 시각 칸은 그대로(같은 회차·같은 날은 다시 안 만듦)
+            (date(2026, 11, 21), time(20, 30)),
+            (date(2026, 11, 22), time(10, 30)),
+            (date(2026, 11, 22), time(20, 30)),
+        ]
+
+    async def test_logs_use_adjusted_time(self):
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        first, _ = await self.conditions(item)
+        await DoseSchedule.filter(dose_condition_id=first.id).update(adjusted_time=time(8, 0))
+
+        await self.recalc(item)
+
+        assert (date(2026, 11, 22), time(8, 0), IntakeStatus.PENDING) in await self.logs(item)
+        assert (date(2026, 11, 22), time(8, 30), IntakeStatus.PENDING) not in await self.logs(item)
+
+    async def test_new_weekend_row_copies_weekday_adjustment(self):
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        first, _ = await self.conditions(item)
+        await DoseSchedule.filter(dose_condition_id=first.id).update(
+            adjusted_time=time(8, 0), adjust_warning="too_close"
+        )
+        await self.save_routine(DayType.WEEKEND, time(10, 0), time(20, 0))
+
+        await self.recalc(item)
+
+        weekend = await DoseSchedule.get(dose_condition_id=first.id, day_type=DayType.WEEKEND)
+        assert (weekend.calculated_time, weekend.adjusted_time, weekend.adjust_warning) == (
+            time(10, 30),
+            time(8, 0),
+            "too_close",
+        )
+        assert (date(2026, 11, 22), time(8, 0), IntakeStatus.PENDING) in await self.logs(item)
+
+    async def test_weekend_rows_removed_without_weekend_routine(self):
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        first, _ = await self.conditions(item)
+        await DoseSchedule.create(dose_condition_id=first.id, day_type=DayType.WEEKEND, calculated_time=time(10, 30))
+
+        await self.recalc(item)
+
+        assert (
+            await DoseSchedule.filter(dose_condition__prescription_item_id=item.id, day_type=DayType.WEEKEND).count()
+            == 0
+        )

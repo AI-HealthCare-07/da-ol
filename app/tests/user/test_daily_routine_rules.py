@@ -246,3 +246,38 @@ def test_build_intake_logs_uses_member_routine_boundary() -> None:
     )
 
     assert [(log.log_date, log.scheduled_time) for log in logs] == [(WEDNESDAY, time(3, 20))]
+
+
+def test_build_intake_logs_uses_weekend_slots_on_saturday_and_sunday() -> None:
+    # 금~일 3일: 주말 회차가 있으면 토·일은 주말 시각
+    logs = build_intake_logs(
+        user_id=1,
+        prescription_item_id=1,
+        dose_text="1정",
+        start_date=FRIDAY,
+        total_days=3,
+        slots=[(1, time(8, 30))],
+        weekend_slots=[(1, time(9, 30))],
+        now_kst=kst(FRIDAY, 0, 0),
+        routines=Routines(weekday=Routine(), weekend=WEEKEND),
+    )
+
+    assert [(log.log_date, log.scheduled_time) for log in logs] == [
+        (FRIDAY, time(8, 30)),
+        (SATURDAY, time(9, 30)),
+        (SUNDAY, time(9, 30)),
+    ]
+
+
+def test_build_intake_logs_without_weekend_slots_uses_weekday_every_day() -> None:
+    logs = build_intake_logs(
+        user_id=1,
+        prescription_item_id=1,
+        dose_text="1정",
+        start_date=FRIDAY,
+        total_days=2,
+        slots=[(1, time(8, 30))],
+        now_kst=kst(FRIDAY, 0, 0),
+    )
+
+    assert [(log.log_date, log.scheduled_time) for log in logs] == [(FRIDAY, time(8, 30)), (SATURDAY, time(8, 30))]

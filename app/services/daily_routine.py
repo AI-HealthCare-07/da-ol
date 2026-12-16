@@ -12,6 +12,7 @@ __all__ = [
     "day_boundary",
     "dose_datetime",
     "minutes_from_boundary",
+    "is_weekend",
     "routine_day",
     "routine_for",
     "validate_routine",
@@ -54,9 +55,13 @@ def _minutes(at: time) -> int:
     return at.hour * 60 + at.minute
 
 
+def is_weekend(day: date) -> bool:
+    return day.weekday() >= SATURDAY
+
+
 def routine_for(routines: Routines, day: date) -> Routine:
     """날짜에 쓸 일과: 토·일이면 weekend → 없으면 weekday → 없으면 기본 일과(명세 4-10 '일과 고르기')."""
-    if day.weekday() >= SATURDAY and routines.weekend is not None:
+    if is_weekend(day) and routines.weekend is not None:
         return routines.weekend
     return routines.weekday or DEFAULT_ROUTINE
 

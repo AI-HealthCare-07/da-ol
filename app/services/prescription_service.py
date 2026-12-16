@@ -47,7 +47,8 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
-from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime, is_weekend
+from app.services.daily_routine_service import load_routines
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
@@ -578,6 +579,7 @@ def build_intake_logs(
     total_days: int,
     slots: list[tuple[int, time]],
     now_kst: datetime,
+    weekend_slots: list[tuple[int, time]] | None = None,
     skip: set[tuple[int, date]] | None = None,
     skip_times: set[tuple[date, time]] | None = None,
     routines: Routines | None = None,
@@ -586,12 +588,14 @@ def build_intake_logs(
 
     지금 시각 이전 회차는 빼고, 같은 시각은 포함합니다. 회차의 실제 일시는 일과 경계로 정합니다(경계 전 시각은 다음 날, 명세 4-10). `skip`에 있는 (condition_id, 날짜)는 만들지 않습니다.
     `skip_times`에 있는 (날짜, 시각)도 만들지 않습니다(다른 회차 기록이 그 시각을 이미 차지함, intake_logs unique).
+    `weekend_slots`가 있으면 토·일은 그 회차(주말 시간표 시각)를 씁니다. 없으면 매일 `slots`.
     create_prescription()과 recalculate_schedule()이 같이 씁니다.
     """
     logs = []
     for day in range(total_days):
         log_date = start_date + timedelta(days=day)
-        for condition_id, at in slots:
+        day_slots = weekend_slots if weekend_slots is not None and is_weekend(log_date) else slots
+        for condition_id, at in day_slots:
             if dose_datetime(routines or Routines(), log_date, at) < now_kst:
                 continue
             if skip and (condition_id, log_date) in skip:
@@ -641,6 +645,7 @@ async def recalculate_schedule(
     )
     if owner:
         await User.filter(id=owner[0]).using_db(conn).select_for_update().get()
+    routines = await load_routines(conn, owner[0]) if owner else Routines()  # type: ignore[arg-type]  # values_list flat=True는 int 목록
 
     # 1. 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 생기지 않게 약 행을 잠금
     item = await PrescriptionItem.filter(id=prescription_item_id).using_db(conn).select_for_update().get()
@@ -660,39 +665,10 @@ async def recalculate_schedule(
             remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
         )
 
-    # 2. 시간표(weekday 한 행) 갱신
-    doses = [
-        DoseIn(
-            dose_no=c.slot_no,
-            timing=c.condition_type.value if c.condition_type else None,
-            meal=c.meal.value if c.meal else None,
-            offset_min=c.offset_minutes,
-        )
-        for c in timed
-    ]
-    slots = {s.dose_no: s for s in calculate_schedule(doses)}
-    # 같은 시각 회차가 둘이면 복용 기록이 겹침(intake_logs unique). 시간표를 고치기 전에 막음(#151 리뷰)
-    known = [slots[c.slot_no].calculated_time for c in timed if slots[c.slot_no].calculated_time is not None]
-    if len(known) != len(set(known)):
-        raise PrescriptionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
-    times: dict[int, time | None] = {}
-    for condition in timed:
-        slot = slots[condition.slot_no]
-        calculated_time = slot.calculated_time
-        schedule_status = ScheduleStatus.NEEDS_CHECK if slot.reason else ScheduleStatus.OK
-        schedule = next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
-        if schedule is None:
-            await DoseSchedule.create(
-                dose_condition_id=condition.id, day_type=DayType.WEEKDAY,
-                calculated_time=calculated_time, status=schedule_status, using_db=conn,
-            )  # fmt: skip
-        else:
-            await (
-                DoseSchedule.filter(id=schedule.id)
-                .using_db(conn)
-                .update(calculated_time=calculated_time, status=schedule_status)
-            )
-        times[condition.id] = calculated_time
+    # 2. 시간표 갱신: 회원 일과로 weekday 행, 주말 일과가 있으면 weekend 행도(명세 4-10 '시간표 행')
+    use_times = await _update_schedule_rows(conn, timed, routines)
+    times = use_times[DayType.WEEKDAY]
+    weekend_times = use_times.get(DayType.WEEKEND)
 
     # 3. 지금 이후 pending 지우기(경계는 create_prescription()과 같이 지금 시각 포함)
     today = now_kst.date()
@@ -716,7 +692,7 @@ async def recalculate_schedule(
     # 4. 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
     prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
     user_id: int = prescription.user_id  # type: ignore[attr-defined]
-    all_ok = all(at is not None for at in times.values())
+    all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
     if all_ok:
         existing = await (
             IntakeLog.filter(prescription_item_id=item.id, log_date__gte=today)
@@ -732,12 +708,15 @@ async def recalculate_schedule(
             start_date=item.start_date,
             total_days=item.total_days,
             slots=[(cid, at) for cid, at in times.items() if at is not None],
+            weekend_slots=[(cid, at) for cid, at in weekend_times.items() if at is not None] if weekend_times else None,
             now_kst=now_kst,
             skip=skip,
             skip_times=skip_times,
+            routines=routines,
         )
         # 오늘 칸을 옮긴 회차는 새 시각이 지금보다 앞이어도 오늘 칸을 만듦(체크할 수 있게, 오늘 회차 수 유지)
-        moved = [(cid, at) for cid, at in times.items() if cid in moved_today and at is not None]
+        today_times = weekend_times if weekend_times is not None and is_weekend(today) else times
+        moved = [(cid, at) for cid, at in today_times.items() if cid in moved_today and at is not None]
         logs += build_intake_logs(
             user_id=user_id,
             prescription_item_id=item.id,
@@ -761,6 +740,71 @@ async def recalculate_schedule(
         dose_times={cid: at.strftime("%H:%M") if at else None for cid, at in times.items()},
         remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
     )
+
+
+async def _update_schedule_rows(
+    conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
+) -> dict[DayType, dict[int, time | None]]:
+    """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.
+
+    weekday 행은 늘, weekend 행은 주말 일과가 있을 때만(없으면 남은 weekend 행을 지움, 명세 4-10).
+    같은 약의 두 회차가 같은 시각이면 아무것도 바꾸기 전에 PrescriptionValidationError.
+    """
+    doses = [
+        DoseIn(
+            dose_no=c.slot_no,
+            timing=c.condition_type.value if c.condition_type else None,
+            meal=c.meal.value if c.meal else None,
+            offset_min=c.offset_minutes,
+        )
+        for c in timed
+    ]
+    day_routines = [(DayType.WEEKDAY, routines.weekday or DEFAULT_ROUTINE)]
+    if routines.weekend is not None:
+        day_routines.append((DayType.WEEKEND, routines.weekend))
+    computed: dict[DayType, dict[int, SlotSchedule]] = {}
+    for day_type, routine in day_routines:
+        slots = {s.dose_no: s for s in calculate_schedule(doses, routine)}
+        # 같은 시각 회차가 둘이면 복용 기록이 겹침(intake_logs unique). 시간표를 고치기 전에 막음(#151 리뷰)
+        known = [slots[c.slot_no].calculated_time for c in timed if slots[c.slot_no].calculated_time is not None]
+        if len(known) != len(set(known)):
+            raise PrescriptionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
+        computed[day_type] = slots
+    # 일과 종류별 회차의 '쓰는 시각' = adjusted_time ?? calculated_time, 확인 필요면 None(명세 4-10)
+    use_times: dict[DayType, dict[int, time | None]] = {day_type: {} for day_type, _ in day_routines}
+    for condition in timed:
+        weekday_row = next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
+        for day_type, _ in day_routines:
+            slot = computed[day_type][condition.slot_no]
+            schedule_status = ScheduleStatus.NEEDS_CHECK if slot.reason else ScheduleStatus.OK
+            row = next((s for s in condition.schedules if s.day_type == day_type), None)
+            if row is None:
+                # 새 weekend 행은 평일 행의 직접 조정 시각·경고를 이어받음(주말에도 쓰던 조정값 유지, #294 설아 리뷰)
+                copy_from = weekday_row if day_type == DayType.WEEKEND else None
+                row = await DoseSchedule.create(
+                    dose_condition_id=condition.id, day_type=day_type,
+                    calculated_time=slot.calculated_time, status=schedule_status,
+                    adjusted_time=copy_from.adjusted_time if copy_from else None,
+                    adjust_warning=copy_from.adjust_warning if copy_from else None,
+                    using_db=conn,
+                )  # fmt: skip
+                if day_type == DayType.WEEKDAY:
+                    weekday_row = row
+            else:
+                await (
+                    DoseSchedule.filter(id=row.id)
+                    .using_db(conn)
+                    .update(calculated_time=slot.calculated_time, status=schedule_status)
+                )
+            at = (row.adjusted_time or slot.calculated_time) if slot.calculated_time is not None else None
+            use_times[day_type][condition.id] = at
+    if routines.weekend is None:  # 주말 일과가 없으면 주말에도 weekday 행을 씀. 남은 weekend 행은 지움
+        await (
+            DoseSchedule.filter(dose_condition_id__in=[c.id for c in timed], day_type=DayType.WEEKEND)
+            .using_db(conn)
+            .delete()
+        )
+    return use_times
 
 
 async def _remaining_to_confirm(conn: BaseDBAsyncClient, prescription_id: int) -> int:
