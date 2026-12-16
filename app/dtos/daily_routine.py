@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime, time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -89,3 +89,29 @@ class DailyRoutinesResponse(BaseModel):
 
 class DailyRoutinesSaved(DailyRoutinesResponse):
     changed_count: int  # 시각·상태가 바뀐 회차 수
+
+
+class DailyRoutinesPreviewRequest(BaseModel):
+    routines: RoutinesIn  # PUT의 routines와 같음
+
+
+class RoutineChange(BaseModel):
+    """새 일과로 계산된 시각이나 상태가 바뀌는 회차 하나."""
+
+    schedule_id: int | None  # 주말 일과를 처음 넣어 weekend 행이 아직 없으면 null
+    prescription_item_id: int
+    drug_name: str
+    dose_no: int
+    day_type: Literal["weekday", "weekend"]
+    timing: str | None
+    meal: str | None
+    offset_min: int | None
+    before_time: str | None  # 지금 쓰는 시각(조정값이 있으면 조정값). 지금 확인 필요면 null
+    after_time: str | None  # 새 일과로 계산한 시각. needs_check면 null
+    after_status: Literal["ok", "needs_check"]
+    reason: Literal["meal_unknown", "meal_skipped", "timing_unknown"] | None
+    adjusted_time: str | None  # 저장 뒤에도 남는 직접 조정 시각(use_calculated로 고르지 않으면)
+
+
+class DailyRoutinesPreviewResponse(BaseModel):
+    changes: list[RoutineChange]  # 비어 있으면 팝업 없이 바로 PUT

@@ -43,6 +43,7 @@ SPEC_ROUTES = {
 PHASE2_ROUTES = {
     ("GET", "/users/me/daily-routines"),
     ("PUT", "/users/me/daily-routines"),
+    ("POST", "/users/me/daily-routines/preview"),
     ("GET", "/gardens/me"),
     ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
     ("GET", "/guides/{guide_id}/feedback"),

@@ -10,9 +10,15 @@ from tortoise.transactions import in_transaction
 
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
-from app.dtos.daily_routine import DailyRoutinesPutRequest, DailyRoutinesResponse, DailyRoutinesSaved
+from app.dtos.daily_routine import (
+    DailyRoutinesPreviewRequest,
+    DailyRoutinesPreviewResponse,
+    DailyRoutinesPutRequest,
+    DailyRoutinesResponse,
+    DailyRoutinesSaved,
+)
 from app.models.users import User
-from app.services import daily_routine_service
+from app.services import daily_routine_service, routine_schedule
 
 daily_routine_router = APIRouter(prefix="/users/me/daily-routines", tags=["users"])
 
@@ -32,9 +38,24 @@ async def put_daily_routines(
         async with in_transaction() as conn:
             return await daily_routine_service.save_daily_routines(conn, user.id, body)
     except daily_routine_service.DailyRoutineValidationError as e:
-        raise AppError(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            ErrorCode.VALIDATION_ERROR,
-            VALIDATION_MESSAGE,
-            extra={"fields": e.fields},
-        ) from None
+        raise _validation_error(e) from None
+
+
+@daily_routine_router.post("/preview", response_model=DailyRoutinesPreviewResponse, status_code=status.HTTP_200_OK)
+async def preview_daily_routines(
+    body: DailyRoutinesPreviewRequest, user: Annotated[User, Depends(get_request_user)]
+) -> DailyRoutinesPreviewResponse:
+    """일과를 저장하기 전 바뀌는 복용 시각 (MED-011, E-2 변경 전후 팝업). DB를 바꾸지 않습니다."""
+    try:
+        return await routine_schedule.preview_daily_routines(None, user.id, body.routines)
+    except daily_routine_service.DailyRoutineValidationError as e:
+        raise _validation_error(e) from None
+
+
+def _validation_error(e: daily_routine_service.DailyRoutineValidationError) -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ErrorCode.VALIDATION_ERROR,
+        VALIDATION_MESSAGE,
+        extra={"fields": e.fields},
+    )
