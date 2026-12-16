@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import anthropic
+import anyio
 import httpx2
 import pytest
 from tortoise.contrib.test import TestCase
@@ -241,6 +242,33 @@ class TestLlmClient(TestCase):
         assert fake.streams[0].closed is True
         log = await LlmCallLog.get()
         assert (log.success, log.output_tokens) == (False, 0)
+
+    async def test_stream_cancelled_still_logs(self):
+        # 회원 연결 종료로 인한 `Starlette` 작업 취소 시에도 Claude 스트림 종료, 실패 기록 1건
+        c, fake = self.client([stream_response(["가상정은 ", "식후에 ", "드세요."])])
+        saved: list[bool] = []
+        save_log = LlmClient._save_log
+
+        async def slow_save_log(self, **kwargs) -> None:
+            await asyncio.sleep(0.01)  # DB 응답 대기 중 취소 재현
+            await save_log(self, **kwargs)
+            saved.append(kwargs["success"])
+
+        async def consume() -> None:
+            async with aclosing(
+                c.stream(purpose=LlmPurpose.CHAT, prompt=CHAT_V1, messages=[], user_id=self.user.id, max_tokens=1000)
+            ) as chunks:
+                async for _ in chunks:
+                    await anyio.sleep(10)  # 응답 송출 중 회원 연결 종료
+
+        with patch.object(LlmClient, "_save_log", slow_save_log):
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(consume)
+                await anyio.sleep(0.05)
+                tg.cancel_scope.cancel()
+            assert fake.streams[0].closed is True
+            assert saved == [False]
+            assert (await LlmCallLog.get()).success is False
 
 
 def test_build_without_key_raises(monkeypatch):

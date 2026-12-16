@@ -17,6 +17,7 @@ from functools import lru_cache
 from typing import Any
 
 import anthropic
+import anyio
 
 from app.core import config
 from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id, load_prompt_text
@@ -152,14 +153,15 @@ class LlmClient:
             logger.warning("llm call failed: purpose=%s kind=%s %s", purpose.value, e.kind, e.detail)
             raise
         finally:
-            await self._save_log(
-                purpose=purpose,
-                prompt_version_id=prompt_version_id,
-                user_id=user_id,
-                response=response,
-                latency_ms=int((time.monotonic() - started) * 1000),
-                success=success,
-            )
+            with anyio.CancelScope(shield=True):  # 회원 연결 종료로 작업이 취소돼도 기록 저장
+                await self._save_log(
+                    purpose=purpose,
+                    prompt_version_id=prompt_version_id,
+                    user_id=user_id,
+                    response=response,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                    success=success,
+                )
 
     async def _warn_model_mismatch(self, prompt_version_id: int) -> None:
         if prompt_version_id in self._checked_models:
