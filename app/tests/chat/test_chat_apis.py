@@ -72,7 +72,7 @@ class TestChatApis(TestCase):
     def use_llm(self, *responses) -> FakeAnthropic:
         fake = FakeAnthropic(list(responses))
         llm = LlmClient(fake, model=MODEL, max_concurrency=4)
-        app.dependency_overrides[get_chat_llm] = lambda: llm
+        app.dependency_overrides[get_chat_llm] = lambda: (lambda: llm)
         return fake
 
     async def add_drug(self) -> Drug:
@@ -264,11 +264,11 @@ class TestChatApis(TestCase):
     async def test_disconnect_closes_llm_and_marks_failed(self):
         # 회원 연결 종료: 첫 `delta` 이후 중단 → `Claude` 스트림 종료, 답변 `failed`, 사용량 제외
         fake = self.use_llm(stream_response(["가상정은 ", "식후에 ", "드세요."]))
-        llm = app.dependency_overrides[get_chat_llm]()
+        get_llm = app.dependency_overrides[get_chat_llm]()
         turn = await chat_service.start_message(
             self.session.id, self.user, "가상정은 언제 먹어요?", is_recommended_question=False
         )
-        async with aclosing(chat_service.stream_answer(turn, self.user, llm)) as events:
+        async with aclosing(chat_service.stream_answer(turn, self.user, get_llm)) as events:
             async for event, _ in events:
                 if event == "delta":
                     break
@@ -279,12 +279,12 @@ class TestChatApis(TestCase):
     async def test_late_answer_does_not_overwrite_failed(self):
         # 60초 경과 후 다른 질문으로 이미 failed 처리된 경우, 늦게 완료되더라도 completed로 덮어쓰지 않고 error 이벤트 송출
         self.use_llm(stream_response(["가상정은 ", "식후에 드세요."]))
-        llm = app.dependency_overrides[get_chat_llm]()
+        get_llm = app.dependency_overrides[get_chat_llm]()
         turn = await chat_service.start_message(
             self.session.id, self.user, "가상정은 언제 먹어요?", is_recommended_question=False
         )
         events = []
-        async with aclosing(chat_service.stream_answer(turn, self.user, llm)) as stream:
+        async with aclosing(chat_service.stream_answer(turn, self.user, get_llm)) as stream:
             async for event, _ in stream:
                 events.append(event)
                 if event == "delta":  # 답변 도중 60초 경과 후 들어온 다른 질문의 failed 처리 재현
@@ -292,3 +292,17 @@ class TestChatApis(TestCase):
         assert events[-1] == "error" and "done" not in events
         answer = await ChatMessage.get(id=turn.answer_id)
         assert (answer.status, answer.content) == (ChatMessageStatus.FAILED, "")
+
+    async def test_missing_llm_key_still_handles_404_and_notice(self):
+        # API 키가 없어도 404·범위 밖 안내는 동작, LLM이 필요한 질문은 error 송출 (CI 환경과 같은 조건)
+        missing_key = ValueError("ANTHROPIC_API_KEY가 비어 있어요")
+        with patch("app.apis.v1.chat_routers.get_llm_client", side_effect=missing_key):
+            other = await User.create(kakao_id="chat-3", nickname="다른회원3")
+            response = await self.ask("가상정은 언제 먹어요?", session_id=(await ChatSession.create(user=other)).id)
+            assert response.status_code == status.HTTP_404_NOT_FOUND
+            out_of_scope = parse_sse((await self.ask("파이썬 코드 짜 줘")).text)
+            normal = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in out_of_scope] == ["meta", "out_of_scope", "done"]
+        assert [e for e, _ in normal] == ["meta", "error"]
+        answer, _ = await self.rows()
+        assert answer.status == ChatMessageStatus.FAILED

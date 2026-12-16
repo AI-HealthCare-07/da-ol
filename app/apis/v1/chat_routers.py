@@ -34,9 +34,12 @@ async def get_chat_quota_checker() -> Callable[[int], Awaitable[int]]:
     return ensure_daily_chat_quota
 
 
-async def get_chat_llm() -> LlmClient:
-    """앱 전체 공용 `LlmClient`를 반환합니다(테스트에서 테스트 대역으로 교체 가능)."""
-    return get_llm_client()
+async def get_chat_llm() -> Callable[[], LlmClient]:
+    """앱 전체 공용 `LlmClient`를 생성하는 함수를 반환합니다(테스트에서 테스트 대역으로 교체 가능).
+
+    LLM 답변 직전에만 호출하므로 API 키가 없어도 404·409·응급·범위 밖 안내는 동작합니다.
+    """
+    return get_llm_client
 
 
 def sse(event: str, data: dict) -> str:
@@ -72,12 +75,12 @@ async def send_message(
     request: ChatMessageRequest,
     user: Annotated[User, Depends(get_request_user)],
     check_quota: Annotated[Callable[[int], Awaitable[int]], Depends(get_chat_quota_checker)],
-    llm: Annotated[LlmClient, Depends(get_chat_llm)],
+    get_llm: Annotated[Callable[[], LlmClient], Depends(get_chat_llm)],
 ) -> StreamingResponse:
     """7-6 질문 전송: 일일 한도(50회)·대화방·응답 진행 여부 검증 후 답변을 SSE(text/event-stream)로 스트리밍합니다."""
     await check_quota(user.id)
     turn = await chat_service.start_message(
         session_id, user, request.content, is_recommended_question=request.is_recommended_question
     )
-    events = chat_service.stream_answer(turn, user, llm)
+    events = chat_service.stream_answer(turn, user, get_llm)
     return StreamingResponse(sse_stream(events), media_type="text/event-stream")

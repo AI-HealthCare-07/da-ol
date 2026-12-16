@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -146,10 +146,12 @@ async def start_message(
     return ChatTurn(session.id, question.id, answer.id, masked)
 
 
-async def stream_answer(turn: ChatTurn, user: User, llm: LlmClient) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+async def stream_answer(
+    turn: ChatTurn, user: User, get_llm: Callable[[], LlmClient]
+) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """7-6 이벤트를 순서대로 반환합니다. 도중에 실패하면 `error`를 보내고 `done`은 보내지 않습니다."""
     try:
-        async with aclosing(_events(turn, user, llm)) as events:
+        async with aclosing(_events(turn, user, get_llm)) as events:
             async for event in events:
                 yield event
     except Exception as e:
@@ -162,7 +164,9 @@ async def stream_answer(turn: ChatTurn, user: User, llm: LlmClient) -> AsyncIter
             await _mark_failed(turn)
 
 
-async def _events(turn: ChatTurn, user: User, llm: LlmClient) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+async def _events(
+    turn: ChatTurn, user: User, get_llm: Callable[[], LlmClient]
+) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """7-6 처리 순서 ②~⑧."""
     yield "meta", {"user_message_id": turn.user_message_id, "masked_content": turn.masked_content}
 
@@ -196,7 +200,7 @@ async def _events(turn: ChatTurn, user: User, llm: LlmClient) -> AsyncIterator[t
 
     # ⑤ LLM 답변
     parts: list[str] = []
-    chunks = llm.stream(
+    chunks = get_llm().stream(  # LlmClient는 LLM 답변 직전에 생성(API 키 누락 시 error 송출)
         purpose=LlmPurpose.CHAT,
         prompt=CHAT_V1,
         messages=messages,
