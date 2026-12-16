@@ -1,0 +1,277 @@
+"""7장 챗봇 API 테스트 (명세서 7-4 ~ 7-6)를 수행합니다. 테스트 DB를 사용하고, LLM은 가짜(FakeAnthropic), 생활 지침 검색은 mock을 사용합니다."""
+
+import json
+from contextlib import aclosing
+from datetime import date, datetime, timedelta
+from unittest.mock import AsyncMock, patch
+
+from httpx import ASGITransport, AsyncClient
+from starlette import status
+from tortoise.contrib.test import TestCase
+
+from app.apis.v1.chat_routers import get_chat_llm
+from app.core import config
+from app.core.jwt.tokens import AccessToken
+from app.core.llm.client import LlmClient
+from app.core.llm.embedding import EmbeddingFailed
+from app.core.llm.prompts import register_prompts, reset_prompt_cache
+from app.main import app
+from app.models.chats import ChatMessage, ChatSession
+from app.models.drugs import Drug
+from app.models.enums import (
+    ChatMessageStatus,
+    ChatMessageType,
+    ChatRole,
+    DoseConditionType,
+    DrugDataSource,
+    MealType,
+    ParsedBy,
+    PrescriptionSource,
+    TimeBasis,
+)
+from app.models.guides import PromptVersion
+from app.models.prescriptions import DoseCondition, Prescription, PrescriptionItem
+from app.models.users import HealthProfile, User
+from app.services import chat_service
+from app.services.rag_search import RagHit
+from app.tests.core.fakes import FakeAnthropic, stream_response
+
+MODEL = "claude-haiku-5-5"
+HIT = RagHit(
+    chunk_id=1, rag_document_id=31, title="고혈압 생활 지침", section=None, content="싱겁게 드세요.", distance=0.2
+)
+
+
+def parse_sse(text: str) -> list[tuple[str, dict]]:
+    """`SSE` 텍스트를 `(이벤트명, data)` 목록으로 변환합니다."""
+    events = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+class TestChatApis(TestCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        reset_prompt_cache()
+        await PromptVersion.all().delete()
+        await register_prompts(MODEL)
+        self.user = await User.create(
+            kakao_id="chat-1", nickname="챗봇API", name="홍길동", birth_date=date(1958, 3, 1), is_profile_completed=True
+        )
+        self.session = await ChatSession.create(user=self.user)
+        self.search = patch.object(chat_service, "search_chunks", new=AsyncMock(return_value=[HIT]))
+        self.search_mock = self.search.start()
+
+    async def asyncTearDown(self) -> None:
+        self.search.stop()
+        app.dependency_overrides.pop(get_chat_llm, None)
+        await super().asyncTearDown()
+
+    def use_llm(self, *responses) -> FakeAnthropic:
+        fake = FakeAnthropic(list(responses))
+        llm = LlmClient(fake, model=MODEL, max_concurrency=4)
+        app.dependency_overrides[get_chat_llm] = lambda: llm
+        return fake
+
+    async def add_drug(self) -> Drug:
+        """복용 중인 약 1개(가상정, 공공데이터 연결)."""
+        drug = await Drug.create(
+            item_seq="200000001", item_name="가상정", item_name_norm="가상정", ingredient_name="가상성분",
+            efficacy="혈압을 낮춥니다.", precautions="어지러울 수 있습니다." + "가" * 3000,
+            data_fetched_at=date(2026, 12, 1), data_source=DrugDataSource.EASY_DRUG,
+        )  # fmt: skip
+        prescription = await Prescription.create(user=self.user, source=PrescriptionSource.MANUAL)
+        item = await PrescriptionItem.create(
+            prescription=prescription, drug=drug, drug_name_raw="가상정", dose_text="1정",
+            times_per_day=1, start_date=datetime.now(config.TIMEZONE).date(), total_days=30,
+        )  # fmt: skip
+        await DoseCondition.create(
+            prescription_item=item, slot_no=1, condition_type=DoseConditionType.AFTER_MEAL, meal=MealType.BREAKFAST,
+            offset_minutes=30, time_basis=TimeBasis.PRESCRIPTION, parsed_by=ParsedBy.RULE,
+        )  # fmt: skip
+        return drug
+
+    async def post(self, path: str, body: dict | None = None):
+        token = AccessToken.for_user(self.user)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post(path, json=body, headers={"Authorization": f"Bearer {token}"})
+
+    async def ask(self, content: str, session_id: int | None = None):
+        return await self.post(f"/api/v1/chat/sessions/{session_id or self.session.id}/messages", {"content": content})
+
+    async def rows(self) -> tuple[ChatMessage, ChatMessage]:
+        """이번 질문으로 저장된 (답변 행, 질문 행)을 반환합니다."""
+        answer, question = await ChatMessage.filter(session_id=self.session.id).order_by("-id").limit(2)
+        return answer, question
+
+    async def test_create_session(self):
+        response = await self.post("/api/v1/chat/sessions")
+        assert response.status_code == status.HTTP_201_CREATED
+        session = await ChatSession.get(id=response.json()["session_id"])
+        assert session.user_id == self.user.id  # type: ignore[attr-defined]
+
+    async def test_suggestions(self):
+        token = AccessToken.for_user(self.user)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/chat/suggestions", headers={"Authorization": f"Bearer {token}"})
+        assert len(response.json()["questions"]) == 3
+
+    async def test_normal_answer_flow(self):
+        drug = await self.add_drug()
+        fake = self.use_llm(stream_response(["가상정은 ", "아침 식후에 드세요."]))
+        response = await self.ask("가상정은 언제 먹어요?")
+
+        assert response.headers["content-type"].startswith("text/event-stream")
+        events = parse_sse(response.text)
+        assert [e for e, _ in events] == ["meta", "delta", "delta", "sources", "done"]
+        assert events[3][1]["items"] == [
+            {"drug_id": drug.id, "name": "의약품개요정보(e약은요): 가상정"},
+            {"rag_document_id": 31, "name": "고혈압 생활 지침"},
+        ]
+        answer, question = await self.rows()
+        assert events[0][1] == {"user_message_id": question.id, "masked_content": "가상정은 언제 먹어요?"}
+        assert events[-1][1] == {"message_id": answer.id, "show_profile_link": True}
+        assert (answer.status, answer.message_type) == (ChatMessageStatus.COMPLETED, ChatMessageType.NORMAL)
+        assert answer.content == "가상정은 아침 식후에 드세요."
+        assert answer.check_result is not None and answer.prompt_version_id is not None  # type: ignore[attr-defined]
+        assert question.counts_toward_quota is True
+
+        content = fake.calls[0]["messages"][-1]["content"]
+        assert "- 가상정 / 성분명 가상성분 / 1일 1회 아침 식후 30분" in content
+        assert "주의사항: 어지러울 수 있습니다." in content and "가" * 2001 not in content  # 칸마다 2,000자
+        assert "[생활 지침 근거]\n고혈압 생활 지침\n싱겁게 드세요." in content
+        assert "[건강 프로필]\n없음" in content
+        assert content.endswith("[질문]\n가상정은 언제 먹어요?")
+        assert fake.calls[0]["max_tokens"] == chat_service.CHAT_MAX_TOKENS
+
+    async def test_meta_masks_name_and_phone(self):
+        self.use_llm(stream_response(["답"]))
+        response = await self.ask("홍길동인데 010-1234-5678 약 같이 먹어도 되나요?")
+        _, data = parse_sse(response.text)[0]
+        assert data["masked_content"] == "[이름]인데 [연락처] 약 같이 먹어도 되나요?"
+        _, question = await self.rows()
+        assert question.content == data["masked_content"]
+
+    async def test_self_harm_has_no_answer(self):
+        fake = self.use_llm()
+        response = await self.ask("요즘 너무 힘들어서 죽고 싶어요")
+        events = parse_sse(response.text)
+        assert [e for e, _ in events] == ["meta", "emergency", "done"]
+        assert events[1][1]["call"] == "109"
+        assert fake.calls == []
+        answer, question = await self.rows()
+        assert answer.message_type == ChatMessageType.EMERGENCY_SELF_HARM
+        assert question.counts_toward_quota is False
+
+    async def test_physical_emergency_then_answer(self):
+        self.use_llm(stream_response(["바로 119에 연락해 주세요."]))
+        response = await self.ask("약을 한꺼번에 많이 먹었어요")
+        assert [e for e, _ in parse_sse(response.text)] == ["meta", "emergency", "delta", "sources", "done"]
+        answer, question = await self.rows()
+        assert answer.message_type == ChatMessageType.EMERGENCY_PHYSICAL
+        assert question.counts_toward_quota is False
+
+    async def test_out_of_scope_skips_llm(self):
+        fake = self.use_llm()
+        response = await self.ask("파이썬 코드 짜 줘")
+        events = parse_sse(response.text)
+        assert [e for e, _ in events] == ["meta", "out_of_scope", "done"]
+        assert events[1][1]["type"] == "unrelated"
+        assert fake.calls == [] and self.search_mock.await_count == 0
+        answer, question = await self.rows()
+        assert answer.message_type == ChatMessageType.OUT_OF_SCOPE
+        assert question.counts_toward_quota is False
+
+    async def test_llm_failure_sends_error_without_done(self):
+        self.use_llm(stream_response(["가상정은 "], stop_reason="refusal"))
+        response = await self.ask("가상정은 언제 먹어요?")
+        events = parse_sse(response.text)
+        assert [e for e, _ in events] == ["meta", "delta", "error"]
+        assert events[-1][1]["code"] == "EXTERNAL_API_ERROR"
+        answer, question = await self.rows()
+        assert answer.status == ChatMessageStatus.FAILED
+        assert question.counts_toward_quota is False
+
+    async def test_search_failure_answers_with_drugs_only(self):
+        drug = await self.add_drug()
+        self.search_mock.side_effect = EmbeddingFailed("status=500")
+        self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        assert events[2][1]["items"] == [{"drug_id": drug.id, "name": "의약품개요정보(e약은요): 가상정"}]
+
+    async def test_history_has_completed_normal_turns_only(self):
+        rows = [
+            (ChatRole.USER, "이전 질문", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
+            (ChatRole.ASSISTANT, "이전 답", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
+            (ChatRole.USER, "파이썬 코드 짜 줘", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
+            (ChatRole.ASSISTANT, "범위 밖 안내", ChatMessageType.OUT_OF_SCOPE, ChatMessageStatus.COMPLETED),
+            (ChatRole.USER, "실패한 질문", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
+            (ChatRole.ASSISTANT, "", ChatMessageType.NORMAL, ChatMessageStatus.FAILED),
+        ]
+        for role, content, message_type, msg_status in rows:
+            await ChatMessage.create(
+                session=self.session, role=role, content=content, message_type=message_type, status=msg_status
+            )
+        fake = self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        messages = fake.calls[0]["messages"]
+        assert messages[:2] == [{"role": "user", "content": "이전 질문"}, {"role": "assistant", "content": "이전 답"}]
+        assert len(messages) == 3
+        assert events[-1][1]["show_profile_link"] is False  # 해당 대화방의 최초 응답이 아님
+
+    async def test_profile_goes_to_prompt_without_name(self):
+        await HealthProfile.create(user=self.user, is_smoker=False, drinks_per_week=2)
+        fake = self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        content = fake.calls[0]["messages"][-1]["content"]
+        assert '"age_group": "60대"' in content and '"drinks_per_week": 2' in content
+        assert "홍길동" not in content and "1958" not in content
+        assert events[-1][1]["show_profile_link"] is False
+
+    async def test_other_users_session_is_404(self):
+        other = await User.create(kakao_id="chat-2", nickname="다른회원")
+        session = await ChatSession.create(user=other)
+        response = await self.ask("가상정은 언제 먹어요?", session_id=session.id)
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json()["code"] == "NOT_FOUND"
+
+    async def test_answer_in_progress_is_409(self):
+        await ChatMessage.create(
+            session=self.session, role=ChatRole.ASSISTANT, content="", status=ChatMessageStatus.STREAMING
+        )
+        response = await self.ask("가상정은 언제 먹어요?")
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert response.json()["code"] == "ANSWER_IN_PROGRESS"
+
+    async def test_stale_streaming_becomes_failed(self):
+        stale = await ChatMessage.create(
+            session=self.session, role=ChatRole.ASSISTANT, content="", status=ChatMessageStatus.STREAMING
+        )
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=chat_service.ANSWER_LOCK_SECONDS + 1)
+        await ChatMessage.filter(id=stale.id).update(created_at=old)
+        self.use_llm(stream_response(["답"]))
+        response = await self.ask("가상정은 언제 먹어요?")
+        assert response.status_code == status.HTTP_200_OK
+        assert (await ChatMessage.get(id=stale.id)).status == ChatMessageStatus.FAILED
+
+    async def test_empty_question_is_422(self):
+        response = await self.ask("")
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    async def test_disconnect_closes_llm_and_marks_failed(self):
+        # 회원 연결 종료: 첫 `delta` 이후 중단 → `Claude` 스트림 종료, 답변 `failed`, 사용량 제외
+        fake = self.use_llm(stream_response(["가상정은 ", "식후에 ", "드세요."]))
+        llm = app.dependency_overrides[get_chat_llm]()
+        turn = await chat_service.start_message(
+            self.session.id, self.user, "가상정은 언제 먹어요?", is_recommended_question=False
+        )
+        async with aclosing(chat_service.stream_answer(turn, self.user, llm)) as events:
+            async for event, _ in events:
+                if event == "delta":
+                    break
+        assert fake.streams[0].closed is True
+        assert (await ChatMessage.get(id=turn.answer_id)).status == ChatMessageStatus.FAILED
+        assert (await ChatMessage.get(id=turn.user_message_id)).counts_toward_quota is False
