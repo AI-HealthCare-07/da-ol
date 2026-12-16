@@ -29,6 +29,8 @@ from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
+from app.services.daily_routine import dose_datetime, routine_day
+from app.services.daily_routine_service import load_routines, routine_today
 from app.services.prescription_query import (
     ConditionParts,
     display_drug_name,
@@ -70,7 +72,7 @@ class IntakeDateOutOfRangeError(Exception):
 async def get_daily_intakes(
     conn: BaseDBAsyncClient,
     user_id: int,
-    log_date: date,
+    log_date: date | None,
     *,
     now: datetime | None = None,
 ) -> DailyIntakes:
@@ -84,9 +86,12 @@ async def get_daily_intakes(
     6. day_summary(get_day_summary()), flower(그날 daily_flowers 행이 있는지)
 
     커밋하지 않습니다. 2번 때문에 조회 API지만 부른 API가 커밋합니다.
+    오늘은 회원 일과의 날짜 경계로 정합니다(routine_today(), 명세 4-10). log_date가 None이면 오늘.
     now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
     """
-    today = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE).date()
+    routines = await load_routines(conn, user_id)
+    today = routine_day(routines, now or datetime.now(tz=config.TIMEZONE))
+    log_date = log_date or today
     if not today - timedelta(days=VIEW_DAYS - 1) <= log_date <= today:
         raise IntakeDateOutOfRangeError(log_date)
 
@@ -102,7 +107,8 @@ async def get_daily_intakes(
         .using_db(conn)
         .prefetch_related("prescription_item__drug", "dose_condition")
     )
-    logs.sort(key=lambda log: (log.scheduled_time, log.prescription_item_id, log.id))  # type: ignore[attr-defined]
+    # 실제 복용 일시 순: 같은 하루의 00:10 회차는 그날 마지막 칸(명세 4-10)
+    logs.sort(key=lambda log: (dose_datetime(routines, log_date, log.scheduled_time), log.prescription_item_id, log.id))  # type: ignore[attr-defined]
     slots = [
         IntakeSlot(scheduled_time=at.strftime("%H:%M"), items=[_intake_item(log) for log in group])
         for at, group in groupby(logs, key=lambda log: log.scheduled_time)
@@ -279,7 +285,7 @@ async def update_intake(
     now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
     """
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now_kst.date()
+    today = await routine_today(conn, user_id, now_kst)  # 회원 일과의 날짜 경계 기준(명세 4-10)
 
     # 1. 같은 회원의 체크를 한 줄로 세움. 잠그지 않으면 동시에 온 두 요청이 서로를 pending으로 보고 꽃을 안 피움
     await User.filter(id=user_id).using_db(conn).select_for_update().get()
