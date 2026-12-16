@@ -4,6 +4,7 @@
 - 재시도: 429·5xx·연결 오류는 SDK 내장 재시도(LLM_SDK_MAX_RETRIES)가 맡고, 형식 오류 재요청은 부르는 쪽이 맡습니다.
 - temperature는 보내지 않습니다. Haiku 5.5는 기본값이 아닌 temperature에 400을 냅니다(NFR-017과의 차이는 D7에 기록).
 - 호출마다 llm_call_logs에 메타 정보만 남깁니다(본문 저장 금지). 에러 종류는 앱 로그에 종류 이름만 남깁니다.
+- `stream()`: 챗봇 답변(7-6 `delta`)용. 텍스트 청크를 순차 반환하고, 호출부 중단 시 `Claude` 스트림도 종료됩니다.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import Any
 
@@ -88,6 +90,64 @@ class LlmClient:
             text = _text_of(response)
             success = True
             return text
+        except LlmCallFailed as e:
+            logger.warning("llm call failed: purpose=%s kind=%s %s", purpose.value, e.kind, e.detail)
+            raise
+        finally:
+            await self._save_log(
+                purpose=purpose,
+                prompt_version_id=prompt_version_id,
+                user_id=user_id,
+                response=response,
+                latency_ms=int((time.monotonic() - started) * 1000),
+                success=success,
+            )
+
+    async def stream(
+        self,
+        *,
+        purpose: LlmPurpose,
+        prompt: PromptRef,
+        messages: list[dict[str, str]],
+        user_id: int | None,
+        max_tokens: int,
+        effort: str = "low",
+    ) -> AsyncIterator[str]:
+        """답변 텍스트 청크를 순차 반환합니다(챗봇 7-6 `delta`).
+
+        - `messages`는 최근 대화 및 현재 질문(`{"role", "content"}` 목록)을 전달합니다. 질문은 `mask_text()` 적용 값을 전달합니다.
+        - 호출부는 `contextlib.aclosing()`으로 감싸 사용합니다. 중간 중단(회원 연결 종료) 시 `Claude` 스트림도 종료하여 생성을 중단합니다.
+        - 청크 송출 이후라도 `refusal`·길이 초과·빈 응답이면 `LlmCallFailed`를 발생시킵니다.
+        - 완료·실패·중단 모두 `llm_call_logs`에 `1`건 기록합니다. 중단 시 최종 응답이 없으므로 토큰 수는 `0`으로 기록됩니다.
+        """
+        try:
+            prompt_version_id = await get_prompt_version_id(prompt)
+        except PromptNotRegistered:
+            logger.warning("llm call failed: purpose=%s kind=prompt", purpose.value)
+            raise LlmCallFailed("prompt") from None
+        await self._warn_model_mismatch(prompt_version_id)
+
+        response = None
+        success = False
+        started = time.monotonic()
+        try:
+            async with self._limit:
+                started = time.monotonic()  # latency_ms: API 호출 시간만 적용(동시 호출 대기 제외)
+                try:
+                    async with self._api.messages.stream(
+                        model=self.model,
+                        max_tokens=max_tokens,
+                        system=load_prompt_text(prompt),
+                        messages=messages,
+                        output_config={"effort": effort},
+                    ) as stream:
+                        async for text in stream.text_stream:
+                            yield text
+                        response = await stream.get_final_message()
+                except anthropic.APIError as e:
+                    raise LlmCallFailed("api", _api_error_detail(e)) from None
+            _text_of(response)  # 거절·길이 초과·빈 답변 검사
+            success = True
         except LlmCallFailed as e:
             logger.warning("llm call failed: purpose=%s kind=%s %s", purpose.value, e.kind, e.detail)
             raise

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from contextlib import aclosing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,12 +14,12 @@ from tortoise.contrib.test import TestCase
 from app.core import config
 from app.core.llm import client as client_mod
 from app.core.llm.client import LlmCallFailed, LlmClient, build_llm_client, get_llm_client
-from app.core.llm.prompts import PARSE_DOCUMENT_V1, load_prompt_text, register_prompts, reset_prompt_cache
+from app.core.llm.prompts import CHAT_V1, PARSE_DOCUMENT_V1, load_prompt_text, register_prompts, reset_prompt_cache
 from app.models.enums import LlmPurpose, PromptKind
 from app.models.guides import PromptVersion
 from app.models.llm_logs import LlmCallLog
 from app.models.users import User
-from app.tests.core.fakes import FakeAnthropic, text_response, thinking_only_response
+from app.tests.core.fakes import FakeAnthropic, stream_response, text_response, thinking_only_response
 
 MODEL = "claude-haiku-5-5"
 SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"], "additionalProperties": False}
@@ -171,6 +172,76 @@ class TestLlmClient(TestCase):
             await self.call(c)
         assert any("model" in line for line in logs.output)
 
+    async def collect(self, c: LlmClient, **kw) -> list[str]:
+        args = dict(
+            purpose=LlmPurpose.CHAT,
+            prompt=CHAT_V1,
+            messages=[{"role": "user", "content": SECRET_LINE}],
+            user_id=self.user.id,
+            max_tokens=1000,
+        )
+        args.update(kw)
+        return [text async for text in c.stream(**args)]
+
+    async def test_stream_yields_chunks_and_logs(self):
+        c, fake = self.client([stream_response(["가상정은 ", "식후에 드세요."], output_tokens=12)])
+        assert await self.collect(c) == ["가상정은 ", "식후에 드세요."]
+        log = await LlmCallLog.get()
+        assert (log.success, log.purpose, log.output_tokens) == (True, LlmPurpose.CHAT, 12)
+        assert log.prompt_version_id == (await PromptVersion.get(kind=PromptKind.CHAT, version="v1")).id
+        assert fake.streams[0].closed is True
+
+    async def test_stream_request_shape(self):
+        messages = [{"role": "user", "content": "이전 질문"}, {"role": "assistant", "content": "이전 답"}]
+        messages.append({"role": "user", "content": SECRET_LINE})
+        c, fake = self.client([stream_response(["답"])])
+        await self.collect(c, messages=messages)
+        req = fake.calls[0]
+        assert "temperature" not in req and "thinking" not in req
+        assert req["system"] == load_prompt_text(CHAT_V1)
+        assert req["messages"] == messages
+        assert req["output_config"] == {"effort": "low"}
+
+    async def test_stream_refusal_after_chunks_fails_and_logs(self):
+        # 조각 전송 이후 `refusal` 발생 시에도 실패 처리(호출부에서 `error` 이벤트 송출)
+        c, _ = self.client([stream_response(["가상정은 "], stop_reason="refusal")])
+        got = []
+        with pytest.raises(LlmCallFailed) as e:
+            async for text in c.stream(
+                purpose=LlmPurpose.CHAT, prompt=CHAT_V1, messages=[], user_id=self.user.id, max_tokens=1000
+            ):
+                got.append(text)
+        assert got == ["가상정은 "]
+        assert e.value.kind == "refusal"
+        assert (await LlmCallLog.get()).success is False
+
+    async def test_stream_empty_fails(self):
+        c, _ = self.client([stream_response([])])
+        with pytest.raises(LlmCallFailed) as e:
+            await self.collect(c)
+        assert e.value.kind == "empty"
+
+    async def test_stream_api_error_fails_with_zero_tokens(self):
+        err = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
+        c, _ = self.client([err])
+        with pytest.raises(LlmCallFailed) as e:
+            await self.collect(c)
+        assert e.value.kind == "api"
+        log = await LlmCallLog.get()
+        assert (log.success, log.input_tokens, log.output_tokens) == (False, 0, 0)
+
+    async def test_stream_close_midway_closes_claude_stream(self):
+        # 회원 연결 종료: 첫 청크 이후 중단 시 `Claude` 스트림 종료, 실패 기록 1건
+        c, fake = self.client([stream_response(["가상정은 ", "식후에 ", "드세요."])])
+        async with aclosing(
+            c.stream(purpose=LlmPurpose.CHAT, prompt=CHAT_V1, messages=[], user_id=self.user.id, max_tokens=1000)
+        ) as chunks:
+            async for _ in chunks:
+                break
+        assert fake.streams[0].closed is True
+        log = await LlmCallLog.get()
+        assert (log.success, log.output_tokens) == (False, 0)
+
 
 def test_build_without_key_raises(monkeypatch):
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
@@ -202,3 +273,7 @@ def test_get_llm_client_returns_same_client(monkeypatch):
 
 def test_prompt_dir_has_parse_document_v1():
     assert (Path(client_mod.__file__).parent / "prompts" / "parse_document_v1.md").exists()
+
+
+def test_prompt_dir_has_chat_v1():
+    assert (Path(client_mod.__file__).parent / "prompts" / "chat_v1.md").exists()
