@@ -983,9 +983,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   ```
 - 처리 순서:
   1. 그날 회원의 `intake_logs` 중 `is_as_needed = false`인 기록의 상태를 읽습니다.
-  2. 기록이 0건이거나 하나라도 `taken`이 아니면 그날 `daily_flowers` 행을 지우고 `bloomed: false`, `just_bloomed: false`.
-  3. 모두 `taken`이면 행이 없을 때만 만들고 `bloomed: true`. 새로 만들었을 때만 `just_bloomed: true`.
-  4. 커밋하지 않습니다. 부른 쪽이 함께 커밋합니다.
+  2. 쉼표(`is_rest_day = true`)가 이미 적용된 날이면 행을 지우거나 덮어쓰지 않고 그대로 두고 `bloomed: false`, `just_bloomed: false`입니다. 그 외(`is_rest_day = false` 또는 행 없음)는 기록이 0건이거나 하나라도 `taken`이 아니면 그날 `daily_flowers` 행을 지우고 `bloomed: false`, `just_bloomed: false`입니다.
 - 비고:
   - 부르는 쪽이 다른 행보다 먼저 회원 행을 잠근 뒤 부릅니다(`PATCH /intakes`·`create_prescription()`·`recalculate_schedule()` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하고, 잠금 순서 차이로 인한 교착을 막기 위함입니다.
   - 함수는 `app/services/intake_service.py`, `FlowerJudged`는 `app/dtos/intake.py`에 둡니다.
@@ -3005,16 +3003,16 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 <!-- 채민 START -->
 
-담당: 채민(날짜 칸·순응도, REQ-MED-006 / 지난달 화단 넘겨 보기, REQ-MED-020 3차) · 재경(연속 기록 칸 추가 예정, REQ-MED-018·019) · 관련 화면: A-3 · 관련 테이블: `intake_logs`, `daily_flowers`
+담당: 채민(날짜 칸·순응도, REQ-MED-006 / 지난달 화단 넘겨 보기, REQ-MED-020 3차) · 재경(연속 기록 칸 추가, REQ-MED-018·019 / 쉼표, REQ-MED-024 3차) · 관련 화면: A-3 · 관련 테이블: `intake_logs`, `daily_flowers`, `users`
 
 > 12/11 채민 제안, 재경 동의(#249 리뷰). 순응도를 보여 줄 복약 통계(MED-021)가 12/9 회의에서 3차로 내려가, 화단 위쪽에 7일·30일 순응도를 함께 보여 줍니다. 연속 기록(`streak`)·포인트(`point_balance`)는 각 담당이 이 응답에 칸을 더합니다.
 
 ### [GET] /api/v1/gardens/me
-- 설명: 이번 달(또는 `month`로 고른 지난달) 화단의 날짜 칸(꽃·빈 흙·빈 칸)과 어제까지 최근 7일·30일 복약 순응도를 돌려줍니다.
+- 설명: 이번 달(또는 `month`로 고른 지난달) 화단의 날짜 칸(꽃·빈 흙·빈 칸·쉼표)과 연속 기록, 어제까지 최근 7일·30일 복약 순응도를 돌려줍니다.
 - 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
-- 관련 요구사항: REQ-MED-006, REQ-MED-019, REQ-MED-020(3차)
+- 관련 요구사항: REQ-MED-006, REQ-MED-018, REQ-MED-019, REQ-MED-020(3차), REQ-MED-024(3차)
 - 관련 화면: A-3 내 화단(화단 앨범)
-- 관련 테이블: `intake_logs`(읽기), `daily_flowers`(읽기)
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`(읽기), `garden_profiles`(읽기, `longest_streak`, `rest_token_week`)
 - Query: `month` (선택, `YYYY-MM`) — 볼 달. 생략하면 이번 달(KST). 가입한 달(`users.created_at`의 KST 달) ~ 이번 달만 됩니다(화단 앨범, REQ-MED-020 3차)
 - Request Body: 없음
 - Response Body (200):
@@ -3025,9 +3023,12 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "today": "2026-12-11",
     "prev_month": "2026-11",
     "next_month": null,
+    "streak": 5,
+    "rest_tokens_left": 1,
     "days": [
       { "date": "2026-12-01", "state": "flower" },
       { "date": "2026-12-03", "state": "soil" },
+      { "date": "2026-12-07", "state": "rest" },
       { "date": "2026-12-11", "state": "empty" }
     ],
     "adherence": {
@@ -3038,13 +3039,16 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
   - `month`: 보고 있는 달. `today`: 보는 달과 상관없이 오늘(KST).
   - `prev_month`·`next_month`: 넘겨 볼 수 있는 앞·뒤 달. 가입한 달이면 `prev_month`, 이번 달이면 `next_month`가 `null` → 화면은 그 화살표를 끕니다.
-  - `days`: 보는 달 1일 ~ 말일 전부. 달력 앞뒤 빈칸(요일 맞추기)은 화면이 그립니다. 지난달은 모든 날이 지난날이라 `flower`·`soil`·`empty`(예정 없던 날)만 나옵니다.
+  - `streak` (2차, REQ-MED-018, 담당: 재경): 어제(또는 오늘 이미 다 먹었으면 오늘 포함)까지 이어진 연속 복용 완료 일수(오늘·어제는 `routine_today()` 기준, 4-10). 기록이 없으면 `0`. 복용 예정이 없는 날(필요시 약만 있는 날 포함)과 쉼표(`is_rest_day = true`)를 사용한 날은 연속을 끊지 않고 건너뛰어 계산합니다(1일로 세지 않음).
+  - `rest_tokens_left` [3차] (REQ-MED-024, 담당: 재경): 이번 주(일요일~토요일, `routine_today()` 기준, 4-10) 남은 쉼표 개수(`0` 또는 `1`, 주 1회 제공). 3차 구현 전 응답에는 이 칸이 포함되지 않습니다.
+  - `days`: 보는 달 1일 ~ 말일 전부. 달력 앞뒤 빈칸(요일 맞추기)은 화면이 그립니다. 지난달은 모든 날이 지난날이라 `flower`·`soil`·`rest`·`empty`(예정 없던 날)만 나옵니다.
   - `state`
 
     | 조건 | state |
     | --- | --- |
-    | 그날 `daily_flowers` 행이 있음 | `flower` |
-    | 오늘보다 앞선 날, 꽃 없음, 그날 필요시 약이 아닌 기록이 1건 이상 | `soil` (빈 흙) |
+    | 그날 `daily_flowers` 행이 있고 `is_rest_day = false` | `flower` |
+    | 그날 `daily_flowers` 행이 있고 `is_rest_day = true` [3차] | `rest` (쉼표) |
+    | 오늘보다 앞선 날, 꽃·쉼표 없음, 그날 필요시 약이 아닌 기록이 1건 이상 | `soil` (빈 흙) |
     | 그 밖: 기록 없는 날, 오늘(아직 안 끝남), 미래 | `empty` (빈 칸) |
   - `adherence`: 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100. 보는 달과 상관없이 늘 어제까지 7일·30일입니다(화단 위쪽 고정).
     - 기간: 어제까지 7일(오늘−7 ~ 오늘−1), 30일(오늘−30 ~ 오늘−1). 오늘은 아직 안 끝나서 뺍니다.
@@ -3055,6 +3059,46 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 조회만 합니다. 지난날 `pending`은 안 먹은 것으로 세지만 `missed`로 바꾸지 않습니다(바꾸는 것은 4장 `GET /intakes`).
   - 쿼리: 날짜별 집계 한 번(보는 달 1일 ~ 어제 또는 말일, 그리고 어제까지 30일 — 먼 달을 봐도 그 사이 달은 읽지 않음) + 보는 달 꽃 조회 한 번. 조회만 해서 트랜잭션 없이 읽습니다. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
   - 화면 문구는 숫자와 "기록이 없어요"만 씁니다. 복용을 다그치거나 권하는 문장은 넣지 않습니다.
+  - `is_rest_day = false` 필터링이 필요한 곳 (쉼표 날이 꽃으로 집계되지 않도록 각 담당 반영):
+    - 5장 `GET /home`의 `week[].bloomed` · `flower.bloomed`, 4장 `GET /intakes` · `PATCH /intakes`의 `flower` (민정·설아)
+    - 7-D 통계: 한 달 '피운 꽃 N송이', 1년 잔디 `flower`, 그달 최장 연속 기록 (채민)
+    - MED-022 포인트 지급·회수 판정 (설아)
+
+### [POST] /api/v1/gardens/me/rest-day [3차]
+- 설명: 놓친 날(빈 흙)에 주간 쉼표 토큰(주 1회, 일요일~토요일 기준)을 사용해 연속 기록(`streak`)이 끊기지 않도록 보호합니다(REQ-MED-024).
+- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
+- 관련 요구사항: REQ-MED-024(3차), REQ-MED-018
+- 관련 화면: A-3 내 화단(빈 흙 날짜 선택 → 쉼표 사용)
+- 관련 테이블: `users`(잠금), `garden_profiles`, `daily_flowers`, `intake_logs`(읽기)
+- Request Body:
+  ```json
+  {
+    "date": "2026-12-03"
+  }
+  ```
+- Response Body (200):
+  ```json
+  {
+    "date": "2026-12-03",
+    "state": "rest",
+    "streak": 5,
+    "rest_tokens_left": 0
+  }
+  ```
+- 에러:
+  - `VALIDATION_ERROR` (422): 오늘 또는 미래 날짜, 복용 예정 기록이 없던 날, 복약 체크 수정 가능 기간(`오늘−3일` ~ `어제`)을 벗어난 날짜(`fields.date`)
+  - `REST_DAY_NOT_ALLOWED` (409): 이미 꽃이 피었거나 쉼표를 사용한 날일 때 → 화면 문구 `"이미 꽃이 피었거나 쉼표를 사용한 날이에요"`
+  - `REST_TOKEN_USED` (409): 이번 주(일요일~토요일) 쉼표를 이미 사용했을 때 → 화면 문구 `"이번 주 쉼표를 이미 사용했어요"`
+- 처리 순서 (한 트랜잭션, 이 API가 커밋):
+  1. `users` 회원 행을 먼저 잠급니다(`select_for_update`) — 체크·취소와 동일하게 동시 두 번 클릭 시 주간 쉼표가 중복 차감되지 않도록 합니다.
+  2. 요청한 `date`가 `오늘−3일` ~ `어제`(`routine_today()` 기준, 4-10) 범위이고, 해당 날짜에 필요시 약이 아닌 복용 기록이 1건 이상 있는지 검증합니다.
+  3. 해당 날짜에 이미 `daily_flowers` 행(꽃 또는 쉼표)이 있으면 `409 REST_DAY_NOT_ALLOWED`를 반환합니다.
+  4. `garden_profiles.rest_token_week`가 이번 주(일요일 시작 주, `routine_today()` 기준, 4-10)와 같으면 `409 REST_TOKEN_USED`를 반환합니다.
+  5. 회원의 `garden_profiles` 행이 없으면 만들고, `daily_flowers`에 `is_rest_day = true` 행을 생성하고, `garden_profiles.rest_token_week`를 이번 주로 갱신한 뒤 재계산된 `streak`와 `rest_tokens_left: 0`을 반환합니다.
+- 비고:
+  - `#280`에서 홈 요일 줄과 1년 잔디 주 시작일이 일요일(일~토)로 맞춰짐에 따라, 쉼표 주간 초기화 기준도 동일하게 **일요일 시작 주(일~토)**를 사용합니다.
+  - 쉼표(`is_rest_day = true`)로 보호된 날은 연속 기록(`streak`)만 이어 주고, 꽃 개수(`bloomed`)나 포인트(MED-022)는 올라가지 않습니다.
+  - 쉼표가 이미 적용된 날(`is_rest_day = true`)에 회원이 뒤늦게 약을 복용 완료 체크하더라도 `[내부] judge_flower()`는 쉼표 행을 지우거나 덮어쓰지 않고 그대로 유지합니다.
 
 <!-- 채민 END -->
 
@@ -3659,3 +3703,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 민정 | #294 리뷰 반영: 4-10 하루 경계를 기상 → 취침과 다음 기상 사이 가운데(기본 03:00)로, 같은 약 회차 비교는 경계부터 잰 분, 사용량 상한은 KST 0시 그대로(`kst_day_start()`), `routine_today()` 설명. 미리 보기·`PUT` 3번 새 주말 행도 `use_calculated`로 고름, `PUT` 6번 새 조정 경고 질문 추가·약 단위 해결 조건. 4-11 `total_days`는 바뀔 때만 검사, 처방 수정은 `is_outdated`를 켜지 않음. 4-9 34·35 ✅ (설아·채민·재경 리뷰) |
 | 2026-12-15 | 민정 | 1-3 SSE 표 `sources` 행을 7-6과 같게 맞춤: 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`), 가이드 쪽 설명인 "(7-1 비고)"는 뺌 (#290 리뷰 "다음 PR" 3번) |
 | 2026-12-15 | 유정 | 복약 가이드 프롬프트를 `guide_medication_v2`로 올림(6장 `verify_guide()` 비고·7-7 비고의 버전 이름): 원문의 중지·금지 지시를 반대로 쓰지 않기, "드시면 안 돼요"·"드시지 마세요" 쓰지 않기, 약 종류 이름도 쓰지 않기(#263 리뷰) |
+| 2026-12-16 | 재경 | 7-A `GET /gardens/me`에 `streak`(2차)·`rest_tokens_left`·`rest` 상태(3차) 추가 및 `[POST] /api/v1/gardens/me/rest-day`(REQ-MED-024 쉼표, 일요일~토요일 주, 3차) 명세 작성, 4장 `judge_flower()` 쉼표 유지 규칙 반영(#291) |
