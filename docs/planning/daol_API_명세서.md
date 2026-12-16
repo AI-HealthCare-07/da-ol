@@ -1173,7 +1173,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - `before_time`: 지금 쓰는 시각(조정값이 있으면 조정값), `after_time`: 새 일과로 계산한 시각(`needs_check`면 `null`). 계산값(`calculated_time`)은 이 API에서만 보여 줍니다(12/15 설아).
   - `adjusted_time`이 있는 회차는 "직접 조정한 시각 20:00 / 새 계산 19:30"을 나란히 보여 주고 회원이 고르게 합니다(REQ-MED-011). 새 계산을 고른 회차의 `schedule_id`를 `PUT`의 `use_calculated`에 담습니다.
   - 주말 일과를 처음 입력하면 `weekend` 행이 아직 없어서 `schedule_id: null`, `day_type: "weekend"`이고, `before_time`은 지금 주말에 쓰는 평일 시각입니다. 평일 행에 조정값이 있으면 `adjusted_time`에 그 값(주말 행에 복사될 값)을 넣고, 같은 회차 평일 행의 `schedule_id`를 `use_calculated`에 담으면 주말 행도 새 계산값을 씁니다(#294 설아 리뷰).
-- 에러: `VALIDATION_ERROR`(422) → `PUT`과 같은 규칙, 칸 표시
+  - 주말 일과를 지우면(`weekend: null`) 없어질 `weekend` 행도 주말에 쓰게 될 평일 계산과 다르면 담습니다. `schedule_id`는 지워질 주말 행, `day_type: "weekend"`, `before_time`은 지금 주말에 쓰는 시각, `after_time`·`adjusted_time`은 주말에 쓰게 될 평일 값입니다.
+- 에러: `VALIDATION_ERROR`(422) → `PUT`과 같은 규칙(순서, 같은 시각), 칸 표시
 
 ### [PUT] /api/v1/users/me/daily-routines
 - 설명: 생활 일과를 저장하고, 복용 중인 모든 약의 시간표와 앞으로의 복용 기록을 서버가 다시 계산합니다. 보낸 내용으로 전체를 바꿉니다.
@@ -1207,15 +1208,16 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - Response Body (200): `GET /users/me/daily-routines`와 같은 형식에 `changed_count`(시각·상태가 바뀐 회차 수)를 더합니다.
 - 에러: `VALIDATION_ERROR`(422) → 칸 표시
   - 예: `{"routines.weekday.lunch_time": "점심은 아침보다 늦게 입력해 주세요"}`, `{"routines.weekday.sleep_time": "취침은 저녁보다 늦게 입력해 주세요"}`
+  - 같은 시각: 새 일과로 한 약의 두 회차가 같은 '쓰는 시각'이 되면(복용 기록이 겹침) 일과 종류마다 봅니다. 칸은 뒤 회차가 기대는 일과 칸(끼니면 그 끼니 `routines.weekday.dinner_time`, 취침 전이면 `sleep_time`, 그 밖에는 `routines.weekday`)이고, 사유는 `"이 시각이면 {약 이름} 복용 시각이 겹쳐요"`입니다.
 - 처리 순서(한 트랜잭션, 이 API가 커밋):
   1. 회원 행을 잠급니다(다른 시간표 함수와 같은 순서: 회원 → 약 → 기록).
   2. `daily_routines` upsert(`weekend: null`이면 그 행 삭제).
   3. 복용 중인 약(5-0 기준)마다 일과 종류별 `dose_schedules` 행을 다시 계산합니다. 주말 일과를 지웠으면 `weekend` 행을 지우고, 새로 생겼으면 평일 행의 `adjusted_time`·`adjust_warning`을 복사해 만듭니다(주말에도 쓰던 조정값 유지). 단 그 평일 행이 `use_calculated`에 있으면 복사하지 않습니다(#294 설아 리뷰).
-  4. `adjusted_time`은 그대로 두되 `use_calculated`에 있으면 `adjusted_time`·`adjust_warning`을 지웁니다. 남긴 조정값은 새 끼니 시각으로 경고를 다시 판정합니다(`PATCH /dose-schedules` 규칙).
+  4. `adjusted_time`은 그대로 두되 `use_calculated`에 있으면 `adjusted_time`·`adjust_warning`을 지웁니다. 남긴 조정값은 그 일과 종류의 새 끼니 시각과 앞뒤 회차로 경고를 다시 판정합니다(`PATCH /dose-schedules` 규칙). 새 일과로 확인 필요(`needs_check`)가 된 회차는 경고를 비웁니다.
   5. 앞으로의 복용 기록: 지금 이후 `pending`만 지우고 새 시간표(4-10 '쓰는 시각')로 다시 만듭니다. `taken`·`missed`와 지난 기록은 그대로입니다. 오늘 회차는 `recalculate_schedule()`과 같이 옛 시각이 아직 안 지났으면 오늘부터, 지났으면 내일부터입니다.
   6. 진료 준비 질문(약 단위):
      - 새로 `meal_skipped`가 된 약은 `add_auto_question(reason=routine_conflict)`. 그 약의 모든 회차에서 `meal_skipped`가 없어지면 `resolve_questions_for_item(reasons=[routine_conflict])`.
-     - 4번에서 조정 경고가 새로 생긴 약은 `add_auto_question(reason=time_adjusted, context_detail=조정 시각)`(`PATCH /dose-schedules`와 같음, #294 설아 리뷰). 그 약의 모든 회차에서 조정 경고가 없어지면 `resolve_questions_for_item(reasons=[time_adjusted])`(#294 재경 리뷰).
+     - 4번에서 조정 경고가 새로 생긴 약(전에 경고가 없던 회차에 경고가 생김, 이미 경고가 있던 회차는 질문을 다시 만들지 않음)은 `add_auto_question(reason=time_adjusted, context_detail=조정 시각)`(`PATCH /dose-schedules`와 같음, #294 설아 리뷰). 그 약의 모든 회차에서 조정 경고가 없어지면 `resolve_questions_for_item(reasons=[time_adjusted])`(#294 재경 리뷰).
   7. 오늘 기록이 바뀌었으면 `judge_flower()`로 오늘 꽃을 다시 판정합니다.
 - 비고:
   - 처방이 없으면 일과만 저장합니다.
@@ -1257,6 +1259,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 - 비고:
   - 바꾸는 화면에 "복용 시간을 자주 바꾸기 전에 약사와 상의하세요"를 늘 보여 줍니다(12/7 약사 확인).
   - 경고 기준(12/15 설아 제안, 유정 동의): `interval_hours`(n시간 간격)가 아직 없어 '처방보다 간격이 짧음'은 판단하지 않습니다. 같은 약 회차끼리 시각이 같아지면 422, 순서가 뒤바뀌면 `order_changed` 경고입니다. 간격 조건이 생기면 그때 더합니다.
+  - 경고 판정 세부(`adjust_warning()`, `PUT /users/me/daily-routines`도 같은 함수): 끼니 시각·앞뒤 회차와 모두 경계부터 잰 분으로 비교합니다(저녁 식후를 00:10으로 옮겨도 '식사 전'이 아님). 식후는 식사 시각보다 이르면, 식전은 식사 시각과 같거나 늦으면 경고입니다. 앞뒤 회차는 같은 일과 종류에서 시각이 있는 가장 가까운 회차입니다. 끼니 경고와 `order_changed`가 같이 해당하면 끼니 경고를 남기고, 먹지 않는 끼니는 끼니 경고를 보지 않습니다.
   - 경고가 있으면 `adjust_warning`에 남기고 `add_auto_question(reason=time_adjusted, context_detail="08:00")`을 부릅니다(약국). 조정을 지우거나 경고가 없어지면 그 약의 다른 회차에도 경고가 없을 때 `resolve_questions_for_item(reasons=[time_adjusted])`.
   - 놓친 회차 때문에 종료일을 늘리지 않습니다(12/7 결정).
   - `recalculate_schedule()`과 같이 회원 → 약 행을 잠근 뒤, 지금 이후 `pending`의 `scheduled_time`만 새 시각으로 다시 만듭니다.
@@ -3590,3 +3593,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 민정 | #294 리뷰 반영: 4-10 하루 경계를 기상 → 취침과 다음 기상 사이 가운데(기본 03:00)로, 같은 약 회차 비교는 경계부터 잰 분, 사용량 상한은 KST 0시 그대로(`kst_day_start()`), `routine_today()` 설명. 미리 보기·`PUT` 3번 새 주말 행도 `use_calculated`로 고름, `PUT` 6번 새 조정 경고 질문 추가·약 단위 해결 조건. 4-11 `total_days`는 바뀔 때만 검사, 처방 수정은 `is_outdated`를 켜지 않음. 4-9 34·35 ✅ (설아·채민·재경 리뷰) |
 | 2026-12-15 | 민정 | 1-3 SSE 표 `sources` 행을 7-6과 같게 맞춤: 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`), 가이드 쪽 설명인 "(7-1 비고)"는 뺌 (#290 리뷰 "다음 PR" 3번) |
 | 2026-12-15 | 유정 | 복약 가이드 프롬프트를 `guide_medication_v2`로 올림(6장 `verify_guide()` 비고·7-7 비고의 버전 이름): 원문의 중지·금지 지시를 반대로 쓰지 않기, "드시면 안 돼요"·"드시지 마세요" 쓰지 않기, 약 종류 이름도 쓰지 않기(#263 리뷰) |
+| 2026-12-16 | 민정 | 4-10 구현하며 정한 것: 미리 보기에 주말 일과를 지울 때 없어질 `weekend` 행, `PUT` 같은 시각 422의 칸·사유, 남긴 조정값 경고 다시 판정(확인 필요 회차는 비움, '새로 생긴 경고' = 전에 없던 회차), `PATCH /dose-schedules` 경고 판정 세부(경계부터 잰 분, 끼니 경고 먼저) |
