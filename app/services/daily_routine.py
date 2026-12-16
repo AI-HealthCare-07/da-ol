@@ -1,14 +1,18 @@
 """생활 일과 계산 (REQ-USER-013, 명세 4-10). DB를 쓰지 않는 순수 함수만 둡니다."""
 
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
+
+from app.core import config
 
 __all__ = [
     "DEFAULT_ROUTINE",
     "Routine",
     "Routines",
     "day_boundary",
+    "dose_datetime",
     "minutes_from_boundary",
+    "routine_day",
     "routine_for",
     "validate_routine",
 ]
@@ -62,12 +66,17 @@ def day_boundary(routine: Routine) -> time:
 
     취침이 기상보다 이른 시계 시각이면(자정 넘김) 취침에 24시간을, 다음 기상에는 늘 24시간을 더합니다.
     """
+    middle = _boundary_minutes(routine) % DAY_MINUTES
+    return time(middle // 60, middle % 60)
+
+
+def _boundary_minutes(routine: Routine) -> int:
+    """경계를 그날 0시부터 잰 분. 자정 뒤면 1440 이상(기본 일과 27:00 = 1620)."""
     wake = _minutes(routine.wake)
     bedtime = _minutes(routine.bedtime)
     if bedtime < wake:
         bedtime += DAY_MINUTES
-    middle = ((bedtime + wake + DAY_MINUTES) // 2) % DAY_MINUTES
-    return time(middle // 60, middle % 60)
+    return (bedtime + wake + DAY_MINUTES) // 2
 
 
 def minutes_from_boundary(at: time, boundary: time) -> int:
@@ -108,3 +117,32 @@ def validate_routine(routine: Routine, prefix: str) -> dict[str, str]:
             continue
         previous = (offset, label)
     return errors
+
+
+def _day_start(routines: Routines, day: date) -> datetime:
+    """`day` 하루가 시작되는 일시 = 전날 일과의 경계. 경계는 대개 자정 뒤지만, 일찍 자는 일과는 자정 전일 수 있음."""
+    previous = day - timedelta(days=1)
+    return datetime.combine(previous, time(0, 0), tzinfo=config.TIMEZONE) + timedelta(
+        minutes=_boundary_minutes(routine_for(routines, previous))
+    )
+
+
+def routine_day(routines: Routines, now: datetime) -> date:
+    """지금이 어느 날(`log_date`)인지. 어제 일과의 경계 전이면 어제, 아니면 오늘(명세 [내부] routine_today()의 DB 없는 부분)."""
+    now = now.astimezone(config.TIMEZONE)
+    day = now.date() + timedelta(days=1)
+    while _day_start(routines, day) > now:
+        day -= timedelta(days=1)
+    return day
+
+
+def dose_datetime(routines: Routines, log_date: date, at: time) -> datetime:
+    """기록의 실제 복용 일시. `log_date`의 하루(시작 ~ 다음 날 시작) 안에 오는 `at` 시각입니다.
+
+    기본 일과에서는 '시각이 경계(03:00)보다 이르면 +1일'과 같습니다(명세 4-10).
+    """
+    start = _day_start(routines, log_date)
+    candidate = datetime.combine(start.date(), at, tzinfo=config.TIMEZONE)
+    if candidate < start:
+        candidate += timedelta(days=1)
+    return candidate

@@ -1,26 +1,37 @@
 """생활 일과 순수 계산 (명세 4-10): 날짜의 일과 고르기, 날짜 경계, 경계부터 잰 분, 일과 검사, 끼니 건너뛰기."""
 
-from datetime import date, time
+from datetime import date, datetime, time
 
+from app.core import config
 from app.dtos.prescription import DoseIn
 from app.services.daily_routine import (
     DEFAULT_ROUTINE,
     Routine,
     Routines,
     day_boundary,
+    dose_datetime,
     minutes_from_boundary,
+    routine_day,
     routine_for,
     validate_routine,
 )
-from app.services.prescription_service import calculate_schedule
+from app.services.prescription_service import build_intake_logs, calculate_schedule
 
 WEDNESDAY = date(2026, 12, 16)
 SATURDAY = date(2026, 12, 19)
 SUNDAY = date(2026, 12, 20)
+TUESDAY = date(2026, 12, 15)
+THURSDAY = date(2026, 12, 17)
+FRIDAY = date(2026, 12, 18)
 
 WEEKDAY = Routine(wake=time(6, 30), breakfast=None, lunch=time(12, 0), dinner=time(19, 0), bedtime=time(0, 30))
 WEEKEND = Routine(wake=time(8, 0), breakfast=time(9, 0), lunch=time(13, 0), dinner=time(19, 0), bedtime=time(23, 30))
 PREFIX = "routines.weekday"
+EARLY = Routine(wake=time(3, 0), breakfast=time(4, 0), lunch=time(10, 0), dinner=time(16, 0), bedtime=time(20, 0))
+
+
+def kst(day: date, hour: int, minute: int = 0) -> datetime:
+    return datetime.combine(day, time(hour, minute), tzinfo=config.TIMEZONE)
 
 
 # --- 일과 고르기: 토·일이면 weekend → weekday → 기본 일과 ---
@@ -160,3 +171,78 @@ def test_skipped_meal_dose_needs_check_and_other_doses_are_calculated() -> None:
         (time(12, 30), None),
         (time(19, 30), None),
     ]
+
+
+# --- 지금이 어느 날(log_date)인지: 어제 일과의 경계 전이면 어제 ---
+
+
+def test_before_default_boundary_is_yesterday() -> None:
+    assert routine_day(Routines(), kst(WEDNESDAY, 2, 59)) == TUESDAY
+    assert routine_day(Routines(), kst(WEDNESDAY, 3, 0)) == WEDNESDAY
+    assert routine_day(Routines(), kst(WEDNESDAY, 23, 59)) == WEDNESDAY
+
+
+def test_boundary_of_member_routine_decides_the_day() -> None:
+    routines = Routines(weekday=WEEKDAY)  # 경계 03:30
+
+    assert routine_day(routines, kst(WEDNESDAY, 3, 15)) == TUESDAY
+    assert routine_day(routines, kst(WEDNESDAY, 3, 30)) == WEDNESDAY
+
+
+def test_boundary_comes_from_yesterdays_routine() -> None:
+    # 평일 경계 03:30, 주말 경계 03:45. 토요일 새벽은 금요일(평일) 일과로, 일요일 새벽은 토요일(주말) 일과로 나눔
+    routines = Routines(weekday=WEEKDAY, weekend=WEEKEND)
+
+    assert routine_day(routines, kst(SATURDAY, 3, 40)) == SATURDAY
+    assert routine_day(routines, kst(SUNDAY, 3, 40)) == SATURDAY
+
+
+def test_boundary_before_midnight_starts_next_day_early() -> None:
+    # 취침 20:00·기상 03:00 → 경계 23:30. 23:45는 벌써 다음 날
+    assert day_boundary(EARLY) == time(23, 30)
+    assert routine_day(Routines(weekday=EARLY), kst(WEDNESDAY, 23, 45)) == THURSDAY
+    assert routine_day(Routines(weekday=EARLY), kst(WEDNESDAY, 23, 15)) == WEDNESDAY
+
+
+# --- 기록의 실제 복용 일시: 시각이 그날 경계보다 이르면 +1일 ---
+
+
+def test_dose_before_boundary_is_on_next_calendar_day() -> None:
+    assert dose_datetime(Routines(), WEDNESDAY, time(0, 10)) == kst(THURSDAY, 0, 10)
+    assert dose_datetime(Routines(), WEDNESDAY, time(8, 0)) == kst(WEDNESDAY, 8, 0)
+
+
+def test_early_before_meal_dose_stays_on_same_day() -> None:
+    # 기상 07:00·아침 07:20·식전 30분 → 06:50은 그날(경계 03:00 뒤) 회차 (#294 설아 리뷰)
+    assert dose_datetime(Routines(), WEDNESDAY, time(6, 50)) == kst(WEDNESDAY, 6, 50)
+
+
+def test_build_intake_logs_keeps_after_midnight_dose_of_today() -> None:
+    # 수요일 23:00에 만들면 저녁 식후 00:10 회차는 아직 안 지났으므로 수요일 기록으로 만듦
+    logs = build_intake_logs(
+        user_id=1,
+        prescription_item_id=1,
+        dose_text="1정",
+        start_date=WEDNESDAY,
+        total_days=1,
+        slots=[(1, time(8, 0)), (2, time(0, 10))],
+        now_kst=kst(WEDNESDAY, 23, 0),
+    )
+
+    assert [(log.log_date, log.scheduled_time) for log in logs] == [(WEDNESDAY, time(0, 10))]
+
+
+def test_build_intake_logs_uses_member_routine_boundary() -> None:
+    # 경계 03:30 일과: 목요일 03:10에 만들면 아직 수요일. 수요일 03:20 회차(경계 전 = 목 03:20)는 안 지남
+    logs = build_intake_logs(
+        user_id=1,
+        prescription_item_id=1,
+        dose_text="1정",
+        start_date=WEDNESDAY,
+        total_days=1,
+        slots=[(1, time(3, 20))],
+        now_kst=kst(THURSDAY, 3, 10),
+        routines=Routines(weekday=WEEKDAY),
+    )
+
+    assert [(log.log_date, log.scheduled_time) for log in logs] == [(WEDNESDAY, time(3, 20))]

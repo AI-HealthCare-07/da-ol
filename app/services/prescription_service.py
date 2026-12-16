@@ -47,7 +47,7 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
-from app.services.daily_routine import DEFAULT_ROUTINE, Routine
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
@@ -580,10 +580,11 @@ def build_intake_logs(
     now_kst: datetime,
     skip: set[tuple[int, date]] | None = None,
     skip_times: set[tuple[date, time]] | None = None,
+    routines: Routines | None = None,
 ) -> list[IntakeLog]:
     """시작일~종료일 매일 × 회차(condition_id, 시각)의 pending 기록을 만듭니다(저장은 부른 쪽).
 
-    지금 시각 이전 회차는 빼고, 같은 시각은 포함합니다. `skip`에 있는 (condition_id, 날짜)는 만들지 않습니다.
+    지금 시각 이전 회차는 빼고, 같은 시각은 포함합니다. 회차의 실제 일시는 일과 경계로 정합니다(경계 전 시각은 다음 날, 명세 4-10). `skip`에 있는 (condition_id, 날짜)는 만들지 않습니다.
     `skip_times`에 있는 (날짜, 시각)도 만들지 않습니다(다른 회차 기록이 그 시각을 이미 차지함, intake_logs unique).
     create_prescription()과 recalculate_schedule()이 같이 씁니다.
     """
@@ -591,7 +592,7 @@ def build_intake_logs(
     for day in range(total_days):
         log_date = start_date + timedelta(days=day)
         for condition_id, at in slots:
-            if datetime.combine(log_date, at, tzinfo=config.TIMEZONE) < now_kst:
+            if dose_datetime(routines or Routines(), log_date, at) < now_kst:
                 continue
             if skip and (condition_id, log_date) in skip:
                 continue
