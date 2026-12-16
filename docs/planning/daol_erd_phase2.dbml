@@ -12,7 +12,7 @@
 //   - 3차 테이블·칸·enum 값은 뺐음
 //       → push_subscriptions(NOTI-002), user_settings 알림 시점·웹 푸시·처방 종료 칸(NOTI-001·002·003),
 //         prescription_items.notify_enabled(NOTI-001), notifications.read_at(알림 센터 NOTI-004),
-//         daily_flowers.is_rest_day·garden_profiles.rest_token_week(쉼표 MED-024),
+//         daily_flowers.is_rest_day·users.rest_token_week(쉼표 MED-024),
 //         notification_type dose_reminder·prescription_end, notification_channel web_push·in_app
 //   - 헤더 색상: 파랑 #3B82F6 = 1차 테이블, 주황 #F97316 = 2차 테이블. 1차 테이블에 붙는 2차 칸·enum 값은 note 에 [2차]
 //   - 2차 마이그레이션은 이 파일 기준으로 추가 (이미 있는 0~5번 마이그레이션은 고치지 않음)

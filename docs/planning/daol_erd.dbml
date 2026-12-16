@@ -793,7 +793,7 @@ Table garden_profiles [headercolor: #F97316] {
   longest_streak int [not null, default: 0, note: '[2차] 최장 연속 기록 (MED-018, 통계 표시)']
   point_balance int [not null, default: 0, note: '[2차] 현재 포인트 (MED-022)']
   next_flower_type_id bigint [ref: >? flower_types.id, note: "[2차] '다음에 키울 꽃' (MED-023). NULL이면 기본 꽃"]
-  rest_token_week date [note: '[3차] 쉼표를 쓴 주의 월요일. 이번 주 월요일과 같으면 이미 사용 (MED-024)']
+  '[3차] 쉼표를 쓴 주의 일요일(일~토 주). 이번 주 일요일과 같으면 이미 사용 (MED-024)'
   updated_at timestamptz [not null, default: `now()`]
   Note: '회원당 1개. 화단 상단 표시값'
 }
