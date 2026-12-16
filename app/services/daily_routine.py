@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from app.core import config
+from app.models.enums import DayType
 
 __all__ = [
+    "DEFAULT_DAY",
     "DEFAULT_ROUTINE",
     "Routine",
     "Routines",
@@ -13,7 +15,9 @@ __all__ = [
     "dose_datetime",
     "minutes_from_boundary",
     "is_weekend",
+    "RoutineDay",
     "routine_day",
+    "routine_of_day",
     "routine_for",
     "validate_routine",
 ]
@@ -42,6 +46,23 @@ class Routines:
 
     weekday: Routine | None = None
     weekend: Routine | None = None
+
+
+@dataclass(frozen=True)
+class RoutineDay:
+    """그날 쓰는 일과와 시간표 행 종류."""
+
+    day_type: DayType
+    routine: Routine
+
+
+def routine_of_day(routines: Routines, day: date) -> RoutineDay:
+    """그날 일과(routine_for)와 읽을 시간표 행 종류. 주말이어도 주말 일과가 없으면 weekday 행(명세 4-10 '시간표 행')."""
+    day_type = DayType.WEEKEND if is_weekend(day) and routines.weekend is not None else DayType.WEEKDAY
+    return RoutineDay(day_type, routine_for(routines, day))
+
+
+DEFAULT_DAY = RoutineDay(DayType.WEEKDAY, DEFAULT_ROUTINE)  # 일과를 모를 때(1차와 같은 결과)
 
 
 DAY_MINUTES = 24 * 60

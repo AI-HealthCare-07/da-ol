@@ -38,6 +38,7 @@ from app.models.enums import (
 )
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
+from app.services.daily_routine import DEFAULT_DAY, RoutineDay
 from app.services.drowsiness_caution import drowsiness_label, find_drowsiness_lines
 from app.services.guide_service import is_guide_timed_out
 from app.services.medication_guide import split_side_effects
@@ -164,40 +165,49 @@ async def load_prescription(prescription_id: int) -> Prescription | None:
     )
 
 
-def dose_reason(condition: DoseCondition) -> str | None:
-    """회차 reason (명세 5-0). 처방 조회(5장)와 하루치 복용 기록(4장)이 같이 씁니다. condition.schedules를 미리 읽어 두세요.
+def dose_reason(condition: DoseCondition, today: RoutineDay = DEFAULT_DAY) -> str | None:
+    """회차 reason (명세 5-0·4-10). 처방 조회(5장)와 하루치 복용 기록(4장)이 같이 씁니다. condition.schedules를 미리 읽어 두세요.
 
     - 복용법(condition_type)을 모르면 timing_unknown, 식전·식후인데 끼니를 모르면 meal_unknown
+    - 식전·식후인데 그날 일과에서 그 끼니를 먹지 않으면 meal_skipped(2차). `needs_check`만 보고 짐작하지 않음
     - 조건은 다 아는데 시간표가 needs_check이거나 시간표 행이 없으면 timing_unknown(시각을 정하지 못함)
     - 필요시 회차는 시간표가 없어서 None
+    - `today`를 넘기지 않으면 기본 일과·weekday 행(1차와 같은 결과)
     """
     if condition.condition_type is None:
         return "timing_unknown"
     if condition.condition_type == DoseConditionType.AS_NEEDED:
         return None
-    if condition.condition_type in MEAL_CONDITIONS and condition.meal is None:
-        return "meal_unknown"
-    if dose_schedule_status(condition) == ScheduleStatus.NEEDS_CHECK:
+    if condition.condition_type in MEAL_CONDITIONS:
+        if condition.meal is None:
+            return "meal_unknown"
+        if today.routine.meal_time(condition.meal.value) is None:
+            return "meal_skipped"
+    if dose_schedule_status(condition, today.day_type) == ScheduleStatus.NEEDS_CHECK:
         return "timing_unknown"
     return None
 
 
-def weekday_schedule(condition: DoseCondition) -> DoseSchedule | None:
-    """1차는 day_type = weekday 한 행만 만듭니다(ERD)."""
-    return next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
+def schedule_for(condition: DoseCondition, day_type: DayType = DayType.WEEKDAY) -> DoseSchedule | None:
+    """그 일과 종류의 시간표 행. 없으면 weekday 행(주말 일과가 없으면 주말에도 weekday 행, 명세 4-10 '시간표 행')."""
+    rows = {s.day_type: s for s in condition.schedules}
+    return rows.get(day_type) or rows.get(DayType.WEEKDAY)
 
 
-def dose_schedule_status(condition: DoseCondition) -> ScheduleStatus:
-    """회차의 시간표 상태(1차는 weekday 한 행). 시간표 행이 없으면 시각을 알 수 없으니 needs_check."""
-    schedule = weekday_schedule(condition)
+def dose_schedule_status(condition: DoseCondition, day_type: DayType = DayType.WEEKDAY) -> ScheduleStatus:
+    """회차의 시간표 상태(schedule_for() 행). 시간표 행이 없으면 시각을 알 수 없으니 needs_check."""
+    schedule = schedule_for(condition, day_type)
     return schedule.status if schedule is not None else ScheduleStatus.NEEDS_CHECK
 
 
-def _build_dose(condition: DoseCondition) -> ConfirmedDose:
-    schedule = weekday_schedule(condition)
-    reason = dose_reason(condition)
-    status = dose_schedule_status(condition)
-    dose_time = schedule.calculated_time if schedule is not None and status == ScheduleStatus.OK else None
+def _build_dose(condition: DoseCondition, today: RoutineDay = DEFAULT_DAY) -> ConfirmedDose:
+    schedule = schedule_for(condition, today.day_type)
+    reason = dose_reason(condition, today)
+    status = dose_schedule_status(condition, today.day_type)
+    # 쓰는 시각 = adjusted_time ?? calculated_time (명세 4-10, 홈 intake_logs.scheduled_time과 같은 값)
+    dose_time = (
+        (schedule.adjusted_time or schedule.calculated_time) if schedule and status == ScheduleStatus.OK else None
+    )
     return {
         "condition_id": condition.id,
         "dose_no": condition.slot_no,
@@ -298,7 +308,7 @@ def remaining_days(start_date: date, end_date: date, total_days: int, today: dat
 
 
 def drug_reason(reasons: Iterable[str | None]) -> str | None:
-    """약 단위 reason (명세 5-0): 회차 reason 중 timing_unknown이 먼저, 그다음 meal_unknown, 없으면 None.
+    """약 단위 reason (명세 5-0·4-10): 회차 reason 중 timing_unknown → meal_unknown → meal_skipped 순, 없으면 None.
 
     회차 reason은 dose_reason()으로 만듭니다. 처방 조회(5장)와 하루치 복용 기록(4장)이 같이 씁니다.
     """
@@ -307,6 +317,8 @@ def drug_reason(reasons: Iterable[str | None]) -> str | None:
         return "timing_unknown"
     if "meal_unknown" in reasons:
         return "meal_unknown"
+    if "meal_skipped" in reasons:
+        return "meal_skipped"
     return None
 
 
