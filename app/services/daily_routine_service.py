@@ -9,6 +9,7 @@ from app.dtos.daily_routine import (
     DailyRoutinesPutRequest,
     DailyRoutinesResponse,
     DailyRoutinesSaved,
+    RoutinesIn,
     RoutinesOut,
     RoutineTimesOut,
 )
@@ -55,6 +56,18 @@ class DailyRoutineValidationError(Exception):
         self.fields = fields
 
 
+def validated_routines(routines_in: RoutinesIn) -> Routines:
+    """요청 일과 → Routines. 순서가 틀리면 DailyRoutineValidationError(칸 이름은 `routines.weekday.lunch_time` 모양)."""
+    weekday = routines_in.weekday.to_routine()
+    weekend = routines_in.weekend.to_routine() if routines_in.weekend else None
+    errors = validate_routine(weekday, "routines.weekday")
+    if weekend:
+        errors |= validate_routine(weekend, "routines.weekend")
+    if errors:
+        raise DailyRoutineValidationError(errors)
+    return Routines(weekday=weekday, weekend=weekend)
+
+
 async def get_daily_routines(conn: BaseDBAsyncClient | None, user_id: int) -> DailyRoutinesResponse:
     """GET /users/me/daily-routines. 입력 전이면 weekday에 기본 일과, weekend·updated_at은 null."""
     rows = await DailyRoutine.filter(user_id=user_id).using_db(conn)
@@ -82,13 +95,9 @@ async def save_daily_routines(
     """
     await User.filter(id=user_id).using_db(conn).select_for_update().get()
 
-    weekday = body.routines.weekday.to_routine()
-    weekend = body.routines.weekend.to_routine() if body.routines.weekend else None
-    errors = validate_routine(weekday, "routines.weekday")
-    if weekend:
-        errors |= validate_routine(weekend, "routines.weekend")
-    if errors:
-        raise DailyRoutineValidationError(errors)
+    routines = validated_routines(body.routines)
+    weekday = routines.weekday or DEFAULT_ROUTINE
+    weekend = routines.weekend
 
     await _upsert(conn, user_id, DayType.WEEKDAY, weekday)
     if weekend:

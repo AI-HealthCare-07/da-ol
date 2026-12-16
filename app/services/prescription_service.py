@@ -742,15 +742,9 @@ async def recalculate_schedule(
     )
 
 
-async def _update_schedule_rows(
-    conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
-) -> dict[DayType, dict[int, time | None]]:
-    """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.
-
-    weekday 행은 늘, weekend 행은 주말 일과가 있을 때만(없으면 남은 weekend 행을 지움, 명세 4-10).
-    같은 약의 두 회차가 같은 시각이면 아무것도 바꾸기 전에 PrescriptionValidationError.
-    """
-    doses = [
+def condition_doses(timed: list[DoseCondition]) -> list[DoseIn]:
+    """저장된 회차 조건 → calculate_schedule()에 넣을 값. 필요시 회차는 빼고 넘기세요."""
+    return [
         DoseIn(
             dose_no=c.slot_no,
             timing=c.condition_type.value if c.condition_type else None,
@@ -759,6 +753,17 @@ async def _update_schedule_rows(
         )
         for c in timed
     ]
+
+
+async def _update_schedule_rows(
+    conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
+) -> dict[DayType, dict[int, time | None]]:
+    """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.
+
+    weekday 행은 늘, weekend 행은 주말 일과가 있을 때만(없으면 남은 weekend 행을 지움, 명세 4-10).
+    같은 약의 두 회차가 같은 시각이면 아무것도 바꾸기 전에 PrescriptionValidationError.
+    """
+    doses = condition_doses(timed)
     day_routines = [(DayType.WEEKDAY, routines.weekday or DEFAULT_ROUTINE)]
     if routines.weekend is not None:
         day_routines.append((DayType.WEEKEND, routines.weekend))
