@@ -7,6 +7,7 @@ from app.services.chat_verify import check_full
 from app.services.verify_rules import VERIFY_RULES_VERSION
 
 DRUGS = ["가상정", "암로디핀정5밀리그램"]
+BRANDS = frozenset({"타이레놀"})  # `load_drug_names()` 대신 쓰는 제품명 줄기
 PASSED = {"passed": True, "types": [], "rules_version": VERIFY_RULES_VERSION}
 
 
@@ -100,6 +101,19 @@ def test_multiple_types_in_fixed_order():
 @pytest.mark.parametrize("answer", ["", None])
 def test_empty_answer_passes(answer):
     assert check_full(answer, question="질문", current_drugs=DRUGS) == PASSED
+
+
+def test_brand_name_not_in_prescription_fails():
+    assert run("머리가 아프면 타이레놀을 같이 드셔도 돼요.", drug_names=BRANDS)["types"] == ["unknown_drug"]
+
+
+def test_brand_name_without_dictionary_is_not_checked():
+    assert run("머리가 아프면 타이레놀을 같이 드셔도 돼요.") == PASSED
+
+
+def test_brand_name_in_question_passes():
+    question = "타이레놀이랑 같이 먹어도 돼요?"
+    assert run("타이레놀은 약사에게 먼저 물어보세요.", question=question, drug_names=BRANDS) == PASSED
 
 
 def test_internal_error_returns_none(monkeypatch):
