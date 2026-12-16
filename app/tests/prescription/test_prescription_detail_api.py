@@ -4,7 +4,7 @@
 날짜에 따라 바뀌는 값(remaining_days·is_active)은 서비스 함수에 today를 넘겨 고정합니다.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from httpx import ASGITransport, AsyncClient
 from starlette import status
@@ -13,9 +13,9 @@ from tortoise.contrib.test import TestCase
 from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
-from app.models.enums import GuideStatus, GuideType
+from app.models.enums import DayType, GuideStatus, GuideType
 from app.models.guides import Guide
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.prescription_query import drug_reason, get_prescription_detail, remaining_days
 from app.tests.prescription.test_confirmed_prescription import create_seed_prescription
 
@@ -97,6 +97,16 @@ class TestPrescriptionDetail(TestCase):
         assert (during.is_active, during.items[0].remaining_days) == (True, 18)  # 12/19 - 12/2 + 1
         assert (before.is_active, before.items[0].remaining_days) == (True, 30)
         assert (ended.is_active, ended.items[0].remaining_days) == (False, 0)
+
+    async def test_uses_default_routine_false_after_saving_routine(self):
+        """명세 4-10: 일과를 저장한 회원이면 false."""
+        rx = await create_seed_prescription(self.user, 1)
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        assert (await self.get(rx.id)).json()["uses_default_routine"] is False
 
     async def test_case03_needs_check(self):
         """Case 03: 끼니가 안 적힌 약은 약 reason·회차 문구 모두 확인 필요."""

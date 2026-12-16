@@ -37,6 +37,11 @@ async def load_routines(conn: BaseDBAsyncClient | None, user_id: int) -> Routine
     )
 
 
+async def uses_default_routine(conn: BaseDBAsyncClient | None, user_id: int) -> bool:
+    """저장한 일과 행이 없으면 True(명세 4-10 '기존 API에 더하는 칸')."""
+    return not await DailyRoutine.filter(user_id=user_id).using_db(conn).exists()
+
+
 async def routine_today(conn: BaseDBAsyncClient | None, user_id: int, now: datetime) -> date:
     """회원의 일과 기준으로 지금이 어느 날(`log_date`)인지(명세 [내부] routine_today()).
 

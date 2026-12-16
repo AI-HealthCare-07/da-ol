@@ -117,6 +117,7 @@ async def get_daily_intakes(
     return DailyIntakes(
         log_date=log_date,
         is_editable=log_date >= today - timedelta(days=EDIT_DAYS - 1),
+        uses_default_routine=routines.uses_default,
         slots=slots,
         as_needed_items=await _as_needed_items(conn, user_id, log_date),
         schedule_check_items=await _schedule_check_items(conn, user_id, today) if log_date == today else [],

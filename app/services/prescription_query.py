@@ -39,6 +39,7 @@ from app.models.enums import (
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.daily_routine import DEFAULT_DAY, RoutineDay
+from app.services.daily_routine_service import uses_default_routine
 from app.services.drowsiness_caution import drowsiness_label, find_drowsiness_lines
 from app.services.guide_service import is_guide_timed_out
 from app.services.medication_guide import split_side_effects
@@ -425,7 +426,7 @@ async def get_prescription_detail(
         start_date=start_date,
         end_date=end_date,
         is_active=is_active_prescription(items, today),
-        uses_default_routine=True,  # 1차는 항상 기본 일과 (USER-013은 2차)
+        uses_default_routine=await uses_default_routine(None, user_id),  # 명세 4-10
         guide=await guide_statuses(prescription.id),
         items=items,
     )

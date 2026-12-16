@@ -80,7 +80,7 @@ class Flower(BaseModel):
 class DailyIntakes(BaseModel):
     log_date: date
     is_editable: bool  # 오늘−3일 ~ 오늘
-    uses_default_routine: bool = True  # 1차는 항상 기본 일과
+    uses_default_routine: bool  # 저장한 일과가 없으면 true(명세 4-10)
     slots: list[IntakeSlot]
     as_needed_items: list[AsNeededItem]
     schedule_check_items: list[ScheduleCheckItem]  # 지난 날짜면 빈 배열

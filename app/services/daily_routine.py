@@ -47,6 +47,11 @@ class Routines:
     weekday: Routine | None = None
     weekend: Routine | None = None
 
+    @property
+    def uses_default(self) -> bool:
+        """저장한 일과가 하나도 없음(응답의 `uses_default_routine`)."""
+        return self.weekday is None and self.weekend is None
+
 
 @dataclass(frozen=True)
 class RoutineDay:

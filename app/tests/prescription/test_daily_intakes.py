@@ -12,11 +12,11 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, IntakeStatus, ScheduleStatus
+from app.models.enums import DayType, DrugDataSource, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseSchedule, PrescriptionItem
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.intake_service import (
     IntakeDateOutOfRangeError,
     IntakeFutureDateError,
@@ -197,6 +197,17 @@ class DailyIntakesTest(TestCase):
         # UTC로는 11/19 23:30이지만 KST로는 11/20 08:30 → 오늘은 11/20, 11/20 조회가 범위 안
         result = await self.get(TODAY, now=datetime.fromisoformat("2026-11-19T23:30:00+00:00"))
         assert result.log_date == TODAY and result.is_editable is True
+
+    async def test_uses_default_routine_until_routine_is_saved(self):
+        """명세 4-10 '기존 API에 더하는 칸': 일과 행이 없으면 true, 저장하면 false(홈도 같은 값)."""
+        assert (await self.get(TODAY)).uses_default_routine is True
+
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        assert (await self.get(TODAY)).uses_default_routine is False
 
     # ---- day_summary · flower ----------------------------------------------------------
     async def test_day_summary_counts_taken_without_as_needed(self):
