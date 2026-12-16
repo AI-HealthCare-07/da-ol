@@ -4,13 +4,14 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from app.core import config
-from app.models.enums import DayType
+from app.models.enums import DayType, DoseConditionType
 
 __all__ = [
     "DEFAULT_DAY",
     "DEFAULT_ROUTINE",
     "Routine",
     "Routines",
+    "adjust_warning",
     "day_boundary",
     "dose_datetime",
     "minutes_from_boundary",
@@ -113,6 +114,38 @@ def _boundary_minutes(routine: Routine) -> int:
 def minutes_from_boundary(at: time, boundary: time) -> int:
     """경계부터 잰 분(0~1439). 같은 약 회차끼리 순서를 비교할 때 시계 시각 대신 씁니다(명세 4-10)."""
     return (_minutes(at) - _minutes(boundary)) % DAY_MINUTES
+
+
+def adjust_warning(
+    routine: Routine,
+    timing: DoseConditionType | None,
+    meal: str | None,
+    adjusted: time,
+    *,
+    prev_at: time | None = None,
+    next_at: time | None = None,
+) -> str | None:
+    """직접 조정한 시각의 경고(명세 4-10 `PATCH /dose-schedules`, 12/15 설아 제안·유정 동의).
+
+    - `after_meal_moved_before`: 식후 약을 식사 시각보다 전으로
+    - `before_meal_moved_after`: 식전 약을 식사 시각이나 그 뒤로
+    - `order_changed`: 같은 약 앞 회차(`prev_at`)보다 이르거나 뒤 회차(`next_at`)보다 늦음
+    시각은 모두 경계부터 잰 분으로 비교합니다. 먹지 않는 끼니는 끼니 경고를 보지 않고, 둘 다 해당하면 끼니 경고입니다.
+    """
+    boundary = day_boundary(routine)
+
+    def at(t: time) -> int:
+        return minutes_from_boundary(t, boundary)
+
+    meal_at = routine.meal_time(meal) if meal else None
+    if meal_at is not None:
+        if timing == DoseConditionType.AFTER_MEAL and at(adjusted) < at(meal_at):
+            return "after_meal_moved_before"
+        if timing == DoseConditionType.BEFORE_MEAL and at(adjusted) >= at(meal_at):
+            return "before_meal_moved_after"
+    if (prev_at is not None and at(prev_at) > at(adjusted)) or (next_at is not None and at(next_at) < at(adjusted)):
+        return "order_changed"
+    return None
 
 
 def validate_routine(routine: Routine, prefix: str) -> dict[str, str]:

@@ -1,13 +1,15 @@
-"""생활 일과 순수 계산 (명세 4-10): 날짜의 일과 고르기, 날짜 경계, 경계부터 잰 분, 일과 검사, 끼니 건너뛰기."""
+"""생활 일과 순수 계산 (명세 4-10): 날짜의 일과 고르기, 날짜 경계, 경계부터 잰 분, 일과 검사, 끼니 건너뛰기, 조정 경고."""
 
 from datetime import date, datetime, time
 
 from app.core import config
 from app.dtos.prescription import DoseIn
+from app.models.enums import DoseConditionType
 from app.services.daily_routine import (
     DEFAULT_ROUTINE,
     Routine,
     Routines,
+    adjust_warning,
     day_boundary,
     dose_datetime,
     minutes_from_boundary,
@@ -281,3 +283,41 @@ def test_build_intake_logs_without_weekend_slots_uses_weekday_every_day() -> Non
     )
 
     assert [(log.log_date, log.scheduled_time) for log in logs] == [(FRIDAY, time(8, 30)), (SATURDAY, time(8, 30))]
+
+
+# ---- 직접 조정 경고 (명세 4-10 PATCH /dose-schedules: 같은 기준을 일과 저장 때도 다시 판정) ----
+AFTER, BEFORE, BEDTIME = DoseConditionType.AFTER_MEAL, DoseConditionType.BEFORE_MEAL, DoseConditionType.BEDTIME
+
+
+def test_after_meal_moved_before_meal() -> None:
+    assert adjust_warning(DEFAULT_ROUTINE, AFTER, "breakfast", time(7, 50)) == "after_meal_moved_before"
+    assert adjust_warning(DEFAULT_ROUTINE, AFTER, "breakfast", time(8, 0)) is None  # 식사 시각은 '전'이 아님
+    assert adjust_warning(DEFAULT_ROUTINE, AFTER, "breakfast", time(8, 10)) is None  # 30분이 아니어도 식후면 괜찮음
+
+
+def test_before_meal_moved_to_meal_time_or_after() -> None:
+    assert adjust_warning(DEFAULT_ROUTINE, BEFORE, "lunch", time(12, 30)) == "before_meal_moved_after"
+    assert adjust_warning(DEFAULT_ROUTINE, BEFORE, "lunch", time(13, 0)) == "before_meal_moved_after"
+    assert adjust_warning(DEFAULT_ROUTINE, BEFORE, "lunch", time(12, 20)) is None
+
+
+def test_meal_comparison_uses_minutes_from_boundary() -> None:
+    # 저녁 18:30 식후를 00:10으로 → 시계로는 더 이르지만 하루 안에서는 식사 뒤
+    assert adjust_warning(DEFAULT_ROUTINE, AFTER, "dinner", time(0, 10)) is None
+    assert adjust_warning(DEFAULT_ROUTINE, BEFORE, "dinner", time(0, 10)) == "before_meal_moved_after"
+
+
+def test_order_changed_with_previous_or_next_dose() -> None:
+    assert adjust_warning(DEFAULT_ROUTINE, BEDTIME, None, time(18, 0), prev_at=time(19, 0)) == "order_changed"
+    assert adjust_warning(DEFAULT_ROUTINE, AFTER, "breakfast", time(13, 0), next_at=time(12, 0)) == "order_changed"
+    assert adjust_warning(DEFAULT_ROUTINE, BEDTIME, None, time(22, 0), prev_at=time(19, 0)) is None
+
+
+def test_meal_warning_comes_before_order_changed() -> None:
+    assert adjust_warning(DEFAULT_ROUTINE, AFTER, "breakfast", time(7, 0), prev_at=time(7, 30)) == (
+        "after_meal_moved_before"
+    )
+
+
+def test_skipped_meal_has_no_meal_warning() -> None:
+    assert adjust_warning(WEEKDAY, AFTER, "breakfast", time(6, 0)) is None  # WEEKDAY는 아침을 먹지 않음

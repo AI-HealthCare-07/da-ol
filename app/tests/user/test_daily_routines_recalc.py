@@ -1,7 +1,7 @@
 """PUT /users/me/daily-routines의 다시 계산 (명세 4장 처리 순서 3~5·7, REQ-MED-011).
 
 시각을 고정하려고 서비스 함수를 바로 부릅니다. 12/16(수) 시작 7일 약 → 12/19(토)·12/20(일)이 기간 안.
-경고 다시 판정·진료 준비 질문은 아직 없음(PATCH /dose-schedules·끼니 건너뛰기 작업에서).
+남긴 직접 조정은 새 끼니 시각으로 경고를 다시 판정합니다(처리 순서 4·7, PATCH /dose-schedules와 같은 기준).
 """
 
 from datetime import date, datetime, time
@@ -21,6 +21,7 @@ from app.models.visit_questions import VisitQuestion
 from app.services.daily_routine_service import DailyRoutineValidationError
 from app.services.prescription_service import create_prescription
 from app.services.routine_schedule import save_daily_routines
+from app.services.visit_question_service import add_auto_question
 
 KST = config.TIMEZONE
 WED, THU, SAT = date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 19)
@@ -225,3 +226,73 @@ class TestDailyRoutinesRecalc(TestCase):
         assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(19, 0)]
         [question] = await self.conflict_questions()
         assert question.resolved_at is not None  # 지우지 않고 해결됨
+
+    # ---- 남긴 조정값의 경고 다시 판정 (처리 순서 4·7) ----
+    async def adjusted_questions(self) -> list[VisitQuestion]:
+        return await VisitQuestion.filter(user_id=self.user.id, reason=QuestionReason.TIME_ADJUSTED)
+
+    async def test_kept_adjustment_gets_new_warning_and_question(self) -> None:
+        await self.create()
+        breakfast = await self.row(1)
+        assert breakfast is not None
+        await DoseSchedule.filter(id=breakfast.id).update(adjusted_time=time(8, 15))  # 아침 08:00 뒤라 경고 없음
+
+        await self.save({**DEFAULT, "breakfast_time": "08:30"})
+
+        judged = await self.row(1)
+        assert judged is not None and judged.adjust_warning == "after_meal_moved_before"
+        [question] = await self.adjusted_questions()
+        condition = await breakfast.dose_condition
+        assert question.prescription_item_id == condition.prescription_item_id  # type: ignore[attr-defined]
+        assert question.resolved_at is None
+
+    async def test_warning_gone_resolves_question(self) -> None:
+        await self.create()
+        breakfast = await self.row(1)
+        assert breakfast is not None
+        await DoseSchedule.filter(id=breakfast.id).update(
+            adjusted_time=time(7, 30), adjust_warning="after_meal_moved_before"
+        )
+        condition = await breakfast.dose_condition
+        item = await condition.prescription_item
+        await add_auto_question(
+            None, user_id=self.user.id, reason=QuestionReason.TIME_ADJUSTED, prescription_id=item.prescription_id,  # type: ignore[attr-defined]
+            prescription_item_id=item.id, drug_name="아침저녁약", context_detail="07:30",
+        )  # fmt: skip
+
+        await self.save(EARLY_BREAKFAST)  # 아침 07:00 → 07:30은 식후
+
+        judged = await self.row(1)
+        assert judged is not None and (judged.adjusted_time, judged.adjust_warning) == (time(7, 30), None)
+        [question] = await self.adjusted_questions()
+        assert question.resolved_at is not None
+
+    async def test_new_weekend_row_is_judged_with_weekend_routine(self) -> None:
+        await self.create()
+        breakfast = await self.row(1)
+        assert breakfast is not None
+        await DoseSchedule.filter(id=breakfast.id).update(adjusted_time=time(8, 15))
+
+        await self.save(DEFAULT, LATE_WEEKEND)  # 주말 아침 10:00 → 복사된 08:15는 식사 전
+
+        weekday, weekend = await self.row(1), await self.row(1, DayType.WEEKEND)
+        assert weekday is not None and weekday.adjust_warning is None
+        assert weekend is not None and (weekend.adjusted_time, weekend.adjust_warning) == (
+            time(8, 15), "after_meal_moved_before"
+        )  # fmt: skip
+        assert len(await self.adjusted_questions()) == 1
+
+    async def test_unchanged_warning_does_not_add_question_again(self) -> None:
+        """이미 경고가 있던 회차는 '새로 생긴' 경고가 아니라 질문을 다시 만들지 않음(회원이 지운 질문을 살리지 않게)."""
+        await self.create()
+        dinner = await self.row(2)
+        assert dinner is not None
+        await DoseSchedule.filter(id=dinner.id).update(
+            adjusted_time=time(18, 0), adjust_warning="after_meal_moved_before"
+        )
+
+        await self.save({**DEFAULT, "lunch_time": "12:00"})
+
+        judged = await self.row(2)
+        assert judged is not None and judged.adjust_warning == "after_meal_moved_before"
+        assert await self.adjusted_questions() == []

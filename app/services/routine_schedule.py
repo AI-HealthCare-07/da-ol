@@ -4,7 +4,7 @@ daily_routine_service(일과 읽기·쓰기)와 prescription_service(시간표 �
 (두 모듈이 서로를 가져오면 순환 import).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 
 from tortoise.backends.base.client import BaseDBAsyncClient
@@ -17,11 +17,11 @@ from app.dtos.daily_routine import (
     RoutineChange,
     RoutinesIn,
 )
-from app.models.enums import DayType, DoseConditionType, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, QuestionReason, ScheduleStatus
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import User
 from app.services import daily_routine_service
-from app.services.daily_routine import DEFAULT_ROUTINE, Routines
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, adjust_warning
 from app.services.daily_routine_service import DailyRoutineValidationError, routine_today, validated_routines
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import display_drug_name, earliest_ongoing_start, item_end_date
@@ -32,6 +32,7 @@ from app.services.prescription_service import (
     rebuild_future_logs,
     sync_routine_conflict,
 )
+from app.services.visit_question_service import add_auto_question, resolve_questions_for_item
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,11 @@ class PlannedRow:
         if self.slot.calculated_time is None:
             return None
         return self.adjusted_time or self.slot.calculated_time
+
+    @property
+    def before_warning(self) -> str | None:
+        """바꾸기 전 그날 쓰던 행의 경고(새 weekend 행이면 복사해 온 평일 행의 경고)."""
+        return self.current.adjust_warning if self.current else None
 
     @property
     def new_status(self) -> ScheduleStatus:
@@ -89,6 +95,7 @@ def plan_rows(
     - `use_calculated`에 있는 행은 조정값·경고를 지움. 새 weekend 행은 그 평일 행이 있으면 복사 안 함(#294)
     - 주말 일과를 지우면 weekend 행이 없어지고 주말에도 평일 시각을 씀 → 그 weekend 행을 평일 계산과 비교(removed)
     - 필요시 회차는 시간표가 없어서 뺌
+    - 남긴 조정값은 그 일과 종류의 새 끼니 시각·앞뒤 회차로 경고를 다시 판정(명세 4장 처리 순서 4)
     """
 
     def kept(row: DoseSchedule | None) -> tuple[time | None, str | None]:
@@ -124,7 +131,32 @@ def plan_rows(
                     planned.append(
                         PlannedRow(item, condition, day_type, row, row, slot, *kept(weekday_row), removed=True)
                     )
-    return planned
+    return _judge_warnings(planned, routines)
+
+
+def _judge_warnings(planned: list[PlannedRow], routines: Routines) -> list[PlannedRow]:
+    """남긴 조정값마다 `adjust_warning()`으로 경고를 다시 정합니다. 조정이 없거나 확인 필요 회차면 경고 없음."""
+    day_routines: dict[DayType, Routine] = {DayType.WEEKDAY: routines.weekday or DEFAULT_ROUTINE}
+    if routines.weekend:
+        day_routines[DayType.WEEKEND] = routines.weekend
+    judged: list[PlannedRow] = []
+    for p in planned:
+        if p.removed:
+            judged.append(p)
+            continue
+        warning = None
+        if p.adjusted_time is not None and p.after_use_time is not None:
+            same_day = [q for q in planned if q.item.id == p.item.id and q.day_type == p.day_type and not q.removed]
+            before = [q.after_use_time for q in same_day if q.condition.slot_no < p.condition.slot_no]
+            after = [q.after_use_time for q in same_day if q.condition.slot_no > p.condition.slot_no]
+            warning = adjust_warning(
+                day_routines[p.day_type], p.condition.condition_type,
+                p.condition.meal.value if p.condition.meal else None, p.adjusted_time,
+                prev_at=next((at for at in reversed(before) if at is not None), None),
+                next_at=next((at for at in after if at is not None), None),
+            )  # fmt: skip
+        judged.append(replace(p, adjust_warning=warning))
+    return judged
 
 
 _MEAL_FIELDS = {"breakfast": "breakfast_time", "lunch": "lunch_time", "dinner": "dinner_time"}
@@ -213,8 +245,9 @@ async def save_daily_routines(
     3. daily_routines 저장, 약마다 일과 종류별 dose_schedules 다시 계산(use_calculated 반영, 주말 행 복사·삭제)
     4. '쓰는 시각'이 바뀐 약은 지금 이후 pending을 지우고 다시 만듦(rebuild_future_logs)
     5. 기록이 바뀌었으면 오늘 꽃 다시 판정
+    6. 끼니를 먹지 않는 회차가 있으면 routine_conflict, 조정 경고가 새로 생기면 time_adjusted 질문(풀리면 해결됨)
 
-    '복용 중'과 오늘은 바꾸기 전 일과 기준입니다. 경고 다시 판정·진료 준비 질문은 아직 하지 않습니다.
+    '복용 중'과 오늘은 바꾸기 전 일과 기준입니다.
     """
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     await User.filter(id=user_id).using_db(conn).select_for_update().get()
@@ -244,11 +277,33 @@ async def save_daily_routines(
             await rebuild_future_logs(conn, user_id, item, _use_times(mine), routines, now_kst, skipped)
         if mine:  # 필요시 약은 시간표가 없어 질문도 없음
             await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped))
+            await _sync_time_adjusted(conn, user_id, item, mine)
     if changed_items:
         await judge_flower(conn, user_id, now_kst.date())
 
     saved = await daily_routine_service.get_daily_routines(conn, user_id)
     return DailyRoutinesSaved(**saved.model_dump(), changed_count=sum(p.changed for p in planned))
+
+
+async def _sync_time_adjusted(
+    conn: BaseDBAsyncClient, user_id: int, item: PrescriptionItem, mine: list[PlannedRow]
+) -> None:
+    """조정 경고가 새로 생긴 약은 time_adjusted 질문, 그 약 모든 회차에서 경고가 없어지면 '해결됨'(명세 4장 7).
+
+    이미 경고가 있던 회차는 새로 생긴 경고가 아니라서 질문을 다시 만들지 않습니다. 질문 함수는 7-E(재경).
+    """
+    new = [p for p in mine if p.adjust_warning and p.before_warning is None]
+    if new:
+        await add_auto_question(
+            conn, user_id=user_id, reason=QuestionReason.TIME_ADJUSTED,
+            prescription_id=item.prescription_id,  # type: ignore[attr-defined]
+            prescription_item_id=item.id, drug_name=display_drug_name(item),
+            context_detail=_hh_mm(new[0].adjusted_time),
+        )  # fmt: skip
+    elif not any(p.adjust_warning for p in mine):
+        await resolve_questions_for_item(
+            conn, user_id=user_id, prescription_item_id=item.id, reasons=[QuestionReason.TIME_ADJUSTED]
+        )
 
 
 async def _apply(conn: BaseDBAsyncClient, p: PlannedRow) -> None:
