@@ -7,6 +7,7 @@
 - PDF는 그 파일 자리에 페이지를 펼쳐서 번호를 매깁니다(사진 1장 + 3쪽 PDF → 1, 2, 3, 4).
   페이지를 PNG로 그리는 일은 업로드가 아니라 읽기 작업(워커)이 render_pdf로 합니다(NFR-002).
 - 검사 순서: 크기(싸게 먼저) → 형식 → 열기(암호·손상) → 전체 페이지 수.
+- 프로필 사진(7-F)도 `sanitize_image()`로 같은 검사를 씁니다.
 - 사진(jpg·png)은 EXIF(위치·기기 정보 등)를 모두 지우고 다시 저장합니다(#201). 방향 정보도 같이 지워지므로
   `exif_transpose()`로 픽셀을 먼저 세웁니다. 이 바이트가 저장소 저장과 CLOVA 전송에 같이 쓰입니다.
   색 정보(ICC)는 위치가 없고 빠지면 사진 색이 바래서 남깁니다. `file_hash`·`file_size_bytes`는 원본 기준입니다.
@@ -179,6 +180,12 @@ def _strip_metadata(data: bytes, kind: str, index: int) -> bytes:
             return buf.getvalue()
     except (OSError, SyntaxError, ValueError) as e:  # 머리는 멀쩡하지만 픽셀이 잘린 파일 등
         raise UploadError(ErrorCode.INVALID_FILE, index) from e
+
+
+def sanitize_image(data: bytes, kind: str) -> bytes:
+    """단건 이미지(jpg/png)의 손상 여부를 확인하고 EXIF 메타데이터를 제거한 바이트를 반환합니다."""
+    _check_image(data, 0)
+    return _strip_metadata(data, kind, 0)
 
 
 def _open_pdf(data: bytes, index: int) -> pdfium.PdfDocument:
