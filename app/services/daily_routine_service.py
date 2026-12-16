@@ -6,15 +6,13 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.dtos.daily_routine import (
-    DailyRoutinesPutRequest,
     DailyRoutinesResponse,
-    DailyRoutinesSaved,
     RoutinesIn,
     RoutinesOut,
     RoutineTimesOut,
 )
 from app.models.enums import DayType
-from app.models.users import DailyRoutine, User
+from app.models.users import DailyRoutine
 from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, routine_day, validate_routine
 
 
@@ -82,31 +80,13 @@ async def get_daily_routines(conn: BaseDBAsyncClient | None, user_id: int) -> Da
     )
 
 
-async def save_daily_routines(
-    conn: BaseDBAsyncClient, user_id: int, body: DailyRoutinesPutRequest
-) -> DailyRoutinesSaved:
-    """PUT /users/me/daily-routines. 보낸 내용으로 전체를 바꿉니다(weekend: null이면 주말 행 삭제).
-
-    1. 회원 행 잠금(다른 시간표 함수와 같은 순서: 회원 → 약 → 기록)
-    2. 순서 검사(validate_routine). 틀리면 DailyRoutineValidationError, 아무것도 저장하지 않음
-    3. daily_routines upsert
-
-    시간표 다시 계산(changed_count)은 아직 하지 않습니다. 커밋은 부른 API가 합니다.
-    """
-    await User.filter(id=user_id).using_db(conn).select_for_update().get()
-
-    routines = validated_routines(body.routines)
-    weekday = routines.weekday or DEFAULT_ROUTINE
-    weekend = routines.weekend
-
-    await _upsert(conn, user_id, DayType.WEEKDAY, weekday)
-    if weekend:
-        await _upsert(conn, user_id, DayType.WEEKEND, weekend)
+async def save_routine_rows(conn: BaseDBAsyncClient, user_id: int, routines: Routines) -> None:
+    """daily_routines를 보낸 내용으로 바꿉니다(weekend가 None이면 주말 행 삭제). 검사·잠금·다시 계산은 부른 쪽이 합니다."""
+    await _upsert(conn, user_id, DayType.WEEKDAY, routines.weekday or DEFAULT_ROUTINE)
+    if routines.weekend:
+        await _upsert(conn, user_id, DayType.WEEKEND, routines.weekend)
     else:
         await DailyRoutine.filter(user_id=user_id, day_type=DayType.WEEKEND).using_db(conn).delete()
-
-    saved = await get_daily_routines(conn, user_id)
-    return DailyRoutinesSaved(**saved.model_dump(), changed_count=0)
 
 
 async def _upsert(conn: BaseDBAsyncClient, user_id: int, day_type: DayType, routine: Routine) -> None:

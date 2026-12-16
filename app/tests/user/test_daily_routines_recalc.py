@@ -1,0 +1,179 @@
+"""PUT /users/me/daily-routines의 다시 계산 (명세 4장 처리 순서 3~5·7, REQ-MED-011).
+
+시각을 고정하려고 서비스 함수를 바로 부릅니다. 12/16(수) 시작 7일 약 → 12/19(토)·12/20(일)이 기간 안.
+경고 다시 판정·진료 준비 질문은 아직 없음(PATCH /dose-schedules·끼니 건너뛰기 작업에서).
+"""
+
+from datetime import date, datetime, time
+from typing import Any
+
+from fastapi import BackgroundTasks
+from tortoise.contrib.test import TestCase
+from tortoise.transactions import in_transaction
+
+from app.core import config
+from app.dtos.daily_routine import DailyRoutinesPutRequest
+from app.models.enums import DayType, IntakeStatus
+from app.models.intake import IntakeLog
+from app.models.prescriptions import DoseSchedule
+from app.models.users import DailyRoutine, User
+from app.services.daily_routine_service import DailyRoutineValidationError
+from app.services.prescription_service import create_prescription
+from app.services.routine_schedule import save_daily_routines
+
+KST = config.TIMEZONE
+WED, THU, SAT = date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 19)
+NOW = datetime(2026, 12, 16, 10, 0, tzinfo=KST)
+
+DEFAULT = {
+    "wake_time": "07:00",
+    "breakfast_time": "08:00",
+    "lunch_time": "12:30",
+    "dinner_time": "18:30",
+    "sleep_time": "23:00",
+}
+EARLY_BREAKFAST = {**DEFAULT, "wake_time": "06:00", "breakfast_time": "07:00"}
+LATE_WEEKEND = {**DEFAULT, "wake_time": "09:00", "breakfast_time": "10:00"}
+BREAKFAST_1 = {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}
+DINNER_2 = {"dose_no": 2, "meal": "dinner", "timing": "after_meal", "offset_min": 30}
+LUNCH_BEFORE_2 = {"dose_no": 2, "meal": "lunch", "timing": "before_meal", "offset_min": 30}
+
+
+def line(doses: list[dict[str, Any]], name: str = "아침저녁약") -> dict[str, Any]:
+    return {
+        "drug_id": None,
+        "drug_name": name,
+        "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
+        "times_per_day": len(doses),
+        "total_days": 7,
+        "dosage": {
+            "parsed_by": "rule",
+            "as_needed": False,
+            "doses": doses,
+            "cycle": {"type": "daily", "start_date": WED.isoformat()},
+        },
+    }
+
+
+class TestDailyRoutinesRecalc(TestCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="4401", nickname="재계산1", is_profile_completed=True)
+
+    async def create(self, doses: list[dict[str, Any]] | None = None) -> None:
+        async with in_transaction() as conn:
+            await create_prescription(
+                conn, self.user.id, {"drugs": [line(doses or [BREAKFAST_1, DINNER_2])]},
+                source="ocr", background_tasks=BackgroundTasks(), now=datetime(2026, 12, 16, 7, 0, tzinfo=KST),
+            )  # fmt: skip
+
+    async def save(
+        self, weekday: dict[str, Any], weekend: dict[str, Any] | None = None, *, use: list[int] | None = None,
+        now: datetime = NOW,
+    ):  # fmt: skip
+        body = DailyRoutinesPutRequest.model_validate(
+            {"routines": {"weekday": weekday, "weekend": weekend}, "use_calculated": use or []}
+        )
+        async with in_transaction() as conn:
+            return await save_daily_routines(conn, self.user.id, body, now=now)
+
+    async def row(self, slot: int, day_type: DayType = DayType.WEEKDAY) -> DoseSchedule | None:
+        return await DoseSchedule.get_or_none(
+            dose_condition__prescription_item__prescription__user_id=self.user.id,
+            dose_condition__slot_no=slot,
+            day_type=day_type,
+        )
+
+    async def times(self, day: date) -> list[tuple[time, IntakeStatus]]:
+        logs = await IntakeLog.filter(user_id=self.user.id, log_date=day).order_by("scheduled_time")
+        return [(log.scheduled_time, log.status) for log in logs]
+
+    async def test_new_weekday_routine_recalculates_rows_and_future_logs(self) -> None:
+        await self.create()
+
+        saved = await self.save(EARLY_BREAKFAST)
+
+        assert saved.changed_count == 1
+        breakfast = await self.row(1)
+        assert breakfast is not None and breakfast.calculated_time == time(7, 30)
+        p = IntakeStatus.PENDING
+        assert await self.times(WED) == [(time(8, 30), p), (time(19, 0), p)]  # 오늘 아침은 옛 시각이 지나서 그대로
+        assert await self.times(THU) == [(time(7, 30), p), (time(19, 0), p)]
+
+    async def test_today_moves_when_old_time_not_passed(self) -> None:
+        await self.create()
+
+        await self.save(EARLY_BREAKFAST, now=datetime(2026, 12, 16, 8, 0, tzinfo=KST))
+
+        assert [at for at, _ in await self.times(WED)] == [time(7, 30), time(19, 0)]
+
+    async def test_taken_log_is_kept(self) -> None:
+        await self.create()
+        await IntakeLog.filter(user_id=self.user.id, log_date=WED, scheduled_time=time(19, 0)).update(
+            status=IntakeStatus.TAKEN, taken_at=NOW
+        )
+
+        await self.save({**DEFAULT, "dinner_time": "19:00"})
+
+        assert await self.times(WED) == [(time(8, 30), IntakeStatus.PENDING), (time(19, 0), IntakeStatus.TAKEN)]
+        assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(19, 30)]
+
+    async def test_adjusted_time_stays_unless_use_calculated(self) -> None:
+        await self.create()
+        dinner = await self.row(2)
+        assert dinner is not None
+        await DoseSchedule.filter(id=dinner.id).update(adjusted_time=time(20, 0), adjust_warning="order_changed")
+
+        await self.save({**DEFAULT, "dinner_time": "19:00"})
+        kept = await self.row(2)
+        assert kept is not None and (kept.calculated_time, kept.adjusted_time) == (time(19, 30), time(20, 0))
+        assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(20, 0)]
+
+        await self.save({**DEFAULT, "dinner_time": "19:00"}, use=[dinner.id])
+        cleared = await self.row(2)
+        assert cleared is not None and (cleared.adjusted_time, cleared.adjust_warning) == (None, None)
+        assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(19, 30)]
+
+    async def test_weekend_routine_adds_weekend_rows_and_logs(self) -> None:
+        await self.create()
+
+        await self.save(DEFAULT, LATE_WEEKEND)
+
+        weekend = await self.row(1, DayType.WEEKEND)
+        assert weekend is not None and weekend.calculated_time == time(10, 30)
+        assert [at for at, _ in await self.times(SAT)] == [time(10, 30), time(19, 0)]
+        assert [at for at, _ in await self.times(THU)] == [time(8, 30), time(19, 0)]
+
+    async def test_new_weekend_row_skips_copy_when_weekday_in_use_calculated(self) -> None:
+        await self.create()
+        breakfast = await self.row(1)
+        assert breakfast is not None
+        await DoseSchedule.filter(id=breakfast.id).update(adjusted_time=time(8, 0))
+
+        await self.save(DEFAULT, LATE_WEEKEND, use=[breakfast.id])
+
+        weekend = await self.row(1, DayType.WEEKEND)
+        assert weekend is not None and weekend.adjusted_time is None
+        weekday = await self.row(1)
+        assert weekday is not None and weekday.adjusted_time is None  # 평일 행도 새 계산값
+
+    async def test_removing_weekend_routine_deletes_weekend_rows(self) -> None:
+        await self.create()
+        await self.save(DEFAULT, LATE_WEEKEND)
+
+        await self.save(DEFAULT, None)
+
+        assert await self.row(1, DayType.WEEKEND) is None
+        assert [at for at, _ in await self.times(SAT)] == [time(8, 30), time(19, 0)]
+
+    async def test_same_time_doses_are_rejected_and_nothing_saved(self) -> None:
+        # 아침 식후 30분과 점심 식전 30분이 둘 다 08:30이 됨
+        await self.create([BREAKFAST_1, LUNCH_BEFORE_2])
+
+        with self.assertRaises(DailyRoutineValidationError) as caught:
+            await self.save({**DEFAULT, "lunch_time": "09:00"})
+
+        assert caught.exception.fields == {"routines.weekday.lunch_time": "이 시각이면 아침저녁약 복용 시각이 겹쳐요"}
+        assert await DailyRoutine.filter(user_id=self.user.id).count() == 0
+        lunch = await self.row(2)
+        assert lunch is not None and lunch.calculated_time == time(12, 0)

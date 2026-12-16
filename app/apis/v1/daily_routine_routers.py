@@ -36,7 +36,7 @@ async def put_daily_routines(
     """생활 일과 저장 (USER-013·MED-011, E-2). 보낸 내용으로 전체를 바꿉니다."""
     try:
         async with in_transaction() as conn:
-            return await daily_routine_service.save_daily_routines(conn, user.id, body)
+            return await routine_schedule.save_daily_routines(conn, user.id, body)
     except daily_routine_service.DailyRoutineValidationError as e:
         raise _validation_error(e) from None
 
