@@ -19,6 +19,7 @@ from app.apis.v1.examples import guide_chat_examples as examples
 from app.dependencies.security import get_request_user
 from app.models.users import User
 from app.services.chat_quota import ensure_daily_chat_quota
+from app.services.text_rules import mask_text
 
 chat_router = APIRouter(prefix="/chat", tags=["chat (가짜 응답)"])
 
@@ -63,8 +64,10 @@ async def send_message(
     """7-6 질문 보내기. 하루 50회 한도 검사 후 답변을 SSE(text/event-stream)로 조금씩 내려줍니다."""
     await check_quota(user.id)
 
+    masked_content = mask_text(request.content, user.name)  # 저장·meta 전 개인정보 가리기 (7-6 처리 순서 ①)
+
     async def events() -> AsyncIterator[str]:
-        yield sse("meta", {"user_message_id": 811, "masked_content": request.content})
+        yield sse("meta", {"user_message_id": 811, "masked_content": masked_content})
         for event, data in examples.CHAT_EVENTS[mock_case]:
             await asyncio.sleep(0.3)  # 진짜처럼 조금씩 오게
             yield sse(event, data)

@@ -55,6 +55,17 @@ async def test_message_stream_order():
     assert names[-2] == "sources"
 
 
+async def test_meta_masks_personal_info():
+    # 회원 이름은 라벨이 없어도 마스킹 처리 (명세 6-4 2차)
+    app.dependency_overrides[get_request_user] = lambda: User(id=1, name="홍길동")
+    question = "홍길동인데 010-1234-5678 같이 먹어도 되나요?"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/chat/sessions/77/messages", json={"content": question})
+    event, data = parse_sse(response.text)[0]
+    assert event == "meta"
+    assert data["masked_content"] == "[이름]인데 [연락처] 같이 먹어도 되나요?"
+
+
 async def test_self_harm_has_no_answer():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(

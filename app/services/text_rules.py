@@ -2,7 +2,7 @@
 AI A 공용 함수 (API 명세서 6-4)
 
 - parse_dose_text(text): 1회 용량 글자 → {text, min, max, unit, parsed}
-- mask_text(text): 개인정보를 [주민번호]·[연락처]·[이메일]·[환자번호]·[면허번호]·[이름]으로 가림
+- mask_text(text, user_name=None): 개인정보를 [주민번호]·[연락처]·[이메일]·[환자번호]·[면허번호]·[이름]으로 가림
 - normalize_drug_name(name): 약품명 매칭용 정규화 (OCR 매칭·GET /drugs·drugs 적재 공용)
 - has_sure_non_oral_word(name): 이름에 먹는 약이 아닌 게 확실한 말이 있는지 (처방 인식 is_oral·처방 저장 검사·drugs 만들기 공용)
 - has_non_oral_hint_word(name): 이름에 먹지 않는 약일 수 있는 말이 있는지 (가이드 "드세요"/"사용하세요" 고르기)
@@ -222,15 +222,22 @@ def apply_mask_spans(text: str, spans: list[MaskSpan]) -> str:
     return "".join(out)
 
 
-def mask_text(text: str) -> str:
+def mask_text(text: str, user_name: str | None = None) -> str:
     """개인정보를 규칙(정규식)으로 가립니다.
+    user_name(회원 이름 User.name)이 있으면 이름표가 없어도 그 이름을 가립니다(챗봇 질문, 이슈 #101).
 
     >>> mask_text("성명: 홍길동 주민등록번호 900101-1234567")
     '성명: [이름] 주민등록번호 [주민번호]'
+    >>> mask_text("홍길동인데 약 먹어도 되나요", "홍길동")
+    '[이름]인데 약 먹어도 되나요'
     """
     if not text:
         return text
-    return apply_mask_spans(text, find_mask_spans(text))
+    spans = find_mask_spans(text)
+    for sp in find_name_spans(text, user_name):
+        if all(sp[1] <= a or sp[0] >= b for a, b, _ in spans):  # 이미 가린 구간과 중첩 시 먼저 찾은 구간 사용
+            spans.append(sp)
+    return apply_mask_spans(text, spans)
 
 
 # ---------------------------------------------------------------------------

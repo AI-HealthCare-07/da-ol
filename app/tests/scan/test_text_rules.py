@@ -92,6 +92,12 @@ def test_mask_name_only_with_label():
     assert mask_text("홍길동님 약 먹어도 되나요") == "홍길동님 약 먹어도 되나요"
 
 
+def test_mask_user_name_without_label():
+    # 회원 이름(User.name)은 라벨이 없어도 마스킹 처리, 라벨 구간과 중첩 시 한 번만 처리 (이슈 #101)
+    assert mask_text("홍길동님 약 먹어도 되나요", "홍길동") == "[이름]님 약 먹어도 되나요"
+    assert mask_text("성명: 홍길동", "홍길동") == "성명: [이름]"
+
+
 @pytest.mark.parametrize(
     "permit, rx",
     [
