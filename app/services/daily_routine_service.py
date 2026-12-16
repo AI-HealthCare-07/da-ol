@@ -4,9 +4,17 @@ from datetime import date, datetime
 
 from tortoise.backends.base.client import BaseDBAsyncClient
 
+from app.core import config
+from app.dtos.daily_routine import (
+    DailyRoutinesPutRequest,
+    DailyRoutinesResponse,
+    DailyRoutinesSaved,
+    RoutinesOut,
+    RoutineTimesOut,
+)
 from app.models.enums import DayType
-from app.models.users import DailyRoutine
-from app.services.daily_routine import Routine, Routines, routine_day
+from app.models.users import DailyRoutine, User
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, routine_day, validate_routine
 
 
 def _to_routine(row: DailyRoutine) -> Routine:
@@ -37,3 +45,71 @@ async def routine_today(conn: BaseDBAsyncClient | None, user_id: int, now: datet
     사용량 상한(KST 0시, `kst_day_start()`)에는 쓰지 않습니다(명세 4-10).
     """
     return routine_day(await load_routines(conn, user_id), now)
+
+
+class DailyRoutineValidationError(Exception):
+    """일과 순서 검사 실패. API가 VALIDATION_ERROR(422)로 바꿉니다. `fields`는 `routines.weekday.lunch_time` 모양."""
+
+    def __init__(self, fields: dict[str, str]) -> None:
+        super().__init__("daily routine validation failed")
+        self.fields = fields
+
+
+async def get_daily_routines(conn: BaseDBAsyncClient | None, user_id: int) -> DailyRoutinesResponse:
+    """GET /users/me/daily-routines. 입력 전이면 weekday에 기본 일과, weekend·updated_at은 null."""
+    rows = await DailyRoutine.filter(user_id=user_id).using_db(conn)
+    routines = await load_routines(conn, user_id)
+    return DailyRoutinesResponse(
+        uses_default_routine=not rows,
+        routines=RoutinesOut(
+            weekday=RoutineTimesOut.from_routine(routines.weekday or DEFAULT_ROUTINE),
+            weekend=RoutineTimesOut.from_routine(routines.weekend) if routines.weekend else None,
+        ),
+        updated_at=max(row.updated_at for row in rows).astimezone(config.TIMEZONE) if rows else None,
+    )
+
+
+async def save_daily_routines(
+    conn: BaseDBAsyncClient, user_id: int, body: DailyRoutinesPutRequest
+) -> DailyRoutinesSaved:
+    """PUT /users/me/daily-routines. 보낸 내용으로 전체를 바꿉니다(weekend: null이면 주말 행 삭제).
+
+    1. 회원 행 잠금(다른 시간표 함수와 같은 순서: 회원 → 약 → 기록)
+    2. 순서 검사(validate_routine). 틀리면 DailyRoutineValidationError, 아무것도 저장하지 않음
+    3. daily_routines upsert
+
+    시간표 다시 계산(changed_count)은 아직 하지 않습니다. 커밋은 부른 API가 합니다.
+    """
+    await User.filter(id=user_id).using_db(conn).select_for_update().get()
+
+    weekday = body.routines.weekday.to_routine()
+    weekend = body.routines.weekend.to_routine() if body.routines.weekend else None
+    errors = validate_routine(weekday, "routines.weekday")
+    if weekend:
+        errors |= validate_routine(weekend, "routines.weekend")
+    if errors:
+        raise DailyRoutineValidationError(errors)
+
+    await _upsert(conn, user_id, DayType.WEEKDAY, weekday)
+    if weekend:
+        await _upsert(conn, user_id, DayType.WEEKEND, weekend)
+    else:
+        await DailyRoutine.filter(user_id=user_id, day_type=DayType.WEEKEND).using_db(conn).delete()
+
+    saved = await get_daily_routines(conn, user_id)
+    return DailyRoutinesSaved(**saved.model_dump(), changed_count=0)
+
+
+async def _upsert(conn: BaseDBAsyncClient, user_id: int, day_type: DayType, routine: Routine) -> None:
+    await DailyRoutine.update_or_create(
+        defaults={
+            "wake_time": routine.wake,
+            "breakfast_time": routine.breakfast,
+            "lunch_time": routine.lunch,
+            "dinner_time": routine.dinner,
+            "sleep_time": routine.bedtime,
+        },
+        using_db=conn,
+        user_id=user_id,
+        day_type=day_type,
+    )
