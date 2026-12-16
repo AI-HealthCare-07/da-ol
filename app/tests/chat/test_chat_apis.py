@@ -223,6 +223,16 @@ class TestChatApis(TestCase):
         answer, _ = await self.rows()
         assert (answer.status, answer.verify_status) == (ChatMessageStatus.COMPLETED, ChatVerifyStatus.PASSED)
 
+    async def test_check_error_is_not_needed(self):
+        await self.add_drug()
+        self.use_llm(stream_response(["가상정은 아침 식후에 드세요."]))
+        with patch.object(chat_service, "check_full", return_value=None):
+            events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        answer, _ = await self.rows()
+        assert (answer.status, answer.check_result) == (ChatMessageStatus.COMPLETED, None)
+        assert answer.verify_status == ChatVerifyStatus.NOT_NEEDED
+
     async def test_search_failure_answers_with_drugs_only(self):
         drug = await self.add_drug()
         self.search_mock.side_effect = EmbeddingFailed("status=500")
