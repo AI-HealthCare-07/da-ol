@@ -272,7 +272,7 @@ def fill_default_meals(doses: list[DoseIn], times_per_day: int | None) -> list[D
 class SlotSchedule:
     dose_no: int
     calculated_time: time | None  # 확인 필요면 None
-    reason: Literal["meal_unknown", "timing_unknown"] | None  # 확인 필요 사유
+    reason: Literal["meal_unknown", "meal_skipped", "timing_unknown"] | None  # 확인 필요 사유
 
 
 def calculate_schedule(doses: list[DoseIn], routine: Routine = DEFAULT_ROUTINE) -> list[SlotSchedule]:
@@ -293,6 +293,9 @@ def calculate_schedule(doses: list[DoseIn], routine: Routine = DEFAULT_ROUTINE) 
             minutes = d.offset_min or 0
             sign = 1 if d.timing == DoseConditionType.AFTER_MEAL.value else -1
             meal_at = routine.meal_time(d.meal)
+            if meal_at is None:  # 그 일과에서 끼니를 먹지 않음 → 시각을 정하지 않음(명세 4-10)
+                result.append(SlotSchedule(d.dose_no, None, "meal_skipped"))
+                continue
             # 분으로 바꿔 하루(1440분) 안으로 돌립니다. 자정을 넘으면 앞뒤 날의 시각이 됩니다(교대 근무 일과, 2차)
             total = (meal_at.hour * 60 + meal_at.minute + sign * minutes) % (24 * 60)
             result.append(SlotSchedule(d.dose_no, time(total // 60, total % 60), None))
