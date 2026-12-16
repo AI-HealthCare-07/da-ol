@@ -62,6 +62,12 @@ class PlannedRow:
         return self.current.adjust_warning if self.current else None
 
     @property
+    def newly_skipped(self) -> bool:
+        """새 일과로 끼니를 먹지 않게 된 회차(전에는 시각이 있었음). 끼니가 정해진 회차의 needs_check는 meal_skipped뿐."""
+        was_skipped = self.current is not None and self.current.status == ScheduleStatus.NEEDS_CHECK
+        return self.slot.reason == "meal_skipped" and not was_skipped
+
+    @property
     def new_status(self) -> ScheduleStatus:
         return ScheduleStatus.NEEDS_CHECK if self.slot.reason else ScheduleStatus.OK
 
@@ -276,7 +282,9 @@ async def save_daily_routines(
         if item.id in changed_items:
             await rebuild_future_logs(conn, user_id, item, _use_times(mine), routines, now_kst, skipped)
         if mine:  # 필요시 약은 시간표가 없어 질문도 없음
-            await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped))
+            await sync_routine_conflict(
+                conn, user_id, item, has_skipped=bool(skipped), newly_skipped=any(p.newly_skipped for p in mine)
+            )
             await _sync_time_adjusted(conn, user_id, item, mine)
     if changed_items:
         await judge_flower(conn, user_id, now_kst.date())

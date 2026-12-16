@@ -678,7 +678,7 @@ async def recalculate_schedule(
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
     # 기록은 meal_skipped 회차만 빼고 만들어도, 시간표 상태는 회차가 하나라도 확인 필요면 needs_check
     all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
-    await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped))
+    await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped), newly_skipped=bool(skipped))
 
     # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
     await judge_flower(conn, user_id, today)
@@ -789,13 +789,14 @@ async def rebuild_future_logs(
 
 
 async def sync_routine_conflict(
-    conn: BaseDBAsyncClient, user_id: int, item: PrescriptionItem, *, has_skipped: bool
+    conn: BaseDBAsyncClient, user_id: int, item: PrescriptionItem, *, has_skipped: bool, newly_skipped: bool
 ) -> None:
-    """끼니를 먹지 않아 시각을 못 정한 회차가 있으면 진료 준비 질문(routine_conflict)을 더하고, 모두 풀리면 '해결됨'.
+    """끼니를 먹지 않아 시각을 못 정한 회차가 새로 생기면 진료 준비 질문(routine_conflict)을 더하고, 모두 풀리면 '해결됨'.
 
+    이미 그랬던 회차뿐이면 아무것도 하지 않습니다(회원이 지운 질문을 다시 만들지 않게, 명세 4장 PUT 처리 순서 6).
     질문 함수는 7-E(재경). 같은 약·같은 사유는 한 개만 남고, 풀리면 지우지 않습니다(명세 4-10, 12/15 재경).
     """
-    if has_skipped:
+    if newly_skipped:
         drug_id = item.drug_id  # type: ignore[attr-defined]
         drug = await Drug.filter(id=drug_id).using_db(conn).first() if drug_id else None  # 5-0 표시 이름
         await add_auto_question(
@@ -804,7 +805,7 @@ async def sync_routine_conflict(
             prescription_item_id=item.id,
             drug_name=drug.item_name if drug else item.drug_name_raw,
         )  # fmt: skip
-    else:
+    elif not has_skipped:
         await resolve_questions_for_item(
             conn, user_id=user_id, prescription_item_id=item.id, reasons=[QuestionReason.ROUTINE_CONFLICT]
         )

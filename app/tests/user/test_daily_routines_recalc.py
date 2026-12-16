@@ -227,6 +227,25 @@ class TestDailyRoutinesRecalc(TestCase):
         [question] = await self.conflict_questions()
         assert question.resolved_at is not None  # 지우지 않고 해결됨
 
+    async def test_still_skipped_meal_does_not_bring_back_deleted_question(self) -> None:
+        """명세 처리 순서 6 '새로 meal_skipped가 된 약'만 질문. 회원이 지운 질문(7-E DELETE)을 다시 만들지 않음."""
+        await self.create()
+        await self.save(NO_BREAKFAST)
+        [question] = await self.conflict_questions()
+        await question.delete()
+
+        await self.save({**NO_BREAKFAST, "dinner_time": "19:00"})  # 아침은 여전히 먹지 않음
+
+        assert await self.conflict_questions() == []
+
+    async def test_newly_skipped_weekend_meal_adds_question(self) -> None:
+        await self.create()
+        await self.save(DEFAULT)
+
+        await self.save(DEFAULT, {**LATE_WEEKEND, "breakfast_time": None})
+
+        assert len(await self.conflict_questions()) == 1
+
     # ---- 남긴 조정값의 경고 다시 판정 (처리 순서 4·7) ----
     async def adjusted_questions(self) -> list[VisitQuestion]:
         return await VisitQuestion.filter(user_id=self.user.id, reason=QuestionReason.TIME_ADJUSTED)
