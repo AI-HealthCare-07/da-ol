@@ -668,10 +668,54 @@ async def recalculate_schedule(
     # 2. 시간표 갱신: 회원 일과로 weekday 행, 주말 일과가 있으면 weekend 행도(명세 4-10 '시간표 행')
     use_times = await _update_schedule_rows(conn, timed, routines)
     times = use_times[DayType.WEEKDAY]
-    weekend_times = use_times.get(DayType.WEEKEND)
 
-    # 3. 지금 이후 pending 지우기(경계는 create_prescription()과 같이 지금 시각 포함)
+    # 3·4. 지금 이후 pending 지우고, 약 전체가 ok면 다시 만들기
+    prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
+    user_id: int = prescription.user_id  # type: ignore[attr-defined]
     today = now_kst.date()
+    all_ok = await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst)
+
+    # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
+    await judge_flower(conn, user_id, today)
+
+    return ScheduleRecalculated(
+        prescription_item_id=item.id,
+        schedule_status="ok" if all_ok else "needs_check",
+        dose_times={cid: at.strftime("%H:%M") if at else None for cid, at in times.items()},
+        remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
+    )
+
+
+def condition_doses(timed: list[DoseCondition]) -> list[DoseIn]:
+    """저장된 회차 조건 → calculate_schedule()에 넣을 값. 필요시 회차는 빼고 넘기세요."""
+    return [
+        DoseIn(
+            dose_no=c.slot_no,
+            timing=c.condition_type.value if c.condition_type else None,
+            meal=c.meal.value if c.meal else None,
+            offset_min=c.offset_minutes,
+        )
+        for c in timed
+    ]
+
+
+async def rebuild_future_logs(
+    conn: BaseDBAsyncClient,
+    user_id: int,
+    item: PrescriptionItem,
+    use_times: dict[DayType, dict[int, time | None]],
+    routines: Routines,
+    now_kst: datetime,
+) -> bool:
+    """한 약의 지금 이후 pending을 지우고, 약 전체가 ok면 새 시간표('쓰는 시각')로 다시 만듭니다. 전체 ok였는지 돌려줍니다.
+
+    taken·missed와 지난 기록은 그대로. 오늘 회차는 옛 시각이 아직 안 지났으면 오늘부터, 지났으면 내일부터.
+    recalculate_schedule()과 PUT /users/me/daily-routines가 같이 씁니다. 꽃 판정은 부른 쪽이 합니다.
+    """
+    times = use_times[DayType.WEEKDAY]
+    weekend_times = use_times.get(DayType.WEEKEND)
+    today = now_kst.date()
+    # 지금 이후 pending 지우기(경계는 create_prescription()과 같이 지금 시각 포함)
     # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
     moved_today = set(
         await IntakeLog.filter(
@@ -689,9 +733,7 @@ async def recalculate_schedule(
         .delete()
     )
 
-    # 4. 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
-    prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
-    user_id: int = prescription.user_id  # type: ignore[attr-defined]
+    # 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
     all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
     if all_ok:
         existing = await (
@@ -731,28 +773,7 @@ async def recalculate_schedule(
         if logs:
             await IntakeLog.bulk_create(logs, using_db=conn)
 
-    # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
-    await judge_flower(conn, user_id, today)
-
-    return ScheduleRecalculated(
-        prescription_item_id=item.id,
-        schedule_status="ok" if all_ok else "needs_check",
-        dose_times={cid: at.strftime("%H:%M") if at else None for cid, at in times.items()},
-        remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
-    )
-
-
-def condition_doses(timed: list[DoseCondition]) -> list[DoseIn]:
-    """저장된 회차 조건 → calculate_schedule()에 넣을 값. 필요시 회차는 빼고 넘기세요."""
-    return [
-        DoseIn(
-            dose_no=c.slot_no,
-            timing=c.condition_type.value if c.condition_type else None,
-            meal=c.meal.value if c.meal else None,
-            offset_min=c.offset_minutes,
-        )
-        for c in timed
-    ]
+    return all_ok
 
 
 async def _update_schedule_rows(
