@@ -275,3 +275,20 @@ class TestChatApis(TestCase):
         assert fake.streams[0].closed is True
         assert (await ChatMessage.get(id=turn.answer_id)).status == ChatMessageStatus.FAILED
         assert (await ChatMessage.get(id=turn.user_message_id)).counts_toward_quota is False
+
+    async def test_late_answer_does_not_overwrite_failed(self):
+        # 60초 경과 후 다른 질문으로 이미 failed 처리된 경우, 늦게 완료되더라도 completed로 덮어쓰지 않고 error 이벤트 송출
+        self.use_llm(stream_response(["가상정은 ", "식후에 드세요."]))
+        llm = app.dependency_overrides[get_chat_llm]()
+        turn = await chat_service.start_message(
+            self.session.id, self.user, "가상정은 언제 먹어요?", is_recommended_question=False
+        )
+        events = []
+        async with aclosing(chat_service.stream_answer(turn, self.user, llm)) as stream:
+            async for event, _ in stream:
+                events.append(event)
+                if event == "delta":  # 답변 도중 60초 경과 후 들어온 다른 질문의 failed 처리 재현
+                    await ChatMessage.filter(id=turn.answer_id).update(status=ChatMessageStatus.FAILED)
+        assert events[-1] == "error" and "done" not in events
+        answer = await ChatMessage.get(id=turn.answer_id)
+        assert (answer.status, answer.content) == (ChatMessageStatus.FAILED, "")

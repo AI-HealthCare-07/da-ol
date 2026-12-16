@@ -211,28 +211,34 @@ async def _events(turn: ChatTurn, user: User, llm: LlmClient) -> AsyncIterator[t
         with anyio.CancelScope(shield=True):  # 연결 끊김으로 취소돼도 Claude 스트림 닫기
             await chunks.aclose()
 
-    # ⑥ 금지 표현 검사(1차 기록만) ⑦ 답변 저장 ⑧ sources → done
+    # ⑥ 금지 표현 검사(1차 기록만) ⑦ sources ⑧ 답변 저장 → done
     answer = "".join(parts)
-    row = await ChatMessage.get(id=turn.answer_id)
-    row.content = answer
-    row.status = ChatMessageStatus.COMPLETED
-    row.message_type = message_type
-    row.check_result = check_full(
+    check = check_full(
         answer,
         question=turn.masked_content,
         current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
         user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
     )
-    row.prompt_version_id = await get_prompt_version_id(CHAT_V1)  # type: ignore[attr-defined]
-    await row.save()
+    sources = build_sources(drugs, hits)
+    # 답변이 아직 streaming일 때만 저장 (60초 경과로 failed 처리된 답변 덮어쓰기 방지)
+    saved = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
+        content=answer,
+        status=ChatMessageStatus.COMPLETED,
+        message_type=message_type,
+        check_result=check,
+        prompt_version_id=await get_prompt_version_id(CHAT_V1),
+    )
+    if not saved:  # DB의 failed 상태와 같게 error 송출
+        yield "error", dict(ERROR_EVENT)
+        return
     if message_type == ChatMessageType.EMERGENCY_PHYSICAL:
         await exclude_message_from_quota(turn.user_message_id)
-    yield "sources", {"items": build_sources(drugs, hits)}
+    yield "sources", {"items": sources}
     yield "done", {"message_id": turn.answer_id, "show_profile_link": show_profile_link}
 
 
 async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
-    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 줄 순서로 반환합니다."""
+    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 행 순서로 반환합니다."""
     items = await (
         PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
         .prefetch_related("drug", "conditions__schedules")
@@ -375,15 +381,16 @@ async def _has_answer(turn: ChatTurn) -> bool:
 
 
 async def _save_notice(turn: ChatTurn, message_type: ChatMessageType, text: str) -> None:
-    """LLM 없이 끝난 답변(자해·자살 응급, 범위 밖)을 고정 문구로 저장하고, 질문을 사용량에서 제외합니다."""
-    await ChatMessage.filter(id=turn.answer_id).update(
+    """LLM 없이 끝난 답변(자해·자살 응급, 범위 밖)을 고정 문구로 저장하고, 질문을 사용량에서 제외합니다. 아직 `streaming`인 답변만 변경합니다."""
+    updated = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
         content=text, status=ChatMessageStatus.COMPLETED, message_type=message_type
     )
-    await exclude_message_from_quota(turn.user_message_id)
+    if updated:
+        await exclude_message_from_quota(turn.user_message_id)
 
 
 async def _mark_failed(turn: ChatTurn) -> None:
-    """답변이 아직 `streaming`이면 `failed`로 변경하고 질문을 사용량에서 제외합니다. 이미 끝난 답변은 그대로 둡니다."""
+    """답변이 아직 `streaming`이면 `failed`로 변경하고 질문을 사용량에서 제외합니다. 이미 끝난 답변은 그대로 유지합니다."""
     updated = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
         status=ChatMessageStatus.FAILED
     )
