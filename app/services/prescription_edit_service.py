@@ -66,7 +66,10 @@ async def update_prescription(
                 await _change_dose_text(conn, item, change.dose_per_time.text.strip(), routines, now_kst)
         info = [name for name in INFO_FIELDS if name in sent]
         for name in info:
-            setattr(prescription, name, getattr(req, name))
+            value = getattr(req, name)
+            if isinstance(value, str):  # POST /prescriptions와 같이 앞뒤 공백을 지우고 빈 글자면 null
+                value = value.strip() or None
+            setattr(prescription, name, value)
         if info:
             await prescription.save(using_db=conn, update_fields=info)
 

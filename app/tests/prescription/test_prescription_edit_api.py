@@ -100,6 +100,15 @@ class TestUpdatePrescriptionInfo(PrescriptionEditTestBase):
         assert (rx.hospital_name, rx.prescribed_date, rx.memo) == (None, None, None)
         assert rx.items[0].start_date == START  # 처방일을 바꿔도 약의 시작일은 그대로(기록이 밀리지 않게)
 
+    async def test_trims_and_blank_becomes_null_like_post(self):
+        # POST /prescriptions와 같이 앞뒤 공백을 지우고, 빈 글자면 null
+        rx_id = await self.create(hospital_name="옛병원", memo="옛메모")
+
+        await self.update(rx_id, {"hospital_name": "  다올내과의원 ", "memo": "   "})
+
+        rx = await Prescription.get(id=rx_id)
+        assert (rx.hospital_name, rx.memo) == ("다올내과의원", None)
+
 
 class TestUpdatePrescriptionNotFound(PrescriptionEditTestBase):
     async def test_missing_prescription(self):
