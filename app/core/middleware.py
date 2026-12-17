@@ -7,6 +7,32 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger("daol.access")
 
+UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"
+ASGI_EXCEPTION_PREFIX = "Exception in ASGI application"
+
+
+class DropTraceback(logging.Filter):
+    """uvicorn.error의 ASGI 예외 로그에서 스택 트레이스와 예외 메시지를 제거합니다.
+
+    Starlette가 500 처리기 뒤 예외를 다시 던지면서 uvicorn이 전체 스택·메시지를
+    남기는 것을 막습니다(예외 종류·발생 위치는 daol.error가 별도로 기록).
+    서버 시작 실패(lifespan 오류 등)는 원인을 확인할 수 있게 그대로 둡니다.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.getMessage().startswith(ASGI_EXCEPTION_PREFIX):
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
+        return True
+
+
+def install_drop_traceback_filter() -> None:
+    """uvicorn.error 로거에 DropTraceback 필터를 중복 없이 붙입니다."""
+    uvicorn_error_logger = logging.getLogger(UVICORN_ERROR_LOGGER_NAME)
+    if not any(isinstance(f, DropTraceback) for f in uvicorn_error_logger.filters):
+        uvicorn_error_logger.addFilter(DropTraceback())
+
 
 class RequestLoggingMiddleware:
     """HTTP 요청마다 메서드, 경로, 상태 코드, 처리 시간(ms)을 기록합니다.

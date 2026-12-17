@@ -156,16 +156,18 @@ def _content(check=None, source_drug_id=10):
 
 
 class FakeEmbed:
-    """문장 → 벡터. 없는 문장은 ORTHO. 받은 문장 목록을 기록합니다."""
+    """문장 → 벡터. 없는 문장은 ORTHO. 받은 문장 목록과 키워드 인자(`log_call`·`user_id`)를 기록합니다."""
 
     def __init__(self, vectors=None, error=None, delay=0.0):
         self.vectors = vectors or {}
         self.error = error
         self.delay = delay
         self.calls: list[list[str]] = []
+        self.kwargs: list[dict] = []
 
-    async def __call__(self, texts):
+    async def __call__(self, texts, **kwargs):
         self.calls.append(list(texts))
+        self.kwargs.append(kwargs)
         await asyncio.sleep(self.delay)
         if self.error:
             raise self.error
@@ -189,6 +191,13 @@ async def test_check_evidence_marks_only_high_score(embed):
     content = await check_evidence(_content(), [_drug(1, 10, precautions=PRECAUTIONS)])
 
     assert _checks(content) == ["verified", None]
+
+
+async def test_check_evidence_logs_embedding_calls_with_user(embed):
+    """근거 대조 임베딩도 `llm_call_logs`에 그 회원으로 남깁니다(명세 6-6, #290 리뷰)."""
+    await check_evidence(_content(), [_drug(1, 10, precautions=PRECAUTIONS)], user_id=7)
+
+    assert embed.kwargs == [{"log_call": True, "user_id": 7}]
 
 
 async def test_check_evidence_keeps_fallback_and_skips_other_source(embed):
@@ -300,7 +309,7 @@ async def test_check_evidence_survives_eviction_by_concurrent_guide(monkeypatch)
     monkeypatch.setattr("app.services.guide_evidence.embed_texts", FakeEmbed(vectors))
     await check_evidence({"drugs": [_one_item(10)]}, [drug[1]])  # 약 1 원문을 캐시에
 
-    async def embed(texts):  # A는 원문이 캐시에 있어 가이드 문장 1개만 보냄 → 느리게, B는 원문까지 2개 → 빠르게
+    async def embed(texts, **_):  # A는 원문이 캐시에 있어 가이드 문장 1개만 보냄 → 느리게, B는 원문까지 2개 → 빠르게
         await asyncio.sleep(0.2 if len(texts) == 1 else 0.05)
         return [vectors[t] for t in texts]
 
