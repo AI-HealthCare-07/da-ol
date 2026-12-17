@@ -27,7 +27,7 @@ src/
 │   ├── router.tsx        # 화면 주소 (화면 번호는 와이어프레임 기준)
 │   ├── guards.tsx        # 화면 접근 규칙 (로그인·추가 정보 입력 여부)
 │   ├── providers/        # 로그인 상태(AuthProvider)
-│   ├── layouts/          # 헤더, 하단 탭, 챗봇 버튼
+│   ├── layouts/          # 헤더, 하단 탭(데스크톱은 왼쪽 세로 탭), 챗봇 버튼
 │   └── styles/           # 전역 CSS
 ├── pages/                # 화면 하나 = 슬라이스 하나
 │   ├── home/             # A-2 홈 (회전 약통 3D 포함)
