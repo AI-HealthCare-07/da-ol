@@ -23,19 +23,25 @@ export default function GardenPage() {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0); // [다시 시도]를 누르면 바뀌어서 아래 effect가 다시 부름
   const lastLoadAt = useRef(0); // 마지막으로 화단을 부른 시각. 불러온 직후에 아래 확인을 또 하지 않게
+  // 화단 요청 번호. 자동 갱신과 [다시 시도]가 겹치면, 이미 보여 준 응답보다 먼저 보낸 요청의 늦은 응답은 버림
+  // (마지막 요청만 받으면, 조용히 실패한 자동 갱신 때문에 기다리던 응답까지 버려질 수 있어 '보여 준 번호'와 비교)
+  const requestSeq = useRef(0);
+  const shownSeq = useRef(0);
 
   // 달을 빠르게 넘기면 늦게 온 이전 응답은 버림. 새 달이 올 때까지는 보던 달을 그대로 둠
   useEffect(() => {
     let alive = true;
+    const seq = ++requestSeq.current;
     lastLoadAt.current = Date.now();
     getGarden(month)
       .then((g) => {
-        if (!alive) return;
+        if (!alive || seq < shownSeq.current) return;
+        shownSeq.current = seq;
         setGarden(g);
         setError(null);
       })
       .catch((err: unknown) => {
-        if (!alive) return;
+        if (!alive || seq < shownSeq.current) return;
         // 주소의 달이 볼 수 없는 달이거나 형식이 틀리면 이번 달로
         if (month && err instanceof ApiError && err.status === 422) setParams({}, { replace: true });
         else setError(err instanceof ApiError ? err.message : "화단을 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
@@ -51,10 +57,12 @@ export default function GardenPage() {
     let alive = true;
     const refresh = () => {
       if (document.visibilityState !== "visible" || Date.now() - lastLoadAt.current < 60_000) return;
+      const seq = ++requestSeq.current;
       lastLoadAt.current = Date.now();
       getGarden(month)
         .then((g) => {
-          if (!alive) return;
+          if (!alive || seq < shownSeq.current) return;
+          shownSeq.current = seq;
           setGarden(g);
           setError(null);
         })
