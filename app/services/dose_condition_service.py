@@ -75,6 +75,12 @@ async def update_dose_condition(
         # 아침↔저녁 바꾸기는 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿈
         if slot.calculated_time is not None and slot.calculated_time in await _other_dose_times(conn, condition):
             raise DoseConditionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
+        before = DoseIn(
+            dose_no=condition.slot_no,
+            timing=_value(condition.condition_type),
+            meal=_value(condition.meal),
+            offset_min=condition.offset_minutes,
+        )  # 바꾸기 전 조건. 이 회차가 새로 meal_skipped가 됐을 때만 진료 질문을 더함(#304 설아 리뷰 6)
         condition.condition_type = DoseConditionType(timing) if timing else None
         condition.meal = MealType(meal) if meal else None
         condition.offset_minutes = offset_min
@@ -85,7 +91,7 @@ async def update_dose_condition(
         )
 
         item_id: int = condition.prescription_item_id  # type: ignore[attr-defined]
-        result = await recalculate_schedule(conn, item_id, now=now)
+        result = await recalculate_schedule(conn, item_id, now=now, changed=(condition.id, before))
 
     dose_time = result.dose_times.get(condition.id)
     return DoseConditionUpdated(

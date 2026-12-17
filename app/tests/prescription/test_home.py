@@ -18,12 +18,12 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.intake import IntakeItem, IntakeSlot
 from app.main import app
-from app.models.enums import GuideStatus, GuideType, IntakeStatus
+from app.models.enums import DayType, GuideStatus, GuideType, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.home_service import get_home, group_slots, slot_label, slot_status
 from app.services.prescription_service import create_prescription
 from app.tests.prescription.test_daily_intakes import (
@@ -87,12 +87,33 @@ def test_group_slots_same_time_different_timing_stay_apart():
     assert _groups({"08:00": [1, 2]}, kinds) == [("08:00", "08:00", [1]), ("08:00", "08:00", [2])]
 
 
+def _at(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 11, day, hour, minute, tzinfo=KST)
+
+
 def test_slot_status():
-    assert slot_status(["taken", "taken"], "08:30", is_today=True, now_hm="10:00") == "done"
-    assert slot_status(["taken", "pending"], "13:00", is_today=True, now_hm="10:00") == "due"
-    assert slot_status(["pending"], "08:30", is_today=True, now_hm="10:00") == "late"  # 오늘 시각 지남
-    assert slot_status(["pending"], "23:00", is_today=False, now_hm="10:00") == "late"  # 지난 날짜
-    assert slot_status(["missed"], "23:00", is_today=False, now_hm="10:00") == "late"
+    now = _at(20, 10)
+    assert slot_status(["taken", "taken"], _at(20, 8, 30), is_today=True, now=now) == "done"
+    assert slot_status(["taken", "pending"], _at(20, 13), is_today=True, now=now) == "due"
+    assert slot_status(["pending"], _at(20, 8, 30), is_today=True, now=now) == "late"  # 오늘 시각 지남
+    assert slot_status(["pending"], _at(19, 23), is_today=False, now=now) == "late"  # 지난 날짜
+    assert slot_status(["missed"], _at(19, 23), is_today=False, now=now) == "late"
+
+
+def test_slot_status_compares_dose_datetime_after_midnight():
+    """취침이 자정을 넘는 회원: 23:00에 본 01:00 칸은 아직 전(due). 글자 비교면 late가 됨(#304 설아 리뷰 4)"""
+    assert slot_status(["pending"], _at(21, 1), is_today=True, now=_at(20, 23)) == "due"
+
+
+def test_group_slots_keeps_dose_order_after_midnight():
+    """get_daily_intakes()가 복용 일시 순으로 준 칸 순서를 그대로 둠. 01:00은 그날의 마지막 칸(#304 설아 리뷰 4)"""
+    kinds: dict[int, str | None] = {1: None, 2: None}
+    assert _groups({"23:00": [1], "01:00": [2]}, kinds) == [("23:00", "23:00", [1]), ("01:00", "01:00", [2])]
+
+
+def test_group_slots_merges_within_30_minutes_across_midnight():
+    kinds: dict[int, str | None] = {1: "dinner:after_meal", 2: "dinner:after_meal"}
+    assert _groups({"23:50": [1], "00:10": [2]}, kinds) == [("23:50", "00:10", [1, 2])]
 
 
 class HomeTest(TestCase):
@@ -144,6 +165,20 @@ class HomeTest(TestCase):
 
         assert [s.slot_status for s in result.slots] == ["late", "late", "due"]  # 08:30·13:00 지남
         assert result.next_dose is not None and result.next_dose.scheduled_time == "19:00"
+
+    async def test_bedtime_after_midnight_is_due_and_next_dose(self):
+        """01:00에 자는 회원이 23:00에 홈을 보면 01:00 취침 전 칸이 다음 복용(#304 설아 리뷰 4)"""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(9, 0), breakfast_time=time(10, 0),
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(1, 0),
+        )  # fmt: skip
+        await self.create([bedtime_line("새싹캡슐")])
+
+        result = await self.home(now=datetime(2026, 11, 20, 23, 0, tzinfo=KST))
+
+        [slot] = result.slots
+        assert slot.slot_status == "due"
+        assert result.next_dose is not None and result.next_dose.scheduled_time == slot.scheduled_time
 
     async def test_no_next_dose_when_all_done(self):
         await self.create([drug_line("다올정 10mg", times_per_day=1, dosage={

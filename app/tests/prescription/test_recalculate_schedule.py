@@ -11,11 +11,13 @@ from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
+from app.dtos.dose_condition import DoseConditionUpdateRequest
 from app.models.enums import DayType, DoseConditionType, IntakeStatus, MealType, QuestionReason, ScheduleStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import DailyRoutine, User
 from app.models.visit_questions import VisitQuestion
+from app.services.dose_condition_service import update_dose_condition
 from app.services.prescription_service import PrescriptionValidationError, create_prescription, recalculate_schedule
 
 KST = config.TIMEZONE
@@ -234,6 +236,24 @@ class RecalculateScheduleTest(TestCase):
         assert [s.calculated_time for s in schedules] == [time(8, 30), time(19, 0)]  # 시간표 그대로
         assert await self.logs(item) == before_logs  # 복용 기록 그대로
 
+    async def test_different_conditions_same_time_by_routine_says_routine_overlap(self):
+        """조건은 다른데 회원 일과로 계산하면 시각이 겹치면 '같은 조건'이 아니라 일과 때문이라고 알려 줌(#304 설아 리뷰 7)."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(9, 0),
+            lunch_time=time(11, 0), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        first = {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 60}  # 10:00
+        [item] = await self.create([line("두번약", [first, DINNER_2])])
+        _, second = await self.conditions(item)
+        await DoseCondition.filter(id=second.id).update(  # 저녁 식후 30 → 점심 식전 60 (10:00)
+            meal=MealType.LUNCH, condition_type=DoseConditionType.BEFORE_MEAL, offset_minutes=60
+        )
+
+        with self.assertRaises(PrescriptionValidationError) as caught:
+            await self.recalc(item)
+
+        assert caught.exception.fields == {"timing": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"}
+
     async def test_skips_time_taken_by_other_dose_same_day(self):
         """다른 회차가 같은 날·같은 시각 기록을 이미 갖고 있으면 만들지 않음(설아님 재현 순서)."""
         [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
@@ -396,3 +416,77 @@ class RecalculateScheduleTest(TestCase):
         assert await VisitQuestion.filter(
             user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT, prescription_item_id=item.id
         ).exists()
+
+
+class RoutineConflictOnConditionChangeTest(TestCase):
+    """PATCH /dose-conditions 뒤 routine_conflict 질문: 방금 바꾼 회차가 새로 meal_skipped가 됐을 때만 더함(#304 설아 리뷰 6)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="kakao-conflict", nickname="질문", is_profile_completed=True)
+
+    async def routine(self, day_type: DayType, breakfast: time | None) -> None:
+        await DailyRoutine.create(
+            user=self.user, day_type=day_type, wake_time=time(7, 0), breakfast_time=breakfast,
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+    async def create(self, doses: list[dict[str, Any]]) -> list[DoseCondition]:
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn, self.user.id, {"drugs": [line("두번약", doses)]},
+                source="ocr", background_tasks=BackgroundTasks(), now=REGISTERED,
+            )  # fmt: skip
+        item_id = created.items[0].prescription_item_id
+        self.item_id = item_id
+        return await DoseCondition.filter(prescription_item_id=item_id).order_by("slot_no")
+
+    def questions(self):
+        return VisitQuestion.filter(
+            user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT, prescription_item_id=self.item_id
+        )
+
+    async def change(self, condition: DoseCondition, **body: Any) -> None:
+        await update_dose_condition(condition.id, self.user.id, DoseConditionUpdateRequest(**body), now=NOW)
+
+    async def test_deleted_question_is_not_re_added_by_other_dose_change(self):
+        # 아침을 먹지 않는 회원. 아침 회차 때문에 생긴 질문을 지운 뒤 저녁 회차 분만 바꿈
+        await self.routine(DayType.WEEKDAY, None)
+        _, dinner = await self.create([BREAKFAST_1, DINNER_2])
+        assert await self.questions().exists()
+        await self.questions().delete()
+
+        await self.change(dinner, offset_min=60)
+
+        assert not await self.questions().exists()
+
+    async def test_still_skipped_dose_change_does_not_re_add(self):
+        # 이미 meal_skipped였던 아침 회차의 분만 바꿔도 새로 생긴 게 아님
+        await self.routine(DayType.WEEKDAY, None)
+        breakfast, _ = await self.create([BREAKFAST_1, DINNER_2])
+        await self.questions().delete()
+
+        await self.change(breakfast, offset_min=60)
+
+        assert not await self.questions().exists()
+
+    async def test_newly_skipped_dose_adds_question(self):
+        await self.routine(DayType.WEEKDAY, None)
+        first, _ = await self.create([MEAL_UNKNOWN_1, DINNER_2])
+        assert not await self.questions().exists()
+
+        await self.change(first, meal="breakfast")
+
+        assert await self.questions().exists()
+
+    async def test_newly_skipped_on_weekend_routine_only_adds_question(self):
+        # 평일엔 아침을 먹고 주말엔 안 먹음. 점심 회차를 아침으로 바꾸면 주말에 새로 meal_skipped
+        await self.routine(DayType.WEEKDAY, time(8, 0))
+        await self.routine(DayType.WEEKEND, None)
+        lunch = {"dose_no": 1, "meal": "lunch", "timing": "after_meal", "offset_min": 30}
+        first, _ = await self.create([lunch, DINNER_2])
+        assert not await self.questions().exists()
+
+        await self.change(first, meal="breakfast")
+
+        assert await self.questions().exists()

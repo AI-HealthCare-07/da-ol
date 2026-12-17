@@ -169,22 +169,23 @@ def dose_reason(condition: DoseCondition, today: RoutineDay = DEFAULT_DAY) -> st
     """회차 reason (명세 5-0·4-10). 처방 조회(5장)와 하루치 복용 기록(4장)이 같이 씁니다. condition.schedules를 미리 읽어 두세요.
 
     - 복용법(condition_type)을 모르면 timing_unknown, 식전·식후인데 끼니를 모르면 meal_unknown
-    - 식전·식후인데 그날 일과에서 그 끼니를 먹지 않으면 meal_skipped(2차). `needs_check`만 보고 짐작하지 않음
-    - 조건은 다 아는데 시간표가 needs_check이거나 시간표 행이 없으면 timing_unknown(시각을 정하지 못함)
+    - 식전·식후이고 끼니를 아는데 그날 일과 종류의 시간표 행이 needs_check면 meal_skipped(2차, 그 끼니를 먹지 않음)
+    - 그 밖에 시간표가 needs_check이거나 시간표 행이 없으면 timing_unknown(시각을 정하지 못함)
     - 필요시 회차는 시간표가 없어서 None
-    - `today`를 넘기지 않으면 기본 일과·weekday 행(1차와 같은 결과)
+    - 지금 일과가 아니라 저장된 행으로 정합니다. 끝난 약은 일과를 바꿔도 시간표를 다시 계산하지 않아서,
+      지금 일과로 정하면 시각과 사유가 어긋남(#304 설아 리뷰 5). `today`는 읽을 행의 일과 종류만 씀
     """
     if condition.condition_type is None:
         return "timing_unknown"
     if condition.condition_type == DoseConditionType.AS_NEEDED:
         return None
-    if condition.condition_type in MEAL_CONDITIONS:
-        if condition.meal is None:
-            return "meal_unknown"
-        if today.routine.meal_time(condition.meal.value) is None:
-            return "meal_skipped"
-    if dose_schedule_status(condition, today.day_type) == ScheduleStatus.NEEDS_CHECK:
+    if condition.condition_type in MEAL_CONDITIONS and condition.meal is None:
+        return "meal_unknown"
+    row = schedule_for(condition, today.day_type)
+    if row is None:
         return "timing_unknown"
+    if row.status == ScheduleStatus.NEEDS_CHECK:
+        return "meal_skipped" if condition.condition_type in MEAL_CONDITIONS else "timing_unknown"
     return None
 
 

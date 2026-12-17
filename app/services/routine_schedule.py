@@ -21,7 +21,7 @@ from app.models.enums import DayType, DoseConditionType, QuestionReason, Schedul
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import User
 from app.services import daily_routine_service
-from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, adjust_warning
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, adjust_warning, routine_day
 from app.services.daily_routine_service import DailyRoutineValidationError, routine_today, validated_routines
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import display_drug_name, earliest_ongoing_start, item_end_date
@@ -258,7 +258,8 @@ async def save_daily_routines(
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     await User.filter(id=user_id).using_db(conn).select_for_update().get()
     routines = validated_routines(body.routines)
-    today = await routine_today(conn, user_id, now_kst)
+    before = await daily_routine_service.load_routines(conn, user_id)  # 바꾸기 전 일과: '오늘'·'지금 이후' 기준
+    today = routine_day(before, now_kst)
     item_ids = [i.id for i in await active_items(conn, user_id, today)]
     if item_ids:
         await PrescriptionItem.filter(id__in=item_ids).using_db(conn).order_by("id").select_for_update()
@@ -280,14 +281,14 @@ async def save_daily_routines(
         mine = [p for p in planned if p.item.id == item.id and not p.removed]
         skipped = frozenset((p.day_type, p.condition.id) for p in mine if p.slot.reason == "meal_skipped")
         if item.id in changed_items:
-            await rebuild_future_logs(conn, user_id, item, _use_times(mine), routines, now_kst, skipped)
+            await rebuild_future_logs(conn, user_id, item, _use_times(mine), routines, now_kst, skipped, before)
         if mine:  # 필요시 약은 시간표가 없어 질문도 없음
             await sync_routine_conflict(
                 conn, user_id, item, has_skipped=bool(skipped), newly_skipped=any(p.newly_skipped for p in mine)
             )
             await _sync_time_adjusted(conn, user_id, item, mine)
     if changed_items:
-        await judge_flower(conn, user_id, now_kst.date())
+        await judge_flower(conn, user_id, today)  # 바꾸기 전 일과 기준 오늘(홈과 같은 날)
 
     saved = await daily_routine_service.get_daily_routines(conn, user_id)
     return DailyRoutinesSaved(**saved.model_dump(), changed_count=sum(p.changed for p in planned))
