@@ -163,9 +163,10 @@ flowchart LR
     - `llm_call_logs` 기록. `prompt_version_id`를 항상 채우고, 프롬프트가 등록되지 않았으면 부르지 않습니다.
   - 에러 종류(거절·최대 토큰·빈 응답·API 오류)는 `llm_call_logs`에 칸을 두지 않습니다. 앱 로그에 종류 이름만 남깁니다(12/1 결정).
   - 프롬프트 본문은 `app/core/llm/prompts/{kind}_{version}.md` 파일로 둡니다. 등록은 `scripts/llm/register_prompts.py`로 배포·로컬 준비 때 합니다(API 명세서 7-7). 같은 버전의 본문이 바뀌면 등록이 실패하므로 새 버전 파일을 만듭니다.
-- **Temperature를 보내지 않음** (12/1, #102): `claude-haiku-5-5`(그리고 현재 API 버전의 모든 모델)는 기본값이 아닌 `temperature`를 보내면 400 에러를 냅니다. 그래서 NFR-017의 "Temperature 0.1~0.2 고정"은 지킬 수 없고, `prompt_versions.temperature`는 기본값을 기록만 합니다.
+- **Temperature를 보내지 않음** (12/1, #102): `claude-haiku-5-5`(그리고 현재 API 버전의 모든 모델)는 기본값이 아닌 `temperature`를 보내면 400 에러를 냅니다. 그래서 처음 NFR-017에 적었던 "Temperature 0.1~0.2 고정"은 지킬 수 없습니다.
   - 출력 일관성은 대신 이렇게 지킵니다: structured outputs(JSON 스키마)로 형식을 고정하고, 프롬프트를 버전으로 고정합니다.
-  - NFR-017 문구를 고칠지는 팀이 정합니다(담당 박유정).
+  - NFR-017 문구는 이 결정에 맞춰 고쳤습니다(12/17).
+  - `prompt_versions.temperature` 칸은 지우지 않고 남겨 둡니다. 기본값 0.10이 저장되지만 LLM 호출에는 쓰지 않습니다. 칸을 지우면 마이그레이션이 필요한데, 남겨 둬도 동작에 영향이 없습니다.
 
 ### D8. 개인정보
 
@@ -279,3 +280,4 @@ flowchart LR
 | 2026-12-14 | D8에 알약 사진(EXT-001, 3차)을 Claude 비전으로 보내는 흐름과 이유·한계 추가 (D10의 VLM 안을 고르지 않은 이유와 다른 경우) |
 | 2026-12-15 | 가이드·챗봇 입력: 1차 복약 가이드는 RAG 대신 `drugs` 원문, 챗봇 근거 검색은 `drugs` + `search_chunks()`(키워드·재정렬은 2차) (#290 리뷰) |
 | 2026-12-17 | D4에 프로필 사진 저장·조회·삭제 방식 추가 (#293 후속) |
+| 2026-12-17 | D7에 NFR-017 문구를 고친 것과 `prompt_versions.temperature` 칸을 쓰지 않고 남겨 두는 이유 반영 (12/3 회의록 할 일) |
