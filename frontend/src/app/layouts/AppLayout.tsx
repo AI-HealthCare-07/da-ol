@@ -20,7 +20,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const matches = useMatches();
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { me, signOut, startKakao } = useAuth();
 
   const onLogout = async () => {
     await signOut();
@@ -49,6 +49,16 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           </>
         )}
       </header>
+
+      {me?.is_demo && (
+        // 데모 안내 띠 (2차 REQ-USER-014, 와이어프레임 공통)
+        <div role="status" className="flex items-center justify-between gap-2 bg-whitegold-light px-4 py-2 text-[15px]">
+          <span className="text-ink">둘러보는 중이에요 · 24시간 뒤 사라져요</span>
+          <button type="button" className="tap shrink-0 font-bold text-sun-ink underline underline-offset-4" onClick={startKakao}>
+            카카오로 시작하기
+          </button>
+        </div>
+      )}
 
       <main className={`flex-1 ${sub ? "pb-8" : "pb-24"}`}>
         <Outlet />

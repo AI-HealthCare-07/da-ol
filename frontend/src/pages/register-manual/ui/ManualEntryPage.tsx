@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
+import { DemoKakaoNotice, needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import {
@@ -141,7 +141,9 @@ export default function ManualEntryPage() {
     document.getElementById(`drug-${scrollKey}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [scrollKey]);
 
-  const { me } = useAuth();
+  const { me, startKakao } = useAuth();
+  // 데모 전체 하루 AI 상한(429 DEMO_CLOSED, USER-014): 서버 문구 + [카카오로 시작하기]
+  const [demoClosed, setDemoClosed] = useState("");
 
   const errors = drugs.map((d) => validate(d, today));
   const canSubmit = !saving && drugs.length <= 20 && errors.every((e) => Object.keys(e).length === 0);
@@ -171,6 +173,7 @@ export default function ManualEntryPage() {
       void navigate("/", { replace: true }); // 홈에서 약통 반영 + 가이드 생성 안내(generating_guides)
     } catch (e) {
       if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
+      else if (e instanceof ApiError && e.code === "DEMO_CLOSED") setDemoClosed(e.message);
       else alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
     } finally {
       setSaving(false);
@@ -209,6 +212,7 @@ export default function ManualEntryPage() {
       )}
 
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+        {demoClosed && <DemoKakaoNotice className="mb-3" message={demoClosed} onStart={startKakao} />}
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
         <button
           onClick={onSubmitClick}

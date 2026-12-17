@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { retryGuides, type FallbackDrug } from "../api/guide";
 import Fold, { FOLD_OVER } from "./Fold";
 
 // D-2 실패 화면: 공공데이터 기본 약 정보(복약 가이드만) + 지연 안내 + [다시 시도] (명세 7-1 비고, 7-2, REQ-GUIDE-007)
 // 409 GUIDE_NOT_FAILED는 이미 다시 만드는 중이거나 완성된 것이라 7-1을 다시 불러 현재 상태를 표시합니다.
+// 429 DEMO_CLOSED(데모 전체 하루 AI 상한, USER-014)는 서버 문구 + [카카오로 시작하기]입니다.
 
 const FIELDS = [
   { key: "efficacy", label: "효능" },
@@ -21,6 +24,8 @@ interface Props {
 export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetried }: Props) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [closed, setClosed] = useState("");
+  const { startKakao } = useAuth();
 
   const retry = async () => {
     setSending(true);
@@ -30,6 +35,7 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
       onRetried();
     } catch (e) {
       if (e instanceof ApiError && e.code === "GUIDE_NOT_FAILED") onRetried();
+      else if (e instanceof ApiError && e.code === "DEMO_CLOSED") setClosed(e.message);
       else setError(e instanceof ApiError ? e.message : "잠시 후 다시 시도해 주세요");
     } finally {
       setSending(false);
@@ -55,6 +61,7 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
           </p>
         )}
       </section>
+      {closed && <DemoKakaoNotice message={closed} onStart={startKakao} />}
       {fallbackDrugs.map((d) => (
         <section key={d.prescription_item_id} className="rounded-2xl bg-white p-4 shadow-sm">
           <h2 className="text-xl font-bold">{d.drug_name}</h2>

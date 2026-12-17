@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { createScan, type DocType } from "../api/scan";
 
@@ -30,6 +32,7 @@ let nextKey = 1;
 
 export default function ScanUploadPage() {
   const navigate = useNavigate();
+  const { me, startKakao } = useAuth();
   const [docType, setDocType] = useState<DocType>("prescription");
   const [files, setFiles] = useState<Picked[]>([]);
   const [notice, setNotice] = useState("");
@@ -83,6 +86,18 @@ export default function ScanUploadPage() {
 
   const chip = (on: boolean) =>
     `tap flex-1 rounded-2xl border-[1.5px] px-4 py-3 text-left ${on ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`;
+
+  // 데모 회원은 사진 업로드가 막혀 있어요(403 DEMO_NOT_ALLOWED). 올리기 영역 대신 안내, 직접 입력은 그대로 (USER-014)
+  if (me?.is_demo) {
+    return (
+      <div className="px-5 pt-2 pb-8">
+        <DemoKakaoNotice message="사진으로 등록하기는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
+        <Link to="/register/manual" className="tap mt-4 block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+          직접 입력하기
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="px-5 pt-2 pb-36">
