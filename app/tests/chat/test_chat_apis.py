@@ -76,16 +76,18 @@ class TestChatApis(TestCase):
         app.dependency_overrides[get_chat_llm] = lambda: (lambda: llm)
         return fake
 
-    async def add_drug(self) -> Drug:
-        """복용 중인 약 1개(가상정, 공공데이터 연결)."""
+    async def add_drug(
+        self, item_name: str = "가상정", ingredient_name: str = "가상성분", item_seq: str = "200000001"
+    ) -> Drug:
+        """복용 중인 약 1개(기본 가상정, 공공데이터 연결). 처방전 이름은 괄호를 뗀 제품명."""
         drug = await Drug.create(
-            item_seq="200000001", item_name="가상정", item_name_norm="가상정", ingredient_name="가상성분",
+            item_seq=item_seq, item_name=item_name, item_name_norm=item_name, ingredient_name=ingredient_name,
             efficacy="혈압을 낮춥니다.", precautions="어지러울 수 있습니다." + "가" * 3000,
             data_fetched_at=date(2026, 12, 1), data_source=DrugDataSource.EASY_DRUG,
         )  # fmt: skip
         prescription = await Prescription.create(user=self.user, source=PrescriptionSource.MANUAL)
         item = await PrescriptionItem.create(
-            prescription=prescription, drug=drug, drug_name_raw="가상정", dose_text="1정",
+            prescription=prescription, drug=drug, drug_name_raw=item_name.split("(")[0], dose_text="1정",
             times_per_day=1, start_date=datetime.now(config.TIMEZONE).date(), total_days=30,
         )  # fmt: skip
         await DoseCondition.create(
@@ -202,6 +204,47 @@ class TestChatApis(TestCase):
         events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
         assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
         assert events[2][1]["items"] == [{"drug_id": drug.id, "name": "의약품개요정보(e약은요): 가상정"}]
+
+    async def add_two_drugs(self) -> tuple[Drug, Drug]:
+        """실제 공공데이터 이름의 복용 중인 약 2개(노바스크정, 리피토정)."""
+        norvasc = await self.add_drug("노바스크정5밀리그람(암로디핀베실산염)", "암로디핀베실산염", "200000002")
+        lipitor = await self.add_drug(
+            "리피토정10밀리그램(아토르바스타틴칼슘삼수화물)", "아토르바스타틴칼슘삼수화물", "200000003"
+        )
+        return norvasc, lipitor
+
+    async def ask_sources(self, question: str, *answer: str) -> tuple[list[int], list[dict], str]:
+        """질문 1번을 보내고 (`sources` 약 drug_id 목록, `sources` 전체 항목, LLM에 넣은 마지막 메시지)를 반환합니다."""
+        fake = self.use_llm(stream_response(list(answer)))
+        events = parse_sse((await self.ask(question)).text)
+        assert events[-2][0] == "sources"
+        items = events[-2][1]["items"]
+        return [i["drug_id"] for i in items if "drug_id" in i], items, fake.calls[0]["messages"][-1]["content"]
+
+    async def test_sources_only_drug_in_question(self):
+        norvasc, _ = await self.add_two_drugs()
+        drug_ids, _, content = await self.ask_sources("노바스크정 먹고 나서 어지러워요", "천천히 일어나 보세요.")
+        assert drug_ids == [norvasc.id]
+        # LLM에는 상호작용 판단을 위해 복용 중인 약을 모두 넣음
+        assert "## 노바스크정5밀리그람(암로디핀베실산염)" in content
+        assert "## 리피토정10밀리그램(아토르바스타틴칼슘삼수화물)" in content
+
+    async def test_sources_only_drug_in_answer(self):
+        _, lipitor = await self.add_two_drugs()
+        drug_ids, _, _ = await self.ask_sources("콜레스테롤 약은 언제 먹어요?", "리피토정은 ", "저녁에 드셔도 돼요.")
+        assert drug_ids == [lipitor.id]
+
+    async def test_sources_without_mentioned_drug_keeps_guideline_only(self):
+        await self.add_two_drugs()
+        _, items, _ = await self.ask_sources("운동은 언제 하면 좋아요?", "식사 뒤에 가볍게 걸어 보세요.")
+        assert items == [{"rag_document_id": 31, "name": "고혈압 생활 지침"}]
+
+    async def test_sources_drug_by_ingredient_name(self):
+        norvasc, lipitor = await self.add_two_drugs()
+        drug_ids, _, _ = await self.ask_sources("혈압약 성분이 궁금해요", "암로디핀 성분은 혈압을 낮춰요.")
+        assert drug_ids == [norvasc.id]
+        drug_ids, _, _ = await self.ask_sources("고지혈증 약 성분이 뭐예요?", "아토르바스타틴 성분이에요.")
+        assert drug_ids == [lipitor.id]
 
     async def test_history_has_completed_normal_turns_only(self):
         rows = [
