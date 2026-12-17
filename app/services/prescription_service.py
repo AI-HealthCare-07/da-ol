@@ -29,6 +29,7 @@ from app.dtos.prescription import (
     PrescriptionIn,
     ScheduleRecalculated,
 )
+from app.dtos.scan import ConditionReason
 from app.models.documents import MedicalDocument
 from app.models.drugs import Drug
 from app.models.enums import (
@@ -340,8 +341,9 @@ async def create_prescription(
     # 0. 다른 행을 넣기 전에 회원 행을 먼저 잠금(외래 키 FOR KEY SHARE와의 교착 방지)
     await User.filter(id=user_id).using_db(conn).select_for_update().get()
     body = _parse_input(data)
+    routines = await load_routines(conn, user_id)  # 회원 일과로 계산(명세 4-10), 없으면 기본 일과
 
-    errors = _validate_prescription(body, manual=manual)
+    errors = _validate_prescription(body, manual=manual) or _same_time_doses(body, routines)
     if errors:
         raise PrescriptionValidationError(errors)
     drugs_by_id = await _load_drugs(conn, body)
@@ -373,7 +375,7 @@ async def create_prescription(
     logs: list[IntakeLog] = []
     for drug in body.drugs:
         item, item_logs, item_to_confirm = await _save_drug(
-            conn, user_id, prescription.id, drug, drugs_by_id, manual=manual, now_kst=now_kst
+            conn, user_id, prescription.id, drug, drugs_by_id, manual=manual, now_kst=now_kst, routines=routines
         )
         items.append(item)
         logs.extend(item_logs)
@@ -414,6 +416,7 @@ async def create_prescription(
         intake_count=len(logs),
         first_intake_at=first,
         guide_ids=guide_ids,
+        uses_default_routine=routines.uses_default,
     )
 
 
@@ -457,6 +460,7 @@ async def _save_drug(
     *,
     manual: bool,
     now_kst: datetime,
+    routines: Routines,
 ) -> tuple[CreatedItem, list[IntakeLog], list[ConditionToConfirm]]:
     dpt = drug.dose_per_time
     dose_text = dpt.text.strip()
@@ -512,32 +516,38 @@ async def _save_drug(
         return created, [], []
 
     doses = fill_default_meals(drug.dosage.doses, drug.times_per_day)
-    slots = {s.dose_no: s for s in calculate_schedule(doses)}
+    day_slots = {
+        day_type: {s.dose_no: s for s in calculate_schedule(doses, routine)}
+        for day_type, routine in _day_routines(routines)
+    }
     to_confirm: list[ConditionToConfirm] = []
-    saved: list[tuple[DoseCondition, SlotSchedule]] = []
+    saved: list[DoseCondition] = []
     for dose in doses:
-        slot = slots[dose.dose_no]
+        slot = day_slots[DayType.WEEKDAY][dose.dose_no]
+        condition_reason = slot.reason if slot.reason != "meal_skipped" else None  # 끼니 없음은 일과 때문
         condition = await DoseCondition.create(
             prescription_item_id=item.id,
             slot_no=dose.dose_no,
             condition_type=DoseConditionType(dose.timing) if dose.timing else None,
             meal=MealType(dose.meal) if dose.meal else None,
             offset_minutes=dose.offset_min,
-            time_basis=TimeBasis.NEEDS_CHECK if slot.reason else TimeBasis.PRESCRIPTION,
+            time_basis=TimeBasis.NEEDS_CHECK if condition_reason else TimeBasis.PRESCRIPTION,
             source_phrase=source_phrase,
             parsed_by=parsed_by,
             user_confirmed=dose.timing is not None,
             using_db=conn,
         )
-        # 5. dose_schedules — 1차는 weekday 한 행, 매일 같은 시각
-        await DoseSchedule.create(
-            dose_condition_id=condition.id,
-            day_type=DayType.WEEKDAY,
-            calculated_time=slot.calculated_time,
-            status=ScheduleStatus.NEEDS_CHECK if slot.reason else ScheduleStatus.OK,
-            using_db=conn,
-        )
-        saved.append((condition, slot))
+        # 5. dose_schedules — 일과 종류별 행(주말 일과가 있을 때만 weekend 행, 명세 4-10)
+        for day_type, slots in day_slots.items():
+            day_slot = slots[dose.dose_no]
+            await DoseSchedule.create(
+                dose_condition_id=condition.id,
+                day_type=day_type,
+                calculated_time=day_slot.calculated_time,
+                status=ScheduleStatus.NEEDS_CHECK if day_slot.reason else ScheduleStatus.OK,
+                using_db=conn,
+            )
+        saved.append(condition)
         created.schedules.append(
             CreatedSchedule(
                 condition_id=condition.id,
@@ -548,28 +558,68 @@ async def _save_drug(
                 offset_min=dose.offset_min,
             )
         )
-        if slot.reason:
+        if condition_reason:  # meal_skipped는 확인 화면에 넣지 않고 홈 schedule_check_items에만(설아 디코 답 [2])
             to_confirm.append(
                 ConditionToConfirm(
                     condition_id=condition.id,
                     prescription_item_id=item.id,
                     drug_name=drug_name,
                     dose_no=dose.dose_no,
-                    reason=slot.reason,
+                    reason=ConditionReason(condition_reason),
                 )
             )
 
-    created.schedule_status = "needs_check" if to_confirm else "ok"
+    skipped = any(s.reason == "meal_skipped" for slots in day_slots.values() for s in slots.values())
+    created.schedule_status = "needs_check" if to_confirm or skipped else "ok"
+    if skipped:  # 새 약이라 늘 '새로' 생긴 회차
+        await sync_routine_conflict(conn, user_id, item, has_skipped=True, newly_skipped=True)
     if to_confirm:  # 회차 하나라도 확인 필요면 그 약은 복용 기록을 만들지 않음(모두 고르면 recalculate_schedule())
         return created, [], to_confirm
 
-    # 6. intake_logs — 시작일~종료일 매일 × 회차, 등록 시각 이후 회차만(6장 합의)
-    timed = [(condition.id, slot.calculated_time) for condition, slot in saved if slot.calculated_time is not None]
+    # 6. intake_logs — 시작일~종료일 매일 × 회차, 등록 시각 이후 회차만(6장 합의). meal_skipped 회차만 빠짐
+    def timed(day_type: DayType) -> list[tuple[int, time]]:
+        slots = day_slots[day_type]
+        return [(c.id, at) for c in saved if (at := slots[c.slot_no].calculated_time) is not None]
+
     logs = build_intake_logs(
         user_id=user_id, prescription_item_id=item.id, dose_text=dose_text,
-        start_date=start_date, total_days=drug.total_days, slots=timed, now_kst=now_kst,
+        start_date=start_date, total_days=drug.total_days, slots=timed(DayType.WEEKDAY), now_kst=now_kst,
+        weekend_slots=timed(DayType.WEEKEND) if DayType.WEEKEND in day_slots else None, routines=routines,
     )  # fmt: skip
     return created, logs, []
+
+
+def _same_time_doses(body: PrescriptionIn, routines: Routines) -> dict[str, str]:
+    """회원 일과로 계산하면 같은 약의 두 회차가 같은 시각인지(같은 약·날·시각 기록은 하나뿐, intake_logs unique).
+
+    아무것도 저장하기 전에 봅니다. 칸은 뒤 회차의 `meal`(보낸 목록 순번), 일과 종류마다 따로 봅니다(12/17 민정 결정).
+    """
+    errors: dict[str, str] = {}
+    for i, drug in enumerate(body.drugs):
+        if drug.dosage.as_needed:
+            continue
+        doses = fill_default_meals(drug.dosage.doses, drug.times_per_day)
+        order = {d.dose_no: j for j, d in enumerate(drug.dosage.doses)}
+        for _, routine in _day_routines(routines):
+            seen: set[time] = set()
+            for slot in calculate_schedule(doses, routine):
+                if slot.calculated_time is None:
+                    continue
+                if slot.calculated_time in seen:
+                    errors.setdefault(
+                        f"drugs[{i}].dosage.doses[{order[slot.dose_no]}].meal",
+                        "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요",
+                    )
+                seen.add(slot.calculated_time)
+    return errors
+
+
+def _day_routines(routines: Routines) -> list[tuple[DayType, Routine]]:
+    """시간표 행을 만들 일과 종류: weekday는 늘(없으면 기본 일과), weekend는 주말 일과가 있을 때만(명세 4-10)."""
+    result = [(DayType.WEEKDAY, routines.weekday or DEFAULT_ROUTINE)]
+    if routines.weekend is not None:
+        result.append((DayType.WEEKEND, routines.weekend))
+    return result
 
 
 def build_intake_logs(
@@ -904,6 +954,7 @@ def build_manual_response(created: PrescriptionCreated) -> ManualPrescriptionRes
             for item in created.items
         ],
         conditions_to_confirm=created.conditions_to_confirm,
+        uses_default_routine=created.uses_default_routine,
         first_intake_at=created.first_intake_at,
     )
 
