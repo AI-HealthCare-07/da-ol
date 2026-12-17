@@ -341,6 +341,7 @@ async def create_prescription(
     await User.filter(id=user_id).using_db(conn).select_for_update().get()
     body = _parse_input(data)
     routines = await load_routines(conn, user_id)  # 회원 일과로 계산(명세 4-10), 없으면 기본 일과
+    today = routine_day(routines, now_kst)  # 오늘 = 회원 일과의 날짜 경계 기준(routine_today(), 4-10)
 
     errors = _validate_prescription(body, manual=manual) or _same_time_doses(body, routines)
     if errors:
@@ -348,7 +349,6 @@ async def create_prescription(
     drugs_by_id = await _load_drugs(conn, body)
 
     if manual:
-        today = now_kst.date()
         for drug in body.drugs:
             if end_date_of(drug.dosage.cycle.start_date, drug.total_days) < today:
                 raise AppError(
@@ -383,8 +383,8 @@ async def create_prescription(
     # 6. intake_logs (오늘 회차가 새로 생기면 이미 핀 꽃을 다시 판정)
     if logs:
         await IntakeLog.bulk_create(logs, using_db=conn)
-        if any(log.log_date == now_kst.date() for log in logs):
-            await judge_flower(conn, user_id, now_kst.date())
+        if any(log.log_date == today for log in logs):
+            await judge_flower(conn, user_id, today)
 
     # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
     #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
@@ -407,7 +407,7 @@ async def create_prescription(
     # 8. 가이드 행(generating) 2개 + 생성 작업 등록(7-7)
     guide_ids = await start_guide_generation(conn, prescription.id, background_tasks)
 
-    first = min((_log_datetime(log) for log in logs), default=None)
+    first = min((dose_datetime(routines, log.log_date, log.scheduled_time) for log in logs), default=None)
     return PrescriptionCreated(
         prescription_id=prescription.id,
         items=items,
@@ -723,7 +723,7 @@ async def recalculate_schedule(
     # 3·4. 지금 이후 pending 지우고, 약 전체가 ok면 다시 만들기
     prescription = await Prescription.filter(id=prescription_id).using_db(conn).get()
     user_id: int = prescription.user_id  # type: ignore[attr-defined]
-    today = now_kst.date()
+    today = routine_day(routines, now_kst)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
     # 기록은 meal_skipped 회차만 빼고 만들어도, 시간표 상태는 회차가 하나라도 확인 필요면 needs_check
     all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
@@ -939,10 +939,6 @@ def condition_reason(condition: DoseCondition) -> Literal["meal_unknown", "timin
     """일과와 상관없이 조건 자체를 몰라 회원이 골라야 하는 사유. 다 알면 None(일과 때문인 meal_skipped는 여기서 안 나옴)."""
     [slot] = calculate_schedule(condition_doses([condition]))  # 기본 일과는 끼니를 다 먹음
     return slot.reason if slot.reason != "meal_skipped" else None
-
-
-def _log_datetime(log: IntakeLog) -> datetime:
-    return datetime.combine(log.log_date, log.scheduled_time, tzinfo=config.TIMEZONE)
 
 
 # ---------------------------------------------------------------------------

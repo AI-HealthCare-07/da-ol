@@ -288,7 +288,7 @@ async def save_daily_routines(
             )
             await _sync_time_adjusted(conn, user_id, item, mine)
     if changed_items:
-        await judge_flower(conn, user_id, now_kst.date())
+        await judge_flower(conn, user_id, today)  # 바꾸기 전 일과 기준 오늘(홈과 같은 날)
 
     saved = await daily_routine_service.get_daily_routines(conn, user_id)
     return DailyRoutinesSaved(**saved.model_dump(), changed_count=sum(p.changed for p in planned))
