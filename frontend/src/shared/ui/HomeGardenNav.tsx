@@ -1,12 +1,23 @@
 import { Link } from "react-router";
 
 // 홈(A-2)과 내 화단(A-3) 위쪽의 넘기기 줄: 화단은 홈의 왼쪽. 가운데 점 2개로 지금 화면을 표시 (와이어프레임 A-2)
-export default function HomeGardenNav({ current }: { current: "garden" | "home" }) {
+// disabled: 복용 기록을 저장하는 동안 이동을 막음
+interface Props {
+  current: "garden" | "home";
+  disabled?: boolean;
+}
+
+export default function HomeGardenNav({ current, disabled = false }: Props) {
   const link = "tap flex items-center text-base text-ink-sub";
   return (
     <nav aria-label="홈과 내 화단 넘기기" className="mx-4 grid grid-cols-3 items-center">
       {current === "home" ? (
-        <Link to="/garden" className={link}>
+        <Link
+          to="/garden"
+          aria-disabled={disabled}
+          onClick={(e) => disabled && e.preventDefault()}
+          className={`${link} ${disabled ? "opacity-40" : ""}`}
+        >
           ‹ 내 화단
         </Link>
       ) : (

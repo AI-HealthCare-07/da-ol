@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import { useSwipe } from "@/shared/lib/useSwipe";
@@ -20,28 +20,56 @@ export default function GardenPage() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? undefined;
   const [garden, setGarden] = useState<GardenResponse | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0); // [다시 시도]를 누르면 바뀌어서 아래 effect가 다시 부름
+  const lastLoadAt = useRef(0); // 마지막으로 화단을 부른 시각. 불러온 직후에 아래 확인을 또 하지 않게
 
   // 달을 빠르게 넘기면 늦게 온 이전 응답은 버림. 새 달이 올 때까지는 보던 달을 그대로 둠
   useEffect(() => {
     let alive = true;
+    lastLoadAt.current = Date.now();
     getGarden(month)
       .then((g) => {
         if (!alive) return;
         setGarden(g);
-        setError(false);
+        setError(null);
       })
       .catch((err: unknown) => {
         if (!alive) return;
         // 주소의 달이 볼 수 없는 달이거나 형식이 틀리면 이번 달로
         if (month && err instanceof ApiError && err.status === 422) setParams({}, { replace: true });
-        else setError(true);
+        else setError(err instanceof ApiError ? err.message : "화단을 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
       });
     return () => {
       alive = false;
     };
   }, [month, retry, setParams]);
+
+  // 화면을 켜 둔 채 서버의 '오늘'이 바뀌면 누를 수 있는 지난주 날짜도 바뀌므로 다시 불러오기 (홈과 같은 방식)
+  // 화면으로 돌아올 때 + 켜 둔 동안 5분마다, 요청은 1분에 한 번까지. 실패하면 보던 화단을 그대로 두고 다음 확인 때 다시
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastLoadAt.current < 60_000) return;
+      lastLoadAt.current = Date.now();
+      getGarden(month)
+        .then((g) => {
+          if (!alive) return;
+          setGarden(g);
+          setError(null);
+        })
+        .catch(() => {});
+    };
+    const interval = window.setInterval(refresh, 5 * 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      alive = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [month]);
 
   const changeMonth = (next: string) =>
     setParams(next === garden?.today.slice(0, 7) ? {} : { month: next }, { replace: true });
@@ -59,7 +87,7 @@ export default function GardenPage() {
 
       {error ? (
         <div className="px-4 py-6 text-center">
-          <p className="text-ink-sub">화단을 불러오지 못했어요. 잠시 후 다시 시도해 주세요</p>
+          <p className="text-ink-sub">{error}</p>
           <button
             type="button"
             onClick={() => setRetry((n) => n + 1)}
@@ -128,7 +156,7 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
           })}
         </div>
       </section>
-      <ul className="mx-4 mt-2 flex items-end justify-between text-[14px] whitespace-nowrap text-ink-sub">
+      <ul className="mx-4 mt-2 flex flex-wrap items-end gap-x-6 gap-y-2 text-ink-sub">
         <li className="flex items-end gap-2">
           <DayPlant state="flower" className="h-6 w-5" />다 먹은 날
         </li>

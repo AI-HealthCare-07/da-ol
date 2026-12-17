@@ -26,7 +26,8 @@ export default function HomePage() {
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
-  const swipe = useSwipe({ onSwipeRight: () => navigate("/garden") }); // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2)
+  // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2). 저장 중에 넘어가면 화단이 저장 전 순응도를 보여 줄 수 있어 막음(위쪽 링크도 같음)
+  const swipe = useSwipe({ onSwipeRight: () => !saving && navigate("/garden") });
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? undefined;
@@ -251,8 +252,9 @@ export default function HomePage() {
   if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
   if (!home) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중…</p>;
 
-  // 명세 5장: 빈 상태는 복용 중인 처방이 없을 때만. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
-  if (!home.has_active_prescription) {
+  // 명세 5장: 빈 상태는 오늘을 볼 때 복용 중인 처방이 없으면. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
+  // 지난 날짜는 처방이 끝났어도 약통을 보여 줌(화단에서 들어와 고칠 수 있게, REQ-MED-019)
+  if (home.is_today && !home.has_active_prescription) {
     return (
       <div {...swipe}>
         <HomeGardenNav current="home" />
@@ -275,7 +277,7 @@ export default function HomePage() {
 
   return (
     <div className="pb-6" {...swipe}>
-      <HomeGardenNav current="home" />
+      <HomeGardenNav current="home" disabled={saving} />
       {home.generating_guides.length > 0 && (
         <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="mx-4 mb-2 block rounded-xl bg-white px-4 py-4 text-[15px] shadow-sm">
           약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요 ›
@@ -312,7 +314,8 @@ export default function HomePage() {
                 disabled={saving || future}
                 aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
                 aria-pressed={w.date === home.date}
-                className={`tap flex flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
+                // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
+                className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
               >
                 {WEEKDAYS[wd.getDay()]}
                 <span
