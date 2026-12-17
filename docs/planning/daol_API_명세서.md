@@ -2497,7 +2497,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | `verify_passed` | `result["passed"]`. 검증까지 못 갔으면 `NULL` |
   | `failure_reasons` | `result["fail_reasons"]`에서 `{type, prescription_item_id, item_id, detail}`만. `unknown_drug`의 `detail`(LLM이 쓴 약 이름)은 `null`로 바꿉니다. 문장 원문과 약 이름은 저장하지 않습니다 |
   | `error_message` | 예외 종류 이름만(예: `LlmCallFailed`, `TimeoutError`, `VerifyError`). 메시지 본문은 넣지 않습니다 |
-  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음) |
+  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음). 12/18 모델 칸 수정 전 `guide_medication_v2` 시도는 Haiku 호출(호출별 모델은 `llm_call_logs.model`) |
   | `verify_ms` | `result["duration_ms"]` |
 
 - 경로별로 남는 줄:
@@ -3716,3 +3716,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
 | 2026-12-17 | 유정 | 6-4 `check_full()`: 최근 대화의 회원 질문에 나온 약·질환 허용, 끊거나 바꾸지 말라는 안전 안내 ⓐ 제외(잊은 약 건너뛰기는 검사), #303 리뷰 |
 | 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
+| 2026-12-18 | 유정 | 7-7 `guide_attempts.prompt_version_id`: 복약 가이드 v2 모델을 Sonnet으로 바꾸며 등록 스크립트가 `prompt_versions.model`만 고치므로, 12/18 전 v2 시도는 Haiku 호출이고 호출별 모델은 `llm_call_logs.model`로 확인 |
