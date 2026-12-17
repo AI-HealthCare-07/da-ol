@@ -372,7 +372,11 @@ class DailyIntakesTest(TestCase):
         weekday = await self.get(TODAY)  # 11/20 금요일
         saturday = TODAY + timedelta(days=1)
         weekend = await self.get(saturday, now=datetime(2026, 11, 21, 10, 0, tzinfo=KST))
-        doses = (await get_confirmed_prescription(created.prescription_id))["drugs"][0]["doses"]
+        friday_doses = (await get_confirmed_prescription(created.prescription_id, now=NOW))["drugs"][0]["doses"]
+        saturday_now = datetime(2026, 11, 21, 10, 0, tzinfo=KST)
+        saturday_doses = (await get_confirmed_prescription(created.prescription_id, now=saturday_now))["drugs"][0][
+            "doses"
+        ]
 
         [item] = weekday.schedule_check_items
         assert item.reason == "meal_skipped" and item.conditions is not None
@@ -381,8 +385,10 @@ class DailyIntakesTest(TestCase):
         ]
         assert weekday.slots  # 아침·저녁 회차 기록은 있음
         assert weekend.schedule_check_items == []
-        # 가이드용 확정 처방 조회는 날마다 바뀌지 않게 평일 일과 기준
-        assert [d["reason"] for d in doses] == [None, "meal_skipped", None]
+        # 가이드용 확정 처방 조회도 오늘 일과 기준: 주말엔 weekend 행 시각(12/16 회의 안건 2-4)
+        assert [d["reason"] for d in friday_doses] == [None, "meal_skipped", None]
+        assert [d["dose_time"] for d in saturday_doses] == ["09:30", "13:00", "19:00"]
+        assert [d["reason"] for d in saturday_doses] == [None, None, None]
 
     # ---- 하루 경계 (명세 4-10: 기본 일과 03:00) ---------------------------------------
     async def test_before_boundary_yesterday_is_still_today(self):

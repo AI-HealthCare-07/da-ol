@@ -37,7 +37,7 @@ from app.models.enums import (
 )
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
-from app.services.daily_routine import DEFAULT_DAY, DEFAULT_ROUTINE, RoutineDay, routine_day, routine_of_day
+from app.services.daily_routine import DEFAULT_DAY, RoutineDay, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines, uses_default_routine
 from app.services.drowsiness_caution import drowsiness_label, find_drowsiness_lines
 from app.services.guide_service import is_guide_timed_out
@@ -277,21 +277,23 @@ def _build_drug(item: PrescriptionItem, today: RoutineDay = DEFAULT_DAY) -> Conf
     }
 
 
-async def get_confirmed_prescription(prescription_id: int, *, user_id: int | None = None) -> ConfirmedPrescription:
+async def get_confirmed_prescription(
+    prescription_id: int, *, user_id: int | None = None, now: datetime | None = None
+) -> ConfirmedPrescription:
     """확정된 처방 하나를 회차별 복용 조건·복용 시각까지 담아 돌려줍니다(명세 5장).
 
     - user_id를 넘기면 소유를 확인합니다. 백그라운드 작업(가이드 생성)은 None.
     - 처방이 없거나 다른 회원의 처방이면 PrescriptionNotFoundError.
     - DB를 바꾸지 않습니다. 값은 JSON으로 바로 넣을 수 있게 날짜·시각은 문자열입니다.
+    - 회차 시각·reason은 회원의 오늘 일과 기준(주말 일과가 있으면 주말엔 weekend 행, 12/16 회의 안건 2-4). now는 테스트용.
     """
     prescription = await load_prescription(prescription_id)
     if prescription is None or (user_id is not None and prescription.user_id != user_id):  # type: ignore[attr-defined]
         raise PrescriptionNotFoundError(prescription_id)
 
     items = sorted(prescription.items, key=lambda i: i.id)
-    # 가이드(생성·조회·검증)가 쓰는 값이라 날마다 바뀌지 않게 회원 평일 일과·weekday 행 기준(4-10, meal_skipped 사유는 맞게)
-    weekday = (await load_routines(None, prescription.user_id)).weekday  # type: ignore[attr-defined]
-    today = RoutineDay(DayType.WEEKDAY, weekday or DEFAULT_ROUTINE)
+    routines = await load_routines(None, prescription.user_id)  # type: ignore[attr-defined]
+    today = routine_of_day(routines, routine_day(routines, now or datetime.now(tz=config.TIMEZONE)))
     return {
         "prescription_id": prescription.id,
         "user_id": prescription.user_id,  # type: ignore[attr-defined]
