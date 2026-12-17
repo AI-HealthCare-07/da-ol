@@ -45,7 +45,7 @@ export default function ProfilePrompt({ step, onStep, onContinue, isFemale }: Pr
 
   if (step === "form") {
     return (
-      <div className="fixed inset-0 z-20 overflow-y-auto bg-cream">
+      <div className="fixed inset-0 z-20 overflow-y-auto bg-cream [--app-side:0px] [--app-w:480px]">
         <div className= "mx-auto max-w-[480px] px-5">
           <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95">
             <button className="tap -ml-2 text-xl" onClick={() => onStep("ask")} aria-label="뒤로 가기">

@@ -5,6 +5,7 @@ interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my";
   title?: string;
   hideChat?: boolean;
+  wide?: boolean; // 데스크톱 본문을 1120px로 넓힘 (두 칸 화면)
 }
 
 const TABS = [
@@ -15,7 +16,8 @@ const TABS = [
   { to: "/my", label: "마이페이지" },
 ];
 
-// 360px 모바일 기준, 넓은 화면에서는 가운데에 폭을 제한합니다 (홈 PC 배치는 나중에 따로).
+// 360px 모바일 기준. 1024px(lg) 이상은 하단 탭 대신 왼쪽 세로 탭, 본문은 남은 영역 가운데 최대 720px(두 칸 화면은 1120px) (REQ-NFR-008).
+// 본문 폭·세로 탭 폭은 CSS 변수(--app-w, --app-side)로 정해, 화면 아래 고정 줄(app-bar)·떠 있는 버튼(app-fab)이 같이 맞춰집니다.
 export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const matches = useMatches();
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
@@ -27,37 +29,67 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
     navigate("/login", { replace: true });
   };
 
-  return (
-    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col bg-cream">
-      <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95 px-4 backdrop-blur">
-        {sub ? (
-          <>
-            <button className="tap -ml-2 text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
-              ‹
-            </button>
-            <h1 className="text-lg font-bold">{handle.title}</h1>
-            <span className="w-11" />
-          </>
-        ) : (
-          <>
-            <Link to="/" className="text-lg font-bold text-leaf">
-              다올
-            </Link>
-            <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
-              로그아웃
-            </button>
-          </>
-        )}
-      </header>
+  const register = TABS.find((t) => t.center)!;
 
-      <main className={`flex-1 ${sub ? "pb-8" : "pb-24"}`}>
-        <Outlet />
-      </main>
+  return (
+    <div
+      className={`min-h-screen bg-cream [--app-w:480px] lg:pl-[240px] lg:[--app-side:240px] ${handle.wide ? "lg:[--app-w:1120px]" : "lg:[--app-w:720px]"}`}
+    >
+      <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 border-r border-line bg-white px-4 py-6 lg:flex">
+        <Link to="/" className="mb-4 px-3 text-2xl font-bold text-leaf">
+          다올
+        </Link>
+        <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-3 text-[17px] font-bold text-white">
+          {register.label}
+        </NavLink>
+        <nav aria-label="주요 메뉴" className="flex flex-col gap-1">
+          {TABS.filter((t) => !t.center).map((t) => (
+            <NavLink
+              key={t.to}
+              to={t.to}
+              end={t.end}
+              className={({ isActive }) =>
+                `tap flex items-center rounded-xl px-3 text-[17px] ${isActive ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
+              }
+            >
+              {t.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="mx-auto flex min-h-screen max-w-(--app-w) flex-col">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95 px-4 backdrop-blur">
+          {sub ? (
+            <>
+              <button className="tap -ml-2 text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
+                ‹
+              </button>
+              <h1 className="text-lg font-bold">{handle.title}</h1>
+              <span className="w-11" />
+            </>
+          ) : (
+            <>
+              {/* 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
+              <Link to="/" className="text-lg font-bold text-leaf lg:invisible">
+                다올
+              </Link>
+              <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
+                로그아웃
+              </button>
+            </>
+          )}
+        </header>
+
+        <main className={`flex-1 ${sub ? "pb-8" : "pb-24 lg:pb-8"}`}>
+          <Outlet />
+        </main>
+      </div>
 
       {!handle.hideChat && (
         <Link
           to="/chat"
-          className={`fixed right-[max(16px,calc(50%-224px))] ${sub ? "bottom-6" : "bottom-24"} flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
+          className={`app-fab ${sub ? "bottom-6" : "bottom-24 lg:bottom-6"} flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
           aria-label="AI 복약 상담"
         >
           상담
@@ -65,7 +97,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       )}
 
       {!sub && (
-        <nav className="fixed bottom-0 left-1/2 z-10 flex w-full max-w-[480px] -translate-x-1/2 items-center justify-around border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)]">
+        <nav className="app-bar z-10 flex items-center justify-around border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
           {TABS.map((t) => (
             <NavLink
               key={t.to}

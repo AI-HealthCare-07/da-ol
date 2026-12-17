@@ -221,7 +221,7 @@ export default function ProfileSetupPage() {
         </section>
       </div>
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="app-bar bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button
           onClick={() => setConfirming(true)}
           disabled={!canSubmit}

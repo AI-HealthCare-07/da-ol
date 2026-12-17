@@ -31,7 +31,7 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout />, // 헤더 + 하단 탭 + 챗봇 버튼
         children: [
-          { path: "/", element: <HomePage />, handle: { tab: "home" } }, // A-2
+          { path: "/", element: <HomePage />, handle: { tab: "home", wide: true } }, // A-2 (데스크톱은 약통·약 목록 두 칸)
           { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
           { path: "/my", element: <MyPage />, handle: { tab: "my" } }, // E-1

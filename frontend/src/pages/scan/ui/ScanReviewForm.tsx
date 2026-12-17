@@ -439,7 +439,7 @@ export default function ScanReviewForm({
         </button>
       )}
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="app-bar bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
         <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">

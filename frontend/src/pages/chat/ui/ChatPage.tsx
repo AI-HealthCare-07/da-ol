@@ -165,7 +165,7 @@ export default function ChatPage() {
 
       <form
         onSubmit={onSubmit}
-        className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 border-t border-line bg-cream px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]"
+        className="app-bar border-t border-line bg-cream px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]"
       >
         <div className="flex gap-2">
           <textarea
