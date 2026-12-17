@@ -131,6 +131,8 @@ class LlmClient:
             logger.warning("llm call failed: purpose=%s kind=prompt", purpose.value)
             raise LlmCallFailed("prompt") from None
         await self._warn_model_mismatch(prompt_version_id)
+        # complete()와 같음: 호출 전에 한 번 정해 데모 챗봇 답변도 데모 비용으로 남김(USER-014, 명세 7장)
+        is_demo = user_id is not None and await User.filter(id=user_id, signup_type=SignupType.DEMO).exists()
 
         response = None
         success = False
@@ -162,6 +164,7 @@ class LlmClient:
                     purpose=purpose,
                     prompt_version_id=prompt_version_id,
                     user_id=user_id,
+                    is_demo=is_demo,
                     response=response,
                     latency_ms=int((time.monotonic() - started) * 1000),
                     success=success,

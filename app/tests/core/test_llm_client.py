@@ -224,6 +224,14 @@ class TestLlmClient(TestCase):
         assert log.prompt_version_id == (await PromptVersion.get(kind=PromptKind.CHAT, version="v1")).id
         assert fake.streams[0].closed is True
 
+    async def test_stream_demo_user_is_logged_as_demo(self):
+        # 데모 챗봇 답변도 데모 전체 하루 상한에 들어가야 함(USER-014, 명세 7장)
+        demo = await self.demo_user()
+        c, _ = self.client([stream_response(["답"]), stream_response(["답"])])
+        await self.collect(c, user_id=demo.id)
+        await self.collect(c)
+        assert [log.is_demo for log in await LlmCallLog.all().order_by("id")] == [True, False]
+
     async def test_stream_request_shape(self):
         messages = [{"role": "user", "content": "이전 질문"}, {"role": "assistant", "content": "이전 답"}]
         messages.append({"role": "user", "content": SECRET_LINE})
