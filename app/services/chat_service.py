@@ -191,7 +191,8 @@ async def _events(
     # ③ 범위 확인 (신체 응급은 안내 후 답변을 이어 가므로 제외)
     today = datetime.now(config.TIMEZONE).date()
     drugs = await load_current_drugs(user.id, today)
-    out_of_scope = detect_out_of_scope(turn.masked_content, [d.name for d in drugs]) if emergency is None else None
+    drug_names = [name for d in drugs for name in mention_names(d)]
+    out_of_scope = detect_out_of_scope(turn.masked_content, drug_names) if emergency is None else None
     if out_of_scope is not None:
         yield "out_of_scope", out_of_scope
         await _save_notice(turn, ChatMessageType.OUT_OF_SCOPE, out_of_scope["text"])
@@ -346,10 +347,10 @@ def build_sources(drugs: list[CurrentDrug], hits: list[RagHit], *, mentioned_in:
 def mentioned_drugs(drugs: list[CurrentDrug], text: str) -> list[CurrentDrug]:
     """제품명(괄호·용량을 뗀 이름)이나 성분명(염·수화물을 뗀 이름)이 text에 나온 약. 띄어쓰기·대소문자는 무시합니다."""
     compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text).lower())
-    return [d for d in drugs if any(name in compact for name in _mention_names(d))]
+    return [d for d in drugs if any(name in compact for name in mention_names(d))]
 
 
-def _mention_names(drug: CurrentDrug) -> set[str]:
+def mention_names(drug: CurrentDrug) -> set[str]:
     """약 1개를 가리키는 이름들. 예: 노바스크정5밀리그람(암로디핀베실산염) → {노바스크정, 노바스크, 암로디핀}"""
     products = [drug.name] + ([drug.drug.item_name] if drug.drug else [])
     names = {stem for product in products for stem in drug_name_stems(normalize_drug_name(product))}

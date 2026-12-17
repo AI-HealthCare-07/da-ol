@@ -246,6 +246,13 @@ class TestChatApis(TestCase):
         drug_ids, _, _ = await self.ask_sources("고지혈증 약 성분이 뭐예요?", "아토르바스타틴 성분이에요.")
         assert drug_ids == [lipitor.id]
 
+    async def test_current_drug_name_without_dose_is_in_scope(self):
+        # 건강 관련 낱말 없이 복용 중인 약 이름만 있는 질문. 이름은 괄호·용량을 뗀 제품명·성분명으로 찾음
+        norvasc, lipitor = await self.add_two_drugs()
+        for question in ("노바스크정이랑 리피토정 같이 돼?", "암로디핀이랑 아토르바스타틴 같이 돼?"):
+            drug_ids, _, _ = await self.ask_sources(question, "함께 드셔도 돼요.")
+            assert drug_ids == [norvasc.id, lipitor.id]
+
     async def test_history_has_completed_normal_turns_only(self):
         rows = [
             (ChatRole.USER, "이전 질문", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
