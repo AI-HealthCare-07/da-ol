@@ -12,7 +12,6 @@ from typing import Any, Literal
 from fastapi import BackgroundTasks, status
 from pydantic import ValidationError
 from tortoise.backends.base.client import BaseDBAsyncClient
-from tortoise.expressions import Q
 
 from app.core import config
 from app.core.exceptions import AppError, ErrorCode, field_key, field_message
@@ -49,7 +48,7 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
-from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime, is_weekend
+from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime, is_weekend, routine_day
 from app.services.daily_routine_service import load_routines
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
@@ -762,6 +761,7 @@ async def rebuild_future_logs(
     routines: Routines,
     now_kst: datetime,
     skipped: frozenset[tuple[DayType, int]] = frozenset(),
+    before: Routines | None = None,
 ) -> bool:
     """한 약의 지금 이후 pending을 지우고, 약 전체가 ok면 새 시간표('쓰는 시각')로 다시 만듭니다. 전체 ok였는지 돌려줍니다.
 
@@ -772,24 +772,17 @@ async def rebuild_future_logs(
     """
     times = use_times[DayType.WEEKDAY]
     weekend_times = use_times.get(DayType.WEEKEND)
-    today = now_kst.date()
-    # 지금 이후 pending 지우기(경계는 create_prescription()과 같이 지금 시각 포함)
+    # '지금 이후'는 바꾸기 전 일과의 복용 일시(경계 기준)로 고름. 달력 날짜·시계 시각으로 비교하면 자정을 넘는 회차
+    # (취침 00:30)를 지난 것으로 보거나 이미 먹은 날에 칸을 또 만듦(명세 4-10 '하루', #304 설아 리뷰 1·2)
+    before = before or routines
+    today = routine_day(before, now_kst)
+    pending = await IntakeLog.filter(
+        prescription_item_id=item.id, log_date__gte=today, status=IntakeStatus.PENDING
+    ).using_db(conn)
+    future = [x for x in pending if dose_datetime(before, x.log_date, x.scheduled_time) >= now_kst]
     # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
-    moved_today = set(
-        await IntakeLog.filter(
-            prescription_item_id=item.id, log_date=today,
-            scheduled_time__gte=now_kst.time(), status=IntakeStatus.PENDING,
-        ).using_db(conn).values_list("dose_condition_id", flat=True)
-    )  # fmt: skip
-    await (
-        IntakeLog.filter(
-            Q(log_date__gt=today) | Q(log_date=today, scheduled_time__gte=now_kst.time()),
-            prescription_item_id=item.id,
-            status=IntakeStatus.PENDING,
-        )
-        .using_db(conn)
-        .delete()
-    )
+    moved_today = {x.dose_condition_id for x in future if x.log_date == today}  # type: ignore[attr-defined]
+    await IntakeLog.filter(id__in=[x.id for x in future]).using_db(conn).delete()
 
     # 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
     all_ok = all(
@@ -798,8 +791,9 @@ async def rebuild_future_logs(
         for cid, at in per_day.items()
     )
     if all_ok:
+        # 경계가 바뀌어 하루가 밀려도 이미 먹은 회차를 다시 만들지 않게 어제 기록부터 봄
         existing = await (
-            IntakeLog.filter(prescription_item_id=item.id, log_date__gte=today)
+            IntakeLog.filter(prescription_item_id=item.id, log_date__gte=today - timedelta(days=1))
             .using_db(conn)
             .values_list("dose_condition_id", "log_date", "scheduled_time")
         )
@@ -827,10 +821,11 @@ async def rebuild_future_logs(
             dose_text=item.dose_text,
             start_date=today,
             total_days=1,
-            slots=[(cid, at) for cid, at in moved if datetime.combine(today, at, tzinfo=config.TIMEZONE) < now_kst],
+            slots=[(cid, at) for cid, at in moved if dose_datetime(routines, today, at) < now_kst],
             now_kst=datetime.combine(today, time.min, tzinfo=config.TIMEZONE),
             skip=skip,
             skip_times=skip_times,
+            routines=routines,
         )
         if logs:
             await IntakeLog.bulk_create(logs, using_db=conn)

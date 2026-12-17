@@ -13,12 +13,14 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.dtos.daily_routine import DailyRoutinesPutRequest
+from app.dtos.dose_condition import DoseConditionUpdateRequest
 from app.models.enums import DayType, IntakeStatus, QuestionReason
 from app.models.intake import IntakeLog
-from app.models.prescriptions import DoseSchedule
+from app.models.prescriptions import DoseCondition, DoseSchedule
 from app.models.users import DailyRoutine, User
 from app.models.visit_questions import VisitQuestion
 from app.services.daily_routine_service import DailyRoutineValidationError
+from app.services.dose_condition_service import update_dose_condition
 from app.services.prescription_service import create_prescription
 from app.services.routine_schedule import save_daily_routines
 from app.services.visit_question_service import add_auto_question
@@ -315,3 +317,94 @@ class TestDailyRoutinesRecalc(TestCase):
         judged = await self.row(2)
         assert judged is not None and judged.adjust_warning == "after_meal_moved_before"
         assert await self.adjusted_questions() == []
+
+
+BEDTIME_2 = {"dose_no": 2, "meal": None, "timing": "bedtime", "offset_min": None}
+SLEEP_0030 = {**DEFAULT, "sleep_time": "00:30"}
+SLEEP_0130 = {**DEFAULT, "sleep_time": "01:30"}
+
+
+class TestAfterMidnightBedtime(TestCase):
+    """취침이 자정을 넘는 일과(명세 4-10 '하루'): 기록은 복용 일시(경계 기준)로 '지금 이후'를 고름(#304 설아 리뷰 1·2)."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="4402", nickname="자정넘김", is_profile_completed=True)
+
+    async def routine(self, sleep: time) -> None:
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=sleep,
+        )  # fmt: skip
+
+    async def create(self) -> None:
+        async with in_transaction() as conn:
+            await create_prescription(
+                conn, self.user.id, {"drugs": [line([BREAKFAST_1, BEDTIME_2], name="아침취침약")]},
+                source="ocr", background_tasks=BackgroundTasks(), now=datetime(2026, 12, 16, 7, 0, tzinfo=KST),
+            )  # fmt: skip
+
+    async def save(self, weekday: dict[str, Any], *, now: datetime):
+        body = DailyRoutinesPutRequest.model_validate({"routines": {"weekday": weekday, "weekend": None}})
+        async with in_transaction() as conn:
+            return await save_daily_routines(conn, self.user.id, body, now=now)
+
+    async def bedtime_logs(self, day: date) -> list[tuple[time, IntakeStatus]]:
+        logs = await IntakeLog.filter(user_id=self.user.id, log_date=day, scheduled_time__lt=time(7, 0)).order_by(
+            "scheduled_time"
+        )
+        return [(log.scheduled_time, log.status) for log in logs] + [
+            (log.scheduled_time, log.status)
+            for log in await IntakeLog.filter(user_id=self.user.id, log_date=day, scheduled_time__gte=time(20, 0))
+        ]
+
+    async def test_moving_bedtime_past_midnight_is_not_500(self) -> None:
+        await self.create()  # 기본 일과: 취침 전 23:00
+
+        await self.save(SLEEP_0030, now=NOW)  # 같은 날 10:00
+
+        assert await self.bedtime_logs(WED) == [(time(0, 30), IntakeStatus.PENDING)]  # 12/16 밤 = 12/17 00:30, 하나만
+        assert await self.bedtime_logs(THU) == [(time(0, 30), IntakeStatus.PENDING)]
+
+    async def test_moving_bedtime_back_before_midnight_moves_today(self) -> None:
+        await self.routine(time(0, 30))
+        await self.create()
+
+        await self.save(DEFAULT, now=NOW)  # 오늘 00:30 칸(12/17 새벽)은 아직 안 지남
+
+        assert await self.bedtime_logs(WED) == [(time(23, 0), IntakeStatus.PENDING)]
+
+    async def test_change_after_midnight_keeps_one_slot_for_yesterday(self) -> None:
+        await self.routine(time(0, 30))
+        await self.create()
+
+        await self.save(SLEEP_0130, now=datetime(2026, 12, 17, 0, 10, tzinfo=KST))  # 아직 12/16의 하루
+
+        assert await self.bedtime_logs(WED) == [(time(1, 30), IntakeStatus.PENDING)]
+
+    async def test_taken_after_midnight_is_not_made_again(self) -> None:
+        """00:30 약을 이미 먹고 00:40에 취침을 01:30으로 바꿔도 12/16에 칸을 또 만들지 않음(같은 약을 두 번 먹게 하지 않음)."""
+        await self.routine(time(0, 30))
+        await self.create()
+        await IntakeLog.filter(user_id=self.user.id, log_date=WED, scheduled_time=time(0, 30)).update(
+            status=IntakeStatus.TAKEN, taken_at=datetime(2026, 12, 17, 0, 30, tzinfo=KST)
+        )
+
+        await self.save(SLEEP_0130, now=datetime(2026, 12, 17, 0, 40, tzinfo=KST))
+
+        assert await self.bedtime_logs(WED) == [(time(0, 30), IntakeStatus.TAKEN)]
+        assert await self.bedtime_logs(THU) == [(time(1, 30), IntakeStatus.PENDING)]
+
+    async def test_dose_condition_to_bedtime_with_after_midnight_sleep(self) -> None:
+        """취침 00:30 회원이 PATCH /dose-conditions로 저녁 식후를 취침 전으로 바꿔도 500이 아님(recalculate_schedule 경로)."""
+        await self.routine(time(0, 30))
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn, self.user.id, {"drugs": [line([BREAKFAST_1, DINNER_2], name="아침저녁약")]},
+                source="ocr", background_tasks=BackgroundTasks(), now=datetime(2026, 12, 16, 7, 0, tzinfo=KST),
+            )  # fmt: skip
+        dinner = await DoseCondition.get(prescription_item_id=created.items[0].prescription_item_id, slot_no=2)
+
+        await update_dose_condition(dinner.id, self.user.id, DoseConditionUpdateRequest(timing="bedtime"), now=NOW)
+
+        assert await self.bedtime_logs(WED) == [(time(0, 30), IntakeStatus.PENDING)]
