@@ -185,7 +185,7 @@ async def _write_medication(
         content=content,
         prescription=prescription,
         replace=lambda content, item_checks: apply_fallbacks(content, drugs, item_checks),
-        mark=lambda content: check_evidence(content, drugs),
+        mark=lambda content: check_evidence(content, drugs, user_id=guide.user_id),
     )
 
 
