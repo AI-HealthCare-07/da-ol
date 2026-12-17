@@ -11,20 +11,28 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core.exceptions import AppError, ErrorCode
 from app.core.utils.kst import kst_day_start
-from app.models.enums import PrescriptionSource, SignupType
+from app.models.enums import LlmPurpose, PrescriptionSource, SignupType
 from app.models.llm_logs import LlmCallLog
 from app.models.prescriptions import Prescription
 from app.models.users import User
+from app.services.chat_quota import DAILY_CHAT_LIMIT
 
 DEMO_NOT_ALLOWED_MESSAGE = "카카오로 시작하면 쓸 수 있어요"
 # 데모 회원이 하루(KST 0시 기준) 직접 입력할 수 있는 처방 수. 샘플 처방(source=ocr)은 세지 않습니다.
 DEMO_MANUAL_INPUTS_PER_DAY = 3
 # 데모 회원 전체가 하루(KST 0시 기준) 쓸 수 있는 LLM 호출 수(제안값, 명세 4장 '데모 전체 하루 AI 사용량 상한')
 DEMO_LLM_CALLS_PER_DAY = 300
+# 데모 회원 한 명이 하루 할 수 있는 챗봇 질문 수. 차감 규칙은 일반 회원과 같음(명세 7-6 비고)
+DEMO_CHAT_QUESTIONS_PER_DAY = 10
 
 
 def is_demo_user(user: User) -> bool:
     return user.signup_type == SignupType.DEMO
+
+
+def daily_chat_limit(user: User) -> int:
+    """챗봇 하루 질문 한도입니다. 데모 회원 10회, 일반 회원 50회(CHAT-006)."""
+    return DEMO_CHAT_QUESTIONS_PER_DAY if is_demo_user(user) else DAILY_CHAT_LIMIT
 
 
 def ensure_not_demo(user: User) -> None:
@@ -52,13 +60,18 @@ async def check_demo_manual_limit(conn: BaseDBAsyncClient, user: User, now: date
 
 
 async def check_demo_llm_budget(user: User, now: datetime) -> None:
-    """데모 회원이 AI를 쓰는 기능(직접 입력·가이드 다시 시도)을 부를 때, 오늘 데모 LLM 호출이 상한이면 429 `DEMO_CLOSED`.
+    """데모 회원이 AI를 쓰는 기능(직접 입력·가이드 다시 시도·챗봇 질문)을 부를 때, 오늘 데모 LLM 호출이 상한이면 429 `DEMO_CLOSED`.
 
     세기와 호출 사이에 잠금이 없어 진행 중인 호출만큼 조금 넘을 수 있습니다(명세 4장).
     """
     if not is_demo_user(user):
         return
-    used = await LlmCallLog.filter(is_demo=True, created_at__gte=kst_day_start(now)).count()
+    # 임베딩은 데모 비용 구분용으로만 기록하고 상한에서는 뺌(질문 하나가 여러 번으로 세어지지 않게)
+    used = (
+        await LlmCallLog.filter(is_demo=True, created_at__gte=kst_day_start(now))
+        .exclude(purpose=LlmPurpose.EMBED)
+        .count()
+    )
     if used >= DEMO_LLM_CALLS_PER_DAY:
         raise AppError(
             status.HTTP_429_TOO_MANY_REQUESTS,

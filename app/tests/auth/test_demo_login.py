@@ -11,10 +11,12 @@ from PIL import Image
 from starlette import status
 from tortoise.contrib.test import TestCase
 
+from app.apis.v1.chat_routers import get_chat_llm
 from app.apis.v1.user_routers import get_profile_file_store
 from app.core import config
 from app.core.jwt.tokens import AccessToken
-from app.core.llm.prompts import reset_prompt_cache
+from app.core.llm.client import LlmClient
+from app.core.llm.prompts import register_prompts, reset_prompt_cache
 from app.jobs.demo_template import (
     DEMO_TEMPLATE_KAKAO_ID,
     DemoTemplateError,
@@ -22,9 +24,11 @@ from app.jobs.demo_template import (
     wait_for_template_guides,
 )
 from app.main import app
+from app.models.chats import ChatMessage, ChatSession
 from app.models.drugs import Drug
 from app.models.enums import (
     AttemptType,
+    ChatRole,
     ConsentType,
     DrugDataSource,
     FeedbackRating,
@@ -45,8 +49,9 @@ from app.models.intake import IntakeLog
 from app.models.llm_logs import LlmCallLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
-from app.services import demo_service
+from app.services import chat_service, demo_service
 from app.services.auth_service import AuthService, hash_refresh_token
+from app.services.chat_quota import CHAT_RATE_LIMIT_MESSAGE
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
 from app.services.file_store import LocalFileStore
 from app.services.lifestyle_guide import LIFESTYLE_PROMPT
@@ -54,6 +59,7 @@ from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_service import end_date_of
 from app.services.text_rules import normalize_drug_name
 from app.tests.conftest import FakeQueue
+from app.tests.core.fakes import FakeAnthropic, stream_response
 
 
 @pytest.fixture(autouse=True)
@@ -910,12 +916,12 @@ class DemoManualInputLimitTest(TestCase):
 DEMO_CLOSED_BODY = {"code": "DEMO_CLOSED", "message": "오늘 데모 체험이 마감됐어요. 카카오로 시작해 보세요"}
 
 
-async def _fill_demo_llm_calls(count: int, *, days_ago: int = 0) -> None:
+async def _fill_demo_llm_calls(count: int, *, days_ago: int = 0, purpose: LlmPurpose = LlmPurpose.GUIDE) -> None:
     """오늘(또는 며칠 전) 데모 회원 LLM 호출 기록을 count개 넣습니다."""
     await LlmCallLog.bulk_create(
         [
             LlmCallLog(
-                purpose=LlmPurpose.GUIDE,
+                purpose=purpose,
                 model="m",
                 input_tokens=1,
                 output_tokens=1,
@@ -984,6 +990,14 @@ class DemoDailyAiLimitTest(TestCase):
         kakao = await User.create(kakao_id="kakao-ai", nickname="일반AI", is_profile_completed=True)
 
         [response] = await _post_manual_times(kakao, 1)
+
+        assert response.status_code == status.HTTP_201_CREATED
+
+    async def test_embedding_calls_do_not_count(self):
+        # 임베딩은 데모 비용 구분용으로만 기록하고, 질문 하나가 여러 번으로 세어지지 않게 상한에서는 뺌
+        await _fill_demo_llm_calls(300, purpose=LlmPurpose.EMBED)
+
+        [response] = await _post_manual_times(self.user, 1)
 
         assert response.status_code == status.HTTP_201_CREATED
 
@@ -1088,3 +1102,94 @@ class DemoCleanupTest(TestCase):
 
         assert deleted == 0
         assert await User.filter(id__in=[recent.id, self.template.id, kakao.id]).count() == 3
+
+
+# ---- 챗봇 (명세 7-6 비고: 데모 회원은 하루 10개, 차감 규칙은 같음. 4장: 데모 전체 상한) ----
+class DemoChatTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        reset_prompt_cache()
+        await PromptVersion.all().delete()
+        await register_prompts("claude-haiku-5-5")
+        self.demo = await _create_demo_user()
+        self.kakao = await User.create(kakao_id="kakao-chat-demo", nickname="일반챗봇", is_profile_completed=True)
+        # 근거 검색(임베딩)과 LLM은 실제로 부르지 않음
+        self.search = patch.object(chat_service, "search_chunks", new=AsyncMock(return_value=[]))
+        self.search.start()
+        llm = LlmClient(
+            FakeAnthropic([stream_response(["답"]) for _ in range(3)]), model="claude-haiku-5-5", max_concurrency=4
+        )
+        app.dependency_overrides[get_chat_llm] = lambda: (lambda: llm)
+
+    async def asyncTearDown(self):
+        self.search.stop()
+        app.dependency_overrides.pop(get_chat_llm, None)
+        await super().asyncTearDown()
+
+    async def _used(self, user: User, count: int, *, counts_toward_quota: bool = True) -> ChatSession:
+        session = await ChatSession.create(user=user)
+        for i in range(count):
+            await ChatMessage.create(
+                session=session, role=ChatRole.USER, content=f"질문 {i}", counts_toward_quota=counts_toward_quota
+            )
+        return session
+
+    async def _ask(self, user: User, session: ChatSession):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            return await client.post(
+                f"/api/v1/chat/sessions/{session.id}/messages", json={"content": "약 먹고 산책해도 되나요?"},
+                headers=_auth(user),
+            )  # fmt: skip
+
+    async def test_demo_11th_question_is_rate_limited(self):
+        session = await self._used(self.demo, 10)
+
+        response = await self._ask(self.demo, session)
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert response.json() == {"code": "RATE_LIMITED", "message": CHAT_RATE_LIMIT_MESSAGE}
+
+    async def test_demo_10th_question_is_allowed(self):
+        session = await self._used(self.demo, 9)
+
+        response = await self._ask(self.demo, session)
+
+        assert response.status_code == status.HTTP_200_OK
+
+    async def test_demo_uncounted_questions_do_not_count(self):
+        # 응급·범위 밖·실패(counts_toward_quota=False)는 데모도 세지 않음
+        session = await self._used(self.demo, 10, counts_toward_quota=False)
+
+        response = await self._ask(self.demo, session)
+
+        assert response.status_code == status.HTTP_200_OK
+
+    async def test_kakao_user_keeps_50(self):
+        session = await self._used(self.kakao, 10)
+
+        response = await self._ask(self.kakao, session)
+
+        assert response.status_code == status.HTTP_200_OK
+
+    async def test_demo_question_closed_at_demo_ai_limit(self):
+        await _fill_demo_llm_calls(300)
+
+        response = await self._ask(self.demo, await self._used(self.demo, 0))
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert response.json() == DEMO_CLOSED_BODY
+        assert not await ChatMessage.filter(session__user_id=self.demo.id).exists()  # 질문 행도 안 남김
+
+    async def test_demo_question_open_below_demo_ai_limit(self):
+        await _fill_demo_llm_calls(299)
+
+        response = await self._ask(self.demo, await self._used(self.demo, 0))
+
+        assert response.status_code == status.HTTP_200_OK
+
+    async def test_kakao_question_not_affected_by_demo_ai_limit(self):
+        await _fill_demo_llm_calls(300)
+
+        response = await self._ask(self.kakao, await self._used(self.kakao, 0))
+
+        assert response.status_code == status.HTTP_200_OK
