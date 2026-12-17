@@ -234,7 +234,10 @@ def mask_text(text: str, user_name: str | None = None) -> str:
     if not text:
         return text
     spans = find_mask_spans(text)
+    target = "".join((user_name or "").split())
     for sp in find_name_spans(text, user_name):
+        if len(target) == 2 and any(ch.isspace() for ch in text[sp[0] : sp[1]]):
+            continue  # 두 글자 이름의 띄어 쓴 구간 제외("이 수치" ≠ 이수)
         if all(sp[1] <= a or sp[0] >= b for a, b, _ in spans):  # 이미 가린 구간과 중첩 시 먼저 찾은 구간 사용
             spans.append(sp)
     return apply_mask_spans(text, spans)

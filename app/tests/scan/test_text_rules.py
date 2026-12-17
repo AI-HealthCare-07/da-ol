@@ -98,6 +98,12 @@ def test_mask_user_name_without_label():
     assert mask_text("성명: 홍길동", "홍길동") == "성명: [이름]"
 
 
+def test_mask_two_letter_user_name_skips_spaced_words():
+    # 두 글자 이름은 띄어 쓴 다른 낱말("이 수치")을 가리지 않음, 붙여 쓴 이름은 마스킹 처리
+    assert mask_text("이 수치가 괜찮나요?", "이수") == "이 수치가 괜찮나요?"
+    assert mask_text("이수인데요", "이수") == "[이름]인데요"
+
+
 @pytest.mark.parametrize(
     "permit, rx",
     [

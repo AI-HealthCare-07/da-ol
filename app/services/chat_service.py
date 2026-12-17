@@ -7,7 +7,7 @@
 - 응급·범위 외·실패 질문은 일일 사용량에서 제외합니다(`REQ-CHAT-006`).
 - 회원 연결 종료 또는 도중 실패 시 `LLM` 스트림을 종료하고, 미완료 답변 레코드를 `failed`로 갱신합니다.
   연결 종료 시 `Starlette`가 태스크를 취소하므로 정리 작업은 취소 보호 구간(`anyio.CancelScope(shield=True)`)에서 실행합니다.
-- 근거: 복용 중인 약물은 `drugs` 원문(컬럼별 앞 `2,000`자), 생활 지침은 `search_chunks()` 청크 `5`개.
+- 근거: 복용 중인 약물은 `drugs` 원문(칸별 앞 `2,000`자, 허가정보 약은 이상반응·상호작용 문단 분리), 생활 지침은 `search_chunks()` 청크 `5`개.
   질문에 언급된 약물의 `drugs` 조회는 후속 작업입니다.
 """
 
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -41,7 +42,8 @@ from app.services.chat_guard import detect_emergency, detect_out_of_scope
 from app.services.chat_quota import exclude_message_from_quota
 from app.services.chat_verify import check_full
 from app.services.drug_names import load_drug_names
-from app.services.medication_guide import SOURCE_LABELS
+from app.services.lifestyle_rules import SECTION_TITLE
+from app.services.medication_guide import SOURCE_LABELS, split_side_effects
 from app.services.prescription_query import (
     ConditionParts,
     display_drug_name,
@@ -68,12 +70,8 @@ ERROR_EVENT = {"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 
 
 # 최근 대화에 넣는 답변 유형(자해·자살 응급, 범위 밖 안내 제외)
 HISTORY_TYPES = (ChatMessageType.NORMAL, ChatMessageType.EMERGENCY_PHYSICAL)
-DRUG_SECTIONS = (
-    ("효능", "efficacy"),
-    ("사용법", "usage_text"),
-    ("주의사항", "precautions"),
-    ("부작용", "side_effects"),
-)
+# 허가정보 주의사항 중 별도 칸으로 분리하는 문단 제목(앞 2,000자 자르기로 상호작용 누락 방지)
+INTERACTION_SECTION = re.compile(r"상호작용")
 
 
 @dataclass(frozen=True)
@@ -377,12 +375,34 @@ def _evidence_drugs(drugs: list[CurrentDrug]) -> list[Drug]:
 
 
 def _drug_evidence(drug: Drug) -> str:
+    """약 1개의 근거 원문. 허가정보 약은 약 상세(C-2)와 같은 규칙으로 이상반응을 부작용 칸으로 옮기고, 상호작용 문단을 별도 칸으로 나눕니다."""
+    caution, side = split_side_effects(drug.data_source, drug.precautions, drug.side_effects)
+    interaction, caution = _split_interaction(caution)
+    sections = (
+        ("효능", drug.efficacy),
+        ("사용법", drug.usage_text),
+        ("주의사항", caution),
+        ("상호작용", interaction),
+        ("부작용", side),
+    )
     lines = [f"## {drug.item_name}"]
-    for label, field in DRUG_SECTIONS:
-        text = getattr(drug, field)
+    for label, text in sections:
         if text:
             lines.append(f"{label}: {text[:DRUG_TEXT_LIMIT]}")
     return "\n".join(lines)
+
+
+def _split_interaction(text: str) -> tuple[str, str]:
+    """(상호작용 문단, 나머지 주의사항)을 반환합니다. 문단 제목이 없는 e약은요 글은 모두 나머지에 남습니다."""
+    interaction: list[str] = []
+    rest: list[str] = []
+    current = rest
+    for line in text.splitlines():
+        title = SECTION_TITLE.match(line.strip())
+        if title:
+            current = interaction if INTERACTION_SECTION.search(title.group(1)) else rest
+        current.append(line)
+    return "\n".join(interaction), "\n".join(rest)
 
 
 async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
