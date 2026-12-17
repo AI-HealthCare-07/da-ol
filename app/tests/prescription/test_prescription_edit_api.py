@@ -21,6 +21,7 @@ from app.main import app
 from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.services.prescription_edit_service import update_prescription
+from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
 from app.services.prescription_service import create_prescription
 
 KST = config.TIMEZONE
@@ -95,6 +96,31 @@ class TestUpdatePrescriptionInfo(PrescriptionEditTestBase):
         assert rx.items[0].start_date == START  # 처방일을 바꿔도 약의 시작일은 그대로(기록이 밀리지 않게)
 
 
+class TestUpdatePrescriptionNotFound(PrescriptionEditTestBase):
+    async def test_missing_prescription(self):
+        with self.assertRaises(PrescriptionNotFoundError):
+            await self.update(999999, {"memo": "메모"})
+
+    async def test_other_users_prescription(self):
+        rx_id = await self.create(user=self.other, memo="남의 메모")
+
+        with self.assertRaises(PrescriptionNotFoundError):
+            await self.update(rx_id, {"memo": "메모"})
+
+        assert (await Prescription.get(id=rx_id)).memo == "남의 메모"
+
+    async def test_item_of_another_prescription_changes_nothing(self):
+        rx_id = await self.create(memo="옛메모")
+        other_rx = await Prescription.get(id=await self.create()).prefetch_related("items")
+
+        with self.assertRaises(PrescriptionItemNotFoundError):
+            await self.update(
+                rx_id, {"memo": "새메모", "items": [{"prescription_item_id": other_rx.items[0].id, "total_days": 7}]}
+            )
+
+        assert (await Prescription.get(id=rx_id)).memo == "옛메모"  # 한 트랜잭션이라 처방 정보도 안 바뀜
+
+
 class TestPatchPrescriptionApi(PrescriptionEditTestBase):
     async def patch(self, prescription_id: int, body: Any, user: User | None = None):
         token = AccessToken.for_user(user or self.user)
@@ -116,3 +142,13 @@ class TestPatchPrescriptionApi(PrescriptionEditTestBase):
         assert data["prescription_id"] == rx_id
         assert data["hospital_name"] == "다올내과의원"
         assert len(data["items"]) == 1  # GET /prescriptions/{prescription_id}와 같은 형식
+
+    async def test_404_missing_prescription_and_item(self):
+        response = await self.patch(999999, {"memo": "메모"})
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json()["code"] == "NOT_FOUND"
+
+        rx_id = await self.create()
+        response = await self.patch(rx_id, {"items": [{"prescription_item_id": 999999, "total_days": 7}]})
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json()["code"] == "NOT_FOUND"

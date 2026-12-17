@@ -100,7 +100,12 @@ async def patch_prescription(
     prescription_id: int, body: PrescriptionUpdateRequest, user: Annotated[User, Depends(get_request_user)]
 ) -> PrescriptionDetailResponse:
     """처방 수정: 처방 정보·약마다 1회 용량 문구·복용 일수 (MED-004, 명세 4-11). 구현: 민정"""
-    await update_prescription(user.id, prescription_id, body)
+    try:
+        await update_prescription(user.id, prescription_id, body)
+    except PrescriptionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
+    except PrescriptionItemNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "약 정보를 찾을 수 없어요") from None
     return await get_prescription_detail(prescription_id, user_id=user.id)  # 커밋 뒤 GET 상세와 같은 형식
 
 

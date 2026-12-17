@@ -8,9 +8,9 @@ from datetime import datetime
 from tortoise.transactions import in_transaction
 
 from app.dtos.prescription import PrescriptionUpdateRequest
-from app.models.prescriptions import Prescription
+from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import User
-from app.services.prescription_query import PrescriptionNotFoundError
+from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
 
 INFO_FIELDS = ("hospital_name", "prescribed_date", "memo")
 
@@ -27,6 +27,17 @@ async def update_prescription(
         )
         if prescription is None:
             raise PrescriptionNotFoundError(prescription_id)
+        # 약 행은 id 순으로 잠금(recalculate_schedule()과 같은 회원 → 약 순서). 이 처방의 약이 아니면 404
+        items = {
+            i.id: i
+            for i in await PrescriptionItem.filter(prescription_id=prescription.id)
+            .using_db(conn)
+            .order_by("id")
+            .select_for_update()
+        }
+        for change in req.items:
+            if change.prescription_item_id not in items:
+                raise PrescriptionItemNotFoundError(change.prescription_item_id)
         info = [name for name in INFO_FIELDS if name in sent]
         for name in info:
             setattr(prescription, name, getattr(req, name))
