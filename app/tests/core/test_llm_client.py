@@ -15,7 +15,14 @@ from tortoise.contrib.test import TestCase
 from app.core import config
 from app.core.llm import client as client_mod
 from app.core.llm.client import LlmCallFailed, LlmClient, build_llm_client, get_llm_client
-from app.core.llm.prompts import CHAT_V1, PARSE_DOCUMENT_V1, load_prompt_text, register_prompts, reset_prompt_cache
+from app.core.llm.prompts import (
+    CHAT_V1,
+    GUIDE_MEDICATION_V2,
+    PARSE_DOCUMENT_V1,
+    load_prompt_text,
+    register_prompts,
+    reset_prompt_cache,
+)
 from app.models.enums import LlmPurpose, PromptKind
 from app.models.guides import PromptVersion
 from app.models.llm_logs import LlmCallLog
@@ -173,6 +180,16 @@ class TestLlmClient(TestCase):
             await self.call(c)
         assert any("model" in line for line in logs.output)
 
+    async def test_model_follows_prompt(self):
+        """모델을 지정하지 않은 클라이언트는 프롬프트별 모델로 호출합니다(복약 가이드 v2만 Sonnet, 12/16 회의 안건 1)."""
+        fake = FakeAnthropic([text_response("{}"), text_response("{}")])
+        c = LlmClient(fake, model=None, max_concurrency=4)
+        await self.call(c)
+        await self.call(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
+        expected = [config.LLM_MODEL, config.LLM_GUIDE_MEDICATION_MODEL]
+        assert [req["model"] for req in fake.calls] == expected
+        assert [log.model for log in await LlmCallLog.all().order_by("id")] == expected
+
     async def collect(self, c: LlmClient, **kw) -> list[str]:
         args = dict(
             purpose=LlmPurpose.CHAT,
@@ -280,7 +297,7 @@ def test_build_without_key_raises(monkeypatch):
 def test_build_with_key_uses_settings(monkeypatch):
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-key-not-real")
     c = build_llm_client()
-    assert c.model == config.LLM_MODEL
+    assert c.model is None  # 프롬프트별 모델(prompt_model)
 
 
 def test_build_with_model_uses_given_model(monkeypatch):
