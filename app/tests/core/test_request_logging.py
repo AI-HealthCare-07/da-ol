@@ -14,6 +14,7 @@ from app.core.middleware import (
     RequestLoggingMiddleware,
     install_drop_traceback_filter,
 )
+from app.models.users import User
 
 
 def _build_test_app() -> FastAPI:
@@ -28,6 +29,10 @@ def _build_test_app() -> FastAPI:
     @test_app.get("/api/v1/boom")
     async def boom() -> None:
         raise RuntimeError("unexpected failure")
+
+    @test_app.get("/api/v1/library-boom")
+    async def library_boom() -> None:
+        await User.filter(id="not-a-number").first()
 
     return test_app
 
@@ -135,3 +140,24 @@ def test_install_drop_traceback_filter_is_idempotent() -> None:
         assert sum(isinstance(f, DropTraceback) for f in uvicorn_logger.filters) == 1
     finally:
         uvicorn_logger.filters[:] = original_filters
+
+
+@pytest.mark.asyncio
+async def test_unhandled_500_in_library_logs_app_at_without_message(caplog: pytest.LogCaptureFixture) -> None:
+    test_app = _build_test_app()
+    with caplog.at_level(logging.INFO):
+        async with AsyncClient(
+            transport=ASGITransport(app=test_app, raise_app_exceptions=False),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/api/v1/library-boom")
+
+    assert response.status_code == 500
+    error_records = [r for r in caplog.records if r.name == "daol.error" and r.levelno == logging.ERROR]
+    assert len(error_records) == 1
+    msg = error_records[0].getMessage()
+    assert "app_at=" in msg
+    at_part, app_at_part = msg.split(" app_at=", maxsplit=1)
+    assert "test_request_logging.py" in app_at_part
+    assert "test_request_logging.py" not in at_part
+    assert "not-a-number" not in caplog.text
