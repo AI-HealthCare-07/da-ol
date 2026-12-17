@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 
 from app.apis.v1.examples import guide_chat_examples as examples
 from app.core.llm.client import LlmClient, get_llm_client
@@ -26,7 +26,8 @@ chat_router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 class ChatMessageRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=500)
+    # 앞뒤 공백 제거 후 1~500자(명세 7-6, 공백만 보낸 질문은 빈 대화방 제목 방지 위해 422)
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     is_recommended_question: bool = False
 
 
