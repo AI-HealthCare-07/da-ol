@@ -50,6 +50,37 @@ def test_stop_advice_without_symptom_condition_still_fails_with_professional():
     assert run("약을 끊고 의사와 상의하세요.")["types"] == ["forbidden"]
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "의사와 상의 없이 약을 끊으면 안 돼요.",
+        "마음대로 약을 중단하면 안 돼요.",
+        "의사와 상의 없이 약을 끊거나 양을 바꾸지 마세요.",
+        "스스로 약을 끊는 것은 위험할 수 있어요.",
+        "한 번에 두 배로 드시면 안 돼요.",
+        "추가로 약을 드시지 마세요.",
+    ],
+)
+def test_do_not_change_safety_notice_passes(answer: str):
+    assert run(answer) == PASSED
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "약을 끊는 것은 위험하지 않아요.",
+        "약을 끊으면 안 되는 것은 아니에요.",
+        "앞으로는 더 약을 드시지 마세요.",
+        "약을 끊으면 안 되니 용량을 줄이세요.",
+        "용량을 줄이고 약을 끊으면 안 돼요.",
+        "증상이 나타나면 복용을 중단하면 안 돼요.",
+        "잊은 약은 건너뛰고 다음 시간에 드세요.",
+    ],
+)
+def test_change_advice_near_safety_notice_still_fails(answer: str):
+    assert run(answer)["types"] == ["forbidden"]
+
+
 def test_unknown_drug_fails():
     assert run("아토르바스타틴과 같이 드셔도 돼요.")["types"] == ["unknown_drug"]
 
