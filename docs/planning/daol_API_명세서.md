@@ -1268,8 +1268,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 
 | API | 더하는 칸 | 담당 |
 | --- | --- | --- |
-| `GET /intakes?date=`(4장), `GET /home`(5장, 같은 함수) | 칸 안의 약마다 `schedule_id`, `is_adjusted`(12/15 설아: 회차 시각은 `intake_logs.scheduled_time` 그대로, `calculated_time`은 넣지 않음). `schedule_check_items[].conditions[].reason`에 `meal_skipped`. `uses_default_routine`은 실제 값. 날짜 기준은 `routine_today()` | 민정 · 설아(5장) |
-| `GET /prescriptions/{prescription_id}`(5장) | 회차마다 `schedule_id`, `is_adjusted` | 설아(5장) |
+| `GET /intakes?date=`(4장), `GET /home`(5장, 같은 함수) | 칸 안의 약마다 `schedule_id`, `is_adjusted`(12/15 설아: 회차 시각은 `intake_logs.scheduled_time` 그대로, `calculated_time`은 넣지 않음). `schedule_check_items[].conditions[].reason`에 `meal_skipped`(오늘 일과·시간표 행 기준, 약 `reason`은 `timing_unknown` → `meal_unknown` → `meal_skipped` 순. `conditions`는 `meal_unknown`·`meal_skipped` 약에 내려주고 회차마다 끼니 버튼·안내를 나눔). `uses_default_routine`은 실제 값. 날짜 기준은 `routine_today()` | 민정 · 설아(5장) |
+| `GET /prescriptions/{prescription_id}`(5장) | 회차마다 `schedule_id`, `is_adjusted`. 처방 상세·약 상세·내 약 목록의 `dose_time`·`reason`은 오늘(`routine_today()`) 일과·시간표 행 기준이라 `meal_skipped`가 나옴. 가이드가 쓰는 `get_confirmed_prescription()`은 날마다 바뀌지 않게 평일 일과·`weekday` 행 기준 | 설아(5장) |
 | `create_prescription()`, `recalculate_schedule()`(4장 내부) | 회원 일과로 일과 종류별 행 계산, `scheduled_time` = 조정 시각 ?? 계산 시각, `log_date` 규칙(4-10). `create_prescription()`은 `meal_skipped`를 `conditions_to_confirm`에 넣지 않고(홈 `schedule_check_items`에만, 12/16 설아 디코 답) 그 회차만 기록을 빼며 `routine_conflict` 질문을 더함. 회원 일과로 같은 약 두 회차가 같은 시각이면 아무것도 저장하기 전에 422(같은 약·날·시각 기록은 하나뿐, 12/17 민정). `POST /prescriptions` 응답 `uses_default_routine`은 실제 값 | 민정 |
 
 ### 4-11. 처방 수정·삭제 (2차, REQ-MED-004)
@@ -3712,3 +3712,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-16 | 민정 | 4-10 구현하며 정한 것: 미리 보기에 주말 일과를 지울 때 없어질 `weekend` 행, `PUT` 같은 시각 422의 칸·사유, 남긴 조정값 경고 다시 판정(확인 필요 회차는 비움, '새로 생긴 경고' = 전에 없던 회차), `PATCH /dose-schedules` 경고 판정 세부(경계부터 잰 분, 끼니 경고 먼저) |
 | 2026-12-17 | 민정 | 4장 `POST /prescriptions` 에러·4-10 '기존 API에 더하는 칸': `create_prescription()`이 회원 일과로 계산, `meal_skipped`는 `conditions_to_confirm`에서 뺌(설아 디코 답), 같은 시각 두 회차는 422, `uses_default_routine` 실제 값 |
 | 2026-12-17 | 민정 | 6장 `PATCH /dose-conditions` 응답에 `reason` 추가, `meal_skipped` 회차는 `needs_confirm: false`·`remaining_to_confirm`에서 뺌(설아 요청, 채민 섹션). 4장 `recalculate_schedule()`의 `remaining_to_confirm`도 같이 |
+| 2026-12-17 | 민정 | 4-10 '기존 API에 더하는 칸': 홈 `schedule_check_items`와 5장 처방 상세·약 상세·내 약 목록은 오늘 일과 기준으로 `meal_skipped`, `get_confirmed_prescription()`은 평일 일과 기준 |
