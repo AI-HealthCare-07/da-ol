@@ -433,12 +433,13 @@ export default function HomePage() {
 
       {/* 복용 시간 확인이 필요한 약 (오늘만, 명세 5장, 와이어프레임 A-2)
           끼니만 모름(meal_unknown): 카드 안에서 회차마다 끼니를 골라 저장 → 홈을 다시 불러와 약통 칸에 들어감
-          복용법 자체를 모름(timing_unknown): 약 상세(C-2)로 이동해 거기서 고름 */}
+          복용법 자체를 모름(timing_unknown): 약 상세(C-2)로 이동해 거기서 고름
+          일과에서 그 끼니를 안 먹음(meal_skipped, 2차): 같은 카드에서 그 회차만 안내 문구(골라도 안 풀림, 명세 4-10) */}
       {home.schedule_check_items.length > 0 && (
         <>
           <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
           {home.schedule_check_items.map((it) =>
-            it.reason === "meal_unknown" && it.conditions?.length ? (
+            (it.reason === "meal_unknown" || it.reason === "meal_skipped") && it.conditions?.length ? (
               <div key={it.prescription_item_id} className="mx-5 mb-2 rounded-2xl bg-whitegold-light px-4 py-3">
                 <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
                 <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
