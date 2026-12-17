@@ -1,6 +1,6 @@
 """처방·내 약 API (명세 4장 직접 입력, 5장 조회).
 
-담당: `POST /prescriptions`는 민정, 조회 셋은 설아.
+담당: `POST /prescriptions`·`PATCH /prescriptions/{prescription_id}`(4-11)는 민정, 조회 셋은 설아.
 가이드(`/prescriptions/{prescription_id}/guides`)는 `guide_routers.py`에 있습니다.
 """
 
@@ -17,8 +17,10 @@ from app.dtos.prescription import (
     PrescriptionDetailResponse,
     PrescriptionItemDetailResponse,
     PrescriptionListResponse,
+    PrescriptionUpdateRequest,
 )
 from app.models.users import User
+from app.services.prescription_edit_service import update_prescription
 from app.services.prescription_query import (
     PrescriptionItemNotFoundError,
     PrescriptionNotFoundError,
@@ -89,6 +91,17 @@ async def get_prescription(
         return await get_prescription_detail(prescription_id, user_id=user.id)
     except PrescriptionNotFoundError:
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
+
+
+@prescription_router.patch(
+    "/prescriptions/{prescription_id}", response_model=PrescriptionDetailResponse, status_code=status.HTTP_200_OK
+)
+async def patch_prescription(
+    prescription_id: int, body: PrescriptionUpdateRequest, user: Annotated[User, Depends(get_request_user)]
+) -> PrescriptionDetailResponse:
+    """처방 수정: 처방 정보·약마다 1회 용량 문구·복용 일수 (MED-004, 명세 4-11). 구현: 민정"""
+    await update_prescription(user.id, prescription_id, body)
+    return await get_prescription_detail(prescription_id, user_id=user.id)  # 커밋 뒤 GET 상세와 같은 형식
 
 
 @prescription_router.get(

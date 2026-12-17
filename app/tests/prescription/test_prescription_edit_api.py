@@ -1,0 +1,118 @@
+"""PATCH·DELETE /prescriptions/{prescription_id} (명세 4-11, REQ-MED-004): 처방 수정·삭제.
+
+동작은 서비스 함수에 now를 넘겨 확인하고, API 테스트는 응답 모양·에러 코드만 봅니다.
+처방은 create_prescription()으로 실제와 같이 만듭니다(docker compose의 db가 켜져 있어야 함).
+기본 일과: 아침 08:00 · 점심 12:30 · 저녁 18:30 → 식후 30분 약은 08:30 · 13:00 · 19:00.
+"""
+
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from fastapi import BackgroundTasks
+from httpx import ASGITransport, AsyncClient
+from starlette import status
+from tortoise.contrib.test import TestCase
+from tortoise.transactions import in_transaction
+
+from app.core import config
+from app.core.jwt.tokens import AccessToken
+from app.dtos.prescription import PrescriptionUpdateRequest
+from app.main import app
+from app.models.prescriptions import Prescription
+from app.models.users import User
+from app.services.prescription_edit_service import update_prescription
+from app.services.prescription_service import create_prescription
+
+KST = config.TIMEZONE
+URL = "/api/v1/prescriptions"
+START = date(2026, 11, 20)  # 금요일
+REGISTERED = datetime(2026, 11, 20, 6, 0, tzinfo=KST)
+MORNING = datetime(2026, 11, 20, 7, 0, tzinfo=KST)  # 아침 회차(08:30) 전
+
+THREE_MEALS = [
+    {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},
+    {"dose_no": 2, "meal": "lunch", "timing": "after_meal", "offset_min": 30},
+    {"dose_no": 3, "meal": "dinner", "timing": "after_meal", "offset_min": 30},
+]
+
+
+def line(doses: list[dict[str, Any]], *, start: date = START, total_days: int = 5) -> dict[str, Any]:
+    return {
+        "drug_id": None,
+        "drug_name": "수정약",
+        "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
+        "times_per_day": len(doses),
+        "total_days": total_days,
+        "dosage": {
+            "parsed_by": "rule",
+            "as_needed": False,
+            "doses": doses,
+            "cycle": {"type": "daily", "start_date": start.isoformat()},
+        },
+    }
+
+
+class PrescriptionEditTestBase(TestCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="7201", nickname="처방수정", is_profile_completed=True)
+        self.other = await User.create(kakao_id="7202", nickname="다른회원", is_profile_completed=True)
+
+    async def create(
+        self, lines: list[dict[str, Any]] | None = None, *, now: datetime = REGISTERED, user: User | None = None, **info
+    ) -> int:
+        """처방을 만들고 처방 id를 돌려줍니다. 병원명·처방일·메모(info)는 만든 뒤 바로 넣습니다(메모는 직접 입력만 받음)."""
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn, (user or self.user).id, {"drugs": lines or [line(THREE_MEALS)]},
+                source="ocr", background_tasks=BackgroundTasks(), now=now,
+            )  # fmt: skip
+        if info:
+            await Prescription.filter(id=created.prescription_id).update(**info)
+        return created.prescription_id
+
+    async def update(self, prescription_id: int, body: dict[str, Any], *, now: datetime = MORNING):
+        req = PrescriptionUpdateRequest.model_validate(body)
+        return await update_prescription(self.user.id, prescription_id, req, now=now)
+
+
+class TestUpdatePrescriptionInfo(PrescriptionEditTestBase):
+    async def test_updates_only_sent_fields(self):
+        rx_id = await self.create(hospital_name="옛병원", prescribed_date=START, memo="옛메모")
+
+        await self.update(rx_id, {"memo": "혈압약 용량 바뀜"})
+
+        rx = await Prescription.get(id=rx_id)
+        assert (rx.hospital_name, rx.prescribed_date, rx.memo) == ("옛병원", START, "혈압약 용량 바뀜")
+
+    async def test_null_clears_and_start_date_stays(self):
+        rx_id = await self.create(hospital_name="옛병원", prescribed_date=START, memo="옛메모")
+
+        await self.update(rx_id, {"hospital_name": None, "prescribed_date": None, "memo": None})
+
+        rx = await Prescription.get(id=rx_id).prefetch_related("items")
+        assert (rx.hospital_name, rx.prescribed_date, rx.memo) == (None, None, None)
+        assert rx.items[0].start_date == START  # 처방일을 바꿔도 약의 시작일은 그대로(기록이 밀리지 않게)
+
+
+class TestPatchPrescriptionApi(PrescriptionEditTestBase):
+    async def patch(self, prescription_id: int, body: Any, user: User | None = None):
+        token = AccessToken.for_user(user or self.user)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.patch(
+                f"{URL}/{prescription_id}", json=body, headers={"Authorization": f"Bearer {token}"}
+            )
+
+    async def test_200_returns_detail_shape(self):
+        now = datetime.now(tz=KST)
+        rx_id = await self.create(
+            [line(THREE_MEALS, start=now.date() - timedelta(days=1), total_days=10)], now=now, hospital_name="옛병원"
+        )
+
+        response = await self.patch(rx_id, {"hospital_name": "다올내과의원"})
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["prescription_id"] == rx_id
+        assert data["hospital_name"] == "다올내과의원"
+        assert len(data["items"]) == 1  # GET /prescriptions/{prescription_id}와 같은 형식

@@ -104,6 +104,14 @@ class PrescriptionIn(BaseModel):
     drugs: list[DrugIn]
 
 
+class PrescriptionUpdateRequest(BaseModel):
+    """PATCH /prescriptions/{prescription_id} (명세 4-11, REQ-MED-004). 보낸 칸만 바꿉니다(부분 수정)."""
+
+    hospital_name: str | None = None
+    prescribed_date: date | None = None
+    memo: str | None = None
+
+
 class CreatedSchedule(BaseModel):
     condition_id: int
     dose_no: int
