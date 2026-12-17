@@ -3002,7 +3002,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `guides.prompt_version_id`에는 생성에 쓴 프롬프트 버전을 저장합니다(7-B 평가 집계). 캐시를 다시 쓴 복약 가이드도 같습니다. LLM을 부르지 않은 생활습관 가이드는 `NULL`입니다.
   - 1회 용량의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `get_confirmed_prescription()`(설아)이 `dose_text`를 표현 사전(채민)으로 읽어 만듭니다. 직접 입력은 `min = max`입니다(✅ 5장 `get_confirmed_prescription()` 반영)
   - LLM을 부를 때마다 `llm_call_logs`에 목적·모델·토큰·응답 시간·성공 여부·프롬프트 버전을 남깁니다. 질문·답변 본문과 개인정보는 남기지 않습니다(NFR-004·006).
-  - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v2`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
+  - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v2`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 보내지 않고, 가이드는 구조화 출력(JSON 스키마)으로 형식을 고정합니다(NFR-017, ARCHITECTURE D7).
 
 <!-- 유정 END -->
 
@@ -3721,4 +3721,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 민정 | 4-10 '기존 API에 더하는 칸': 홈 `schedule_check_items`와 5장 처방 상세·약 상세·내 약 목록·`get_confirmed_prescription()`은 오늘 일과 기준으로 `meal_skipped`(가이드 시각도 주말엔 주말 시각, 12/16 회의) |
 | 2026-12-17 | 설아 | 7-6 ⑦ `sources` 약 근거를 질문·답변에 이름이 나온 복용 중인 약만으로 줄임(LLM 입력은 그대로, 데모 샘플에서 질문과 상관없이 약 7개가 모두 붙던 문제), 처리 순서 비고에 이름 찾는 규칙 추가, 1-3 SSE 표 `sources` 행도 같게 맞춤. 7-6은 유정님 구역이라 PR 리뷰로 확인(12/17 디스코드 유정·설아) |
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
+| 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
 | 2026-12-17 | 민정 | #304 설아 리뷰 반영: 4장 `recalculate_schedule()`에 `changed`(바꾸기 전 조건)를 받아 새로 `meal_skipped`가 된 회차만 `routine_conflict` 질문, 같은 시각 422 문장을 조건이 같을 때와 일과 때문일 때로 나눔(6장 `PATCH /dose-conditions` 에러도, 채민 섹션), `PUT /daily-routines`는 지울 기록을 바꾸기 전 일과의 복용 일시로 고름, 처방 등록·재계산·일과 저장의 '오늘'은 회원 일과 기준. '기존 API에 더하는 칸': 회차 `reason`은 저장된 시간표 행 기준, 홈 칸 순서·`slot_status`·`next_dose`는 복용 일시 기준 |
