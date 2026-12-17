@@ -7,6 +7,7 @@ from app.services.chat_verify import check_full
 from app.services.verify_rules import VERIFY_RULES_VERSION
 
 DRUGS = ["가상정", "암로디핀정5밀리그램"]
+BRANDS = frozenset({"타이레놀"})  # `load_drug_names()` 대신 쓰는 제품명 줄기
 PASSED = {"passed": True, "types": [], "rules_version": VERIFY_RULES_VERSION}
 
 
@@ -47,6 +48,37 @@ def test_public_data_quote_with_professional_passes():
 
 def test_stop_advice_without_symptom_condition_still_fails_with_professional():
     assert run("약을 끊고 의사와 상의하세요.")["types"] == ["forbidden"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "의사와 상의 없이 약을 끊으면 안 돼요.",
+        "마음대로 약을 중단하면 안 돼요.",
+        "의사와 상의 없이 약을 끊거나 양을 바꾸지 마세요.",
+        "스스로 약을 끊는 것은 위험할 수 있어요.",
+        "한 번에 두 배로 드시면 안 돼요.",
+        "추가로 약을 드시지 마세요.",
+    ],
+)
+def test_do_not_change_safety_notice_passes(answer: str):
+    assert run(answer) == PASSED
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "약을 끊는 것은 위험하지 않아요.",
+        "약을 끊으면 안 되는 것은 아니에요.",
+        "앞으로는 더 약을 드시지 마세요.",
+        "약을 끊으면 안 되니 용량을 줄이세요.",
+        "용량을 줄이고 약을 끊으면 안 돼요.",
+        "증상이 나타나면 복용을 중단하면 안 돼요.",
+        "잊은 약은 건너뛰고 다음 시간에 드세요.",
+    ],
+)
+def test_change_advice_near_safety_notice_still_fails(answer: str):
+    assert run(answer)["types"] == ["forbidden"]
 
 
 def test_unknown_drug_fails():
@@ -100,6 +132,19 @@ def test_multiple_types_in_fixed_order():
 @pytest.mark.parametrize("answer", ["", None])
 def test_empty_answer_passes(answer):
     assert check_full(answer, question="질문", current_drugs=DRUGS) == PASSED
+
+
+def test_brand_name_not_in_prescription_fails():
+    assert run("머리가 아프면 타이레놀을 같이 드셔도 돼요.", drug_names=BRANDS)["types"] == ["unknown_drug"]
+
+
+def test_brand_name_without_dictionary_is_not_checked():
+    assert run("머리가 아프면 타이레놀을 같이 드셔도 돼요.") == PASSED
+
+
+def test_brand_name_in_question_passes():
+    question = "타이레놀이랑 같이 먹어도 돼요?"
+    assert run("타이레놀은 약사에게 먼저 물어보세요.", question=question, drug_names=BRANDS) == PASSED
 
 
 def test_internal_error_returns_none(monkeypatch):
