@@ -11,11 +11,13 @@ from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
+from app.dtos.dose_condition import DoseConditionUpdateRequest
 from app.models.enums import DayType, DoseConditionType, IntakeStatus, MealType, QuestionReason, ScheduleStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import DailyRoutine, User
 from app.models.visit_questions import VisitQuestion
+from app.services.dose_condition_service import update_dose_condition
 from app.services.prescription_service import PrescriptionValidationError, create_prescription, recalculate_schedule
 
 KST = config.TIMEZONE
@@ -396,3 +398,77 @@ class RecalculateScheduleTest(TestCase):
         assert await VisitQuestion.filter(
             user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT, prescription_item_id=item.id
         ).exists()
+
+
+class RoutineConflictOnConditionChangeTest(TestCase):
+    """PATCH /dose-conditions 뒤 routine_conflict 질문: 방금 바꾼 회차가 새로 meal_skipped가 됐을 때만 더함(#304 설아 리뷰 6)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="kakao-conflict", nickname="질문", is_profile_completed=True)
+
+    async def routine(self, day_type: DayType, breakfast: time | None) -> None:
+        await DailyRoutine.create(
+            user=self.user, day_type=day_type, wake_time=time(7, 0), breakfast_time=breakfast,
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+    async def create(self, doses: list[dict[str, Any]]) -> list[DoseCondition]:
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn, self.user.id, {"drugs": [line("두번약", doses)]},
+                source="ocr", background_tasks=BackgroundTasks(), now=REGISTERED,
+            )  # fmt: skip
+        item_id = created.items[0].prescription_item_id
+        self.item_id = item_id
+        return await DoseCondition.filter(prescription_item_id=item_id).order_by("slot_no")
+
+    def questions(self):
+        return VisitQuestion.filter(
+            user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT, prescription_item_id=self.item_id
+        )
+
+    async def change(self, condition: DoseCondition, **body: Any) -> None:
+        await update_dose_condition(condition.id, self.user.id, DoseConditionUpdateRequest(**body), now=NOW)
+
+    async def test_deleted_question_is_not_re_added_by_other_dose_change(self):
+        # 아침을 먹지 않는 회원. 아침 회차 때문에 생긴 질문을 지운 뒤 저녁 회차 분만 바꿈
+        await self.routine(DayType.WEEKDAY, None)
+        _, dinner = await self.create([BREAKFAST_1, DINNER_2])
+        assert await self.questions().exists()
+        await self.questions().delete()
+
+        await self.change(dinner, offset_min=60)
+
+        assert not await self.questions().exists()
+
+    async def test_still_skipped_dose_change_does_not_re_add(self):
+        # 이미 meal_skipped였던 아침 회차의 분만 바꿔도 새로 생긴 게 아님
+        await self.routine(DayType.WEEKDAY, None)
+        breakfast, _ = await self.create([BREAKFAST_1, DINNER_2])
+        await self.questions().delete()
+
+        await self.change(breakfast, offset_min=60)
+
+        assert not await self.questions().exists()
+
+    async def test_newly_skipped_dose_adds_question(self):
+        await self.routine(DayType.WEEKDAY, None)
+        first, _ = await self.create([MEAL_UNKNOWN_1, DINNER_2])
+        assert not await self.questions().exists()
+
+        await self.change(first, meal="breakfast")
+
+        assert await self.questions().exists()
+
+    async def test_newly_skipped_on_weekend_routine_only_adds_question(self):
+        # 평일엔 아침을 먹고 주말엔 안 먹음. 점심 회차를 아침으로 바꾸면 주말에 새로 meal_skipped
+        await self.routine(DayType.WEEKDAY, time(8, 0))
+        await self.routine(DayType.WEEKEND, None)
+        lunch = {"dose_no": 1, "meal": "lunch", "timing": "after_meal", "offset_min": 30}
+        first, _ = await self.create([lunch, DINNER_2])
+        assert not await self.questions().exists()
+
+        await self.change(first, meal="breakfast")
+
+        assert await self.questions().exists()

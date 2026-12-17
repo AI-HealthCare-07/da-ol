@@ -675,6 +675,7 @@ async def recalculate_schedule(
     prescription_item_id: int,
     *,
     now: datetime | None = None,
+    changed: tuple[int, DoseIn] | None = None,
 ) -> ScheduleRecalculated:
     """한 약의 복용 조건이 바뀐 뒤 시간표(dose_schedules)와 앞으로의 복용 기록(intake_logs)을 다시 만듭니다.
 
@@ -685,6 +686,9 @@ async def recalculate_schedule(
     - 오늘 아직 안 먹은(pending) 칸을 이미 지난 시각으로 옮기면 오늘 칸을 새 시각으로 만듭니다(체크할 수 있게).
     - 계산된 시각이 같은 회차가 둘 이상이면 `PrescriptionValidationError`(`timing`)를 던집니다. 아무것도 바꾸기 전에
       검사하므로, 부른 API의 트랜잭션이 조건 저장까지 함께 취소합니다(422).
+    - `changed`: 방금 바꾼 회차의 (조건 id, 바꾸기 전 조건). 그 회차가 일과 종류 하나라도 전에는 meal_skipped가
+      아니었다가 이번에 meal_skipped가 됐을 때만 routine_conflict 질문을 더합니다(회원이 지운 질문을 다른 회차 변경으로
+      다시 만들지 않게, #304 설아 리뷰 6). 넘기지 않으면 meal_skipped 회차를 모두 새로 생긴 것으로 봅니다.
     - 커밋하지 않습니다. 부른 API가 조건 변경과 함께 커밋합니다.
     """
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
@@ -727,7 +731,9 @@ async def recalculate_schedule(
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
     # 기록은 meal_skipped 회차만 빼고 만들어도, 시간표 상태는 회차가 하나라도 확인 필요면 needs_check
     all_ok = all(at is not None for per_day in use_times.values() for at in per_day.values())
-    await sync_routine_conflict(conn, user_id, item, has_skipped=bool(skipped), newly_skipped=bool(skipped))
+    await sync_routine_conflict(
+        conn, user_id, item, has_skipped=bool(skipped), newly_skipped=_newly_skipped(skipped, routines, changed)
+    )
 
     # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
     await judge_flower(conn, user_id, today)
@@ -737,6 +743,19 @@ async def recalculate_schedule(
         schedule_status="ok" if all_ok else "needs_check",
         dose_times={cid: at.strftime("%H:%M") if at else None for cid, at in times.items()},
         remaining_to_confirm=await _remaining_to_confirm(conn, prescription_id),
+    )
+
+
+def _newly_skipped(
+    skipped: frozenset[tuple[DayType, int]], routines: Routines, changed: tuple[int, DoseIn] | None
+) -> bool:
+    """이번 변경으로 meal_skipped 회차가 새로 생겼는지. 바뀐 회차만 일과 종류마다 바꾸기 전 조건과 비교합니다."""
+    if changed is None:
+        return bool(skipped)
+    condition_id, before = changed
+    return any(
+        (day_type, condition_id) in skipped and calculate_schedule([before], routine)[0].reason != "meal_skipped"
+        for day_type, routine in _day_routines(routines)
     )
 
 
