@@ -13,8 +13,9 @@ import time
 import httpx
 
 from app.core import config
-from app.models.enums import LlmPurpose
+from app.models.enums import LlmPurpose, SignupType
 from app.models.llm_logs import LlmCallLog
+from app.models.users import User
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,8 @@ async def embed_texts(
     """문자열 목록을 입력과 동일한 순서의 임베딩 벡터 목록으로 변환합니다. `BATCH_SIZE` 단위로 분할 호출합니다."""
     if not config.OPENAI_API_KEY:
         raise EmbeddingFailed("OPENAI_API_KEY가 비어 있습니다")
+    # LlmClient와 같음: 호출 전에 한 번 정해 데모 임베딩 비용도 구분함(USER-014, 명세 7장)
+    is_demo = log_call and user_id is not None and await User.filter(id=user_id, signup_type=SignupType.DEMO).exists()
     vectors: list[list[float]] = []
     headers = {"Authorization": f"Bearer {config.OPENAI_API_KEY}"}
     async with httpx.AsyncClient(headers=headers, timeout=TIMEOUT_SEC, transport=transport) as client:
@@ -66,6 +69,7 @@ async def embed_texts(
                     await _save_log(
                         response if success else None,
                         user_id=user_id,
+                        is_demo=is_demo,
                         latency_ms=int((time.monotonic() - started) * 1000),
                         success=success,
                     )
@@ -73,7 +77,9 @@ async def embed_texts(
     return vectors
 
 
-async def _save_log(response: httpx.Response | None, *, user_id: int | None, latency_ms: int, success: bool) -> None:
+async def _save_log(
+    response: httpx.Response | None, *, user_id: int | None, is_demo: bool, latency_ms: int, success: bool
+) -> None:
     """임베딩 호출 1건을 기록합니다. 입력 토큰은 `usage.prompt_tokens`, 출력 토큰은 0입니다. 기록 실패는 호출 결과에 영향을 주지 않습니다."""
     try:
         usage = (response.json().get("usage") or {}) if response is not None else {}
@@ -85,6 +91,7 @@ async def _save_log(response: httpx.Response | None, *, user_id: int | None, lat
             output_tokens=0,
             latency_ms=latency_ms,
             success=success,
+            is_demo=is_demo,
         )
     except Exception as e:
         logger.warning("embedding call log save failed: error=%s", type(e).__name__)

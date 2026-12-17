@@ -4,10 +4,14 @@ import json
 
 import httpx
 import pytest
+from tortoise.contrib.test import TestCase
 
 from app.core import config
 from app.core.llm import embedding
 from app.core.llm.embedding import EMBEDDING_DIM, EmbeddingFailed, embed_texts
+from app.models.enums import LlmPurpose, SignupType
+from app.models.llm_logs import LlmCallLog
+from app.models.users import User
 
 
 @pytest.fixture(autouse=True)
@@ -72,3 +76,22 @@ async def test_embed_texts_fails_on_broken_response(content):
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=content))
     with pytest.raises(EmbeddingFailed, match="응답 형식 오류"):
         await embed_texts(["a"], transport=transport)
+
+
+class EmbeddingDemoLogTest(TestCase):
+    """임베딩 기록에도 데모 회원 여부를 남김(USER-014, 명세 7장 `llm_call_logs.is_demo`)."""
+
+    async def _embed(self, user_id: int | None) -> None:
+        await embed_texts(["질문"], transport=fake_transport([]), log_call=True, user_id=user_id)
+
+    async def test_demo_user_embedding_is_logged_as_demo(self):
+        demo = await User.create(kakao_id="demo:embed", nickname="체험임베딩", signup_type=SignupType.DEMO)
+        await self._embed(demo.id)
+        log = await LlmCallLog.get()
+        assert (log.purpose, log.is_demo) == (LlmPurpose.EMBED, True)
+
+    async def test_kakao_user_and_no_user_embeddings_are_not_demo(self):
+        kakao = await User.create(kakao_id="kakao-embed", nickname="일반임베딩")
+        await self._embed(kakao.id)
+        await self._embed(None)
+        assert [log.is_demo for log in await LlmCallLog.all()] == [False, False]
