@@ -3053,7 +3053,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 1회 용량의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `get_confirmed_prescription()`(설아)이 `dose_text`를 표현 사전(채민)으로 읽어 만듭니다. 직접 입력은 `min = max`입니다(✅ 5장 `get_confirmed_prescription()` 반영)
   - LLM을 부를 때마다 `llm_call_logs`에 목적·모델·토큰·응답 시간·성공 여부·프롬프트 버전을 남깁니다. 질문·답변 본문과 개인정보는 남기지 않습니다(NFR-004·006).
   - (2차, USER-014) `llm_call_logs.is_demo`에는 호출할 때 회원이 데모 회원(`users.signup_type = demo`)이었는지 적습니다. LLM 클라이언트(답변 스트림 포함)와 임베딩 호출이 시작할 때 회원을 한 번 조회해 정하므로, 호출 중이나 24시간 뒤에 데모 회원이 지워져도 값이 남습니다. 회원이 없는 호출은 `false`입니다. 데모 전체 하루 AI 사용량 상한은 오늘(KST) `is_demo = true` 행 중 `purpose = embed`를 뺀 수로 셉니다(4장 `POST /auth/demo`).
-  - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v2`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
+  - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v2`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 보내지 않고, 가이드는 구조화 출력(JSON 스키마)으로 형식을 고정합니다(NFR-017, ARCHITECTURE D7).
 
 <!-- 유정 END -->
 
