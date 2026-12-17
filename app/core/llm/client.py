@@ -215,7 +215,8 @@ def _text_of(response: Any) -> str:
 
 def build_llm_client(model: str | None = None) -> LlmClient:
     """`model`이 지정되면 모든 호출에 해당 모델을 사용하고, 없으면 프롬프트별 모델(`prompt_model()`)로 호출하는 클라이언트를 생성합니다.
-    모델 비교 스크립트(이슈 #72)에서 `model`을 지정합니다."""
+    모델 비교 스크립트(이슈 #72)에서 `model`을 지정합니다.
+    앱 코드는 이 함수를 직접 부르지 말고 `get_llm_client()`만 씁니다(동시 호출 제한을 앱 전체가 공유)."""
     if not config.ANTHROPIC_API_KEY:
         raise ValueError("ANTHROPIC_API_KEY가 비어 있어요")
     api = anthropic.AsyncAnthropic(
