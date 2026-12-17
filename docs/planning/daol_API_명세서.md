@@ -105,8 +105,9 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
-| 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
+| 3 | `correction` | AI | 답변 검사에 걸렸을 때, 답변을 저장한 뒤 (2차, VERI-007) | `{"types": ["forbidden"], "text": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."}`. 통과·검사 오류면 보내지 않음 |
+| 4 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
+| 5 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
 | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 사용량 차감 규칙은 2차(CHAT-006) |
 
 ### 1-4. 작성 양식
@@ -1072,7 +1073,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | E8 | `guides` | ✅ `guide_status`에 `failed` 추가, 실패해도 행 유지(11/20 반영) | 7장 요청 |
 | E9 | `parsed_by` | ✅ ERD v2대로 1차는 `rule / user`만 씀. 6장도 1차 LLM 복용법 해석을 빼고 같은 값으로 맞춤(채민님 6장 PR). enum 추가 없음(`llm`은 2차) | 6장과 ERD 값이 달랐음 |
 | E10 | `prescription_items` | ✅ `times_per_day`를 NULL 허용으로 바꿈(11/23). 필요시 약만 `NULL` 가능하고, 직접 입력은 지금처럼 하루 최대 횟수를 받음. 공통 테이블 마이그레이션에 반영 | 처방전에 '필요시'만 적힌 약을 저장할 수 없음 |
-| E11 | `chat_messages` | ✅ `check_result jsonb` NULL 허용 추가(11/23 채민·유정 동의). `check_full()` 반환값을 그대로 저장: 걸림 `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v1"}`, 통과 `{"passed": true, "types": [], "rules_version": "verify_rules_v1"}`, 검사를 안 했거나 오류면 `NULL`(오류여도 답변은 막지 않음), 회원 질문 행은 항상 `NULL`. 6-4의 `verify_status`·`flagged` 제안은 채민님이 `check_result`로 바꿈. `verify_status`는 2차 정정 안내(VERI-007) 때 다시 논의. 공통 테이블 마이그레이션에 반영 | 칸 하나만 추가하면 되고, 걸린 종류·규칙 버전이 남아 변경 권유 빈도를 볼 수 있음 |
+| E11 | `chat_messages` | ✅ `check_result jsonb` NULL 허용 추가(11/23 채민·유정 동의). `check_full()` 반환값을 그대로 저장: 걸림 `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v1"}`, 통과 `{"passed": true, "types": [], "rules_version": "verify_rules_v1"}`, 검사를 안 했거나 오류면 `NULL`(오류여도 답변은 막지 않음), 회원 질문 행은 항상 `NULL`. 6-4의 `verify_status`·`flagged` 제안은 채민님이 `check_result`로 바꿈. `verify_status`는 2차 정정 안내(VERI-007) 때 다시 논의. → 7-6 비고에서 정함(12/17, VERI-007). 공통 테이블 마이그레이션에 반영 | 칸 하나만 추가하면 되고, 걸린 종류·규칙 버전이 남아 변경 권유 빈도를 볼 수 있음 |
 
 ### 4-9. 확인할 것
 
@@ -2521,7 +2522,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | `mask_text(text, user_name=None)` | 6장 OCR 글자(LLM에 넘기기 전), 7-6 챗봇 질문(저장 전) | 글자 → 가린 글자(`[주민번호]`, `[연락처]`, `[이메일]`, `[환자번호]`, `[면허번호]`) | 규칙(정규식)으로 가립니다. 이름은 처방전의 '성명' 칸처럼 위치로 알 수 있을 때만 `[이름]`으로 가리고, 챗봇 질문 속 이름은 1차에 가리지 않습니다. 2차: `user_name`(회원 이름 `User.name`)을 넘기면 이름표가 없어도 그 이름을 `[이름]`으로 가립니다(7-6 챗봇 질문, #101) |
 | `has_sure_non_oral_word(name)` | 6장 인식 결과 `is_oral`, 4장 `create_prescription()` 입력 검사(민정), drugs 만들기 `build_drug_rows.py` | `"후시딘 연 고"` → `true`, `"다올정 10mg"` → `false` | 단어 목록 `NOT_ORAL_NAME_SURE` 10개(12/2 회의 안건 5)와 함께 `app/services/text_rules.py`에 둡니다. 공백·탭을 빼고 비교합니다(#195). 처방 인식은 `is_oral: false`, 처방 저장은 422 "먹는 약만 등록할 수 있어요" |
 | `has_non_oral_hint_word(name)` | 7-1 가이드 문장 `build_easy_text()`(유정) | `"가상 크림"` → `true`, `"다올정 10mg"` → `false` | 확실한 말 10개에 먹는 약 이름에도 드물게 나오는 말 7개(외용·크림·로션·플라스타·흡입·정주·의료용)를 더한 `NOT_ORAL_NAME_HINT`로 봅니다. 공백·탭을 빼고 비교하되, `정주`만 원래 이름으로 봅니다("가상정 주1회" 같은 주 1회 약이 걸리지 않게, #236 리뷰). 막지는 않고, 있으면 "드세요" 대신 "사용하세요"로 씁니다 |
-| `check_full(answer, *, question, current_drugs, user_conditions=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v5"}` | VERI-004 ⓐⓑⓒ 검사. 상표명 사전(`drug_names`)은 아직 넘기지 않습니다(챗봇 답변 검사는 2차 VERI-007). 질문에 나온 약은 처방에 없어도 실패로 보지 않습니다. 결과는 **기록만** 하고 화면에는 보내지 않습니다(정정 안내는 2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v5"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 정정 안내(VERI-007)를 넣는 2차에 다시 정합니다. 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
+| `check_full(answer, *, question, current_drugs, user_conditions=None, drug_names=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v5"}` | VERI-004 ⓐⓑⓒ 검사. `drug_names`에는 `load_drug_names()` 반환값을 넘깁니다(2차 VERI-007). 없으면 상표명은 검사하지 않습니다. 최근 대화의 회원 질문(7-6 최근 10턴)과 지금 질문에 나온 약·질환은 처방·건강 프로필에 없어도 실패로 보지 않습니다. 앞 답변은 넣지 않아 LLM이 먼저 꺼낸 약은 그대로 걸립니다. 챗봇은 끊거나 바꾸지 말라는 안전 안내("약을 끊으면 안 돼요")를 ⓐ에서 제외합니다. 잊은 약 건너뛰기는 약마다 처리가 달라 그대로 검사합니다(#303 리뷰). 걸리면 7-6이 `correction` 이벤트로 정정 안내를 보냅니다(2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v5"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 통과 `passed`, 걸림 `corrected`, `null`이면 `not_needed`입니다(7-6 비고). 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
 | `load_drug_names()` | 7-7 `run_guide_generation()`(유정)이 `verify_guide()`를 부르기 전 | 없음 → `frozenset[str]`(drugs 제품명 줄기, 예: `"타이레놀"`, `"게보린"`) | `async`. 처음 부를 때 `drugs.item_name_norm`을 한 번 읽어 서버 메모리에 두고, 다음부터는 그 값을 돌려줍니다. drugs는 사전 적재라 서버가 떠 있는 동안 바뀌지 않습니다. `app/services/drug_names.py` |
 
 ### 6-5. [내부] record_guide_attempt() (2차)
@@ -2614,7 +2615,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 복용 시각: 1차는 기본 일과로 계산한 `dose_schedules`(weekday 한 행)를 그대로 씁니다. `needs_check`인 회차는 시각을 비우고 "복용 시간 확인 필요"로 둡니다(백엔드 전달사항 3-3은 생활 일과가 2차로 내려가 1차에서는 해당 없음) | 민정 · 설아 |
 | **SSE 이벤트는 이 섹션(7-6)을 기준으로 해 주세요.** (민정님이 1-3 표를 고치기로 함, 11/20) 1-3 표는 백엔드 합의(전달사항 2-4) 전 이름이라 수정이 필요합니다: `token` → `delta`, `message` → `text`, 응급 `type`은 `physical` / `self_harm` + `call`(`119` / `109`), `done`은 API가 보냄 | 설아 · 민정 |
 | ✅ 생활습관 가이드도 같은 `verify_guide()`를 `kind="lifestyle"`로 부르고, 금지 표현(VERI-004)만 검사합니다. 질환 단정 검사를 위해 기저질환(`user_conditions`)을 함께 넘깁니다. 검사하는 칸은 LLM이 쓴 `text`·`my_situation`이고, 근거 보기 원문 `source_text`는 검사하지 않습니다(VERI-004 예외: 공공데이터 원문 인용). 걸린 카드는 제외하고 보여 주되, 금기 카드(`is_contraindication:true`)는 빼지 않고 고정 문장으로 표시합니다 (7-1 비고 표, 11/30 채민님 #113리뷰). | 채민 |
-| ✅ 챗봇 금지 표현(VERI-004) 1차: 시스템 프롬프트로 막고, 답변이 끝난 뒤 `check_full()`(채민)로 검사해 **결과는 기록만** 합니다. 검사 오류가 나도 답변은 막지 않습니다. 화면 정정 안내(`correction` 이벤트)는 2차(VERI-007)입니다 | 채민 |
+| ✅ 챗봇 금지 표현(VERI-004) 1차: 시스템 프롬프트로 막고, 답변이 끝난 뒤 `check_full()`(채민)로 검사해 **결과는 기록만** 합니다. 검사 오류가 나도 답변은 막지 않습니다. 화면 정정 안내(`correction` 이벤트)는 2차(VERI-007)에 넣었습니다(7-6) | 채민 |
 | 챗봇 검사 결과는 `chat_messages.check_result`(jsonb)에 저장합니다. 민정님이 ERD에 추가 제안(11/20) | 민정 · 채민 |
 | 챗봇 질문은 저장 전에 개인정보 가리기 함수(`mask_text()`, 채민)를 거칩니다. 3-1 표 담당 추가는 민정님 PR에서 반영 | 채민 · 민정 |
 | 이전 대화 목록·내용 조회는 2차(CHAT-003)입니다. 1차는 채팅창을 열 때마다 대화방을 만들고 목록은 숨깁니다(AI 문서 D23) | 설아 |
@@ -2950,7 +2951,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 ### 7-6. [POST] /api/v1/chat/sessions/{session_id}/messages
 - 설명: 질문을 보내면 답변을 SSE(`text/event-stream`)로 조금씩 내려줍니다.
 - 인증: 필요
-- 관련 요구사항: REQ-CHAT-001·002·004·005, REQ-VERI-004
+- 관련 요구사항: REQ-CHAT-001·002·004·005, REQ-VERI-004·007
 - 관련 화면: F-1 챗봇
 - 관련 테이블: `chat_sessions`, `chat_messages`, `rag_documents`, `rag_chunks`, `prompt_versions`, `llm_call_logs`
 - Path / Query: Path `session_id`(`chat_sessions.id`)
@@ -2968,8 +2969,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이면 답변 없이 바로 `done` |
   | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}` → 바로 `done` |
   | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만, 아래 비고), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
-  | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
+  | 3 | `correction` | AI | 답변 검사에 걸렸을 때, 답변을 저장한 뒤 (2차, VERI-007) | `{"types": ["forbidden"], "text": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."}`. 통과·검사 오류면 보내지 않음 |
+  | 4 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만, 아래 비고), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
+  | 5 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
   | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 화면은 `error`도 끝으로 보고, `done`·`error` 없이 연결이 끊겨도 실패로 표시합니다 |
 
   일반 질문 예시:
@@ -2992,7 +2994,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
 - 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
-  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources`(약 근거는 질문·답변에 나온 약만) ⑧ 답변 저장 → `done`
+  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 답변 검사(`check_full()`, 2차부터 상표명 사전 `drug_names` 포함) ⑦ 답변 저장, 검사에 걸리면 `correction`(2차) ⑧ `sources`(약 근거는 질문·답변에 나온 약만) → `done`
   - `sources`의 약 근거: LLM에는 상호작용을 판단하도록 복용 중인 약을 모두 넣지만, `sources`에는 가린 질문(`masked_content`)이나 답변 전문에 이름이 나온 약만 넣습니다. 이름은 괄호·용량을 뗀 제품명(`노바스크정5밀리그람(암로디핀베실산염)` → `노바스크정`·`노바스크`)이나 염·수화물을 뗀 성분명(`암로디핀`)으로 찾습니다. 나온 약이 없으면 약 근거는 넣지 않고, 생활 지침 근거(`rag_document_id`)는 그대로 보냅니다(12/17 디스코드 유정·설아, 설아 결정).
   - ③ 범위 확인도 같은 이름(괄호·용량을 뗀 제품명, 염·수화물을 뗀 성분명)으로 복용 중인 약을 찾습니다. 전체 이름(`가스모틴정5밀리그램(모사프리드시트르산염수화물)`)으로만 비교하면 "가스모틴정이랑 와인 같이 마셔도 돼요?"가 범위 밖이 됐습니다. 건강 관련 낱말에는 `마셔`·`마셨`과 술 이름(와인·맥주·소주·막걸리·위스키)을 더했습니다(12/17 설아 결정).
   - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다.
@@ -3002,6 +3004,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 신체 응급(`physical`)은 빨간 카드로 119 안내를 먼저 보여 주고 이어서 답변합니다. 자해·자살(`self_harm`)은 109 안내만 보여 주고 일반 답변을 하지 않습니다(CHAT-004).
   - 범위 밖 안내는 LLM을 쓰지 않는 고정 문구입니다. '진료 준비에 추가' 버튼은 2차(MED-015)에 붙입니다.
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
+  - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
   - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`.
   - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
 
@@ -3767,8 +3770,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 설아 | 7장 `llm_call_logs` 비고에 `is_demo`(2차, USER-014): 호출 시작 때 데모 회원 여부를 적고, 데모 전체 하루 AI 사용량 상한을 이 칸으로 셈 (유정 허락) |
 | 2026-12-15 | 설아 | 4장 `POST /auth/demo` 데모 회원 기능 제한 표에 처방 삭제 막음(`DEMO_NOT_ALLOWED`)·처방 수정 허용 추가(12/15 디스코드 생활 일과 API 스레드). **민정 확인 필요**: MED-004 삭제 API(`DELETE /prescriptions/{prescription_id}`)를 4장에 넣을 때 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원)도 함께 적어 주세요 |
 | 2026-12-16 | 유정 | 6-4 `mask_text()`에 `user_name` 추가, 7-6 ① 챗봇 질문 속 회원 이름(`User.name`)은 이름표가 없어도 `[이름]`으로 가림(2차, #101) |
+| 2026-12-17 | 유정 | 7-6 정정 안내(VERI-007, 2차): `correction` 이벤트 추가(1-3 표 포함), `verify_status`·`correction_note` 저장 규칙(E11에서 미룬 것), 6-4 `check_full()`에 `drug_names` 추가. 스트리밍 중 실시간 거르기와 용량 숫자 검사는 3차 |
 | 2026-12-17 | 설아 | 4장 데모 전체 하루 AI 사용량 상한·7장 `llm_call_logs` 비고: 챗봇 답변 스트림과 임베딩 호출에도 `is_demo`를 적고, 상한에서는 임베딩(`purpose = embed`)을 뺌(USER-014, 유정 허락 범위) |
 | 2026-12-17 | 설아 | 4장 `POST /auth/demo` 데모 회원 기능 제한 표·4-0 `DEMO_NOT_ALLOWED` 설명에 프로필 사진 올리기(7-F `PATCH /users/me`의 `profile_image`) 막음 추가(12/17 팀장 결정). **재경 확인 필요**: 7-F 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원이 `profile_image`를 보냄)를 함께 적어 주세요 |
 | 2026-12-17 | 설아 | 7-6 ⑦ `sources` 약 근거를 질문·답변에 이름이 나온 복용 중인 약만으로 줄임(LLM 입력은 그대로, 데모 샘플에서 질문과 상관없이 약 7개가 모두 붙던 문제), 처리 순서 비고에 이름 찾는 규칙 추가, 1-3 SSE 표 `sources` 행도 같게 맞춤. 7-6은 유정님 구역이라 PR 리뷰로 확인(12/17 디스코드 유정·설아) |
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
+| 2026-12-17 | 유정 | 6-4 `check_full()`: 최근 대화의 회원 질문에 나온 약·질환 허용, 끊거나 바꾸지 말라는 안전 안내 ⓐ 제외(잊은 약 건너뛰기는 검사), #303 리뷰 |
 | 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
