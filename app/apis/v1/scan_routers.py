@@ -31,6 +31,7 @@ from app.dtos.scan import (
 )
 from app.models.users import User
 from app.services import dose_condition_service, scan_service
+from app.services.demo_limits import ensure_not_demo
 from app.services.dose_condition_service import DoseConditionNotFoundError, DoseConditionValidationError
 from app.services.file_store import FileStore
 from app.services.prescription_service import PrescriptionValidationError
@@ -85,6 +86,7 @@ async def upload_scan(
     하루 20회 확인 → 파일 검사(크기·형식·암호·손상·페이지 수) → 파일 저장(FileStore) → 문서·페이지 행 →
     읽기 작업을 큐에 넣음(응답 뒤 BackgroundTasks, 워커가 PDF 그리기·OCR) → 202. 검사를 통과한 경우에만 행을 만듭니다(6장 비고).
     """
+    ensure_not_demo(user)  # 데모 회원은 사진 업로드를 막음(403, REQ-USER-014)
     now = deps.now()
     # 하루 20회(취소·만료 포함). 파일 검사보다 먼저 해서 막힐 요청의 파일을 열지 않음
     if await deps.repo.count_scans_since(user.id, kst_day_start(now)) >= DAILY_SCAN_LIMIT:

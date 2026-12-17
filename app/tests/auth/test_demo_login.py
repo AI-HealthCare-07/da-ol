@@ -27,6 +27,7 @@ from app.models.enums import (
     GuideStatus,
     GuideType,
     IntakeStatus,
+    LlmPurpose,
     PrescriptionSource,
     PrescriptionStatus,
     SignupType,
@@ -795,3 +796,193 @@ class UsersMeIsDemoTest(TestCase):
         user = await User.create(kakao_id="kakao-me", nickname="일반회원me", is_profile_completed=True)
 
         assert (await self._me(user))["is_demo"] is False
+
+
+async def _create_demo_user(suffix: str = "1") -> User:
+    return await User.create(
+        kakao_id=f"demo:{suffix}", nickname=f"체험회원{suffix}", signup_type=SignupType.DEMO, is_profile_completed=True
+    )
+
+
+def _auth(user: User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {AccessToken.for_user(user)}"}
+
+
+DEMO_NOT_ALLOWED_BODY = {"code": "DEMO_NOT_ALLOWED", "message": "카카오로 시작하면 쓸 수 있어요"}
+
+
+class DemoScanBlockedTest(TestCase):
+    async def test_demo_user_cannot_upload_scan(self):
+        user = await _create_demo_user()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            response = await client.post(
+                "/api/v1/scans",
+                headers=_auth(user),
+                files={"files": ("rx.png", b"not-an-image", "image/png")},
+                data={"doc_type": "prescription"},
+            )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.json() == DEMO_NOT_ALLOWED_BODY
+
+
+class DemoRegenerateBlockedTest(TestCase):
+    async def test_demo_user_cannot_regenerate_guides(self):
+        await _create_template_with_completed_guides()
+        user = await _demo_login()
+        prescription = await Prescription.filter(user=user).first()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            response = await client.post(
+                f"/api/v1/prescriptions/{prescription.id}/guides/regenerate", headers=_auth(user)
+            )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.json() == DEMO_NOT_ALLOWED_BODY
+        # 가이드는 그대로 다 만든 상태
+        statuses = set(await Guide.filter(prescription=prescription).values_list("status", flat=True))
+        assert statuses <= {GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS}
+
+
+def _manual_body() -> dict:
+    """직접 입력 요청(약 이름만 적은 1알·하루 1번, 오늘 시작)."""
+    today = datetime.now(config.TIMEZONE).date()
+    return {
+        "drugs": [
+            {
+                "drug_id": None,
+                "drug_name": "다올정 10mg",
+                "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
+                "times_per_day": 1,
+                "total_days": 7,
+                "dosage": {
+                    "parsed_by": "user",
+                    "as_needed": False,
+                    "doses": [{"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}],
+                    "cycle": {"type": "daily", "start_date": today.isoformat()},
+                },
+            }
+        ]
+    }
+
+
+async def _post_manual_times(user: User, times: int) -> list:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+        return [
+            await client.post("/api/v1/prescriptions", json=_manual_body(), headers=_auth(user)) for _ in range(times)
+        ]
+
+
+class DemoManualInputLimitTest(TestCase):
+    async def test_demo_user_with_samples_gets_three_manual_inputs_then_429(self):
+        # 샘플 처방 2건(source=ocr)이 있어도 직접 입력 3번이 남음 (12/15 민정 PR 댓글 답)
+        await _create_template_with_completed_guides()
+        user = await _demo_login(now=datetime.now(config.TIMEZONE))
+        assert await Prescription.filter(user=user).count() == 2
+
+        responses = await _post_manual_times(user, 4)
+
+        assert [r.status_code for r in responses[:3]] == [status.HTTP_201_CREATED] * 3
+        assert responses[3].status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert responses[3].json() == {
+            "code": "RATE_LIMITED",
+            "message": "데모에서는 하루 3번까지 직접 입력할 수 있어요",
+        }
+        assert await Prescription.filter(user=user, source=PrescriptionSource.MANUAL).count() == 3
+
+    async def test_kakao_user_is_not_limited(self):
+        user = await User.create(kakao_id="kakao-manual", nickname="일반입력", is_profile_completed=True)
+
+        responses = await _post_manual_times(user, 4)
+
+        assert [r.status_code for r in responses] == [status.HTTP_201_CREATED] * 4
+
+
+DEMO_CLOSED_BODY = {"code": "DEMO_CLOSED", "message": "오늘 데모 체험이 마감됐어요. 카카오로 시작해 보세요"}
+
+
+async def _fill_demo_llm_calls(count: int, *, days_ago: int = 0) -> None:
+    """오늘(또는 며칠 전) 데모 회원 LLM 호출 기록을 count개 넣습니다."""
+    await LlmCallLog.bulk_create(
+        [
+            LlmCallLog(
+                purpose=LlmPurpose.GUIDE,
+                model="m",
+                input_tokens=1,
+                output_tokens=1,
+                latency_ms=1,
+                success=True,
+                is_demo=True,
+            )
+            for _ in range(count)
+        ]
+    )
+    if days_ago:
+        await LlmCallLog.all().update(created_at=datetime.now(config.TIMEZONE) - timedelta(days=days_ago))
+
+
+class DemoDailyAiLimitTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_with_completed_guides()
+        await LlmCallLog.all().delete()  # 견본을 만들며 생긴 기록은 세지 않음
+        self.user = await _demo_login(now=datetime.now(config.TIMEZONE))
+        self.prescription = await Prescription.filter(user=self.user).first()
+
+    async def _retry(self, user: User):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            return await client.post(f"/api/v1/prescriptions/{self.prescription.id}/guides/retry", headers=_auth(user))
+
+    async def test_manual_input_closed_at_limit(self):
+        await _fill_demo_llm_calls(300)
+
+        [response] = await _post_manual_times(self.user, 1)
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert response.json() == DEMO_CLOSED_BODY
+        assert not await Prescription.filter(user=self.user, source=PrescriptionSource.MANUAL).exists()
+
+    async def test_manual_input_open_below_limit(self):
+        await _fill_demo_llm_calls(299)
+
+        [response] = await _post_manual_times(self.user, 1)
+
+        assert response.status_code == status.HTTP_201_CREATED
+
+    async def test_yesterdays_calls_do_not_count(self):
+        await _fill_demo_llm_calls(300, days_ago=1)
+
+        [response] = await _post_manual_times(self.user, 1)
+
+        assert response.status_code == status.HTTP_201_CREATED
+
+    async def test_guide_retry_closed_at_limit(self):
+        await _fill_demo_llm_calls(300)
+
+        response = await self._retry(self.user)
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert response.json() == DEMO_CLOSED_BODY
+
+    async def test_guide_retry_open_below_limit(self):
+        # 상한 아래면 원래 흐름: 샘플 가이드는 다 만든 상태라 409
+        response = await self._retry(self.user)
+
+        assert response.status_code == status.HTTP_409_CONFLICT
+
+    async def test_kakao_user_not_affected(self):
+        await _fill_demo_llm_calls(300)
+        kakao = await User.create(kakao_id="kakao-ai", nickname="일반AI", is_profile_completed=True)
+
+        [response] = await _post_manual_times(kakao, 1)
+
+        assert response.status_code == status.HTTP_201_CREATED
+
+    async def test_kakao_calls_do_not_count(self):
+        await _fill_demo_llm_calls(300)
+        await LlmCallLog.all().update(is_demo=False)
+
+        [response] = await _post_manual_times(self.user, 1)
+
+        assert response.status_code == status.HTTP_201_CREATED
