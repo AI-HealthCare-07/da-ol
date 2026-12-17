@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import httpx
-from tortoise import connections
 
 from app.core.llm.embedding import embed_texts
 from app.models.enums import RagSourceType
@@ -48,7 +47,8 @@ async def search_by_vector(
 ) -> list[RagHit]:
     """임베딩 벡터와 가까운 조각을 `source_type` 문서에서 거리순으로 최대 `top_k`개 반환합니다."""
     value = RagChunk._meta.fields_map["embedding"].to_db_value(vector, RagChunk)
-    rows = await connections.get("models").execute_query_dict(SEARCH_SQL, [value, source_type.value, top_k])
+    # 연결 이름은 앱("default")과 테스트("models")가 달라서, 모델에 묶인 연결을 씀
+    rows = await RagChunk._meta.db.execute_query_dict(SEARCH_SQL, [value, source_type.value, top_k])
     hits = [
         RagHit(
             chunk_id=row["id"],
