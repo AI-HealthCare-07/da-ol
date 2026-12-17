@@ -106,6 +106,13 @@ async def patch_prescription(
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
     except PrescriptionItemNotFoundError:
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "약 정보를 찾을 수 없어요") from None
+    except PrescriptionValidationError as e:
+        raise AppError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            ErrorCode.VALIDATION_ERROR,
+            VALIDATION_MESSAGE,
+            extra={"fields": e.fields},
+        ) from None
     return await get_prescription_detail(prescription_id, user_id=user.id)  # 커밋 뒤 GET 상세와 같은 형식
 
 

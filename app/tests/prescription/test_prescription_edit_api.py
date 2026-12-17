@@ -22,7 +22,7 @@ from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.services.prescription_edit_service import update_prescription
 from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
-from app.services.prescription_service import create_prescription
+from app.services.prescription_service import PrescriptionValidationError, create_prescription
 
 KST = config.TIMEZONE
 URL = "/api/v1/prescriptions"
@@ -121,6 +121,79 @@ class TestUpdatePrescriptionNotFound(PrescriptionEditTestBase):
         assert (await Prescription.get(id=rx_id)).memo == "옛메모"  # 한 트랜잭션이라 처방 정보도 안 바뀜
 
 
+class TestUpdatePrescriptionValidation(PrescriptionEditTestBase):
+    async def item_id(self, rx_id: int) -> int:
+        return (await Prescription.get(id=rx_id).prefetch_related("items")).items[0].id
+
+    async def assert_invalid(self, rx_id: int, body: dict[str, Any], fields: dict[str, str]) -> None:
+        with self.assertRaises(PrescriptionValidationError) as ctx:
+            await self.update(rx_id, body)
+        assert ctx.exception.fields == fields
+
+    async def test_empty_body_and_only_empty_items(self):
+        rx_id = await self.create()
+
+        await self.assert_invalid(rx_id, {}, {"body": "고칠 내용을 보내 주세요"})
+        await self.assert_invalid(rx_id, {"items": []}, {"body": "고칠 내용을 보내 주세요"})
+        await self.assert_invalid(rx_id, {"unknown": 1}, {"body": "고칠 내용을 보내 주세요"})
+
+    async def test_lengths_and_ranges_collect_all_fields(self):
+        rx_id = await self.create(memo="옛메모")
+        item_id = await self.item_id(rx_id)
+
+        await self.assert_invalid(
+            rx_id,
+            {
+                "hospital_name": "가" * 101,
+                "memo": "가" * 501,
+                "items": [{"prescription_item_id": item_id, "dose_per_time": {"text": "가" * 51}, "total_days": 366}],
+            },
+            {
+                "hospital_name": "병원 이름은 100자까지 입력할 수 있어요",
+                "memo": "메모는 500자까지 입력할 수 있어요",
+                "items[0].dose_per_time.text": "1회 용량은 50자까지 입력할 수 있어요",
+                "items[0].total_days": "복용 일수는 1~365일로 입력해 주세요",
+            },
+        )
+        assert (await Prescription.get(id=rx_id)).memo == "옛메모"
+
+    async def test_blank_text_null_values_and_zero_days(self):
+        rx_id = await self.create()
+        item_id = await self.item_id(rx_id)
+
+        await self.assert_invalid(
+            rx_id,
+            {"items": [{"prescription_item_id": item_id, "dose_per_time": {"text": "  "}, "total_days": 0}]},
+            {
+                "items[0].dose_per_time.text": "1회 용량을 입력해 주세요",
+                "items[0].total_days": "복용 일수는 1~365일로 입력해 주세요",
+            },
+        )
+        await self.assert_invalid(  # null은 지우는 값이 아니라 빈 값(1회 용량·복용 일수는 꼭 있어야 함)
+            rx_id,
+            {"items": [{"prescription_item_id": item_id, "dose_per_time": None, "total_days": None}]},
+            {
+                "items[0].dose_per_time.text": "1회 용량을 입력해 주세요",
+                "items[0].total_days": "복용 일수는 1~365일로 입력해 주세요",
+            },
+        )
+
+    async def test_same_item_twice(self):
+        rx_id = await self.create()
+        item_id = await self.item_id(rx_id)
+
+        await self.assert_invalid(
+            rx_id,
+            {
+                "items": [
+                    {"prescription_item_id": item_id, "total_days": 7},
+                    {"prescription_item_id": item_id, "total_days": 8},
+                ]
+            },
+            {"items[1].prescription_item_id": "같은 약이 두 번 있어요"},
+        )
+
+
 class TestPatchPrescriptionApi(PrescriptionEditTestBase):
     async def patch(self, prescription_id: int, body: Any, user: User | None = None):
         token = AccessToken.for_user(user or self.user)
@@ -152,3 +225,20 @@ class TestPatchPrescriptionApi(PrescriptionEditTestBase):
         response = await self.patch(rx_id, {"items": [{"prescription_item_id": 999999, "total_days": 7}]})
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.json()["code"] == "NOT_FOUND"
+
+    async def test_422_fields(self):
+        rx_id = await self.create()
+        item_id = (await Prescription.get(id=rx_id).prefetch_related("items")).items[0].id
+
+        response = await self.patch(rx_id, {})
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        assert response.json()["fields"] == {"body": "고칠 내용을 보내 주세요"}
+
+        response = await self.patch(rx_id, {"items": [{"prescription_item_id": item_id, "dose_per_time": {}}]})
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        assert response.json()["fields"] == {"items[0].dose_per_time.text": "필수 항목이에요"}
+
+        response = await self.patch(rx_id, {"prescribed_date": "12월 14일"})
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        assert response.json()["code"] == "VALIDATION_ERROR"
+        assert response.json()["fields"] == {"prescribed_date": "날짜 형식이 맞지 않아요"}
