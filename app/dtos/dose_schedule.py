@@ -1,0 +1,29 @@
+"""PATCH /dose-schedules/{schedule_id} 요청·응답 (명세 4-10, REQ-MED-010). 담당: 민정"""
+
+from datetime import date, time
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+AdjustWarning = Literal["after_meal_moved_before", "before_meal_moved_after", "order_changed"]
+
+
+class DoseScheduleAdjustRequest(BaseModel):
+    """`adjusted_time`은 꼭 보냅니다. `null`이면 조정을 지우고 계산된 시각으로 돌아갑니다."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    adjusted_time: time | None
+
+
+class DoseScheduleAdjusted(BaseModel):
+    schedule_id: int
+    prescription_item_id: int
+    dose_no: int
+    day_type: Literal["weekday", "weekend"]
+    applies_to: list[Literal["weekday", "weekend"]]  # 주말 일과가 없으면 평일 행이 주말에도 쓰임
+    adjusted_time: str | None  # "08:00". 조정이 없으면 None
+    dose_time: str  # 쓰는 시각 = adjusted_time ?? calculated_time
+    warning: AdjustWarning | None
+    applies_from: date  # 새 시각이 적용되는 log_date(옛 시각이 안 지났으면 오늘, 지났으면 내일)
+    visit_question_added: bool  # 경고가 있어 진료 준비 질문(time_adjusted)이 있음

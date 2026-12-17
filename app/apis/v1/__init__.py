@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.apis.v1.auth_routers import auth_router
 from app.apis.v1.chat_routers import chat_router
 from app.apis.v1.daily_routine_routers import daily_routine_router
+from app.apis.v1.dose_schedule_routers import dose_schedule_router
 from app.apis.v1.drug_routers import drug_router
 from app.apis.v1.feedback_routers import feedback_router
 from app.apis.v1.garden_routers import garden_router
@@ -22,6 +23,7 @@ v1_routers = APIRouter(prefix="/api/v1")
 v1_routers.include_router(auth_router)
 v1_routers.include_router(user_router)
 v1_routers.include_router(daily_routine_router)
+v1_routers.include_router(dose_schedule_router)
 v1_routers.include_router(intake_router)
 v1_routers.include_router(home_router)
 v1_routers.include_router(prescription_router)

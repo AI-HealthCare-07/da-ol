@@ -44,6 +44,7 @@ PHASE2_ROUTES = {
     ("GET", "/users/me/daily-routines"),
     ("PUT", "/users/me/daily-routines"),
     ("POST", "/users/me/daily-routines/preview"),
+    ("PATCH", "/dose-schedules/{schedule_id}"),
     ("GET", "/gardens/me"),
     ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
     ("GET", "/guides/{guide_id}/feedback"),
@@ -94,6 +95,7 @@ async def test_routes_require_login(method: str, path: str) -> None:
         guide_id=1,
         message_id=1,
         question_id=1,
+        schedule_id=1,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)
