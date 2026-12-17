@@ -132,6 +132,7 @@ uv run pre-commit install
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
 
 > 아래 명령은 `.env` 파일을 만들어서 AI 도구는 실행하지 못하게 막혀 있어요. 터미널에서 직접 실행해 주세요.
+> 회원탈퇴(REQ-USER-011) 기능을 쓰려면 `.env`에 `KAKAO_ADMIN_KEY`도 채워 주세요(모든 회원 연결 해제가 가능하므로 외부 노출 주의).
 
 ```bash
 cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
@@ -184,7 +185,7 @@ docker compose up -d --build
 
 ```bash
 # FastAPI 서버
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --no-access-log
 
 # 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 30초 뒤 실패로 보임, ARCHITECTURE D3)
 # 처방 읽기는 워커가 fastapi가 저장한 원본을 같은 볼륨(upload_volume)에서 읽어요. uvicorn을 호스트에서 띄우면 ./uploads에

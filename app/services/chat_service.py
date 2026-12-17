@@ -1,0 +1,422 @@
+"""챗봇 대화방·질문 처리(`API` 명세서 `7-5`·`7-6`, `REQ-CHAT-001`·`002`·`004`·`005`, `REQ-VERI-004`)를 수행합니다.
+
+- `create_session(user_id)`: `7-5` 신규 대화방 생성.
+- `start_message(...)`: `SSE` 송출 이전 단계. 대화방 조회(`404`)·응답 진행 중 확인(`409`) 후 마스킹된 질문과 `streaming` 답변 레코드를 저장합니다.
+- `stream_answer(...)`: `7-6` 처리 순서 ②~⑧. `(이벤트명, data)`를 순차 반환하고, 라우터에서 `SSE` 형식으로 변환합니다.
+- 자해·자살 응급 및 범위 외 질문은 `LLM`을 호출하지 않습니다. 신체 응급은 안내 후 답변을 이어갑니다.
+- 응급·범위 외·실패 질문은 일일 사용량에서 제외합니다(`REQ-CHAT-006`).
+- 회원 연결 종료 또는 도중 실패 시 `LLM` 스트림을 종료하고, 미완료 답변 레코드를 `failed`로 갱신합니다.
+  연결 종료 시 `Starlette`가 태스크를 취소하므로 정리 작업은 취소 보호 구간(`anyio.CancelScope(shield=True)`)에서 실행합니다.
+- 근거: 복용 중인 약물은 `drugs` 원문(칸별 앞 `2,000`자, 허가정보 약은 이상반응·상호작용 문단 분리), 생활 지침은 `search_chunks()` 청크 `5`개.
+  질문에 언급된 약물의 `drugs` 조회는 후속 작업입니다.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+import anyio
+from dateutil.relativedelta import relativedelta
+from fastapi import status
+from tortoise.transactions import in_transaction
+
+from app.core import config
+from app.core.exceptions import AppError, ErrorCode
+from app.core.llm.client import LlmCallFailed, LlmClient
+from app.core.llm.embedding import EmbeddingFailed
+from app.core.llm.prompts import CHAT_V1, get_prompt_version_id
+from app.dtos.users import HealthProfileResponse
+from app.models.chats import ChatMessage, ChatSession
+from app.models.drugs import Drug
+from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole, LlmPurpose, ScheduleStatus
+from app.models.prescriptions import DoseCondition, PrescriptionItem
+from app.models.users import HealthProfile, User, UserCondition
+from app.services.chat_guard import detect_emergency, detect_out_of_scope
+from app.services.chat_quota import exclude_message_from_quota
+from app.services.chat_verify import check_full
+from app.services.lifestyle_rules import SECTION_TITLE
+from app.services.medication_guide import SOURCE_LABELS, split_side_effects
+from app.services.prescription_query import (
+    ConditionParts,
+    display_drug_name,
+    earliest_ongoing_start,
+    format_condition_summary,
+    item_end_date,
+    weekday_schedule,
+)
+from app.services.rag_search import RagHit, search_chunks
+from app.services.text_rules import mask_text
+
+logger = logging.getLogger(__name__)
+
+HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, 명세 7-5)
+CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
+DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
+ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
+
+SESSION_NOT_FOUND_MESSAGE = "대화방을 찾을 수 없어요"
+ANSWER_IN_PROGRESS_MESSAGE = "앞 질문의 답변이 아직 나오고 있어요"
+ERROR_EVENT = {"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}
+
+# 최근 대화에 넣는 답변 유형(자해·자살 응급, 범위 밖 안내 제외)
+HISTORY_TYPES = (ChatMessageType.NORMAL, ChatMessageType.EMERGENCY_PHYSICAL)
+# 허가정보 주의사항 중 별도 칸으로 분리하는 문단 제목(앞 2,000자 자르기로 상호작용 누락 방지)
+INTERACTION_SECTION = re.compile(r"상호작용")
+
+
+@dataclass(frozen=True)
+class CurrentDrug:
+    """복용 중인 약 1줄. drug는 공공데이터와 연결되지 않았으면 None."""
+
+    name: str
+    ingredient_name: str | None
+    summary: str
+    dose_times: list[str]
+    drug: Drug | None
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    """질문 1번에 저장한 행. SSE 시작 전에 생성합니다."""
+
+    session_id: int
+    user_message_id: int
+    answer_id: int
+    masked_content: str
+
+
+async def create_session(user_id: int) -> ChatSession:
+    """7-5 새 대화방을 생성합니다."""
+    return await ChatSession.create(user_id=user_id)
+
+
+async def start_message(
+    session_id: int,
+    user: User,
+    content: str,
+    *,
+    is_recommended_question: bool,
+    now: datetime | None = None,
+) -> ChatTurn:
+    """질문을 가려 저장하고 `streaming` 답변 행을 생성합니다(7-6 처리 순서 ①).
+
+    - 없는 대화방·다른 회원의 대화방이면 404 `NOT_FOUND`.
+    - 60초 안에 생성된 `streaming` 답변이 있으면 409 `ANSWER_IN_PROGRESS`, 60초가 지난 행은 `failed`로 변경.
+    - 같은 대화방에 동시에 질문이 들어와도 대화방 행 잠금으로 하나만 통과합니다.
+    """
+    current = now or datetime.now(config.TIMEZONE)
+    masked = mask_text(content, user.name)
+    async with in_transaction() as conn:
+        session = (
+            await ChatSession.filter(id=session_id, user_id=user.id, deleted_at__isnull=True)
+            .using_db(conn)
+            .select_for_update()
+            .first()
+        )
+        if session is None:
+            raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, SESSION_NOT_FOUND_MESSAGE)
+        streaming = ChatMessage.filter(session_id=session.id, status=ChatMessageStatus.STREAMING).using_db(conn)
+        if await streaming.filter(created_at__gt=current - timedelta(seconds=ANSWER_LOCK_SECONDS)).exists():
+            raise AppError(status.HTTP_409_CONFLICT, ErrorCode.ANSWER_IN_PROGRESS, ANSWER_IN_PROGRESS_MESSAGE)
+        await streaming.update(status=ChatMessageStatus.FAILED)
+        question = await ChatMessage.create(
+            session_id=session.id,
+            role=ChatRole.USER,
+            content=masked,
+            is_recommended_question=is_recommended_question,
+            using_db=conn,
+        )
+        answer = await ChatMessage.create(
+            session_id=session.id,
+            role=ChatRole.ASSISTANT,
+            status=ChatMessageStatus.STREAMING,
+            content="",
+            using_db=conn,
+        )
+        await session.save(using_db=conn, update_fields=["updated_at"])
+    return ChatTurn(session.id, question.id, answer.id, masked)
+
+
+async def stream_answer(
+    turn: ChatTurn, user: User, get_llm: Callable[[], LlmClient]
+) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    """7-6 이벤트를 순서대로 반환합니다. 도중에 실패하면 `error`를 보내고 `done`은 보내지 않습니다."""
+    try:
+        async with aclosing(_events(turn, user, get_llm)) as events:
+            async for event in events:
+                yield event
+    except Exception as e:
+        if not isinstance(e, LlmCallFailed):  # LlmCallFailed는 client.py에서 기록
+            logger.exception("chat answer failed: answer_id=%s", turn.answer_id)
+        await _mark_failed(turn)
+        yield "error", dict(ERROR_EVENT)
+    finally:
+        with anyio.CancelScope(shield=True):  # 회원 연결 끊김으로 끝나지 못한 답변
+            await _mark_failed(turn)
+
+
+async def _events(
+    turn: ChatTurn, user: User, get_llm: Callable[[], LlmClient]
+) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    """7-6 처리 순서 ②~⑧."""
+    yield "meta", {"user_message_id": turn.user_message_id, "masked_content": turn.masked_content}
+
+    # ② 응급 표현 (LLM 호출 전)
+    message_type = ChatMessageType.NORMAL
+    emergency = detect_emergency(turn.masked_content)
+    if emergency is not None:
+        yield "emergency", emergency
+        if emergency["type"] == "self_harm":
+            await _save_notice(turn, ChatMessageType.EMERGENCY_SELF_HARM, emergency["text"])
+            yield "done", {"message_id": turn.answer_id, "show_profile_link": False}
+            return
+        message_type = ChatMessageType.EMERGENCY_PHYSICAL
+
+    # ③ 범위 확인 (신체 응급은 안내 후 답변을 이어 가므로 제외)
+    today = datetime.now(config.TIMEZONE).date()
+    drugs = await load_current_drugs(user.id, today)
+    out_of_scope = detect_out_of_scope(turn.masked_content, [d.name for d in drugs]) if emergency is None else None
+    if out_of_scope is not None:
+        yield "out_of_scope", out_of_scope
+        await _save_notice(turn, ChatMessageType.OUT_OF_SCOPE, out_of_scope["text"])
+        yield "done", {"message_id": turn.answer_id, "show_profile_link": False}
+        return
+
+    # ④ 근거 검색, 프롬프트 입력
+    hits = await _search_guidelines(turn.masked_content, user.id)
+    profile = await load_profile(user, today)
+    show_profile_link = profile is None and not await _has_answer(turn)
+    messages = await load_history(turn.session_id, before_id=turn.user_message_id)
+    messages.append({"role": "user", "content": build_user_content(turn.masked_content, drugs, hits, profile)})
+
+    # ⑤ LLM 답변
+    parts: list[str] = []
+    chunks = get_llm().stream(  # LlmClient는 LLM 답변 직전에 생성(API 키 누락 시 error 송출)
+        purpose=LlmPurpose.CHAT,
+        prompt=CHAT_V1,
+        messages=messages,
+        user_id=user.id,
+        max_tokens=CHAT_MAX_TOKENS,
+    )
+    try:
+        async for text in chunks:
+            parts.append(text)
+            yield "delta", {"text": text}
+    finally:
+        with anyio.CancelScope(shield=True):  # 연결 끊김으로 취소돼도 Claude 스트림 닫기
+            await chunks.aclose()
+
+    # ⑥ 금지 표현 검사(1차 기록만) ⑦ sources ⑧ 답변 저장 → done
+    answer = "".join(parts)
+    check = check_full(
+        answer,
+        question=turn.masked_content,
+        current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
+        user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
+    )
+    sources = build_sources(drugs, hits)
+    # 답변이 아직 streaming일 때만 저장 (60초 경과로 failed 처리된 답변 덮어쓰기 방지)
+    saved = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
+        content=answer,
+        status=ChatMessageStatus.COMPLETED,
+        message_type=message_type,
+        check_result=check,
+        prompt_version_id=await get_prompt_version_id(CHAT_V1),
+    )
+    if not saved:  # DB의 failed 상태와 같게 error 송출
+        yield "error", dict(ERROR_EVENT)
+        return
+    if message_type == ChatMessageType.EMERGENCY_PHYSICAL:
+        await exclude_message_from_quota(turn.user_message_id)
+    yield "sources", {"items": sources}
+    yield "done", {"message_id": turn.answer_id, "show_profile_link": show_profile_link}
+
+
+async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
+    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 행 순서로 반환합니다."""
+    items = await (
+        PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
+        .prefetch_related("drug", "conditions__schedules")
+        .order_by("id")
+    )
+    drugs = []
+    for item in items:
+        if item_end_date(item) < today:
+            continue
+        conditions = sorted(item.conditions, key=lambda c: c.slot_no)
+        parts = [ConditionParts(c.condition_type, c.meal, c.offset_minutes, c.interval_hours) for c in conditions]
+        drugs.append(
+            CurrentDrug(
+                name=display_drug_name(item),
+                ingredient_name=item.drug.ingredient_name if item.drug else None,
+                summary=format_condition_summary(item.times_per_day, parts),
+                dose_times=[t for t in (_dose_time(c) for c in conditions) if t],
+                drug=item.drug,
+            )
+        )
+    return drugs
+
+
+def _dose_time(condition: DoseCondition) -> str | None:
+    """회차의 복용 시각(HH:MM). 시간표가 확정(ok)이 아니면 None."""
+    schedule = weekday_schedule(condition)
+    if schedule is None or schedule.status != ScheduleStatus.OK or schedule.calculated_time is None:
+        return None
+    return schedule.calculated_time.strftime("%H:%M")
+
+
+async def load_profile(user: User, today: date) -> dict[str, Any] | None:
+    """건강 프로필(4장 응답 이름) + 나이대. 이름·이메일·생년월일은 넣지 않습니다. 입력 전이면 None."""
+    profile = await HealthProfile.get_or_none(user_id=user.id)
+    if profile is None:
+        return None
+    conditions = await UserCondition.filter(user_id=user.id).order_by("id")
+    data = HealthProfileResponse.from_models(profile, conditions).model_dump(
+        mode="json", exclude={"is_registered", "updated_at"}
+    )
+    data["age_group"] = age_group(user.birth_date, today)
+    return data
+
+
+def age_group(birth_date: date | None, today: date) -> str | None:
+    """만 나이를 10살 단위 나이대로 변환합니다. 예: 67세 → '60대'."""
+    if birth_date is None:
+        return None
+    return f"{relativedelta(today, birth_date).years // 10 * 10}대"
+
+
+async def load_history(session_id: int, *, before_id: int) -> list[dict[str, str]]:
+    """최근 10턴(완료된 일반·신체 응급 답변과 그 질문)을 오래된 순서로 반환합니다."""
+    rows = await ChatMessage.filter(session_id=session_id, id__lt=before_id).order_by("-id").limit(HISTORY_TURNS * 4)
+    rows.reverse()
+    turns = [
+        [{"role": "user", "content": question.content}, {"role": "assistant", "content": answer.content}]
+        for question, answer in zip(rows, rows[1:], strict=False)
+        if question.role == ChatRole.USER
+        and answer.role == ChatRole.ASSISTANT
+        and answer.status == ChatMessageStatus.COMPLETED
+        and answer.message_type in HISTORY_TYPES
+    ]
+    return [message for turn in turns[-HISTORY_TURNS:] for message in turn]
+
+
+def build_user_content(
+    question: str, drugs: list[CurrentDrug], hits: list[RagHit], profile: dict[str, Any] | None
+) -> str:
+    """마지막 회원 메시지. 칸 이름은 `chat_v1.md` 입력 칸과 같고, 내용이 없으면 '없음'."""
+    sections = {
+        "복용 중인 약": "\n".join(_drug_line(d) for d in drugs),
+        "약 정보 근거": "\n\n".join(_drug_evidence(drug) for drug in _evidence_drugs(drugs)),
+        "생활 지침 근거": "\n\n".join(f"{hit.title}\n{hit.content}" for hit in hits),
+        "건강 프로필": json.dumps(profile, ensure_ascii=False) if profile else "",
+        "질문": question,
+    }
+    return "\n\n".join(f"[{name}]\n{text or '없음'}" for name, text in sections.items())
+
+
+def build_sources(drugs: list[CurrentDrug], hits: list[RagHit]) -> list[dict[str, Any]]:
+    """`sources` 항목: 근거로 넣은 약(drug_id) + 생활 지침 문서(rag_document_id, 중복 제외)."""
+    items: list[dict[str, Any]] = [
+        {"drug_id": drug.id, "name": f"{SOURCE_LABELS[drug.data_source]}: {drug.item_name}"}
+        for drug in _evidence_drugs(drugs)
+    ]
+    documents: dict[int, str] = {}
+    for hit in hits:
+        documents.setdefault(hit.rag_document_id, hit.title)
+    items += [{"rag_document_id": doc_id, "name": title} for doc_id, title in documents.items()]
+    return items
+
+
+def _drug_line(drug: CurrentDrug) -> str:
+    parts = [drug.name]
+    if drug.ingredient_name:
+        parts.append(f"성분명 {drug.ingredient_name}")
+    parts.append(drug.summary)
+    if drug.dose_times:
+        parts.append(f"복용 시각 {', '.join(drug.dose_times)}")
+    return "- " + " / ".join(parts)
+
+
+def _evidence_drugs(drugs: list[CurrentDrug]) -> list[Drug]:
+    """공공데이터와 연결된 약(같은 약은 한 번)."""
+    unique: dict[int, Drug] = {}
+    for current in drugs:
+        if current.drug is not None:
+            unique.setdefault(current.drug.id, current.drug)
+    return list(unique.values())
+
+
+def _drug_evidence(drug: Drug) -> str:
+    """약 1개의 근거 원문. 허가정보 약은 약 상세(C-2)와 같은 규칙으로 이상반응을 부작용 칸으로 옮기고, 상호작용 문단을 별도 칸으로 나눕니다."""
+    caution, side = split_side_effects(drug.data_source, drug.precautions, drug.side_effects)
+    interaction, caution = _split_interaction(caution)
+    sections = (
+        ("효능", drug.efficacy),
+        ("사용법", drug.usage_text),
+        ("주의사항", caution),
+        ("상호작용", interaction),
+        ("부작용", side),
+    )
+    lines = [f"## {drug.item_name}"]
+    for label, text in sections:
+        if text:
+            lines.append(f"{label}: {text[:DRUG_TEXT_LIMIT]}")
+    return "\n".join(lines)
+
+
+def _split_interaction(text: str) -> tuple[str, str]:
+    """(상호작용 문단, 나머지 주의사항)을 반환합니다. 문단 제목이 없는 e약은요 글은 모두 나머지에 남습니다."""
+    interaction: list[str] = []
+    rest: list[str] = []
+    current = rest
+    for line in text.splitlines():
+        title = SECTION_TITLE.match(line.strip())
+        if title:
+            current = interaction if INTERACTION_SECTION.search(title.group(1)) else rest
+        current.append(line)
+    return "\n".join(interaction), "\n".join(rest)
+
+
+async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
+    """생활 지침 조각 검색. 임베딩 실패 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
+    try:
+        return await search_chunks(question, user_id=user_id)
+    except EmbeddingFailed as e:
+        logger.warning("chat guideline search failed: %s", e)
+        return []
+
+
+async def _has_answer(turn: ChatTurn) -> bool:
+    """이 대화방에 완료된 일반·신체 응급 답변이 이미 있는지(`show_profile_link`는 처음 한 번만)."""
+    return await ChatMessage.filter(
+        session_id=turn.session_id,
+        role=ChatRole.ASSISTANT,
+        status=ChatMessageStatus.COMPLETED,
+        message_type__in=HISTORY_TYPES,
+        id__lt=turn.answer_id,
+    ).exists()
+
+
+async def _save_notice(turn: ChatTurn, message_type: ChatMessageType, text: str) -> None:
+    """LLM 없이 끝난 답변(자해·자살 응급, 범위 밖)을 고정 문구로 저장하고, 질문을 사용량에서 제외합니다. 아직 `streaming`인 답변만 변경합니다."""
+    updated = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
+        content=text, status=ChatMessageStatus.COMPLETED, message_type=message_type
+    )
+    if updated:
+        await exclude_message_from_quota(turn.user_message_id)
+
+
+async def _mark_failed(turn: ChatTurn) -> None:
+    """답변이 아직 `streaming`이면 `failed`로 변경하고 질문을 사용량에서 제외합니다. 이미 끝난 답변은 그대로 유지합니다."""
+    updated = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
+        status=ChatMessageStatus.FAILED
+    )
+    if updated:
+        await exclude_message_from_quota(turn.user_message_id)
