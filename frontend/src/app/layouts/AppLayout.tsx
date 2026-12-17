@@ -9,7 +9,7 @@ interface RouteHandle {
 }
 
 const TABS = [
-  { to: "/", label: "홈", end: true },
+  { to: "/", label: "홈", end: true, tab: "home" }, // tab: 주소가 달라도 이 탭으로 표시할 화면 (내 화단 /garden은 홈)
   { to: "/meds", label: "내 약" },
   { to: "/register", label: "+ 처방 등록", center: true },
   { to: "/guides", label: "가이드" },
@@ -30,6 +30,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   };
 
   const register = TABS.find((t) => t.center)!;
+  const active = (t: (typeof TABS)[number], isActive: boolean) => isActive || (!!t.tab && t.tab === handle.tab);
 
   return (
     <div
@@ -49,7 +50,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               to={t.to}
               end={t.end}
               className={({ isActive }) =>
-                `tap flex items-center rounded-xl px-3 text-[17px] ${isActive ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
+                `tap flex items-center rounded-xl px-3 text-[17px] ${active(t, isActive) ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
               }
             >
               {t.label}
@@ -106,7 +107,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               className={({ isActive }) =>
                 t.center
                   ? "tap my-2 rounded-full bg-leaf px-4 py-2 text-[15px] font-bold text-white"
-                  : `tap flex items-center justify-center px-2 text-[15px] ${isActive ? "font-bold text-leaf" : "text-ink-sub"}`
+                  : `tap flex items-center justify-center px-2 text-[15px] ${active(t, isActive) ? "font-bold text-leaf" : "text-ink-sub"}`
               }
             >
               {t.label}
