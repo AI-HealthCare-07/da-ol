@@ -207,6 +207,9 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 가이드 | GET | `/guides` | 내 가이드 목록 | GUIDE-004 | D-1 | 유정 | 리뷰 요청 |
 | 챗봇 | GET | `/chat/suggestions` | 추천 질문 3개 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions` | 채팅창을 열 때 새 대화 만들기 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
+| 챗봇 | GET | `/chat/sessions` | 이전 대화 목록(2차) | CHAT-003 | F-1 | 유정 | 리뷰 요청 |
+| 챗봇 | GET | `/chat/sessions/{session_id}/messages` | 이전 대화 내용 보기(2차) | CHAT-003, VERI-007 | F-1 | 유정 | 리뷰 요청 |
+| 챗봇 | DELETE | `/chat/sessions/{session_id}` | 대화 지우기(2차) | CHAT-003 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
@@ -2563,7 +2566,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | ✅ 챗봇 금지 표현(VERI-004) 1차: 시스템 프롬프트로 막고, 답변이 끝난 뒤 `check_full()`(채민)로 검사해 **결과는 기록만** 합니다. 검사 오류가 나도 답변은 막지 않습니다. 화면 정정 안내(`correction` 이벤트)는 2차(VERI-007)입니다 | 채민 |
 | 챗봇 검사 결과는 `chat_messages.check_result`(jsonb)에 저장합니다. 민정님이 ERD에 추가 제안(11/20) | 민정 · 채민 |
 | 챗봇 질문은 저장 전에 개인정보 가리기 함수(`mask_text()`, 채민)를 거칩니다. 3-1 표 담당 추가는 민정님 PR에서 반영 | 채민 · 민정 |
-| 이전 대화 목록·내용 조회는 2차(CHAT-003)입니다. 1차는 채팅창을 열 때마다 대화방을 만들고 목록은 숨깁니다(AI 문서 D23) | 설아 |
+| 이전 대화 목록·내용 조회는 2차(CHAT-003)입니다. 1차는 채팅창을 열 때마다 대화방을 만들고 목록은 숨깁니다(AI 문서 D23). → 2차 7-5-1~7-5-3에 반영(12/17) | 설아 |
 | 공공데이터 `drugs` 적재를 RAG 수집과 같은 파이프라인에서 처리합니다. 컬럼은 ERD `drugs`를 따르고, 데이터 기준일(`data_fetched_at`)을 함께 저장합니다 | 민정 · 채민(약품 매칭) |
 | ✅ 근거 검색의 벡터 DB는 PostgreSQL pgvector를 씁니다(11/23 공지). 문서 조각·임베딩 테이블과 임베딩 모델은 유정이 ERD에 추가합니다(11/27까지) | 민정 · 설아 |
 | 공용 테스트 처방 시나리오 10건(NFR-011)은 재경님이 `docs/test-prescriptions/`에 작성합니다(11/20 공지). 가이드·챗봇은 이 시나리오로 결과(처방에 없는 약·변경 권유·면책 문구 누락)를 확인합니다 | 재경 · 채민 |
@@ -2892,6 +2895,89 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 비고:
   - 1차는 대화 목록 화면이 없습니다. 채팅창을 열 때마다 새 대화방을 만들고, LLM에는 이 대화방의 최근 10턴만 보냅니다.
   - 대화방 제목(첫 질문 앞 20자)·목록·삭제는 2차(CHAT-003)입니다.
+  - 2차(CHAT-003): 대화방 제목은 첫 질문을 저장할 때(7-6 ①) 가린 질문(`masked_content`)의 줄바꿈·연속 공백을 한 칸으로 줄인 앞 20자로 정합니다. 제목은 이후 질문에서 바뀌지 않습니다. 목록은 7-5-1, 내용은 7-5-2, 지우기는 7-5-3입니다.
+
+### 7-5-1. [GET] /api/v1/chat/sessions (2차)
+- 설명: 이전 대화 목록. 최근 대화 순입니다.
+- 인증: 필요
+- 관련 요구사항: REQ-CHAT-003
+- 관련 화면: F-1 챗봇 상단 목록 아이콘
+- 관련 테이블: `chat_sessions`
+- Path / Query: Query `page`, `size`(1번 공통 규칙)
+- Request Body: 없음
+- Response Body (200):
+
+  ```json
+  {
+    "items": [
+      { "session_id": 77, "title": "지금 먹는 약이랑 가상진통정 같이", "updated_at": "2026-12-17T10:05:00+09:00" }
+    ],
+    "page": 1,
+    "size": 20,
+    "total": 1
+  }
+  ```
+- 에러: 공통 에러만 사용
+- 비고:
+  - `updated_at`(마지막 질문 시각) 최신순, 같으면 `session_id` 큰 순입니다.
+  - 질문 없이 열기만 한 대화방(`title`이 비어 있음)과 지운 대화방은 넣지 않습니다. 화면이 채팅창을 열 때마다 7-5로 대화방을 만들기 때문입니다.
+  - 제목 규칙이 생기기 전(1차)에 만든 대화방은 제목이 없어 목록에 나오지 않습니다.
+  - 대화방이 하나도 없으면 `items: []`입니다.
+
+### 7-5-2. [GET] /api/v1/chat/sessions/{session_id}/messages (2차)
+- 설명: 이전 대화를 다시 열 때 질문·답변을 오래된 순서로 돌려줍니다. 이어서 질문하면 7-6을 같은 `session_id`로 부릅니다.
+- 인증: 필요
+- 관련 요구사항: REQ-CHAT-003, REQ-VERI-007
+- 관련 화면: F-1 챗봇
+- 관련 테이블: `chat_sessions`, `chat_messages`
+- Path / Query: Path `session_id`(`chat_sessions.id`)
+- Request Body: 없음
+- Response Body (200):
+
+  ```json
+  {
+    "session_id": 77,
+    "title": "지금 먹는 약이랑 가상진통정 같이",
+    "messages": [
+      {
+        "message_id": 811, "role": "user", "message_type": "normal", "status": "completed",
+        "content": "지금 먹는 약이랑 가상진통정 같이 먹어도 되나요?", "notice": null, "correction_note": null,
+        "created_at": "2026-12-17T10:05:00+09:00"
+      },
+      {
+        "message_id": 812, "role": "assistant", "message_type": "normal", "status": "completed",
+        "content": "가상진통정은 지금 드시는 약과 …", "notice": null,
+        "correction_note": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요.",
+        "created_at": "2026-12-17T10:05:01+09:00"
+      }
+    ]
+  }
+  ```
+- 에러: `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방·지운 대화방 → "대화방을 찾을 수 없어요"
+- 비고:
+  - `content`: 회원 질문은 가린 질문(7-6 `meta`의 `masked_content`), 답변은 저장된 답변입니다.
+  - `notice`: 응급·범위 밖 안내 카드. DB 칸을 따로 두지 않고 `message_type`과 7-6 고정 문구로 만듭니다. 그 밖의 행은 `null`입니다.
+    - `emergency_physical` → `{"type": "physical", "call": "119", "text": "…"}`. 화면은 119 카드 뒤에 `content`(LLM 답변)를 보여 줍니다.
+    - `emergency_self_harm` → `{"type": "self_harm", "call": "109", "text": "…"}`. `content`도 같은 문구입니다.
+    - `out_of_scope` → `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}`. `type`은 저장된 문구로 찾고, 문구가 바뀌어 찾지 못하면 `null`입니다(화면은 기본 안내 카드).
+  - `correction_note`: 정정 안내(VERI-007). 검사에 걸린 답변만 값이 있습니다.
+  - `status`: 답변 중(`streaming`)인 행은 넣지 않습니다. `failed`는 `content`가 비어 있고, 화면은 "답변을 불러오지 못했어요"만 보여 줍니다([다시 보내기]는 방금 보낸 질문에만).
+  - 출처(`sources`)는 DB에 저장하지 않아 이전 대화에서는 보여 주지 않습니다.
+
+### 7-5-3. [DELETE] /api/v1/chat/sessions/{session_id} (2차)
+- 설명: 대화방을 지웁니다.
+- 인증: 필요
+- 관련 요구사항: REQ-CHAT-003
+- 관련 화면: F-1 대화 목록 → 삭제 → 확인 팝업
+- 관련 테이블: `chat_sessions`
+- Path / Query: Path `session_id`(`chat_sessions.id`)
+- Request Body: 없음
+- Response: 204 No Content
+- 에러: `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방·이미 지운 대화방
+- 비고:
+  - `chat_sessions.deleted_at`만 기록하고 메시지 행은 남깁니다. 지운 뒤에는 7-5-1 목록에서 빠지고, 7-5-2·7-6·피드백·진료 준비에 추가(`chat_message_id`)는 404입니다.
+  - 하루 사용량(CHAT-006)은 지운 대화방의 질문도 셉니다. 지웠다가 다시 물어 50회를 넘기지 못하게 하기 위해서입니다.
+  - 확인 팝업 문구는 프론트가 가집니다(예: "대화를 지우면 다시 볼 수 없어요").
 
 ### 7-6. [POST] /api/v1/chat/sessions/{session_id}/messages
 - 설명: 질문을 보내면 답변을 SSE(`text/event-stream`)로 조금씩 내려줍니다.
@@ -3711,3 +3797,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 설아 | 7-6 ⑦ `sources` 약 근거를 질문·답변에 이름이 나온 복용 중인 약만으로 줄임(LLM 입력은 그대로, 데모 샘플에서 질문과 상관없이 약 7개가 모두 붙던 문제), 처리 순서 비고에 이름 찾는 규칙 추가, 1-3 SSE 표 `sources` 행도 같게 맞춤. 7-6은 유정님 구역이라 PR 리뷰로 확인(12/17 디스코드 유정·설아) |
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
 | 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
+| 2026-12-17 | 유정 | 7-5-1~7-5-3 이전 대화 목록·내용·지우기 추가(2차, CHAT-003), 7-5 비고에 대화방 제목 규칙, 3번 API 목록에 3줄 추가 |
