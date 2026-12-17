@@ -1256,7 +1256,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   ```
   - `applies_to`: 이 행이 쓰이는 날. 주말 일과가 없으면 평일 행이 주말에도 쓰여서 `["weekday", "weekend"]`, 주말 일과가 있으면 그 행만입니다. 화면은 주말 일과가 있을 때 "평일 시간만 바뀌어요"처럼 알려 줍니다.
   - `warning`: `null` / `after_meal_moved_before`(식후 약을 식사 전으로) / `before_meal_moved_after`(식전 약을 식사 시각이나 그 뒤로) / `order_changed`(같은 약 앞뒤 회차와 순서가 뒤바뀜). 문구는 프론트가 가집니다.
-  - `applies_from`: 새 시각이 적용되는 `log_date`. 옛 시각이 아직 안 지났으면 오늘, 지났으면 내일입니다(12/7 결정, 회원에게 묻지 않음). 오늘 그 회차의 `pending`이 지금 이후에 있으면 '안 지남'이고(`recalculate_schedule()`이 오늘 칸을 옮기는 기준과 같음), 이미 먹은 칸은 그대로 둡니다. 이 행이 쓰이지 않는 날(주말 일과가 있을 때 평일 행의 토·일)은 건너뜁니다.
+  - `applies_from`: 새 시각이 적용되는 `log_date`. 옛 시각이 아직 안 지났으면 오늘, 지났으면 내일입니다(12/7 결정, 회원에게 묻지 않음). 오늘 그 회차의 `pending`이 지금 이후에 있으면 '안 지남'이고(`recalculate_schedule()`이 오늘 칸을 옮기는 기준과 같음. '오늘'은 `routine_today()`, '지금 이후'는 4-10 '하루'의 복용 일시라 01:00에 자는 회원이 23:00·00:30에 바꿔도 그날 01:00 칸은 안 지남), 이미 먹은 칸은 그대로 둡니다. 이 행이 쓰이지 않는 날(주말 일과가 있을 때 평일 행의 토·일)은 건너뜁니다.
   - `visit_question_added`: 경고가 있어 진료 준비 질문(`time_adjusted`)이 있으면 `true`(이미 있던 질문이면 그대로 둠).
 - 에러: `NOT_FOUND`(404) 없는 시간표·다른 회원 / `VALIDATION_ERROR`(422) 시각 형식·`adjusted_time` 칸 없음, 같은 약·같은 일과 종류의 다른 회차와 같은 시각(`fields.adjusted_time` "다른 회차와 같은 시각이에요", 복용 기록이 겹침), `needs_check` 회차(`fields.adjusted_time` "복용 조건을 먼저 골라 주세요"), 복용이 끝난 약(종료일 < `routine_today()`, `fields.adjusted_time` "복용이 끝난 약이에요")
 - 비고:
@@ -1265,7 +1265,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 경고 판정 세부(`adjust_warning()`, `PUT /users/me/daily-routines`도 같은 함수): 끼니 시각·앞뒤 회차와 모두 경계부터 잰 분으로 비교합니다(저녁 식후를 00:10으로 옮겨도 '식사 전'이 아님). 식후는 식사 시각보다 이르면, 식전은 식사 시각과 같거나 늦으면 경고입니다. 앞뒤 회차는 같은 일과 종류에서 시각이 있는 가장 가까운 회차입니다. 끼니 경고와 `order_changed`가 같이 해당하면 끼니 경고를 남기고, 먹지 않는 끼니는 끼니 경고를 보지 않습니다.
   - 경고가 있으면 `adjust_warning`에 남기고 `add_auto_question(reason=time_adjusted, context_detail="08:00")`을 부릅니다(약국). 조정을 지우거나 경고가 없어지면 그 약의 다른 회차에도 경고가 없을 때 `resolve_questions_for_item(reasons=[time_adjusted])`.
   - 놓친 회차 때문에 종료일을 늘리지 않습니다(12/7 결정).
-  - `recalculate_schedule()`과 같이 회원 → 약 행을 잠근 뒤, 지금 이후 `pending`의 `scheduled_time`만 새 시각으로 다시 만듭니다. 같은 기록 함수(`rebuild_future_logs()`)를 쓰고 오늘 꽃을 다시 판정합니다. 조건·일과는 바뀌지 않아 `recalculate_schedule()` 자체는 부르지 않습니다(`routine_conflict` 질문은 그대로).
+  - `recalculate_schedule()`과 같이 회원 → 약 행을 잠근 뒤, 지금 이후 `pending`의 `scheduled_time`만 새 시각으로 다시 만듭니다. 같은 기록 함수(`rebuild_future_logs()`)를 쓰고 오늘(`routine_today()` 기준) 꽃을 다시 판정합니다. 조건·일과는 바뀌지 않아 `recalculate_schedule()` 자체는 부르지 않습니다(`routine_conflict` 질문은 그대로).
 
 ### 기존 API에 더하는 칸 (2차)
 
@@ -3724,4 +3724,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
 | 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
 | 2026-12-17 | 민정 | #304 설아 리뷰 반영: 4장 `recalculate_schedule()`에 `changed`(바꾸기 전 조건)를 받아 새로 `meal_skipped`가 된 회차만 `routine_conflict` 질문, 같은 시각 422 문장을 조건이 같을 때와 일과 때문일 때로 나눔(6장 `PATCH /dose-conditions` 에러도, 채민 섹션), `PUT /daily-routines`는 지울 기록을 바꾸기 전 일과의 복용 일시로 고름, 처방 등록·재계산·일과 저장의 '오늘'은 회원 일과 기준. '기존 API에 더하는 칸': 회차 `reason`은 저장된 시간표 행 기준, 홈 칸 순서·`slot_status`·`next_dose`는 복용 일시 기준 |
-| 2026-12-17 | 민정 | 4-10 `PATCH /dose-schedules` 구현하며 정한 것: 422 칸·사유(확인 필요 회차, 복용이 끝난 약, `adjusted_time` 칸 없음), `applies_from`의 '안 지남' 기준과 그 행이 안 쓰이는 날 건너뛰기, `visit_question_added` 뜻, `recalculate_schedule()`은 부르지 않음 |
+| 2026-12-17 | 민정 | 4-10 `PATCH /dose-schedules` 구현하며 정한 것: 422 칸·사유(확인 필요 회차, 복용이 끝난 약, `adjusted_time` 칸 없음), `applies_from`의 '안 지남' 기준(오늘·지금 이후는 회원 일과의 날짜 경계·복용 일시)과 그 행이 안 쓰이는 날 건너뛰기, `visit_question_added` 뜻, `recalculate_schedule()`은 부르지 않음 |
