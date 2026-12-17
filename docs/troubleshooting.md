@@ -269,7 +269,7 @@
 - **출처**: #128(리뷰), #102 관련 커밋들
 
 ### 7-4. 배포 후 `prompt_versions`가 비어 OCR·가이드 구조화 실패 [진행 중]
-- **해결 방향**: `deployment.sh`에서 `aerich upgrade` 직후 `register_prompts(config.LLM_MODEL)` 실행, `PromptMismatch`면 배포 중단. 프롬프트가 등록되지 않았으면 API를 부르지 않고, 같은 버전인데 본문이 다르면 등록 실패.
+- **해결 방향**: `deployment.sh`에서 `aerich upgrade` 직후 프롬프트별 모델 기준으로 `register_prompts()` 실행, `PromptMismatch` 발생 시 배포 중단. 미등록 프롬프트는 API 호출 없음, 동일 버전에서 본문이 다르면 등록 실패. 본문이 같고 모델만 다르면 기존 행의 모델만 갱신(12/17 복약 가이드 v2 Haiku → Sonnet).
 - **출처**: #128(리뷰), #218
 
 ### 7-5. 프롬프트 문제로 가이드 내용이 빠지거나 위험해짐
