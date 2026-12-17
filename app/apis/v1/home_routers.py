@@ -9,7 +9,6 @@ from tortoise.transactions import in_transaction
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
 from app.dtos.home import HomeResponse
-from app.dtos.users import kst_today
 from app.models.users import User
 from app.services import home_service
 from app.services.intake_service import IntakeDateOutOfRangeError
@@ -20,7 +19,9 @@ home_router = APIRouter(prefix="/home", tags=["home"])
 @home_router.get("", response_model=HomeResponse, status_code=status.HTTP_200_OK)
 async def get_home(
     user: Annotated[User, Depends(get_request_user)],
-    target_date: Annotated[date | None, Query(alias="date", description="YYYY-MM-DD, 생략하면 오늘(KST)")] = None,
+    target_date: Annotated[
+        date | None, Query(alias="date", description="YYYY-MM-DD, 생략하면 오늘(회원 일과의 날짜 경계 기준)")
+    ] = None,
 ) -> HomeResponse:
     """날짜별 원형 약통 화면 데이터 (MED-005·008·009·016·017, A-2). 구현: 설아
 
@@ -28,7 +29,7 @@ async def get_home(
     """
     try:
         async with in_transaction() as conn:
-            return await home_service.get_home(conn, user.id, target_date or kst_today())
+            return await home_service.get_home(conn, user.id, target_date)
     except IntakeDateOutOfRangeError:
         raise AppError(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

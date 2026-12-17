@@ -6,6 +6,7 @@
 
 from datetime import date, datetime, time, timedelta
 from typing import Any
+from unittest.mock import patch
 
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
@@ -106,7 +107,7 @@ class HomeTest(TestCase):
                 source="ocr", background_tasks=BackgroundTasks(), now=REGISTERED,
             )  # fmt: skip
 
-    async def home(self, log_date: date = TODAY, *, now: datetime = NOW):
+    async def home(self, log_date: date | None = TODAY, *, now: datetime = NOW):
         async with in_transaction() as conn:
             return await get_home(conn, self.user.id, log_date, now=now)
 
@@ -156,6 +157,24 @@ class HomeTest(TestCase):
 
         assert result.slots[0].slot_status == "done"
         assert result.next_dose is None
+
+    # ---- 하루 경계 (명세 4-10: 기본 일과 03:00, routine_today()) ----
+    async def test_before_boundary_home_is_still_yesterday(self):
+        """11/22(일) 02:00은 아직 11/21(토) 하루. 날짜를 안 주면 11/21, 오늘이고, 요일 약통도 11/21이 든 주."""
+        await self.create([drug_line("다올정 10mg")])  # 11/14 ~ 11/23
+
+        result = await self.home(None, now=datetime(2026, 11, 22, 2, 0, tzinfo=KST))
+
+        assert result.date == date(2026, 11, 21)
+        assert result.is_today is True
+        assert result.week[0].date == date(2026, 11, 15)  # 11/22로 보면 11/22부터 시작하는 주가 됨
+
+    async def test_before_boundary_yesterday_date_is_today(self):
+        await self.create([drug_line("다올정 10mg")])
+
+        result = await self.home(date(2026, 11, 21), now=datetime(2026, 11, 22, 2, 0, tzinfo=KST))
+
+        assert result.is_today is True
 
     # ---- 지난 날짜 ----
     async def test_past_day(self):
@@ -288,6 +307,21 @@ class HomeTest(TestCase):
             "generating_guides",
         }  # fmt: skip
         assert len(response.json()["week"]) == 7
+
+    async def test_api_without_date_before_boundary(self):
+        """11/22(일) 02:00에 date 없이 부르면 422가 아니라 11/21(토) 홈(명세 4-10, 설아 디코 답 [1])."""
+        await self.create([drug_line("다올정 10mg")])
+
+        class AtTwoAm(datetime):
+            @classmethod
+            def now(cls, tz=None):  # type: ignore[override]
+                return datetime(2026, 11, 22, 2, 0, tzinfo=KST).astimezone(tz)
+
+        with patch("app.services.home_service.datetime", AtTwoAm):
+            response = await self.get({})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert (response.json()["date"], response.json()["is_today"]) == ("2026-11-21", True)
 
     async def test_api_out_of_range_is_422(self):
         response = await self.get({"date": "2000-01-01"})

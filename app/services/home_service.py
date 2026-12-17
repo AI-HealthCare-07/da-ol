@@ -18,6 +18,7 @@ from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
+from app.services.daily_routine_service import routine_today
 from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
 from app.services.intake_service import get_daily_intakes
 from app.services.prescription_query import earliest_ongoing_start
@@ -38,16 +39,18 @@ GROUP_MINUTES = 30  # 같은 끼니·식전/식후 회차를 한 칸으로 묶�
 
 
 async def get_home(
-    conn: BaseDBAsyncClient, user_id: int, log_date: date, *, now: datetime | None = None
+    conn: BaseDBAsyncClient, user_id: int, log_date: date | None, *, now: datetime | None = None
 ) -> HomeResponse:
     """홈 화면 값을 한 번에 만듭니다.
 
     - 조회 범위 밖이면 get_daily_intakes()의 IntakeDateOutOfRangeError가 그대로 올라갑니다(API가 422로).
     - get_daily_intakes()가 지난 날짜 pending → missed를 바꾸므로 커밋은 부른 API가 합니다.
     - now를 넣으면 그 시각(KST) 기준으로 오늘·지금을 정합니다(테스트용).
+    - 오늘은 회원 일과의 날짜 경계로 정합니다(routine_today(), 명세 4-10). log_date가 None이면 오늘.
     """
     now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now.date()
+    today = await routine_today(conn, user_id, now)
+    log_date = log_date or today
     daily = await get_daily_intakes(conn, user_id, log_date, now=now)  # 먼저 불러야 week의 missed도 맞음
 
     is_today = log_date == today
