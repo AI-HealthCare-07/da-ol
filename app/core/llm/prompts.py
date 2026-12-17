@@ -38,6 +38,7 @@ PARSE_DOCUMENT_V1 = PromptRef(PromptKind.PARSE_DOCUMENT, "v1")
 GUIDE_MEDICATION_V1 = PromptRef(PromptKind.GUIDE_MEDICATION, "v1")
 GUIDE_MEDICATION_V2 = PromptRef(PromptKind.GUIDE_MEDICATION, "v2")
 GUIDE_LIFESTYLE_V2 = PromptRef(PromptKind.GUIDE_LIFESTYLE, "v2")
+CHAT_V1 = PromptRef(PromptKind.CHAT, "v1")
 
 _ids: dict[PromptRef, int] = {}
 

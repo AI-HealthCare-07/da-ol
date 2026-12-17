@@ -53,6 +53,7 @@ class ErrorCode(StrEnum):
     # 7 가이드·챗봇
     GUIDE_NOT_FAILED = "GUIDE_NOT_FAILED"
     GUIDE_NOT_COMPLETED = "GUIDE_NOT_COMPLETED"  # 7-2-1 다시 만들기 (2차)
+    ANSWER_IN_PROGRESS = "ANSWER_IN_PROGRESS"  # 회원이 보낸 질문 답변 생성 중 (완료 전 추가 질문 시 409 반환)
 
     # 7-B 만족도 평가 (2차)
     FEEDBACK_NOT_ALLOWED = "FEEDBACK_NOT_ALLOWED"
