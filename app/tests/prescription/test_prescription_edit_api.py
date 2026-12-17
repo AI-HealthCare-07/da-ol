@@ -5,7 +5,8 @@
 기본 일과: 아침 08:00 · 점심 12:30 · 저녁 18:30 → 식후 30분 약은 08:30 · 13:00 · 19:00.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import BackgroundTasks
@@ -18,7 +19,10 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.prescription import PrescriptionUpdateRequest
 from app.main import app
-from app.models.prescriptions import Prescription
+from app.models.enums import IntakeStatus
+from app.models.garden import DailyFlower
+from app.models.intake import IntakeLog
+from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import User
 from app.services.prescription_edit_service import update_prescription
 from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
@@ -29,6 +33,7 @@ URL = "/api/v1/prescriptions"
 START = date(2026, 11, 20)  # 금요일
 REGISTERED = datetime(2026, 11, 20, 6, 0, tzinfo=KST)
 MORNING = datetime(2026, 11, 20, 7, 0, tzinfo=KST)  # 아침 회차(08:30) 전
+LATE_MORNING = datetime(2026, 11, 20, 10, 0, tzinfo=KST)  # 아침 회차가 지난 뒤
 
 THREE_MEALS = [
     {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},
@@ -192,6 +197,57 @@ class TestUpdatePrescriptionValidation(PrescriptionEditTestBase):
             },
             {"items[1].prescription_item_id": "같은 약이 두 번 있어요"},
         )
+
+
+class TestUpdateDoseText(PrescriptionEditTestBase):
+    async def item(self, rx_id: int) -> PrescriptionItem:
+        return (await Prescription.get(id=rx_id).prefetch_related("items")).items[0]
+
+    async def logs(self, item_id: int) -> dict[tuple[date, time], tuple[int, str, IntakeStatus]]:
+        rows = await IntakeLog.filter(prescription_item_id=item_id)
+        return {(r.log_date, r.scheduled_time): (r.id, r.dose_text, r.status) for r in rows}
+
+    async def test_changes_item_and_future_pending_logs_only(self):
+        rx_id = await self.create()
+        item = await self.item(rx_id)
+        await IntakeLog.filter(prescription_item_id=item.id, log_date=START, scheduled_time=time(13, 0)).update(
+            status=IntakeStatus.TAKEN
+        )  # 점심을 미리 체크함
+        before = await self.logs(item.id)
+
+        await self.update(
+            rx_id,
+            {"items": [{"prescription_item_id": item.id, "dose_per_time": {"text": " 1/2정 "}}]},
+            now=LATE_MORNING,
+        )
+
+        saved = await PrescriptionItem.get(id=item.id)
+        assert (saved.dose_text, saved.dose_amount, saved.dose_unit) == ("1/2정", Decimal("0.5"), "정")
+        after = await self.logs(item.id)
+        assert {k: v[0] for k, v in after.items()} == {k: v[0] for k, v in before.items()}  # 기록을 새로 만들지 않음
+        assert after[(START, time(8, 30))][1:] == ("1정", IntakeStatus.PENDING)  # 이미 지난 칸은 스냅샷 그대로
+        assert after[(START, time(13, 0))][1:] == ("1정", IntakeStatus.TAKEN)  # 먹은 칸도 그대로
+        assert after[(START, time(19, 0))][1] == "1/2정"  # 오늘 아직 안 지난 칸
+        assert {v[1] for (d, _), v in after.items() if d > START} == {"1/2정"}  # 내일부터 모두
+
+    async def test_unparsed_text_clears_amount_and_unit(self):
+        rx_id = await self.create()
+        item = await self.item(rx_id)
+
+        await self.update(rx_id, {"items": [{"prescription_item_id": item.id, "dose_per_time": {"text": "적당량"}}]})
+
+        saved = await PrescriptionItem.get(id=item.id)
+        assert (saved.dose_text, saved.dose_amount, saved.dose_unit) == ("적당량", None, None)
+
+    async def test_text_only_does_not_rejudge_flower(self):
+        # 오늘 기록 상태가 바뀌지 않으니 꽃을 다시 판정하지 않음(4-11 처리 순서 5, 포인트도 그대로)
+        rx_id = await self.create()
+        item = await self.item(rx_id)
+        await DailyFlower.create(user=self.user, log_date=START)
+
+        await self.update(rx_id, {"items": [{"prescription_item_id": item.id, "dose_per_time": {"text": "2정"}}]})
+
+        assert await DailyFlower.filter(user_id=self.user.id, log_date=START).exists()
 
 
 class TestPatchPrescriptionApi(PrescriptionEditTestBase):

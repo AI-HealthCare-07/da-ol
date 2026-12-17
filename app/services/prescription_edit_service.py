@@ -4,19 +4,29 @@
 """
 
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
+from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.transactions import in_transaction
 
+from app.core import config
 from app.dtos.prescription import PrescriptionUpdateRequest
+from app.models.enums import IntakeStatus
+from app.models.intake import IntakeLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import User
+from app.services.daily_routine import Routines, dose_datetime, routine_day
+from app.services.daily_routine_service import load_routines
 from app.services.prescription_query import MAX_TOTAL_DAYS, PrescriptionItemNotFoundError, PrescriptionNotFoundError
 from app.services.prescription_service import (
+    MAX_DOSE_AMOUNT,
     MAX_DOSE_TEXT,
+    MAX_DOSE_UNIT,
     MAX_HOSPITAL_NAME,
     MAX_MEMO,
     PrescriptionValidationError,
 )
+from app.services.text_rules import parse_dose_text
 
 INFO_FIELDS = ("hospital_name", "prescribed_date", "memo")
 EMPTY_BODY_MESSAGE = "고칠 내용을 보내 주세요"
@@ -48,6 +58,12 @@ async def update_prescription(
         for change in req.items:
             if change.prescription_item_id not in items:
                 raise PrescriptionItemNotFoundError(change.prescription_item_id)
+        now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+        routines = await load_routines(conn, user_id)
+        for change in req.items:
+            item = items[change.prescription_item_id]
+            if change.dose_per_time is not None:  # 빈 값은 validate_update()가 이미 막음
+                await _change_dose_text(conn, item, change.dose_per_time.text.strip(), routines, now_kst)
         info = [name for name in INFO_FIELDS if name in sent]
         for name in info:
             setattr(prescription, name, getattr(req, name))
@@ -81,3 +97,40 @@ def validate_update(req: PrescriptionUpdateRequest) -> dict[str, str]:
         if "total_days" in item_sent and not (change.total_days and 1 <= change.total_days <= MAX_TOTAL_DAYS):
             errors[f"{path}.total_days"] = f"복용 일수는 1~{MAX_TOTAL_DAYS}일로 입력해 주세요"
     return errors
+
+
+async def _change_dose_text(
+    conn: BaseDBAsyncClient, item: PrescriptionItem, text: str, routines: Routines, now_kst: datetime
+) -> None:
+    """1회 용량 문구를 바꾸고 지금 이후 pending 기록의 문구만 바꿉니다(4-11 처리 순서 3).
+
+    기록을 지우고 다시 만들지 않습니다(id·오늘 칸 그대로). 지난 기록·taken·missed는 스냅샷이라 그대로 둡니다.
+    숫자·단위는 POST /prescriptions와 같은 규칙: 읽혔고 최소·최대가 같을 때만 숫자, 단위는 10자 이내일 때만.
+    """
+    dose = parse_dose_text(text)
+    item.dose_text = text
+    item.dose_amount = _dose_amount(dose["min"]) if dose["parsed"] and dose["min"] == dose["max"] else None  # type: ignore[assignment]
+    unit = (dose["unit"] or "").strip()
+    item.dose_unit = unit if unit and len(unit) <= MAX_DOSE_UNIT else None  # type: ignore[assignment]
+    await item.save(using_db=conn, update_fields=["dose_text", "dose_amount", "dose_unit"])
+
+    today = routine_day(routines, now_kst)
+    pending = await IntakeLog.filter(
+        prescription_item_id=item.id, log_date__gte=today, status=IntakeStatus.PENDING
+    ).using_db(conn)
+    future = [log.id for log in pending if dose_datetime(routines, log.log_date, log.scheduled_time) >= now_kst]
+    if future:
+        await IntakeLog.filter(id__in=future).using_db(conn).update(dose_text=text)
+
+
+def _dose_amount(value: float | None) -> Decimal | None:
+    """prescription_items.dose_amount(소수 셋째 자리, 99999.999까지)에 들어가는 값만. 아니면 None."""
+    if value is None:
+        return None
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    if amount <= 0 or amount > MAX_DOSE_AMOUNT or amount != amount.quantize(Decimal("0.001")):
+        return None
+    return amount
