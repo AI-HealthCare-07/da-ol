@@ -26,7 +26,6 @@ from app.dtos.prescription import (
     PrescriptionListResponse,
     PrescriptionSummary,
 )
-from app.dtos.users import kst_today
 from app.models.enums import (
     DayType,
     DoseConditionType,
@@ -38,8 +37,8 @@ from app.models.enums import (
 )
 from app.models.guides import Guide
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
-from app.services.daily_routine import DEFAULT_DAY, RoutineDay
-from app.services.daily_routine_service import uses_default_routine
+from app.services.daily_routine import DEFAULT_DAY, DEFAULT_ROUTINE, RoutineDay, routine_day, routine_of_day
+from app.services.daily_routine_service import load_routines, uses_default_routine
 from app.services.drowsiness_caution import drowsiness_label, find_drowsiness_lines
 from app.services.guide_service import is_guide_timed_out
 from app.services.medication_guide import split_side_effects
@@ -243,10 +242,10 @@ def display_drug_name(item: PrescriptionItem) -> str:
     return item.drug.item_name if item.drug else item.drug_name_raw
 
 
-def _build_drug(item: PrescriptionItem) -> ConfirmedDrug:
+def _build_drug(item: PrescriptionItem, today: RoutineDay = DEFAULT_DAY) -> ConfirmedDrug:
     conditions = sorted(item.conditions, key=lambda c: c.slot_no)
     is_as_needed = any(c.condition_type == DoseConditionType.AS_NEEDED for c in conditions)
-    doses = [] if is_as_needed else [_build_dose(c) for c in conditions]
+    doses = [] if is_as_needed else [_build_dose(c, today) for c in conditions]
 
     if is_as_needed:
         schedule_status = None
@@ -290,12 +289,15 @@ async def get_confirmed_prescription(prescription_id: int, *, user_id: int | Non
         raise PrescriptionNotFoundError(prescription_id)
 
     items = sorted(prescription.items, key=lambda i: i.id)
+    # 가이드(생성·조회·검증)가 쓰는 값이라 날마다 바뀌지 않게 회원 평일 일과·weekday 행 기준(4-10, meal_skipped 사유는 맞게)
+    weekday = (await load_routines(None, prescription.user_id)).weekday  # type: ignore[attr-defined]
+    today = RoutineDay(DayType.WEEKDAY, weekday or DEFAULT_ROUTINE)
     return {
         "prescription_id": prescription.id,
         "user_id": prescription.user_id,  # type: ignore[attr-defined]
         "hospital_name": prescription.hospital_name,
         "prescribed_date": prescription.prescribed_date.isoformat() if prescription.prescribed_date else None,
-        "drugs": [_build_drug(i) for i in items],
+        "drugs": [_build_drug(i, today) for i in items],
     }
 
 
@@ -323,12 +325,13 @@ def drug_reason(reasons: Iterable[str | None]) -> str | None:
     return None
 
 
-def build_item_detail(item: PrescriptionItem, today: date) -> PrescriptionItemDetail:
+def build_item_detail(item: PrescriptionItem, today: date, routine: RoutineDay = DEFAULT_DAY) -> PrescriptionItemDetail:
     """약 한 줄의 화면용 값 (명세 5장 처방 상세·약 상세 공용).
 
     get_confirmed_prescription()과 같은 _build_drug() 값에 remaining_days·약 reason·회차 condition_label을 더합니다.
+    `routine`은 오늘 일과·시간표 행 종류(4-10). 회차 시각·meal_skipped 사유가 이 날 기준입니다.
     """
-    drug = _build_drug(item)
+    drug = _build_drug(item, routine)
     conditions = sorted(item.conditions, key=lambda c: c.slot_no)
     # _build_drug()의 doses는 같은 slot_no 순서라 회차 조건과 한 줄씩 맞습니다(필요시 약은 doses가 비어 있음)
     doses = [
@@ -360,6 +363,13 @@ def build_item_detail(item: PrescriptionItem, today: date) -> PrescriptionItemDe
         drowsiness_label=drowsiness_label(find_drowsiness_lines(item.drug.precautions if item.drug else None)),
         doses=doses,
     )
+
+
+async def _today_routine(user_id: int, today: date | None) -> tuple[date, RoutineDay]:
+    """화면 조회(5장)의 오늘과 그날 일과. 오늘은 회원 일과의 날짜 경계 기준(routine_today(), 4-10). 테스트는 today를 넘김."""
+    routines = await load_routines(None, user_id)
+    today = today or routine_day(routines, datetime.now(tz=config.TIMEZONE))
+    return today, routine_of_day(routines, today)
 
 
 def prescription_period(items: list[PrescriptionItemDetail], fallback: date) -> tuple[date, date]:
@@ -411,8 +421,8 @@ async def get_prescription_detail(
     if prescription is None or prescription.user_id != user_id:  # type: ignore[attr-defined]
         raise PrescriptionNotFoundError(prescription_id)
 
-    today = today or kst_today()
-    items = [build_item_detail(i, today) for i in sorted(prescription.items, key=lambda i: i.id)]
+    today, routine = await _today_routine(user_id, today)
+    items = [build_item_detail(i, today, routine) for i in sorted(prescription.items, key=lambda i: i.id)]
     created_at = prescription.created_at.astimezone(config.TIMEZONE)
     start_date, end_date = prescription_period(items, created_at.date())
 
@@ -463,7 +473,7 @@ async def get_prescription_item_detail(
     if item is None or item.prescription.user_id != user_id:  # type: ignore[attr-defined]
         raise PrescriptionItemNotFoundError(prescription_item_id)
 
-    detail = build_item_detail(item, today or kst_today())
+    detail = build_item_detail(item, *await _today_routine(user_id, today))
     prescription = item.prescription
     drug = item.drug
     precautions, side_effects = (
@@ -510,7 +520,7 @@ async def list_prescriptions(
     - 약 카드는 처방 상세와 같은 build_item_detail()로 만들어 값이 같습니다. active 탭에도 끝난 약이 remaining_days 0으로 보입니다.
     - 정렬: 처방일(없으면 등록일) 최근 순.
     """
-    today = today or kst_today()
+    today, routine = await _today_routine(user_id, today)
     prescriptions = await Prescription.filter(user_id=user_id).prefetch_related(
         "items__drug", "items__conditions__schedules"
     )
@@ -519,7 +529,7 @@ async def list_prescriptions(
 
     summaries: list[PrescriptionSummary] = []
     for prescription in prescriptions:
-        items = [build_item_detail(i, today) for i in sorted(prescription.items, key=lambda i: i.id)]
+        items = [build_item_detail(i, today, routine) for i in sorted(prescription.items, key=lambda i: i.id)]
         if is_active_prescription(items, today) != (tab == "active"):
             continue
         created_at = prescription.created_at.astimezone(config.TIMEZONE)

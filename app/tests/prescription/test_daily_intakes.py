@@ -357,6 +357,33 @@ class DailyIntakesTest(TestCase):
 
         assert "conditions" in item.model_dump(mode="json")
 
+    async def test_meal_skipped_by_today_routine(self):
+        """평일엔 점심을 안 먹고 주말엔 먹는 회원: 평일 홈은 meal_skipped 회차를 보여 주고, 주말 홈은 확인할 게 없음(4-10)."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=None, dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKEND, wake_time=time(8, 0), breakfast_time=time(9, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        created = await self.create([drug_line("점심없음정")])
+
+        weekday = await self.get(TODAY)  # 11/20 금요일
+        saturday = TODAY + timedelta(days=1)
+        weekend = await self.get(saturday, now=datetime(2026, 11, 21, 10, 0, tzinfo=KST))
+        doses = (await get_confirmed_prescription(created.prescription_id))["drugs"][0]["doses"]
+
+        [item] = weekday.schedule_check_items
+        assert item.reason == "meal_skipped" and item.conditions is not None
+        assert [(c.dose_no, c.reason, c.timing, c.offset_min) for c in item.conditions] == [
+            (2, "meal_skipped", "after_meal", 30)
+        ]
+        assert weekday.slots  # 아침·저녁 회차 기록은 있음
+        assert weekend.schedule_check_items == []
+        # 가이드용 확정 처방 조회는 날마다 바뀌지 않게 평일 일과 기준
+        assert [d["reason"] for d in doses] == [None, "meal_skipped", None]
+
     # ---- 하루 경계 (명세 4-10: 기본 일과 03:00) ---------------------------------------
     async def test_before_boundary_yesterday_is_still_today(self):
         # 11/21 02:00은 아직 11/20 하루. 11/20 pending은 missed가 되지 않고, 날짜를 안 주면 11/20

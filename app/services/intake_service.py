@@ -29,7 +29,7 @@ from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
-from app.services.daily_routine import dose_datetime, routine_day
+from app.services.daily_routine import RoutineDay, dose_datetime, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines, routine_today
 from app.services.prescription_query import (
     ConditionParts,
@@ -46,7 +46,7 @@ from app.services.prescription_query import (
 VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (이번 주 일~토 요일 미니 약통의 지난 날짜가 모두 들어감)
 EDIT_DAYS = 4  # 수정: 오늘−3일 ~ 오늘
 
-CheckReason = Literal["meal_unknown", "timing_unknown"]
+CheckReason = Literal["meal_unknown", "timing_unknown", "meal_skipped"]
 
 
 class IntakeNotFoundError(Exception):
@@ -178,20 +178,21 @@ async def _as_needed_items(conn: BaseDBAsyncClient, user_id: int, log_date: date
     ]
 
 
-def _check_reason(condition: DoseCondition) -> CheckReason:
-    """회차 reason은 dose_reason()(5-0). 확인 필요 회차만 부르므로 값이 항상 있습니다."""
-    return cast(CheckReason, dose_reason(condition))
+def _check_reason(condition: DoseCondition, today: RoutineDay) -> CheckReason:
+    """회차 reason은 dose_reason()(5-0). 확인 필요 회차만 부르므로 값이 항상 있습니다. 끼니를 안 먹는 날이면 meal_skipped(4-10)."""
+    return cast(CheckReason, dose_reason(condition, today))
 
 
-def _needs_check(condition: DoseCondition) -> bool:
-    """확인 필요 회차: 시간표가 needs_check이거나 시간표 행이 없음(5-0). 필요시 회차는 시간표가 없어서 뺍니다."""
+def _needs_check(condition: DoseCondition, today: RoutineDay) -> bool:
+    """확인 필요 회차: 오늘 시간표 행이 needs_check이거나 시간표 행이 없음(5-0). 필요시 회차는 시간표가 없어서 뺍니다."""
     if condition.condition_type == DoseConditionType.AS_NEEDED:
         return False
-    return dose_schedule_status(condition) == ScheduleStatus.NEEDS_CHECK
+    return dose_schedule_status(condition, today.day_type) == ScheduleStatus.NEEDS_CHECK
 
 
 async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[ScheduleCheckItem]:
-    """오늘 복용 중(종료일 ≥ 오늘, 5-0)이면서 확인 필요 회차가 있는 약."""
+    """오늘 복용 중(종료일 ≥ 오늘, 5-0)이면서 확인 필요 회차가 있는 약. 회원의 오늘 일과·시간표 행 기준(4-10)."""
+    routine = routine_of_day(await load_routines(conn, user_id), today)
     items = await (
         # 시간표 행이 없는 회차도 확인 필요라(5-0) 시간표 상태로 미리 거르지 않고 파이썬에서 거릅니다
         PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
@@ -203,10 +204,10 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
         if item_end_date(item) < today:
             continue
         conditions = sorted(item.conditions, key=lambda c: c.slot_no)
-        to_check = [c for c in conditions if _needs_check(c)]
+        to_check = [c for c in conditions if _needs_check(c, routine)]
         if not to_check:
             continue
-        reasons = [_check_reason(c) for c in to_check]
+        reasons = [_check_reason(c, routine) for c in to_check]
         reason = cast(CheckReason, drug_reason(reasons))
         result.append(
             ScheduleCheckItem(
@@ -226,7 +227,7 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
                     )
                     for c, r in zip(to_check, reasons, strict=True)
                 ]
-                if reason == "meal_unknown"
+                if reason in ("meal_unknown", "meal_skipped")  # 회차마다 끼니 버튼·안내를 나눠 보여 줌
                 else None,
             )
         )
