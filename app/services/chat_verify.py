@@ -7,7 +7,7 @@
 - ⓓ 용량·횟수 숫자는 가이드(verify_guide)에만 씁니다.
 
 예외 (REQ-VERI-004)
-- 질문에서 회원이 직접 말한 약·질환은 걸리지 않습니다.
+- 질문에서 회원이 직접 말한 약·질환은 걸리지 않습니다(7-6은 최근 대화의 회원 질문 포함, 앞 답변 제외).
 - "이상 증상이 나타나면 복용을 중지하고 의사·약사와 상의하세요"처럼 증상 조건 + 의사·약사 상담이 같은 문장에 있는
   공공데이터 인용 문장은 ⓐ에 걸리지 않습니다.
 - 응급 안내 고정 문구는 답변과 따로 보내므로(7-6 emergency 이벤트) 이 함수에 넘기지 않습니다.
@@ -53,7 +53,7 @@ def check_full(
 ) -> dict[str, Any] | None:
     """챗봇 답변 전체를 VERI-004 ⓐⓑⓒ로 검사합니다.
 
-    question은 mask_text()를 거친 질문, current_drugs는 복용 중인 약 이름(또는 drug_name·ingredient_name을 가진 dict).
+    question은 mask_text()를 거친 질문(7-6은 최근 대화의 회원 질문 포함), current_drugs는 복용 중인 약 이름(또는 drug_name·ingredient_name을 가진 dict).
     drug_names는 load_drug_names()의 제품명 줄기(ⓑ 상표명, VERI-007). 없으면 상표명은 검사하지 않습니다.
     통과 {"passed": True, "types": [], ...}, 걸림 {"passed": False, "types": ["forbidden", "unknown_drug"], ...}.
     """

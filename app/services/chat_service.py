@@ -206,6 +206,8 @@ async def _events(
     profile = await load_profile(user, today)
     show_profile_link = profile is None and not await _has_answer(turn)
     messages = await load_history(turn.session_id, before_id=turn.user_message_id)
+    # 검사 허용 약·질환: 최근 10턴 대화의 회원 질문·현재 질문 내 언급 항목 한정(이전 답변 내용 제외, LLM이 먼저 언급한 약은 검증 유지)
+    asked = "\n".join([m["content"] for m in messages if m["role"] == "user"] + [turn.masked_content])
     messages.append({"role": "user", "content": build_user_content(turn.masked_content, drugs, hits, profile)})
 
     # ⑤ LLM 답변
@@ -234,7 +236,7 @@ async def _events(
         brand_names = None
     check = check_full(
         answer,
-        question=turn.masked_content,
+        question=asked,
         current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
         user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
         drug_names=brand_names,

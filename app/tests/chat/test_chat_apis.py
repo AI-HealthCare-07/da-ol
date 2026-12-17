@@ -237,6 +237,29 @@ class TestChatApis(TestCase):
         assert (answer.status, answer.check_result) == (ChatMessageStatus.COMPLETED, None)
         assert answer.verify_status == ChatVerifyStatus.NOT_NEEDED
 
+    async def test_drug_in_earlier_question_passes(self):
+        await self.add_drug()
+        self.use_llm(
+            stream_response(["약사에게 물어보세요."]), stream_response(["타이레놀을 드시기 전에 약사에게 물어보세요."])
+        )
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            await self.ask("가상정이랑 타이레놀 같이 먹어도 돼요?")
+            events = parse_sse((await self.ask("그럼 얼마나 띄워서 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        answer, _ = await self.rows()
+        assert answer.verify_status == ChatVerifyStatus.PASSED
+
+    async def test_drug_in_earlier_answer_still_corrected(self):
+        await self.add_drug()
+        self.use_llm(
+            stream_response(["타이레놀과 같이 드셔도 돼요."]),
+            stream_response(["타이레놀을 드시기 전에 약사에게 물어보세요."]),
+        )
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            await self.ask("가상정은 언제 먹어요?")
+            events = parse_sse((await self.ask("그럼 얼마나 띄워서 먹어요?")).text)
+        assert ("correction", {"types": ["unknown_drug"], "text": chat_service.CORRECTION_TEXT}) in events
+
     async def test_search_failure_answers_with_drugs_only(self):
         drug = await self.add_drug()
         self.search_mock.side_effect = EmbeddingFailed("status=500")
