@@ -9,6 +9,7 @@ from app.core.exceptions import UserMessageError
 # 1차에 고를 수 있는 조건은 직접 입력(MED-001)과 같음. 식간·공복·n시간 간격은 2차, 필요시는 약 단위라 여기서 안 바꿈
 PickTiming = Literal["after_meal", "before_meal", "bedtime"]
 PickMeal = Literal["breakfast", "lunch", "dinner"]
+DoseReason = Literal["meal_unknown", "timing_unknown", "meal_skipped"]
 
 
 class DoseConditionUpdateRequest(BaseModel):
@@ -39,4 +40,5 @@ class DoseConditionUpdated(BaseModel):
     parsed_by: str
     needs_confirm: bool
     dose_time: str | None  # "08:30". 확인이 남았으면 None
-    remaining_to_confirm: int  # 같은 처방에서 아직 확인이 필요한 회차 수
+    remaining_to_confirm: int  # 같은 처방에서 아직 확인이 필요한 회차 수(meal_skipped 회차는 빠짐)
+    reason: DoseReason | None  # dose_time이 없는 이유. meal_skipped면 needs_confirm false(설아 디코 답 [5])

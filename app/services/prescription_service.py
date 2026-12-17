@@ -922,7 +922,10 @@ async def _update_schedule_rows(
 
 
 async def _remaining_to_confirm(conn: BaseDBAsyncClient, prescription_id: int) -> int:
-    """같은 처방에서 시간표가 needs_check이거나 시간표 행이 없는 회차 수(필요시 회차 제외)."""
+    """같은 처방에서 시간표가 needs_check이거나 시간표 행이 없는 회차 수(필요시 회차 제외).
+
+    조건은 다 알고 일과에서 그 끼니를 안 먹어 시각만 없는 회차(meal_skipped)는 회원이 더 고를 게 없어 뺍니다(설아 디코 답 [5]).
+    """
     conditions = await (
         DoseCondition.filter(prescription_item__prescription_id=prescription_id)
         .using_db(conn)
@@ -931,8 +934,16 @@ async def _remaining_to_confirm(conn: BaseDBAsyncClient, prescription_id: int) -
     return sum(
         1
         for c in conditions
-        if c.condition_type != DoseConditionType.AS_NEEDED and dose_schedule_status(c) == ScheduleStatus.NEEDS_CHECK
+        if c.condition_type != DoseConditionType.AS_NEEDED
+        and dose_schedule_status(c) == ScheduleStatus.NEEDS_CHECK
+        and (not c.schedules or condition_reason(c) is not None)
     )
+
+
+def condition_reason(condition: DoseCondition) -> Literal["meal_unknown", "timing_unknown"] | None:
+    """일과와 상관없이 조건 자체를 몰라 회원이 골라야 하는 사유. 다 알면 None(일과 때문인 meal_skipped는 여기서 안 나옴)."""
+    [slot] = calculate_schedule(condition_doses([condition]))  # 기본 일과는 끼니를 다 먹음
+    return slot.reason if slot.reason != "meal_skipped" else None
 
 
 def _log_datetime(log: IntakeLog) -> datetime:

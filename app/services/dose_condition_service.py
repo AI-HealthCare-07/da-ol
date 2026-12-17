@@ -9,7 +9,7 @@ from datetime import datetime, time
 from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.transactions import in_transaction
 
-from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest
+from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest, DoseReason
 from app.dtos.prescription import DoseIn
 from app.models.enums import DoseConditionType, MealType, ParsedBy
 from app.models.prescriptions import DoseCondition
@@ -96,9 +96,10 @@ async def update_dose_condition(
         timing=timing,
         offset_min=offset_min,
         parsed_by=ParsedBy.USER.value,
-        needs_confirm=dose_time is None,
+        needs_confirm=slot.reason is not None,
         dose_time=dose_time,
         remaining_to_confirm=result.remaining_to_confirm,
+        reason=_reason(slot.reason, dose_time),
     )
 
 
@@ -115,6 +116,16 @@ async def _other_dose_times(conn: BaseDBAsyncClient, condition: DoseCondition) -
         if c.condition_type != DoseConditionType.AS_NEEDED
     ]
     return {s.calculated_time for s in calculate_schedule(doses) if s.calculated_time is not None}
+
+
+def _reason(condition_reason: str | None, dose_time: str | None) -> DoseReason | None:
+    """응답 reason(설아 디코 답 [5]). 조건을 다 골랐는데 시각이 없으면 회원 일과(평일)에서 그 끼니를 안 먹는 것(meal_skipped).
+
+    needs_confirm은 조건을 다 골랐는지만 봄: meal_skipped는 false(확인 화면에서 더 고를 게 없음).
+    """
+    if condition_reason in ("meal_unknown", "timing_unknown"):
+        return condition_reason  # type: ignore[return-value]
+    return "meal_skipped" if dose_time is None else None
 
 
 def _value(enum_value: DoseConditionType | MealType | None) -> str | None:
