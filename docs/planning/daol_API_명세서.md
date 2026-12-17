@@ -105,7 +105,7 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`, 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
+| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
 | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
 | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 사용량 차감 규칙은 2차(CHAT-006) |
 
@@ -2914,7 +2914,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이면 답변 없이 바로 `done` |
   | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}` → 바로 `done` |
   | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`, 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
+  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만, 아래 비고), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
   | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
   | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 화면은 `error`도 끝으로 보고, `done`·`error` 없이 연결이 끊겨도 실패로 표시합니다 |
 
@@ -2938,7 +2938,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
 - 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성. SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
-  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources` ⑧ 답변 저장 → `done`
+  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources`(약 근거는 질문·답변에 나온 약만) ⑧ 답변 저장 → `done`
+  - `sources`의 약 근거: LLM에는 상호작용을 판단하도록 복용 중인 약을 모두 넣지만, `sources`에는 가린 질문(`masked_content`)이나 답변 전문에 이름이 나온 약만 넣습니다. 이름은 괄호·용량을 뗀 제품명(`노바스크정5밀리그람(암로디핀베실산염)` → `노바스크정`·`노바스크`)이나 염·수화물을 뗀 성분명(`암로디핀`)으로 찾습니다. 나온 약이 없으면 약 근거는 넣지 않고, 생활 지침 근거(`rag_document_id`)는 그대로 보냅니다(12/17 디스코드 유정·설아, 설아 결정).
   - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다.
   - POST + `Authorization` 헤더를 쓰므로 프론트는 `EventSource` 대신 `fetch` 스트림으로 받습니다(설아님 참고). 배포는 nginx가 프론트와 `/api/`를 함께 내보내므로(ARCHITECTURE D2, 11/27 회의 안건 1) nginx 설정에서 SSE 응답 버퍼링 끄기와 대기 시간을 챙깁니다(ARCHITECTURE 6장 nginx 항목). 첫 배포 때 스트림이 한 번에 몰려오지 않고 조금씩 오는지 확인합니다.
   - 서버가 답변 중에 재시작되면 답변 메시지가 `streaming`에 남아 대화방이 막힙니다. 그래서 `ANSWER_IN_PROGRESS`는 `streaming` 메시지가 **60초 안에** 만들어졌을 때만 돌려주고, 60초가 지난 `streaming`은 `failed`로 바꾼 뒤 새 질문을 받습니다.
@@ -3705,3 +3706,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 유정 | 복약 가이드 프롬프트를 `guide_medication_v2`로 올림(6장 `verify_guide()` 비고·7-7 비고의 버전 이름): 원문의 중지·금지 지시를 반대로 쓰지 않기, "드시면 안 돼요"·"드시지 마세요" 쓰지 않기, 약 종류 이름도 쓰지 않기(#263 리뷰) |
 | 2026-12-16 | 재경 | 7-A `GET /gardens/me`에 `streak`(2차)·`rest_tokens_left`·`rest` 상태(3차) 추가 및 `[POST] /api/v1/gardens/me/rest-day`(REQ-MED-024 쉼표, 일요일~토요일 주, 3차) 명세 작성, 4장 `judge_flower()` 쉼표 유지 규칙 반영(#291) |
 | 2026-12-16 | 유정 | 6-4 `mask_text()`에 `user_name` 추가, 7-6 ① 챗봇 질문 속 회원 이름(`User.name`)은 이름표가 없어도 `[이름]`으로 가림(2차, #101) |
+| 2026-12-17 | 설아 | 7-6 ⑦ `sources` 약 근거를 질문·답변에 이름이 나온 복용 중인 약만으로 줄임(LLM 입력은 그대로, 데모 샘플에서 질문과 상관없이 약 7개가 모두 붙던 문제), 처리 순서 비고에 이름 찾는 규칙 추가, 1-3 SSE 표 `sources` 행도 같게 맞춤. 7-6은 유정님 구역이라 PR 리뷰로 확인(12/17 디스코드 유정·설아) |
