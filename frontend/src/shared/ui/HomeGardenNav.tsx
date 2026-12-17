@@ -4,7 +4,7 @@ import { Link } from "react-router";
 export default function HomeGardenNav({ current }: { current: "garden" | "home" }) {
   const link = "tap flex items-center text-base text-ink-sub";
   return (
-    <nav aria-label="홈과 내 화단 넘기기" className="mx-5 grid grid-cols-3 items-center">
+    <nav aria-label="홈과 내 화단 넘기기" className="mx-4 grid grid-cols-3 items-center">
       {current === "home" ? (
         <Link to="/garden" className={link}>
           ‹ 내 화단

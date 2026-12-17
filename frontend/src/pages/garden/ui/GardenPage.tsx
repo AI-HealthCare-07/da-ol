@@ -50,7 +50,7 @@ export default function GardenPage() {
     // 아래 여백은 끝까지 내렸을 때 떠 있는 상담 버튼이 그림 설명을 가리지 않을 만큼
     <div className="pb-20" {...swipe}>
       <HomeGardenNav current="garden" />
-      <header className="mx-5 mb-3 flex items-center justify-between">
+      <header className="mx-4 mt-2 mb-6 flex items-center justify-between">
         <h1 className="text-[28px] font-bold">내 화단</h1>
         <Link to="/stats" className="tap flex items-center rounded-xl border-[1.5px] border-line bg-white px-4">
           통계
@@ -58,12 +58,12 @@ export default function GardenPage() {
       </header>
 
       {error ? (
-        <div className="px-5 py-10 text-center">
+        <div className="px-4 py-6 text-center">
           <p className="text-ink-sub">화단을 불러오지 못했어요. 잠시 후 다시 시도해 주세요</p>
           <button
             type="button"
             onClick={() => setRetry((n) => n + 1)}
-            className="tap mt-4 rounded-xl border-[1.5px] border-line bg-white px-5"
+            className="tap mt-6 rounded-xl border-[1.5px] border-line bg-white px-4"
           >
             다시 시도
           </button>
@@ -71,7 +71,7 @@ export default function GardenPage() {
       ) : garden ? (
         <GardenContent garden={garden} onChangeMonth={changeMonth} />
       ) : (
-        <p className="px-5 py-10 text-center text-ink-sub">불러오는 중…</p>
+        <p className="px-4 py-6 text-center text-ink-sub">불러오는 중…</p>
       )}
     </div>
   );
@@ -95,22 +95,22 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
   return (
     <>
       {!!garden.streak && (
-        <p className="mx-5 mb-3 text-lg font-bold">
+        <p className="mx-4 mb-2 text-lg font-bold">
           연속 기록 <span className="text-leaf">{garden.streak}일째</span>
         </p>
       )}
       <AdherenceSummary adherence={garden.adherence} />
-      <div className="mt-4">
+      <div className="mt-6">
         <GardenMonthNav garden={garden} onChange={onChangeMonth} />
       </div>
-      {box && <p className="mx-5 mt-1 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
-      <section aria-label={`${year}년 ${month}월 화단`} className="mx-3 mt-2 rounded-2xl bg-white px-1.5 py-3 shadow-sm">
+      {box && <p className="mx-4 mt-2 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
+      <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-2xl bg-white py-4 shadow-sm">
         <div aria-hidden="true" className="grid grid-cols-7 text-center text-ink-sub">
           {WEEKDAYS.map((w) => (
             <span key={w}>{w}</span>
           ))}
         </div>
-        <div className="mt-1 grid grid-cols-7 gap-y-1.5">
+        <div className="mt-2 grid grid-cols-7 gap-y-2">
           {box && (
             <div
               aria-hidden="true"
@@ -128,11 +128,11 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
           })}
         </div>
       </section>
-      <ul className="mx-5 mt-3 flex items-end justify-between text-[14px] whitespace-nowrap text-ink-sub">
-        <li className="flex items-end gap-1">
+      <ul className="mx-4 mt-2 flex items-end justify-between text-[14px] whitespace-nowrap text-ink-sub">
+        <li className="flex items-end gap-2">
           <DayPlant state="flower" className="h-6 w-5" />다 먹은 날
         </li>
-        <li className="flex items-end gap-1">
+        <li className="flex items-end gap-2">
           <DayPlant state="soil" className="h-6 w-5" />다 못 먹은 날
         </li>
         <li>빈 칸: 약 없는 날</li>

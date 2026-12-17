@@ -23,7 +23,7 @@ export default function GardenDayCell({ day, today }: Props) {
   const isToday = day.date === today;
   const label = `${month}월 ${date}일 ${weekday}요일${isToday ? " 오늘" : ""}, ${STATE_LABEL[day.state]}`;
   const path = pillboxPath(day.date, today);
-  const cell = "tap flex flex-col items-center rounded-xl pt-1 pb-1.5";
+  const cell = "tap flex flex-col items-center rounded-xl py-2";
   const content = (
     <>
       <span className={`min-w-7 rounded-full text-center ${isToday ? "bg-sun font-bold text-ink" : "text-ink-sub"}`}>{date}</span>
