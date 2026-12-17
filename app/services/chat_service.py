@@ -2,6 +2,7 @@
 
 - `create_session(user_id)`: `7-5` 신규 대화방 생성.
 - `start_message(...)`: `SSE` 송출 이전 단계. 대화방 조회(`404`)·응답 진행 중 확인(`409`) 후 마스킹된 질문과 `streaming` 답변 레코드를 저장합니다.
+  첫 질문이면 대화방 제목(앞 `20`자, `REQ-CHAT-003`)도 저장합니다.
 - `stream_answer(...)`: `7-6` 처리 순서 ②~⑧. `(이벤트명, data)`를 순차 반환하고, 라우터에서 `SSE` 형식으로 변환합니다.
 - 자해·자살 응급 및 범위 외 질문은 `LLM`을 호출하지 않습니다. 신체 응급은 안내 후 답변을 이어갑니다.
 - 응급·범위 외·실패 질문은 일일 사용량에서 제외합니다(`REQ-CHAT-006`).
@@ -63,6 +64,7 @@ HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, �
 CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
+TITLE_LENGTH = 20  # 대화방 제목 글자 수(첫 질문 앞 20자, CHAT-003)
 # 정정 안내 고정 문구(명세 7-6 correction, VERI-007). 걸린 종류와 관계없이 하나
 CORRECTION_TEXT = "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."
 
@@ -108,6 +110,11 @@ async def create_session(user_id: int) -> ChatSession:
     return await ChatSession.create(user_id=user_id)
 
 
+def session_title(masked: str) -> str:
+    """마스킹된 질문의 줄바꿈·연속 공백을 한 칸으로 축소한 앞 `20`자를 대화방 제목으로 반환합니다(명세 `7-5` 비고)."""
+    return " ".join(masked.split())[:TITLE_LENGTH]
+
+
 async def start_message(
     session_id: int,
     user: User,
@@ -151,7 +158,9 @@ async def start_message(
             content="",
             using_db=conn,
         )
-        await session.save(using_db=conn, update_fields=["updated_at"])
+        if session.title is None:  # 첫 질문만 제목으로 사용(`CHAT-003`)
+            session.title = session_title(masked)
+        await session.save(using_db=conn, update_fields=["updated_at", "title"])
     return ChatTurn(session.id, question.id, answer.id, masked)
 
 
