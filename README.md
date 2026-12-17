@@ -132,6 +132,7 @@ uv run pre-commit install
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
 
 > 아래 명령은 `.env` 파일을 만들어서 AI 도구는 실행하지 못하게 막혀 있어요. 터미널에서 직접 실행해 주세요.
+> 회원탈퇴(REQ-USER-011) 기능을 쓰려면 `.env`에 `KAKAO_ADMIN_KEY`도 채워 주세요(모든 회원 연결 해제가 가능하므로 외부 노출 주의).
 
 ```bash
 cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
