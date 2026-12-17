@@ -945,7 +945,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       prescription_item_id: int
       schedule_status: Literal["ok", "needs_check"]
       dose_times: dict[int, str | None]          # condition_id → "08:30" (needs_check면 None)
-      remaining_to_confirm: int                  # 같은 처방에서 아직 needs_check인 회차 수(6장 응답에 사용)
+      remaining_to_confirm: int                  # 같은 처방에서 아직 needs_check인 회차 수(6장 응답에 사용). meal_skipped 회차는 빼고 셈(2차)
   ```
 - 처리 순서:
   1. 먼저 회원 행을 잠그고(`select_for_update`, `PATCH /intakes`와 같은 잠금 순서로 교착 방지), 그 약의 `prescription_items` 행을 잠급니다(`select_for_update`). 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 만들어지지 않게 하기 위함입니다.
@@ -2356,11 +2356,13 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
     "parsed_by": "user",
     "needs_confirm": false,
     "dose_time": "08:30",
-    "remaining_to_confirm": 1
+    "remaining_to_confirm": 1,
+    "reason": null
   }
   ```
   `remaining_to_confirm`은 같은 처방에서 아직 확인이 필요한 회차 수입니다. `0`이 되면 B-2·홈에서는 홈으로 이동하고, C-2에서는 약 상세를 새로고침합니다.
   홈에서 끼니만 골랐는데 `timing`도 비어 있으면 `needs_confirm: true`, `dose_time: null`로 돌아옵니다. 이때는 "식전·식후도 골라 주세요"와 함께 그 약의 약 상세(C-2)로 보내 주세요.
+  `reason`(2차)은 `dose_time`이 없는 이유입니다: `meal_unknown`·`timing_unknown`(아직 고를 게 남음, `needs_confirm: true`) / `meal_skipped`(조건은 다 골랐지만 회원 평일 일과에서 그 끼니를 먹지 않아 시각이 없음, 4-10) / `null`(시각 있음). `meal_skipped`는 더 고를 게 없어서 `needs_confirm: false`이고 `remaining_to_confirm`에도 세지 않습니다(12/17 설아 요청).
 - 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, `timing: null`(고른 조건을 다시 '모름'으로 돌릴 수 없음), 취침 전인데 `meal`·`offset_min`에 값을 보냄, '필요시' 조건(`fields.timing`), 같은 약의 다른 회차와 계산된 시각이 같음(`fields.timing` "같은 복용 조건이 두 번 있어요". 저장 전에 먼저 검사하고, 두 회차를 동시에 고른 경우는 약 행 잠금 뒤 `recalculate_schedule()`이 같은 422로 막음), 빈 Body·모르는 칸만 보냄(`fields.body`) → 해당 칸 표시
   - 같은 시각 회차는 복용 기록을 하나만 만들 수 있어서 막습니다. 1차에서 아침↔저녁처럼 두 회차의 끼니를 바꾸려면 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿉니다(#166 리뷰).
   - 식전·식후였던 회차를 `{"timing": "bedtime"}`만 보내 취침 전으로 바꾸면 저장된 `meal`·`offset_min`은 서버가 지웁니다.
@@ -3709,3 +3711,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-16 | 재경 | 7-A `GET /gardens/me`에 `streak`(2차)·`rest_tokens_left`·`rest` 상태(3차) 추가 및 `[POST] /api/v1/gardens/me/rest-day`(REQ-MED-024 쉼표, 일요일~토요일 주, 3차) 명세 작성, 4장 `judge_flower()` 쉼표 유지 규칙 반영(#291) |
 | 2026-12-16 | 민정 | 4-10 구현하며 정한 것: 미리 보기에 주말 일과를 지울 때 없어질 `weekend` 행, `PUT` 같은 시각 422의 칸·사유, 남긴 조정값 경고 다시 판정(확인 필요 회차는 비움, '새로 생긴 경고' = 전에 없던 회차), `PATCH /dose-schedules` 경고 판정 세부(경계부터 잰 분, 끼니 경고 먼저) |
 | 2026-12-17 | 민정 | 4장 `POST /prescriptions` 에러·4-10 '기존 API에 더하는 칸': `create_prescription()`이 회원 일과로 계산, `meal_skipped`는 `conditions_to_confirm`에서 뺌(설아 디코 답), 같은 시각 두 회차는 422, `uses_default_routine` 실제 값 |
+| 2026-12-17 | 민정 | 6장 `PATCH /dose-conditions` 응답에 `reason` 추가, `meal_skipped` 회차는 `needs_confirm: false`·`remaining_to_confirm`에서 뺌(설아 요청, 채민 섹션). 4장 `recalculate_schedule()`의 `remaining_to_confirm`도 같이 |
