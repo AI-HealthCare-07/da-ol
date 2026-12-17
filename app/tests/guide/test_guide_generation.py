@@ -42,12 +42,12 @@ LLM_TEXT = json.dumps(
 )
 
 
-async def same_embedding(texts):
+async def same_embedding(texts, **_):
     """모든 문장이 같은 방향 → 유사도 1.0 (근거 있음)."""
     return [[1.0, 0.0] for _ in texts]
 
 
-async def distinct_embedding(texts):
+async def distinct_embedding(texts, **_):
     """문장마다 다른 축 → 유사도 0.0 (근거 없음)."""
     return [[1.0 if i == k else 0.0 for i in range(len(texts))] for k in range(len(texts))]
 
@@ -709,6 +709,20 @@ class MedicationGenerationTest(TestCase):
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.COMPLETED
         assert guide.content["drugs"][0]["cautions"][0]["check"] is None
+
+    async def test_evidence_embedding_logged_with_guide_user(self):
+        """근거 대조 임베딩은 그 가이드 회원으로 `llm_call_logs`에 남깁니다(명세 6-6, #290 리뷰)."""
+        calls: list[dict] = []
+
+        async def recording_embedding(texts, **kwargs):
+            calls.append(kwargs)
+            return await same_embedding(texts)
+
+        with patch("app.services.guide_evidence.embed_texts", recording_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        user_id = (await Guide.get(id=self.guide_id)).user_id
+        assert calls and all(c == {"log_call": True, "user_id": user_id} for c in calls)
 
     async def test_embedding_failure_keeps_status_and_leaves_unmarked(self):
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))  # conftest 기본 가짜는 실패

@@ -112,7 +112,7 @@ def clear_evidence_cache() -> None:
 
 
 async def _vectors(
-    targets: list[EvidenceTarget],
+    targets: list[EvidenceTarget], user_id: int | None
 ) -> tuple[dict[str, array], dict[tuple[int, Any], dict[str, array]]]:
     """가이드 문장과 캐시에 없는 원문 문장을 임베딩합니다. 100개 묶음을 한꺼번에 보냅니다(차례로 보내면 약이 많을 때 5초 초과).
 
@@ -125,7 +125,8 @@ async def _vectors(
     sources = sorted({sentence for _, sentence in missing})
     inputs = texts + sources
     chunks = [inputs[i : i + BATCH_SIZE] for i in range(0, len(inputs), BATCH_SIZE)]
-    results = await asyncio.gather(*(embed_texts(chunk) for chunk in chunks))
+    # 묶음마다 `llm_call_logs`에 `purpose=embed`로 한 줄씩 남김(명세 6-6, #290 리뷰)
+    results = await asyncio.gather(*(embed_texts(chunk, log_call=True, user_id=user_id) for chunk in chunks))
     by_text = dict(zip(inputs, (array("f", v) for chunk in results for v in chunk), strict=True))
     for key, sentence in missing:
         held[key][sentence] = by_text[sentence]
@@ -137,17 +138,20 @@ async def _vectors(
     return by_text, held
 
 
-async def check_evidence(content: dict[str, Any], drugs: list[MedicationDrug]) -> dict[str, Any]:
+async def check_evidence(
+    content: dict[str, Any], drugs: list[MedicationDrug], *, user_id: int | None = None
+) -> dict[str, Any]:
     """유사도가 `HIGH` 이상인 복약 문장에 `check: "verified"`를 붙입니다(명세 6-6). 문장은 바꾸지 않습니다.
 
     임베딩 실패·키 없음·`EVIDENCE_TIMEOUT_SEC` 초과면 표시 없이 그대로 돌려줍니다(가이드를 실패로 만들지 않음).
+    임베딩 호출은 `llm_call_logs`에 `purpose=embed`, 그 가이드 회원 `user_id`로 남습니다.
     """
     targets = evidence_targets(content, drugs)
     if not targets:
         return content
     try:
         async with asyncio.timeout(EVIDENCE_TIMEOUT_SEC):
-            by_text, cache = await _vectors(targets)
+            by_text, cache = await _vectors(targets, user_id)
     except Exception as e:  # 표시만 못 붙임
         logger.warning("guide evidence check skipped: error=%s", type(e).__name__)
         return content
