@@ -939,6 +939,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
       prescription_item_id: int,
       *,
       now: datetime | None = None,
+      changed: tuple[int, DoseIn] | None = None,  # 2차: 방금 바꾼 회차의 (condition_id, 바꾸기 전 조건). 처리 순서 5
   ) -> ScheduleRecalculated: ...
 
   class ScheduleRecalculated(BaseModel):
@@ -949,11 +950,12 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   ```
 - 처리 순서:
   1. 먼저 회원 행을 잠그고(`select_for_update`, `PATCH /intakes`와 같은 잠금 순서로 교착 방지), 그 약의 `prescription_items` 행을 잠급니다(`select_for_update`). 같은 약의 회차를 동시에 고쳐도 복용 기록이 두 번 만들어지지 않게 하기 위함입니다.
-  2. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`(weekday 행)를 갱신합니다. 행이 없으면 만듭니다. 갱신하기 전에, 계산된 시각이 같은 회차가 둘 이상이면 아무것도 바꾸지 않고 `PrescriptionValidationError`(`fields.timing`: "같은 복용 조건이 두 번 있어요")를 던집니다. 같은 약·같은 날·같은 시각 복용 기록은 하나만 만들 수 있어서(`intake_logs` unique)입니다. 부른 API는 이를 `VALIDATION_ERROR`(422)로 바꾸고, 트랜잭션이 조건 저장까지 함께 취소합니다(#151 리뷰). 약 행을 잠근 뒤 그 약의 회차를 모두 보고 검사하므로 동시에 고쳐도 빠지지 않습니다.
-  3. 그 약의 `intake_logs` 중 지금 이후 회차(`log_date` + `scheduled_time` ≥ now)이면서 `status = pending`인 기록을 지웁니다. 경계는 `create_prescription()`과 같이 지금 시각과 같은 회차도 포함합니다.
+  2. 그 약의 `dose_conditions`를 읽어 `calculate_schedule()`로 `dose_schedules`(weekday 행)를 갱신합니다. 행이 없으면 만듭니다. 갱신하기 전에, 계산된 시각이 같은 회차가 둘 이상이면 아무것도 바꾸지 않고 `PrescriptionValidationError`(`fields.timing`: "같은 복용 조건이 두 번 있어요")를 던집니다. 같은 약·같은 날·같은 시각 복용 기록은 하나만 만들 수 있어서(`intake_logs` unique)입니다. 2차: 겹친 회차들의 조건(`timing`·`meal`·`offset_min`)까지 같을 때만 이 문장이고, 조건은 다른데 회원 일과로 계산한 시각만 겹치면 "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"입니다(#304 설아 리뷰 7). 부른 API는 이를 `VALIDATION_ERROR`(422)로 바꾸고, 트랜잭션이 조건 저장까지 함께 취소합니다(#151 리뷰). 약 행을 잠근 뒤 그 약의 회차를 모두 보고 검사하므로 동시에 고쳐도 빠지지 않습니다.
+  3. 그 약의 `intake_logs` 중 지금 이후 회차(실제 복용 일시 ≥ now, 2차는 4-10 '하루'의 복용 일시라 자정 넘은 회차는 다음 날짜로 봄)이면서 `status = pending`인 기록을 지웁니다. 경계는 `create_prescription()`과 같이 지금 시각과 같은 회차도 포함합니다.
   4. 약 전체가 `ok`이면 지금 이후 ~ 종료일 회차를 다시 만듭니다(경계는 3과 같음). 같은 회차(`dose_condition_id`)·같은 날 기록이 **상태와 상관없이** 이미 있거나, 다른 회차라도 같은 날·같은 시각 기록이 이미 있으면 만들지 않습니다. 그래서 오늘 이미 지난 회차가 있으면 오늘은 옛 시각 기록이 그대로 남고, 내일부터 새 시각으로 만들어집니다(이미 먹은 회차·지난 회차가 두 번 생기지 않게). 반대로 오늘 **아직 안 먹은**(`pending`, 지금 이후) 칸을 이미 지난 시각으로 옮기면, 오늘 칸을 새 시각으로 만듭니다. 예: 13:30에 저녁(19:00)을 점심(13:00)으로 바꾸면 오늘 19:00 칸은 지우고 오늘 13:00 칸을 만들어, 점심에 먹은 것을 체크할 수 있고 오늘 회차 수도 줄지 않습니다(#151 채민님 질문). `needs_check`가 남아 있으면 만들지 않습니다. 기록을 만드는 규칙은 `create_prescription()` 6단계와 같은 코드를 씁니다.
-  5. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `[내부] judge_flower()`). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다.
-  6. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
+  5. (2차) 진료 준비 질문(`routine_conflict`, 4-10 '끼니를 먹지 않는 날'): `changed`로 받은 회차가 일과 종류(평일·주말) 하나라도 **바꾸기 전에는 `meal_skipped`가 아니었다가 이번에 `meal_skipped`가 됐을 때만** 질문을 더합니다. 이미 그랬던 회차나 다른 회차를 고친 경우는 더하지 않습니다(회원이 지운 질문을 다시 만들지 않게, #304 설아 리뷰 6). 그 약에 `meal_skipped` 회차가 하나도 없으면 '해결됨'으로 남깁니다. `changed`를 넘기지 않으면 `meal_skipped` 회차를 모두 새로 생긴 것으로 봅니다.
+  6. 오늘 꽃을 다시 판정합니다(`PATCH /intakes`와 같은 `[내부] judge_flower()`). 오늘 회차가 새로 생기면 이미 핀 꽃이 지워질 수 있습니다. 2차: '오늘'은 `routine_today()`와 같은 회원 일과 기준입니다.
+  7. 커밋하지 않습니다. `PATCH /dose-conditions`가 조건 변경과 함께 커밋합니다.
 - 비고:
   - 6장 요청대로 오늘 이후의 `pending`만 바꾸고 `taken`·`missed`와 지난 기록은 그대로 둡니다.
   - 이미 확인이 끝난 조건을 다시 고칠 때도 같은 함수를 씁니다.
@@ -1214,11 +1216,11 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   2. `daily_routines` upsert(`weekend: null`이면 그 행 삭제).
   3. 복용 중인 약(5-0 기준)마다 일과 종류별 `dose_schedules` 행을 다시 계산합니다. 주말 일과를 지웠으면 `weekend` 행을 지우고, 새로 생겼으면 평일 행의 `adjusted_time`·`adjust_warning`을 복사해 만듭니다(주말에도 쓰던 조정값 유지). 단 그 평일 행이 `use_calculated`에 있으면 복사하지 않습니다(#294 설아 리뷰).
   4. `adjusted_time`은 그대로 두되 `use_calculated`에 있으면 `adjusted_time`·`adjust_warning`을 지웁니다. 남긴 조정값은 그 일과 종류의 새 끼니 시각과 앞뒤 회차로 경고를 다시 판정합니다(`PATCH /dose-schedules` 규칙). 새 일과로 확인 필요(`needs_check`)가 된 회차는 경고를 비웁니다.
-  5. 앞으로의 복용 기록: 지금 이후 `pending`만 지우고 새 시간표(4-10 '쓰는 시각')로 다시 만듭니다. `taken`·`missed`와 지난 기록은 그대로입니다. 오늘 회차는 `recalculate_schedule()`과 같이 옛 시각이 아직 안 지났으면 오늘부터, 지났으면 내일부터입니다.
+  5. 앞으로의 복용 기록: 지금 이후 `pending`만 지우고 새 시간표(4-10 '쓰는 시각')로 다시 만듭니다. 지울 기록의 '오늘'과 '지금 이후'는 **바꾸기 전 일과**로 계산한 복용 일시로 고르고, 새로 만드는 기록은 새 일과로 계산합니다(취침을 자정 넘게 바꿔도 이미 있는 칸과 겹치지 않게, #304 설아 리뷰 1·2). `taken`·`missed`와 지난 기록은 그대로입니다. 오늘 회차는 `recalculate_schedule()`과 같이 옛 시각이 아직 안 지났으면 오늘부터, 지났으면 내일부터입니다.
   6. 진료 준비 질문(약 단위):
      - 새로 `meal_skipped`가 된 약은 `add_auto_question(reason=routine_conflict)`. 그 약의 모든 회차에서 `meal_skipped`가 없어지면 `resolve_questions_for_item(reasons=[routine_conflict])`.
      - 4번에서 조정 경고가 새로 생긴 약(전에 경고가 없던 회차에 경고가 생김, 이미 경고가 있던 회차는 질문을 다시 만들지 않음)은 `add_auto_question(reason=time_adjusted, context_detail=조정 시각)`(`PATCH /dose-schedules`와 같음, #294 설아 리뷰). 그 약의 모든 회차에서 조정 경고가 없어지면 `resolve_questions_for_item(reasons=[time_adjusted])`(#294 재경 리뷰).
-  7. 오늘 기록이 바뀌었으면 `judge_flower()`로 오늘 꽃을 다시 판정합니다.
+  7. 오늘 기록이 바뀌었으면 `judge_flower()`로 오늘 꽃을 다시 판정합니다. '오늘'은 바꾸기 전 일과의 `routine_day()`입니다.
 - 비고:
   - 처방이 없으면 일과만 저장합니다.
   - 미리 보기와 저장 사이에 처방이 바뀌어도 저장 때 다시 계산하므로 결과는 저장 시점 기준입니다.
@@ -1268,9 +1270,9 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 
 | API | 더하는 칸 | 담당 |
 | --- | --- | --- |
-| `GET /intakes?date=`(4장), `GET /home`(5장, 같은 함수) | 칸 안의 약마다 `schedule_id`, `is_adjusted`(12/15 설아: 회차 시각은 `intake_logs.scheduled_time` 그대로, `calculated_time`은 넣지 않음). `schedule_check_items[].conditions[].reason`에 `meal_skipped`(오늘 일과·시간표 행 기준, 약 `reason`은 `timing_unknown` → `meal_unknown` → `meal_skipped` 순. `conditions`는 `meal_unknown`·`meal_skipped` 약에 내려주고 회차마다 끼니 버튼·안내를 나눔). `uses_default_routine`은 실제 값. 날짜 기준은 `routine_today()` | 민정 · 설아(5장) |
+| `GET /intakes?date=`(4장), `GET /home`(5장, 같은 함수) | 칸 안의 약마다 `schedule_id`, `is_adjusted`(12/15 설아: 회차 시각은 `intake_logs.scheduled_time` 그대로, `calculated_time`은 넣지 않음). `schedule_check_items[].conditions[].reason`에 `meal_skipped`(오늘 일과·시간표 행 기준, 약 `reason`은 `timing_unknown` → `meal_unknown` → `meal_skipped` 순. `conditions`는 `meal_unknown`·`meal_skipped` 약에 내려주고 회차마다 끼니 버튼·안내를 나눔). `uses_default_routine`은 실제 값. 날짜 기준은 `routine_today()`. 회차 `reason`은 지금 일과가 아니라 저장된 시간표 행으로 정함(끼니를 아는 식전·식후 회차의 행이 `needs_check`면 `meal_skipped`, 행이 없으면 `timing_unknown`, #304 설아 리뷰 5). 홈 칸 순서·`slot_status`·`next_dose`·30분 묶기도 시각 글자가 아니라 복용 일시(4-10 '하루')로 판단(#304 설아 리뷰 4) | 민정 · 설아(5장) |
 | `GET /prescriptions/{prescription_id}`(5장) | 회차마다 `schedule_id`, `is_adjusted`. 처방 상세·약 상세·내 약 목록의 `dose_time`·`reason`은 오늘(`routine_today()`) 일과·시간표 행 기준이라 `meal_skipped`가 나옴. 가이드가 쓰는 `get_confirmed_prescription()`도 같은 기준(가이드 `how_to_take.dose_times`가 주말엔 주말 시각, 12/16 회의) | 설아(5장) |
-| `create_prescription()`, `recalculate_schedule()`(4장 내부) | 회원 일과로 일과 종류별 행 계산, `scheduled_time` = 조정 시각 ?? 계산 시각, `log_date` 규칙(4-10). `create_prescription()`은 `meal_skipped`를 `conditions_to_confirm`에 넣지 않고(홈 `schedule_check_items`에만, 12/16 설아 디코 답) 그 회차만 기록을 빼며 `routine_conflict` 질문을 더함. 회원 일과로 같은 약 두 회차가 같은 시각이면 아무것도 저장하기 전에 422(같은 약·날·시각 기록은 하나뿐, 12/17 민정). `POST /prescriptions` 응답 `uses_default_routine`은 실제 값 | 민정 |
+| `create_prescription()`, `recalculate_schedule()`(4장 내부) | 회원 일과로 일과 종류별 행 계산, `scheduled_time` = 조정 시각 ?? 계산 시각, `log_date` 규칙(4-10). `create_prescription()`은 `meal_skipped`를 `conditions_to_confirm`에 넣지 않고(홈 `schedule_check_items`에만, 12/16 설아 디코 답) 그 회차만 기록을 빼며 `routine_conflict` 질문을 더함. 회원 일과로 같은 약 두 회차가 같은 시각이면 아무것도 저장하기 전에 422(같은 약·날·시각 기록은 하나뿐, 12/17 민정). 종료 판단·꽃 판정의 '오늘'은 `routine_today()` 기준, `first_intake_at`은 복용 일시(자정 넘은 회차는 다음 날짜, #304 설아 리뷰 3). `POST /prescriptions` 응답 `uses_default_routine`은 실제 값 | 민정 |
 
 ### 4-11. 처방 수정·삭제 (2차, REQ-MED-004)
 
@@ -2363,7 +2365,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   `remaining_to_confirm`은 같은 처방에서 아직 확인이 필요한 회차 수입니다. `0`이 되면 B-2·홈에서는 홈으로 이동하고, C-2에서는 약 상세를 새로고침합니다.
   홈에서 끼니만 골랐는데 `timing`도 비어 있으면 `needs_confirm: true`, `dose_time: null`로 돌아옵니다. 이때는 "식전·식후도 골라 주세요"와 함께 그 약의 약 상세(C-2)로 보내 주세요.
   `reason`(2차)은 `dose_time`이 없는 이유입니다: `meal_unknown`·`timing_unknown`(아직 고를 게 남음, `needs_confirm: true`) / `meal_skipped`(조건은 다 골랐지만 회원 평일 일과에서 그 끼니를 먹지 않아 시각이 없음, 4-10) / `null`(시각 있음). `meal_skipped`는 더 고를 게 없어서 `needs_confirm: false`이고 `remaining_to_confirm`에도 세지 않습니다(12/17 설아 요청).
-- 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, `timing: null`(고른 조건을 다시 '모름'으로 돌릴 수 없음), 취침 전인데 `meal`·`offset_min`에 값을 보냄, '필요시' 조건(`fields.timing`), 같은 약의 다른 회차와 계산된 시각이 같음(`fields.timing` "같은 복용 조건이 두 번 있어요". 저장 전에 먼저 검사하고, 두 회차를 동시에 고른 경우는 약 행 잠금 뒤 `recalculate_schedule()`이 같은 422로 막음), 빈 Body·모르는 칸만 보냄(`fields.body`) → 해당 칸 표시
+- 에러: `NOT_FOUND`(404) 없는 조건·다른 회원의 조건 / `VALIDATION_ERROR`(422) 칸 값이 위 목록에 없음, `timing: null`(고른 조건을 다시 '모름'으로 돌릴 수 없음), 취침 전인데 `meal`·`offset_min`에 값을 보냄, '필요시' 조건(`fields.timing`), 같은 약의 다른 회차와 계산된 시각이 같음(`fields.timing` "같은 복용 조건이 두 번 있어요". 저장 전에 먼저 검사하고, 두 회차를 동시에 고른 경우는 약 행 잠금 뒤 `recalculate_schedule()`이 같은 422로 막음. 2차: 조건은 다른데 회원 일과로 계산한 시각만 겹치면 `recalculate_schedule()`이 "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요", #304 설아 리뷰 7), 빈 Body·모르는 칸만 보냄(`fields.body`) → 해당 칸 표시
   - 같은 시각 회차는 복용 기록을 하나만 만들 수 있어서 막습니다. 1차에서 아침↔저녁처럼 두 회차의 끼니를 바꾸려면 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿉니다(#166 리뷰).
   - 식전·식후였던 회차를 `{"timing": "bedtime"}`만 보내 취침 전으로 바꾸면 저장된 `meal`·`offset_min`은 서버가 지웁니다.
 - 비고:
@@ -3714,3 +3716,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 민정 | 4장 `POST /prescriptions` 에러·4-10 '기존 API에 더하는 칸': `create_prescription()`이 회원 일과로 계산, `meal_skipped`는 `conditions_to_confirm`에서 뺌(설아 디코 답), 같은 시각 두 회차는 422, `uses_default_routine` 실제 값 |
 | 2026-12-17 | 민정 | 6장 `PATCH /dose-conditions` 응답에 `reason` 추가, `meal_skipped` 회차는 `needs_confirm: false`·`remaining_to_confirm`에서 뺌(설아 요청, 채민 섹션). 4장 `recalculate_schedule()`의 `remaining_to_confirm`도 같이 |
 | 2026-12-17 | 민정 | 4-10 '기존 API에 더하는 칸': 홈 `schedule_check_items`와 5장 처방 상세·약 상세·내 약 목록·`get_confirmed_prescription()`은 오늘 일과 기준으로 `meal_skipped`(가이드 시각도 주말엔 주말 시각, 12/16 회의) |
+| 2026-12-17 | 민정 | #304 설아 리뷰 반영: 4장 `recalculate_schedule()`에 `changed`(바꾸기 전 조건)를 받아 새로 `meal_skipped`가 된 회차만 `routine_conflict` 질문, 같은 시각 422 문장을 조건이 같을 때와 일과 때문일 때로 나눔(6장 `PATCH /dose-conditions` 에러도, 채민 섹션), `PUT /daily-routines`는 지울 기록을 바꾸기 전 일과의 복용 일시로 고름, 처방 등록·재계산·일과 저장의 '오늘'은 회원 일과 기준. '기존 API에 더하는 칸': 회차 `reason`은 저장된 시간표 행 기준, 홈 칸 순서·`slot_status`·`next_dose`는 복용 일시 기준 |
