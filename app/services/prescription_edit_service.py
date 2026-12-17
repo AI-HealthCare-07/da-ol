@@ -11,13 +11,18 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.dtos.prescription import PrescriptionUpdateRequest
-from app.models.enums import IntakeStatus
+from app.models.enums import DoseConditionType, IntakeStatus
 from app.models.intake import IntakeLog
-from app.models.prescriptions import Prescription, PrescriptionItem
+from app.models.prescriptions import DoseCondition, Prescription, PrescriptionItem
 from app.models.users import User
 from app.services.daily_routine import Routines, dose_datetime, routine_day
 from app.services.daily_routine_service import load_routines
-from app.services.prescription_query import MAX_TOTAL_DAYS, PrescriptionItemNotFoundError, PrescriptionNotFoundError
+from app.services.prescription_query import (
+    MAX_TOTAL_DAYS,
+    PrescriptionItemNotFoundError,
+    PrescriptionNotFoundError,
+    item_end_date,
+)
 from app.services.prescription_service import (
     MAX_DOSE_AMOUNT,
     MAX_DOSE_TEXT,
@@ -25,6 +30,9 @@ from app.services.prescription_service import (
     MAX_HOSPITAL_NAME,
     MAX_MEMO,
     PrescriptionValidationError,
+    _update_schedule_rows,
+    rebuild_future_logs,
+    schedule_use_times,
 )
 from app.services.text_rules import parse_dose_text
 
@@ -36,7 +44,6 @@ async def update_prescription(
     user_id: int, prescription_id: int, req: PrescriptionUpdateRequest, *, now: datetime | None = None
 ) -> None:
     """보낸 칸만 바꿉니다. `null`이면 지웁니다. 처방일을 바꿔도 약의 `start_date`는 그대로입니다(4-11)."""
-    sent = req.model_fields_set
     errors = validate_update(req)
     if errors:
         raise PrescriptionValidationError(errors)
@@ -47,31 +54,45 @@ async def update_prescription(
         )
         if prescription is None:
             raise PrescriptionNotFoundError(prescription_id)
-        # 약 행은 id 순으로 잠금(recalculate_schedule()과 같은 회원 → 약 순서). 이 처방의 약이 아니면 404
-        items = {
-            i.id: i
-            for i in await PrescriptionItem.filter(prescription_id=prescription.id)
-            .using_db(conn)
-            .order_by("id")
-            .select_for_update()
-        }
-        for change in req.items:
-            if change.prescription_item_id not in items:
-                raise PrescriptionItemNotFoundError(change.prescription_item_id)
+        items = await _lock_items(conn, prescription.id, req)
         now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
         routines = await load_routines(conn, user_id)
-        for change in req.items:
+        for i, change in enumerate(req.items):
             item = items[change.prescription_item_id]
             if change.dose_per_time is not None:  # 빈 값은 validate_update()가 이미 막음
                 await _change_dose_text(conn, item, change.dose_per_time.text.strip(), routines, now_kst)
-        info = [name for name in INFO_FIELDS if name in sent]
-        for name in info:
-            value = getattr(req, name)
-            if isinstance(value, str):  # POST /prescriptions와 같이 앞뒤 공백을 지우고 빈 글자면 null
-                value = value.strip() or None
-            setattr(prescription, name, value)
-        if info:
-            await prescription.save(using_db=conn, update_fields=info)
+            if change.total_days is not None and change.total_days != item.total_days:
+                await _change_total_days(conn, user_id, item, change.total_days, routines, now_kst, path=f"items[{i}]")
+        await _save_info(conn, prescription, req)
+
+
+async def _lock_items(
+    conn: BaseDBAsyncClient, prescription_id: int, req: PrescriptionUpdateRequest
+) -> dict[int, PrescriptionItem]:
+    """그 처방의 약 행을 id 순으로 잠금(recalculate_schedule()과 같은 회원 → 약 순서). 이 처방의 약이 아니면 404."""
+    items = {
+        i.id: i
+        for i in await PrescriptionItem.filter(prescription_id=prescription_id)
+        .using_db(conn)
+        .order_by("id")
+        .select_for_update()
+    }
+    for change in req.items:
+        if change.prescription_item_id not in items:
+            raise PrescriptionItemNotFoundError(change.prescription_item_id)
+    return items
+
+
+async def _save_info(conn: BaseDBAsyncClient, prescription: Prescription, req: PrescriptionUpdateRequest) -> None:
+    """병원명·처방일·메모 중 보낸 칸만. POST /prescriptions와 같이 앞뒤 공백을 지우고 빈 글자면 null."""
+    info = [name for name in INFO_FIELDS if name in req.model_fields_set]
+    for name in info:
+        value = getattr(req, name)
+        if isinstance(value, str):
+            value = value.strip() or None
+        setattr(prescription, name, value)
+    if info:
+        await prescription.save(using_db=conn, update_fields=info)
 
 
 def validate_update(req: PrescriptionUpdateRequest) -> dict[str, str]:
@@ -137,3 +158,40 @@ def _dose_amount(value: float | None) -> Decimal | None:
     if amount <= 0 or amount > MAX_DOSE_AMOUNT or amount != amount.quantize(Decimal("0.001")):
         return None
     return amount
+
+
+async def _change_total_days(
+    conn: BaseDBAsyncClient,
+    user_id: int,
+    item: PrescriptionItem,
+    total_days: int,
+    routines: Routines,
+    now_kst: datetime,
+    *,
+    path: str,
+) -> None:
+    """복용 일수를 바꾸고 지금 이후 pending 기록을 새 종료일까지 다시 만듭니다(4-11 처리 순서 4).
+
+    rebuild_future_logs()가 지금 이후 pending만 지우고 새 종료일까지 다시 만들어, 늘린 날은 생기고 taken·missed는
+    그대로입니다. 끝난 약을 늘려 다시 복용 중이 되면 그 약의 시간표 행을 지금 일과로 다시 계산합니다
+    (일과 저장은 복용 중인 약만 다시 계산해서, 끝난 약은 옛 일과 시각이 남아 있음).
+    """
+    today = routine_day(routines, now_kst)
+    was_ended = item_end_date(item) < today
+    item.total_days = total_days
+    await item.save(using_db=conn, update_fields=["total_days"])
+    conditions = await (
+        DoseCondition.filter(prescription_item_id=item.id)
+        .using_db(conn)
+        .order_by("slot_no")
+        .prefetch_related("schedules")
+    )
+    timed = [c for c in conditions if c.condition_type != DoseConditionType.AS_NEEDED]
+    if was_ended and item_end_date(item) >= today and timed:
+        try:
+            use_times, skipped = await _update_schedule_rows(conn, timed, routines)
+        except PrescriptionValidationError as e:  # 지금 일과로 계산하면 두 회차가 같은 시각
+            raise PrescriptionValidationError({f"{path}.total_days": e.fields["timing"]}) from None
+    else:
+        use_times, skipped = schedule_use_times(timed, routines)
+    await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)

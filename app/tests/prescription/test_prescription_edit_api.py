@@ -19,11 +19,11 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.prescription import PrescriptionUpdateRequest
 from app.main import app
-from app.models.enums import IntakeStatus
+from app.models.enums import DayType, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import Prescription, PrescriptionItem
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.prescription_edit_service import update_prescription
 from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
 from app.services.prescription_service import PrescriptionValidationError, create_prescription
@@ -257,6 +257,77 @@ class TestUpdateDoseText(PrescriptionEditTestBase):
         await self.update(rx_id, {"items": [{"prescription_item_id": item.id, "dose_per_time": {"text": "2정"}}]})
 
         assert await DailyFlower.filter(user_id=self.user.id, log_date=START).exists()
+
+
+class TestExtendTotalDays(PrescriptionEditTestBase):
+    async def item(self, rx_id: int) -> PrescriptionItem:
+        return (await Prescription.get(id=rx_id).prefetch_related("items")).items[0]
+
+    async def logs(self, item_id: int) -> list[tuple[date, time, IntakeStatus]]:
+        rows = await IntakeLog.filter(prescription_item_id=item_id).order_by("log_date", "scheduled_time")
+        return [(r.log_date, r.scheduled_time, r.status) for r in rows]
+
+    async def extend(self, rx_id: int, item_id: int, total_days: int, now: datetime = MORNING):
+        await self.update(rx_id, {"items": [{"prescription_item_id": item_id, "total_days": total_days}]}, now=now)
+
+    async def test_adds_logs_for_added_days_and_keeps_taken(self):
+        rx_id = await self.create()  # 11/20~11/24, 하루 세 번
+        item = await self.item(rx_id)
+        await IntakeLog.filter(prescription_item_id=item.id, log_date=START, scheduled_time=time(8, 30)).update(
+            status=IntakeStatus.TAKEN
+        )
+
+        await self.extend(rx_id, item.id, 7, now=LATE_MORNING)
+
+        assert (await PrescriptionItem.get(id=item.id)).total_days == 7
+        logs = await self.logs(item.id)
+        assert sorted({d for d, _, _ in logs}) == [START + timedelta(days=n) for n in range(7)]  # 11/26까지
+        assert len(logs) == 21
+        assert (START, time(8, 30), IntakeStatus.TAKEN) in logs  # 먹은 기록은 그대로
+
+    async def test_ended_drug_starts_again_from_now_without_backfill(self):
+        rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 10), total_days=5)])  # 11/14에 끝남
+        item = await self.item(rx_id)
+        before = await self.logs(item.id)
+
+        await self.extend(rx_id, item.id, 15)  # 11/24까지 → 다시 복용 중
+
+        added = [log for log in await self.logs(item.id) if log not in before]
+        assert added[0] == (START, time(8, 30), IntakeStatus.PENDING)  # 지금(11/20 07:00)부터
+        assert min(d for d, _, _ in added) == START  # 11/15~11/19는 채우지 않음
+        assert max(d for d, _, _ in added) == date(2026, 11, 24)
+
+    async def test_ended_drug_uses_current_routine(self):
+        # 약이 끝난 뒤 일과를 바꾸면 그 약의 시간표는 다시 계산되지 않음(PUT은 복용 중인 약만) → 늘릴 때 다시 계산
+        rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 10), total_days=5)])
+        item = await self.item(rx_id)
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 30), breakfast_time=time(9, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        await self.extend(rx_id, item.id, 15)
+
+        today = [at for d, at, _ in await self.logs(item.id) if d == START]
+        assert today == [time(9, 30), time(13, 0), time(19, 0)]  # 아침 식후 30분이 지금 일과로 09:30
+
+    async def test_ended_drug_same_time_by_current_routine_is_422(self):
+        doses = [
+            {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 60},
+            {"dose_no": 2, "meal": "lunch", "timing": "before_meal", "offset_min": 60},
+        ]
+        rx_id = await self.create([line(doses, start=date(2026, 11, 10), total_days=5)])
+        item = await self.item(rx_id)
+        await DailyRoutine.create(  # 아침 09:00 + 60분 = 점심 11:00 − 60분 = 10:00
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 30), breakfast_time=time(9, 0),
+            lunch_time=time(11, 0), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        with self.assertRaises(PrescriptionValidationError) as ctx:
+            await self.extend(rx_id, item.id, 15)
+
+        assert ctx.exception.fields == {"items[0].total_days": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"}
+        assert (await PrescriptionItem.get(id=item.id)).total_days == 5  # 한 트랜잭션이라 그대로
 
 
 class TestPatchPrescriptionApi(PrescriptionEditTestBase):
