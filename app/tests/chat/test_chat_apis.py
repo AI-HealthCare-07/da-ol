@@ -33,6 +33,7 @@ from app.models.guides import PromptVersion
 from app.models.prescriptions import DoseCondition, Prescription, PrescriptionItem
 from app.models.users import HealthProfile, User
 from app.services import chat_service
+from app.services.chat_service import CurrentDrug, build_user_content
 from app.services.rag_search import RagHit
 from app.tests.core.fakes import FakeAnthropic, stream_response
 
@@ -306,3 +307,22 @@ class TestChatApis(TestCase):
         assert [e for e, _ in normal] == ["meta", "error"]
         answer, _ = await self.rows()
         assert answer.status == ChatMessageStatus.FAILED
+
+
+def test_permit_drug_evidence_keeps_interaction_and_side_effects():
+    # 허가정보 약: 이상반응은 부작용 칸, 상호작용은 별도 칸으로 분리 (주의사항 앞 2,000자 자르기로 누락 방지)
+    precautions = "\n".join(
+        [
+            "1. 경고", "경고 문장" + "가" * 230,
+            "2. 다음 환자에는 투여하지 말 것", "금기 문장" + "나" * 700,
+            "3. 이상반응", "이상반응 문장" + "다" * 2390,
+            "4. 일반적 주의", "일반적 주의 문장",
+            "5. 상호작용", "상호작용 문장" + "마" * 1890,
+        ]
+    )  # fmt: skip
+    drug = Drug(item_name="가상허가정", precautions=precautions, data_source=DrugDataSource.PERMIT)
+    current = CurrentDrug(name="가상허가정", ingredient_name=None, summary="1일 1회", dose_times=[], drug=drug)
+    content = build_user_content("같이 먹어도 되나요?", [current], [], None)
+    assert "주의사항: 1. 경고" in content and "금기 문장" in content and "일반적 주의 문장" in content
+    assert "상호작용: 5. 상호작용\n상호작용 문장" in content
+    assert "부작용: 3. 이상반응\n이상반응 문장" in content
