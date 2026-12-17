@@ -3,6 +3,7 @@
 import logging
 import traceback
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, status
@@ -11,6 +12,7 @@ from fastapi.responses import ORJSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("daol.error")
+APP_DIR = Path(__file__).resolve().parents[1]  # app/ 폴더
 
 
 class ErrorCode(StrEnum):
@@ -193,13 +195,14 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> ORJSONRes
     """예상 못 한 서버 오류. 에러 내용은 응답에 넣지 않고 서버 로그에만 남습니다."""
     tb = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ else []
     frame = tb[-1] if tb else None
-    where = f"{frame.filename}:{frame.lineno}" if frame else "-"
+    app_frame = next((f for f in reversed(tb) if Path(f.filename).is_relative_to(APP_DIR)), None)
     logger.error(
-        "unhandled server error: %s %s error=%s at=%s",
+        "unhandled server error: %s %s error=%s at=%s app_at=%s",
         request.method,
         request.url.path,
         type(exc).__name__,
-        where,
+        f"{frame.filename}:{frame.lineno}" if frame else "-",
+        f"{app_frame.filename}:{app_frame.lineno}" if app_frame else "-",
     )
     return ORJSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
