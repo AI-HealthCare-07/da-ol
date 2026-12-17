@@ -898,7 +898,7 @@ Table llm_call_logs [headercolor: #3B82F6] {
   cache_read_tokens int [not null, default: 0, note: 'Prompt Caching 효과 확인']
   latency_ms int [not null]
   success boolean [not null]
-  is_demo boolean [not null, default: false, note: '[2차] 호출할 때 데모 회원이었는지 (USER-014). 회원을 지워도 남아 데모 비용 구분과 데모 전체 하루 AI 사용량 상한 계산에 씀']
+  is_demo boolean [not null, default: false, note: '[2차] 호출할 때 데모 회원이었는지 (USER-014, embed 포함). 회원을 지워도 남아 데모 비용 구분과 데모 전체 하루 AI 사용량 상한 계산에 씀(상한은 embed 제외)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
