@@ -9,6 +9,7 @@
   연결 종료 시 `Starlette`가 태스크를 취소하므로 정리 작업은 취소 보호 구간(`anyio.CancelScope(shield=True)`)에서 실행합니다.
 - 근거: 복용 중인 약물은 `drugs` 원문(칸별 앞 `2,000`자, 허가정보 약은 이상반응·상호작용 문단 분리), 생활 지침은 `search_chunks()` 청크 `5`개.
   질문에 언급된 약물의 `drugs` 조회는 후속 작업입니다.
+- `sources`: LLM에는 복용 중인 약을 모두 넣고, `sources`에는 질문·답변에 이름이 나온 약만 넣습니다(7-6 ⑦).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -41,6 +43,7 @@ from app.models.users import HealthProfile, User, UserCondition
 from app.services.chat_guard import detect_emergency, detect_out_of_scope
 from app.services.chat_quota import exclude_message_from_quota
 from app.services.chat_verify import check_full
+from app.services.drug_names import drug_name_stems
 from app.services.lifestyle_rules import SECTION_TITLE
 from app.services.medication_guide import SOURCE_LABELS, split_side_effects
 from app.services.prescription_query import (
@@ -52,7 +55,7 @@ from app.services.prescription_query import (
     schedule_for,
 )
 from app.services.rag_search import RagHit, search_chunks
-from app.services.text_rules import mask_text
+from app.services.text_rules import mask_text, normalize_drug_name
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +72,12 @@ ERROR_EVENT = {"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 
 HISTORY_TYPES = (ChatMessageType.NORMAL, ChatMessageType.EMERGENCY_PHYSICAL)
 # 허가정보 주의사항 중 별도 칸으로 분리하는 문단 제목(앞 2,000자 자르기로 상호작용 누락 방지)
 INTERACTION_SECTION = re.compile(r"상호작용")
+# 성분명 끝의 염·수화물. 답변은 보통 "암로디핀"처럼 떼고 씀(암로디핀베실산염, 아토르바스타틴칼슘삼수화물)
+SALT_SUFFIX = re.compile(
+    r"(?:(?:염산|베실산|메실산|말레산|푸마르산|숙신산|타르타르산|시트르산|황산|인산|질산|아세트산|토실산|브롬화수소산)염"
+    r"|칼슘|나트륨|칼륨|마그네슘|(?:일|이|삼|반|세스퀴)?수화물|무수물)$"
+)
+MIN_INGREDIENT_CORE = 3  # 염을 뗀 성분명이 이보다 짧으면 떼지 않음(탄산칼슘 → 탄산 방지)
 
 
 @dataclass(frozen=True)
@@ -182,7 +191,8 @@ async def _events(
     # ③ 범위 확인 (신체 응급은 안내 후 답변을 이어 가므로 제외)
     today = datetime.now(config.TIMEZONE).date()
     drugs = await load_current_drugs(user.id, today)
-    out_of_scope = detect_out_of_scope(turn.masked_content, [d.name for d in drugs]) if emergency is None else None
+    drug_names = [name for d in drugs for name in mention_names(d)]
+    out_of_scope = detect_out_of_scope(turn.masked_content, drug_names) if emergency is None else None
     if out_of_scope is not None:
         yield "out_of_scope", out_of_scope
         await _save_notice(turn, ChatMessageType.OUT_OF_SCOPE, out_of_scope["text"])
@@ -221,7 +231,7 @@ async def _events(
         current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
         user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
     )
-    sources = build_sources(drugs, hits)
+    sources = build_sources(drugs, hits, mentioned_in=f"{turn.masked_content}\n{answer}")
     # 답변이 아직 streaming일 때만 저장 (60초 경과로 failed 처리된 답변 덮어쓰기 방지)
     saved = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
         content=answer,
@@ -321,17 +331,36 @@ def build_user_content(
     return "\n\n".join(f"[{name}]\n{text or '없음'}" for name, text in sections.items())
 
 
-def build_sources(drugs: list[CurrentDrug], hits: list[RagHit]) -> list[dict[str, Any]]:
-    """`sources` 항목: 근거로 넣은 약(drug_id) + 생활 지침 문서(rag_document_id, 중복 제외)."""
+def build_sources(drugs: list[CurrentDrug], hits: list[RagHit], *, mentioned_in: str) -> list[dict[str, Any]]:
+    """`sources` 항목: 근거로 넣은 약 중 `mentioned_in`(질문·답변)에 이름이 나온 약(drug_id) + 생활 지침 문서(rag_document_id, 중복 제외)."""
     items: list[dict[str, Any]] = [
         {"drug_id": drug.id, "name": f"{SOURCE_LABELS[drug.data_source]}: {drug.item_name}"}
-        for drug in _evidence_drugs(drugs)
+        for drug in _evidence_drugs(mentioned_drugs(drugs, mentioned_in))
     ]
     documents: dict[int, str] = {}
     for hit in hits:
         documents.setdefault(hit.rag_document_id, hit.title)
     items += [{"rag_document_id": doc_id, "name": title} for doc_id, title in documents.items()]
     return items
+
+
+def mentioned_drugs(drugs: list[CurrentDrug], text: str) -> list[CurrentDrug]:
+    """제품명(괄호·용량을 뗀 이름)이나 성분명(염·수화물을 뗀 이름)이 text에 나온 약. 띄어쓰기·대소문자는 무시합니다."""
+    compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text).lower())
+    return [d for d in drugs if any(name in compact for name in mention_names(d))]
+
+
+def mention_names(drug: CurrentDrug) -> set[str]:
+    """약 1개를 가리키는 이름들. 예: 노바스크정5밀리그람(암로디핀베실산염) → {노바스크정, 노바스크, 암로디핀}"""
+    products = [drug.name] + ([drug.drug.item_name] if drug.drug else [])
+    names = {stem for product in products for stem in drug_name_stems(normalize_drug_name(product))}
+    for part in re.split(r"[,/·+]", drug.ingredient_name or ""):
+        ingredient = normalize_drug_name(part)
+        while (core := SALT_SUFFIX.sub("", ingredient)) != ingredient and len(core) >= MIN_INGREDIENT_CORE:
+            ingredient = core
+        if len(ingredient) >= 2:
+            names.add(ingredient)
+    return names
 
 
 def _drug_line(drug: CurrentDrug) -> str:

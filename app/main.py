@@ -9,7 +9,7 @@ from app.apis.v1 import v1_routers
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import initialize_tortoise
 from app.core.exceptions import register_exception_handlers
-from app.core.middleware import RequestLoggingMiddleware
+from app.core.middleware import RequestLoggingMiddleware, install_drop_traceback_filter
 from app.core.queue import close_queue
 from app.repositories.scan_repository import check_stored_rows_readable
 
@@ -18,6 +18,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 logging.getLogger("httpx").setLevel(logging.WARNING)
+install_drop_traceback_filter()
 
 
 @asynccontextmanager
