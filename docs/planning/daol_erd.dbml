@@ -723,9 +723,9 @@ Table chat_messages [headercolor: #3B82F6] {
   content text [not null, note: '최대 500자(질문). 암호화']
   is_recommended_question boolean [not null, default: false, note: '추천 질문 버튼 - 1회로 셈']
   counts_toward_quota boolean [not null, default: true, note: '[2차] 응급·범위 밖·실패는 false (하루 50회)']
-  check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만 (API 4-8 E11, 6-4)"]
-  verify_status chat_verify_status [not null, default: 'not_needed', note: '[2차] VERI-007 정정 안내. 1차는 check_result만 씀 (2차에 다시 논의)']
-  correction_note text
+  check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만, 2차부터 걸리면 정정 안내(verify_status, API 7-6) (API 4-8 E11, 6-4)"]
+  verify_status chat_verify_status [not null, default: 'not_needed', note: '[2차] VERI-007 정정 안내. 통과 passed, 걸림 corrected, 검사 오류·질문·109 안내·범위 밖 행은 not_needed (API 7-6)']
+  correction_note text [note: '[2차] corrected일 때 정정 안내 고정 문구. 대화 이력에 그대로 표시 (API 7-6)']
   prompt_version_id bigint [ref: >? prompt_versions.id]
   created_at timestamptz [not null, default: `now()`]
 
