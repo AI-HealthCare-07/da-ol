@@ -22,10 +22,10 @@
   button:disabled { cursor: default; opacity: 0.7; }
 }
 
-/* 누를 수 있는 것은 최소 44×44 */
+/* 누를 수 있는 것은 최소 48×48, 나란히 놓으면 사이를 8px 이상 (Material Design 권장) */
 @utility tap {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
 }
 
 /* 앱 화면 폭 (REQ-NFR-008). AppLayout이 --app-w(본문 폭)·--app-side(왼쪽 세로 탭 폭)를 정하고,
