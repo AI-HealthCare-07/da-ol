@@ -116,7 +116,26 @@ class ScheduleForTest(TestCase):
         skipped_day = RoutineDay(DayType.WEEKDAY, NO_BREAKFAST)
 
         assert dose_reason(condition, skipped_day) == "meal_skipped"
-        assert dose_reason(condition) == "timing_unknown"  # 일과를 안 넘기면 1차와 같음
+        assert dose_reason(condition) == "meal_skipped"  # 일과가 아니라 저장된 행으로 정함(#304 설아 리뷰 5)
         assert dose_reason(await self.reload(self.dinner), skipped_day) is None  # 저녁은 그대로
         built = _build_dose(condition, skipped_day)
         assert (built["dose_time"], built["schedule_status"], built["reason"]) == (None, "needs_check", "meal_skipped")
+
+    async def test_reason_follows_saved_row_not_current_routine(self) -> None:
+        """끝난 약은 일과를 바꿔도 시간표를 다시 계산하지 않음 → 사유는 저장된 행 기준(#304 설아 리뷰 5)."""
+        skipped_day = RoutineDay(DayType.WEEKDAY, NO_BREAKFAST)
+
+        ok_row = await self.reload(self.breakfast)  # 행은 ok(08:30)인데 지금 일과는 아침을 안 먹음
+        assert dose_reason(ok_row, skipped_day) is None
+        built = _build_dose(ok_row, skipped_day)
+        assert (built["dose_time"], built["schedule_status"], built["reason"]) == ("08:30", "ok", None)
+
+        await DoseSchedule.filter(dose_condition_id=self.breakfast.id).update(
+            calculated_time=None, status=ScheduleStatus.NEEDS_CHECK
+        )
+        assert dose_reason(await self.reload(self.breakfast)) == "meal_skipped"  # 지금 일과는 아침을 먹어도
+
+    async def test_missing_row_of_known_meal_condition_is_timing_unknown(self) -> None:
+        await DoseSchedule.filter(dose_condition_id=self.breakfast.id).delete()
+
+        assert dose_reason(await self.reload(self.breakfast)) == "timing_unknown"
