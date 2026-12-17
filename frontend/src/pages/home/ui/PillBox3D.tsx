@@ -30,5 +30,5 @@ export default function PillBox3D({ slotDone, current, rotate, bloomed, animateB
     sceneRef.current?.onPress(onPress);
   }, [onPress, slotCount]);
 
-  return <div ref={boxRef} role="img" aria-label={label} className="w-full" />;
+  return <div ref={boxRef} role="img" aria-label={label} className="mx-auto w-full max-w-[480px]" />; // 데스크톱 본문(720px)에서도 약통은 모바일 크기 그대로
 }

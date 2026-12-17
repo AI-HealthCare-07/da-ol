@@ -274,6 +274,9 @@ export default function HomePage() {
         </Link>
       )}
 
+      {/* 데스크톱(lg)은 두 칸: 왼쪽 약통·[먹었어요], 오른쪽 약 목록 (와이어프레임 A-2) */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
+      <div>
       <section className="px-5">
         <p className="text-ink-sub">
           {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
@@ -326,7 +329,7 @@ export default function HomePage() {
         </section>
       ) : (
       <>
-      <Suspense fallback={<div className="aspect-[10/9] w-full" />}>
+      <Suspense fallback={<div className="mx-auto aspect-[10/9] w-full max-w-[480px]" />}>
       <PillBox3D
         slotDone={slotDone}
         current={current}
@@ -387,8 +390,15 @@ export default function HomePage() {
         )}
       </section>
 
+      </>
+      )}
+      </div>
+
+      <div>
+      {!noSlots && (
+      <>
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
+      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold lg:mt-1">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
@@ -494,6 +504,8 @@ export default function HomePage() {
           기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 계산 중이에요
         </p>
       )}
+      </div>
+      </div>
     </div>
   );
 }
