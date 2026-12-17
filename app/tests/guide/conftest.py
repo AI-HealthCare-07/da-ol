@@ -13,7 +13,7 @@ from app.core.llm.embedding import EmbeddingFailed
 from app.services.guide_evidence import clear_evidence_cache
 
 
-async def _no_embedding(texts: list[str]) -> list[list[float]]:
+async def _no_embedding(texts: list[str], **_: object) -> list[list[float]]:
     raise EmbeddingFailed("tests do not call OpenAI")
 
 
