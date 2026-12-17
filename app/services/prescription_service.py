@@ -875,13 +875,33 @@ async def sync_routine_conflict(
         )
 
 
+def _raise_if_same_time(doses: list[DoseIn], slots: dict[int, SlotSchedule]) -> None:
+    """같은 약의 두 회차가 같은 시각이면 PrescriptionValidationError(같은 약·날·시각 기록은 하나뿐, intake_logs unique).
+
+    조건까지 같으면 '같은 조건', 조건은 다른데 시각만 겹치면 회원 일과 때문이라고 알려 줍니다(#304 설아 리뷰 7).
+    """
+    by_time: dict[time, list[DoseIn]] = {}
+    for dose in doses:
+        if (at := slots[dose.dose_no].calculated_time) is not None:
+            by_time.setdefault(at, []).append(dose)
+    overlaps = [same for same in by_time.values() if len(same) > 1]
+    if not overlaps:
+        return
+    same_condition = any(len({(d.timing, d.meal, d.offset_min) for d in same}) < len(same) for same in overlaps)
+    message = (
+        "같은 복용 조건이 두 번 있어요" if same_condition else "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"
+    )
+    raise PrescriptionValidationError({"timing": message})
+
+
 async def _update_schedule_rows(
     conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
 ) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
     """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.
 
     weekday 행은 늘, weekend 행은 주말 일과가 있을 때만(없으면 남은 weekend 행을 지움, 명세 4-10).
-    같은 약의 두 회차가 같은 시각이면 아무것도 바꾸기 전에 PrescriptionValidationError.
+    같은 약의 두 회차가 같은 시각이면 아무것도 바꾸기 전에 PrescriptionValidationError. 조건까지 같으면
+    "같은 복용 조건이 두 번 있어요", 조건은 다른데 회원 일과로 계산한 시각만 겹치면 "생활 일과로 계산하면 …".
     """
     doses = condition_doses(timed)
     day_routines = [(DayType.WEEKDAY, routines.weekday or DEFAULT_ROUTINE)]
@@ -891,9 +911,7 @@ async def _update_schedule_rows(
     for day_type, routine in day_routines:
         slots = {s.dose_no: s for s in calculate_schedule(doses, routine)}
         # 같은 시각 회차가 둘이면 복용 기록이 겹침(intake_logs unique). 시간표를 고치기 전에 막음(#151 리뷰)
-        known = [slots[c.slot_no].calculated_time for c in timed if slots[c.slot_no].calculated_time is not None]
-        if len(known) != len(set(known)):
-            raise PrescriptionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
+        _raise_if_same_time(doses, slots)
         computed[day_type] = slots
     # 일과 종류별 회차의 '쓰는 시각' = adjusted_time ?? calculated_time, 확인 필요면 None(명세 4-10)
     use_times: dict[DayType, dict[int, time | None]] = {day_type: {} for day_type, _ in day_routines}

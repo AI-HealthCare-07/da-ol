@@ -236,6 +236,24 @@ class RecalculateScheduleTest(TestCase):
         assert [s.calculated_time for s in schedules] == [time(8, 30), time(19, 0)]  # 시간표 그대로
         assert await self.logs(item) == before_logs  # 복용 기록 그대로
 
+    async def test_different_conditions_same_time_by_routine_says_routine_overlap(self):
+        """조건은 다른데 회원 일과로 계산하면 시각이 겹치면 '같은 조건'이 아니라 일과 때문이라고 알려 줌(#304 설아 리뷰 7)."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(9, 0),
+            lunch_time=time(11, 0), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        first = {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 60}  # 10:00
+        [item] = await self.create([line("두번약", [first, DINNER_2])])
+        _, second = await self.conditions(item)
+        await DoseCondition.filter(id=second.id).update(  # 저녁 식후 30 → 점심 식전 60 (10:00)
+            meal=MealType.LUNCH, condition_type=DoseConditionType.BEFORE_MEAL, offset_minutes=60
+        )
+
+        with self.assertRaises(PrescriptionValidationError) as caught:
+            await self.recalc(item)
+
+        assert caught.exception.fields == {"timing": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"}
+
     async def test_skips_time_taken_by_other_dose_same_day(self):
         """다른 회차가 같은 날·같은 시각 기록을 이미 갖고 있으면 만들지 않음(설아님 재현 순서)."""
         [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
