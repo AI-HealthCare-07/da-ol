@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import {
@@ -25,6 +25,7 @@ function headerText(p: PrescriptionSummary): string {
 
 
 export default function MedsPage() {
+  const { prescriptionId: guideId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 가이드가 열린 처방 (목록만 볼 때는 없음)
   const [tab, setTab] = useState<PrescriptionTab>("active");
   const [data, setData] = useState<PrescriptionListResponse | null>(null);
   const [error, setError] = useState("");
@@ -100,7 +101,7 @@ export default function MedsPage() {
       </div>
       )}
       {data?.items.map((p) => (
-        <section key={p.prescription_id} className="mb-4 rounded-2xl bg-white p-4 shadow-sm">
+        <section key={p.prescription_id} className={`mb-4 rounded-2xl bg-white p-4 shadow-sm ${guideId === String(p.prescription_id) ? "ring-2 ring-leaf" : ""}`}>
         {/* 처방 묶음 헤더: 누르면 펼쳐서 약마다 회차별 복용 시각을 보여 줌 (와이어프레임 C-1 처방 상세) */}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -112,7 +113,11 @@ export default function MedsPage() {
               {headerText(p)}
               <span aria-hidden className={`text-ink-sub transition-transform ${openId === p.prescription_id ? "rotate-180" : ""}`}>▾</span>
             </button>
-            <Link to={`/guides/${p.prescription_id}`} className="tap flex-none text-[15px] text-leaf underline">
+            <Link
+              to={`/meds/guides/${p.prescription_id}`}
+              aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
+              className="tap flex-none text-[15px] text-leaf underline"
+            >
               가이드 보기
             </Link>
           </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
 
@@ -23,6 +23,7 @@ function cardTitle(g: GuideListItem): string {
 }
 
 export default function GuideListPage() {
+  const { prescriptionId: openId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 열린 처방 (목록만 볼 때는 없음)
   const [data, setData] = useState<GuideListResponse | null>(null);
   const [error, setError] = useState("");
 
@@ -50,9 +51,14 @@ export default function GuideListPage() {
     <ul className="space-y-3 px-5 pt-2">
       {data.items.map((g) => {
         const badge = STATUS_BADGE[g.status];
+        const open = openId === String(g.prescription_id);
         return (
           <li key={g.prescription_id}>
-            <Link to={`/guides/${g.prescription_id}`} className="tap flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
+            <Link
+              to={`/guides/${g.prescription_id}`}
+              aria-current={open ? "page" : undefined}
+              className={`tap flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm ${open ? "ring-2 ring-leaf" : ""}`}
+            >
               <div>
                 <p className="font-bold">{cardTitle(g)}</p>
                 <p className="mt-0.5 text-[15px] text-ink-sub">약 {g.drug_count}개</p>
