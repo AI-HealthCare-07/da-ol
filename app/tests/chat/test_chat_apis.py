@@ -175,6 +175,7 @@ class TestChatApis(TestCase):
         assert [e for e, _ in parse_sse(response.text)] == ["meta", "emergency", "delta", "sources", "done"]
         answer, question = await self.rows()
         assert answer.message_type == ChatMessageType.EMERGENCY_PHYSICAL
+        assert answer.verify_status == ChatVerifyStatus.PASSED  # 119 안내 후 LLM 답변도 검사 (명세 7-6 비고)
         assert question.counts_toward_quota is False
 
     async def test_out_of_scope_skips_llm(self):
