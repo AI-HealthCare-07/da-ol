@@ -1,14 +1,17 @@
 """데모 계정으로 둘러보기(REQ-USER-014, 명세 4장 `POST /auth/demo`) 테스트. docker compose의 db가 켜져 있어야 합니다."""
 
+import io
 from datetime import date, datetime, time, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
 from starlette import status
 from tortoise.contrib.test import TestCase
 
+from app.apis.v1.user_routers import get_profile_file_store
 from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.core.llm.prompts import reset_prompt_cache
@@ -21,8 +24,11 @@ from app.jobs.demo_template import (
 from app.main import app
 from app.models.drugs import Drug
 from app.models.enums import (
+    AttemptType,
     ConsentType,
     DrugDataSource,
+    FeedbackRating,
+    FeedbackTarget,
     Gender,
     GuideStatus,
     GuideType,
@@ -32,8 +38,9 @@ from app.models.enums import (
     PrescriptionStatus,
     SignupType,
 )
+from app.models.feedbacks import Feedback
 from app.models.garden import DailyFlower
-from app.models.guides import Guide, PromptVersion
+from app.models.guides import Guide, GuideAttempt, PromptVersion
 from app.models.intake import IntakeLog
 from app.models.llm_logs import LlmCallLog
 from app.models.prescriptions import Prescription, PrescriptionItem
@@ -41,6 +48,7 @@ from app.models.users import HealthProfile, RefreshToken, User, UserCondition, U
 from app.services import demo_service
 from app.services.auth_service import AuthService, hash_refresh_token
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
+from app.services.file_store import LocalFileStore
 from app.services.lifestyle_guide import LIFESTYLE_PROMPT
 from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_service import end_date_of
@@ -986,3 +994,97 @@ class DemoDailyAiLimitTest(TestCase):
         [response] = await _post_manual_times(self.user, 1)
 
         assert response.status_code == status.HTTP_201_CREATED
+
+
+class DemoProfileImageBlockedTest(TestCase):
+    """데모 회원은 프로필 사진을 올릴 수 없음. 닉네임 수정은 그대로 (12/17 팀장 결정)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.store = LocalFileStore("uploads/test_demo_profiles")
+        app.dependency_overrides[get_profile_file_store] = lambda: self.store
+
+    async def asyncTearDown(self):
+        app.dependency_overrides.pop(get_profile_file_store, None)
+        await self.store.delete_prefix("profiles")
+        await super().asyncTearDown()
+
+    async def _patch_me(self, user: User, **kwargs):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+            return await client.patch("/api/v1/users/me", headers=_auth(user), **kwargs)
+
+    async def test_demo_user_cannot_upload_profile_image(self):
+        user = await _create_demo_user()
+
+        response = await self._patch_me(
+            user, data={"nickname": "바꾼이름"}, files={"profile_image": ("a.png", _png_bytes(), "image/png")}
+        )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.json() == DEMO_NOT_ALLOWED_BODY
+        saved = await User.get(id=user.id)
+        assert (saved.profile_image_url, saved.nickname) == (None, user.nickname)
+
+    async def test_demo_user_can_change_nickname(self):
+        user = await _create_demo_user()
+
+        response = await self._patch_me(user, data={"nickname": "바꾼이름"})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["nickname"] == "바꾼이름"
+
+
+def _png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), color=(120, 180, 220)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class DemoCleanupTest(TestCase):
+    """만든 지 24시간 지난 데모 회원 삭제(명세 4장 `POST /auth/demo` '24시간 정리')."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.template = await _create_template_with_completed_guides()
+        self.now = datetime.now(config.TIMEZONE)
+
+    async def _demo_created_hours_ago(self, hours: int) -> User:
+        user = await _demo_login(now=self.now)
+        await User.filter(id=user.id).update(created_at=self.now - timedelta(hours=hours))
+        return user
+
+    async def test_deletes_demo_user_and_all_their_data(self):
+        user = await self._demo_created_hours_ago(25)
+        guide = await Guide.filter(user=user).first()
+        await GuideAttempt.create(guide=guide, attempt_no=1, attempt_type=AttemptType.USER_RETRY)
+        await Feedback.create(user=user, target_type=FeedbackTarget.GUIDE, guide=guide, rating=FeedbackRating.HELPFUL)
+        await LlmCallLog.create(
+            user=user, purpose=LlmPurpose.GUIDE, model="m", input_tokens=1, output_tokens=1, latency_ms=1,
+            success=True, is_demo=True,
+        )  # fmt: skip
+        prescription_ids = list(await Prescription.filter(user=user).values_list("id", flat=True))
+        assert await RefreshToken.filter(user=user).exists()
+        assert await DailyFlower.filter(user=user).exists()
+
+        deleted = await demo_service.purge_expired_demo_users(self.now)
+
+        assert deleted == 1
+        assert not await User.filter(id=user.id).exists()
+        for model in (Prescription, IntakeLog, DailyFlower, Guide, Feedback, RefreshToken, UserConsent, HealthProfile):
+            assert not await model.filter(user_id=user.id).exists(), model.__name__
+        assert not await PrescriptionItem.filter(prescription_id__in=prescription_ids).exists()
+        assert not await GuideAttempt.filter(guide_id=guide.id).exists()
+        # 비용 기록은 남고 데모로 구분됨
+        log = await LlmCallLog.get()
+        assert (log.user_id, log.is_demo) == (None, True)
+
+    async def test_keeps_recent_demo_template_and_kakao_users(self):
+        recent = await self._demo_created_hours_ago(23)
+        await User.filter(id=self.template.id).update(created_at=self.now - timedelta(days=30))
+        kakao = await User.create(kakao_id="kakao-old", nickname="오래된회원", is_profile_completed=True)
+        await User.filter(id=kakao.id).update(created_at=self.now - timedelta(days=30))
+
+        deleted = await demo_service.purge_expired_demo_users(self.now)
+
+        assert deleted == 0
+        assert await User.filter(id__in=[recent.id, self.template.id, kakao.id]).count() == 3

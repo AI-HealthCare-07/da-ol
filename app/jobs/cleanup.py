@@ -5,6 +5,7 @@
 - 확정·만료됐는데 사진이 남은 문서(지우다 실패한 경우 등) → 남은 사진 삭제
 - 만료·무효화된 지 30일 지난 refresh_tokens 행 삭제 (#51, `delete_stale_refresh_tokens`)
 - 탈퇴한 지 30일 지난 회원 및 연관 개인정보·건강·처방·복약·챗봇 데이터 영구 삭제 (REQ-USER-011, `purge_withdrawn_users`)
+- 만든 지 24시간 지난 데모 회원 삭제, 원본 회원 제외 (REQ-USER-014, `purge_expired_demo_users`)
 
 uvicorn이 프로세스 3개라 API 안에서 돌리면 세 번 실행되므로, 같은 이미지로 이 작업만 도는 compose 서비스
 (`cleanup`)를 따로 둡니다(ARCHITECTURE D4). 한 번 실패해도 멈추지 않고 다음 주기에 다시 시도합니다.
@@ -29,6 +30,7 @@ from app.core.db.databases import TORTOISE_ORM
 from app.dependencies.scan import NotConnected
 from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
+from app.services.demo_service import purge_expired_demo_users
 from app.services.file_store import FileStore, get_file_store
 from app.services.instruction_parser import RuleInstructionParser
 from app.services.refresh_token_cleanup import delete_stale_refresh_tokens
@@ -62,6 +64,16 @@ async def run_once(deps: Deps) -> int:
     return len(candidates)
 
 
+async def _purge_demo_users(purge: Callable[[datetime], Awaitable[int]], now: datetime) -> None:
+    """24시간 지난 데모 회원 정리(REQ-USER-014). 실패해도 다른 정리는 계속 돌게 에러 종류만 남깁니다."""
+    try:
+        deleted = await purge(now)
+        if deleted:
+            logger.info("demo user purge done: deleted=%d", deleted)
+    except Exception as e:
+        logger.warning("demo user purge failed: error=%s", type(e).__name__)
+
+
 async def run_forever(
     deps: Deps,
     *,
@@ -70,8 +82,9 @@ async def run_forever(
     cycles: int | None = None,
     purge_tokens: Callable[[datetime], Awaitable[int]] = delete_stale_refresh_tokens,
     purge_users: Callable[[datetime], Awaitable[int]] = purge_withdrawn_users,
+    purge_demo_users: Callable[[datetime], Awaitable[int]] = purge_expired_demo_users,
 ) -> None:
-    """interval초마다 run_once, 토큰 정리(#51), 30일 경과 탈퇴 회원 정리(REQ-USER-011).
+    """interval초마다 run_once, 토큰 정리(#51), 30일 경과 탈퇴 회원 정리(REQ-USER-011), 24시간 지난 데모 회원 정리(REQ-USER-014).
     하나가 실패해도 다른 작업은 돌고, 에러 종류만 남기고 다음 주기에 다시 시도합니다(cycles는 테스트용)."""
     done = 0
     while cycles is None or done < cycles:
@@ -93,6 +106,7 @@ async def run_forever(
                 logger.info("withdrawn user purge done: deleted=%d", purged_users)
         except Exception as e:
             logger.warning("withdrawn user purge failed: error=%s", type(e).__name__)
+        await _purge_demo_users(purge_demo_users, deps.now())
         done += 1
         if cycles is None or done < cycles:
             await sleep(interval)

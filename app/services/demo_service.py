@@ -22,6 +22,7 @@ from app.models.enums import (
     IntakeStatus,
     PrescriptionSource,
     PrescriptionStatus,
+    SignupType,
 )
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
@@ -49,6 +50,29 @@ DEMO_HEALTH_PROFILE: dict[str, Any] = {
     "drinks_per_week": 2,
     "exercise_per_week": 2,
 }
+
+
+# 데모 회원은 만든 지 24시간이 지나면 정리 작업이 지웁니다(명세 4장 '24시간 정리', REQ-USER-014)
+DEMO_USER_TTL = timedelta(hours=24)
+
+
+async def purge_expired_demo_users(now: datetime) -> int:
+    """만든 지 24시간 지난 데모 회원을 지우고 지운 수를 돌려줍니다. 원본 회원은 지우지 않습니다.
+
+    처방·기록·꽃·가이드·가이드 시도·피드백·리프레시 토큰은 CASCADE로 같이 지워지고, `llm_call_logs`는 `user_id`만
+    비고 `is_demo`가 남습니다. 데모 회원은 사진을 올릴 수 없어 지울 파일이 없습니다. 한 명이 실패해도 나머지는 계속 지웁니다.
+    """
+    expired = await User.filter(signup_type=SignupType.DEMO, created_at__lte=now - DEMO_USER_TTL).exclude(
+        kakao_id=DEMO_TEMPLATE_KAKAO_ID
+    )
+    deleted = 0
+    for user in expired:
+        try:
+            await user.delete()
+            deleted += 1
+        except Exception as e:
+            logger.warning("demo user purge failed: user_id=%d error=%s", user.id, type(e).__name__)
+    return deleted
 
 
 # 같은 IP에서 하루(KST 0시 기준) 만들 수 있는 데모 회원 수(제안값, 명세 4장 'IP 한도')
