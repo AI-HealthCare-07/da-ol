@@ -252,12 +252,56 @@ export default function HomePage() {
   if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
   if (!home) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중…</p>;
 
+  const d = new Date(`${home.date}T00:00:00+09:00`);
+  const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
+  const dateLabel = (
+    <p className="text-ink-sub">
+      {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
+    </p>
+  );
+  // 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`)
+  const weekRow = (
+    <div className="mt-2 flex">
+      {home.week.map((w) => {
+        const wd = new Date(`${w.date}T00:00:00+09:00`);
+        const ratio = w.total_count ? w.done_count / w.total_count : 0;
+        // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
+        const future = today === null ? w.date > home.date : w.date > today;
+        return (
+          <button
+            key={w.date}
+            type="button"
+            onClick={() => selectDate(w.date)}
+            disabled={saving || future}
+            aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
+            aria-pressed={w.date === home.date}
+            // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
+            className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
+          >
+            {WEEKDAYS[wd.getDay()]}
+            <span
+              className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
+              style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+
   // 명세 5장: 빈 상태는 오늘을 볼 때 복용 중인 처방이 없으면. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
   // 지난 날짜는 처방이 끝났어도 약통을 보여 줌(화단에서 들어와 고칠 수 있게, REQ-MED-019)
   if (home.is_today && !home.has_active_prescription) {
     return (
       <div {...swipe}>
         <HomeGardenNav current="home" />
+        {/* 이번 주에 먹던 약이 끝났으면 요일 줄로 지난 날을 열어 고칠 수 있게 함. 이번 주 기록이 없으면(처음 가입 등) 숨김 */}
+        {home.week.some((w) => w.total_count > 0) && (
+          <section className="px-4">
+            {dateLabel}
+            {weekRow}
+          </section>
+        )}
         <div className="px-4 py-6 text-center">
           <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
           <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 py-2 text-lg font-bold text-white">
@@ -271,9 +315,7 @@ export default function HomePage() {
   const noSlots = slots.length === 0;
   const cur = current === DONE ? null : slots[current];
   const curDone = current !== DONE && slotDone[current];
-  const d = new Date(`${home.date}T00:00:00+09:00`);
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
-  const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
 
   return (
     <div className="pb-6" {...swipe}>
@@ -285,9 +327,7 @@ export default function HomePage() {
       )}
 
       <section className="px-4">
-        <p className="text-ink-sub">
-          {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
-        </p>
+        {dateLabel}
         <h2 className="mt-2 text-[28px] font-bold">
           {noSlots ? (
             <span>정해진 복용 시간이 없어요</span>
@@ -299,33 +339,7 @@ export default function HomePage() {
             </>
           )}
         </h2>
-        {/* 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`) */}
-        <div className="mt-2 flex">
-          {home.week.map((w) => {
-            const wd = new Date(`${w.date}T00:00:00+09:00`);
-            const ratio = w.total_count ? w.done_count / w.total_count : 0;
-            // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
-            const future = today === null ? w.date > home.date : w.date > today;
-            return (
-              <button
-                key={w.date}
-                type="button"
-                onClick={() => selectDate(w.date)}
-                disabled={saving || future}
-                aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
-                aria-pressed={w.date === home.date}
-                // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
-                className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
-              >
-                {WEEKDAYS[wd.getDay()]}
-                <span
-                  className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
-                  style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
-                />
-              </button>
-            );
-          })}
-        </div>
+        {weekRow}
       </section>
 
       {noSlots ? (
