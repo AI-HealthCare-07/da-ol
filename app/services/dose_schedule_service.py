@@ -22,6 +22,7 @@ from app.services.daily_routine import (
     RoutineDay,
     Routines,
     adjust_warning,
+    dose_datetime,
     is_weekend,
     routine_day,
 )
@@ -96,13 +97,13 @@ async def _adjust(
         )  # fmt: skip
 
     applies_to = _applies_to(routines, row.day_type)
-    applies_from = await _applies_from(conn, condition.id, applies_to, now_kst)  # 기록을 다시 만들기 전에 봄
+    applies_from = await _applies_from(conn, condition.id, applies_to, routines, now_kst)  # 기록을 다시 만들기 전에 봄
     await DoseSchedule.filter(id=row.id).using_db(conn).update(adjusted_time=adjusted, adjust_warning=warning)
 
     timed = await _timed_conditions(conn, item.id)  # 바꾼 값으로 다시 읽음
     use_times, skipped = _use_times(timed, routines)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
-    await judge_flower(conn, user_id, now_kst.date())
+    await judge_flower(conn, user_id, routine_day(routines, now_kst))  # 오늘 = 회원 일과 기준(4-10)
     await _sync_time_adjusted(conn, user_id, item, warning, adjusted, timed)
 
     return DoseScheduleAdjusted(
@@ -151,20 +152,19 @@ def _applies_to(routines: Routines, day_type: DayType) -> list[DayType]:
 
 
 async def _applies_from(
-    conn: BaseDBAsyncClient, condition_id: int, applies_to: list[DayType], now_kst: datetime
+    conn: BaseDBAsyncClient, condition_id: int, applies_to: list[DayType], routines: Routines, now_kst: datetime
 ) -> date:
     """새 시각이 적용되는 log_date. 오늘 그 회차 pending이 아직 안 지났으면 오늘, 아니면 내일(12/7 결정).
 
-    rebuild_future_logs()가 오늘 칸을 옮기는 기준(오늘·지금 이후 pending)과 같습니다. 이 행이 쓰이지 않는 날(주말 일과가
+    rebuild_future_logs()가 오늘 칸을 옮기는 기준(오늘·지금 이후 pending)과 같습니다. '오늘'과 '안 지남'은 회원 일과의
+    날짜 경계와 복용 일시로 봅니다(자정 넘은 01:00 칸은 그날 마지막 칸, 4-10). 이 행이 쓰이지 않는 날(주말 일과가
     있을 때 평일 행의 토·일 등)은 건너뜁니다.
     """
-    today = now_kst.date()
-    pending_today = await (
-        IntakeLog.filter(
-            dose_condition_id=condition_id, log_date=today,
-            scheduled_time__gte=now_kst.time(), status=IntakeStatus.PENDING,
-        ).using_db(conn).exists()
-    )  # fmt: skip
+    today = routine_day(routines, now_kst)
+    pending = await IntakeLog.filter(
+        dose_condition_id=condition_id, log_date=today, status=IntakeStatus.PENDING
+    ).using_db(conn)
+    pending_today = any(dose_datetime(routines, today, log.scheduled_time) >= now_kst for log in pending)
 
     def applies(day: date) -> bool:
         return (DayType.WEEKEND if is_weekend(day) else DayType.WEEKDAY) in applies_to

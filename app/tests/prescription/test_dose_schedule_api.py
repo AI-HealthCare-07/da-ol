@@ -18,6 +18,7 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
 from app.models.enums import DayType, IntakeStatus, QuestionReason
+from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule
 from app.models.users import DailyRoutine, User
@@ -41,6 +42,7 @@ THREE_MEALS = [
     {"dose_no": 2, "meal": "lunch", "timing": "after_meal", "offset_min": 30},
     {"dose_no": 3, "meal": "dinner", "timing": "after_meal", "offset_min": 30},
 ]
+BEDTIME = [{"dose_no": 1, "meal": None, "timing": "bedtime", "offset_min": None}]
 MEAL_UNKNOWN = [{"dose_no": 1, "meal": None, "timing": "after_meal", "offset_min": 30}]
 
 
@@ -241,6 +243,41 @@ class TestAdjustDoseSchedule(DoseScheduleTestBase):
             await self.adjust(breakfast.id, time(8, 45), now=datetime(2026, 11, 22, 10, 0, tzinfo=KST))
 
         assert ctx.exception.fields == {"adjusted_time": "복용이 끝난 약이에요"}
+
+
+class TestAfterMidnightBedtime(DoseScheduleTestBase):
+    """01:00에 자는 회원: 취침 전 회차(01:00)는 그날(log_date) 마지막 칸. 적용 날짜·꽃 판정을 일과 기준으로(#304 리뷰 1~3 반영)"""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(9, 0), breakfast_time=time(10, 0),
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(1, 0),
+        )  # fmt: skip
+        self.item_id = await self.create(BEDTIME)
+        self.bedtime = await self.row(self.item_id, 1)
+
+    async def test_before_midnight_applies_from_today(self):
+        # 11/20 23:00: 오늘(11/20) 01:00 칸은 실제로 11/21 01:00이라 아직 안 지남
+        result = await self.adjust(self.bedtime.id, time(1, 30), now=datetime(2026, 11, 20, 23, 0, tzinfo=KST))
+
+        assert result.applies_from == START
+        assert (START, time(1, 30), IntakeStatus.PENDING) in await self.logs(self.item_id, 1)
+
+    async def test_after_midnight_is_still_yesterday(self):
+        # 11/21 00:30은 일과로 아직 11/20. 11/20 칸(01:00)이 아직 안 지나 11/20부터 적용
+        result = await self.adjust(self.bedtime.id, time(1, 30), now=datetime(2026, 11, 21, 0, 30, tzinfo=KST))
+
+        assert result.applies_from == START
+        assert [(d, at) for d, at, _ in await self.logs(self.item_id, 1)][0] == (START, time(1, 30))
+
+    async def test_flower_of_routine_today_is_judged(self):
+        # 11/20 꽃이 피어 있어도 11/20 칸이 아직 pending이면 다시 판정해 지움(달력 날짜 11/21이 아니라)
+        await DailyFlower.create(user=self.user, log_date=START)
+
+        await self.adjust(self.bedtime.id, time(1, 30), now=datetime(2026, 11, 21, 0, 30, tzinfo=KST))
+
+        assert not await DailyFlower.filter(user_id=self.user.id, log_date=START).exists()
 
 
 class TestPatchDoseScheduleApi(DoseScheduleTestBase):
