@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { DoseConditionPicker } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
+import { useSwipe } from "@/shared/lib/useSwipe";
+import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -23,6 +25,8 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
+  const navigate = useNavigate();
+  const swipe = useSwipe({ onSwipeRight: () => navigate("/garden") }); // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2)
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? undefined;
@@ -250,11 +254,14 @@ export default function HomePage() {
   // 명세 5장: 빈 상태는 복용 중인 처방이 없을 때만. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
   if (!home.has_active_prescription) {
     return (
-      <div className="px-6 py-16 text-center">
-        <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
-        <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 py-3 text-lg font-bold text-white">
-          처방 등록하기
-        </Link>
+      <div {...swipe}>
+        <HomeGardenNav current="home" />
+        <div className="px-6 py-16 text-center">
+          <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 py-3 text-lg font-bold text-white">
+            처방 등록하기
+          </Link>
+        </div>
       </div>
     );
   }
@@ -267,7 +274,8 @@ export default function HomePage() {
   const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
 
   return (
-    <div className="pb-6">
+    <div className="pb-6" {...swipe}>
+      <HomeGardenNav current="home" />
       {home.generating_guides.length > 0 && (
         <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="mx-5 mb-2 block rounded-xl bg-white px-4 py-3 text-[15px] shadow-sm">
           약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요 ›
