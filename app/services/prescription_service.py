@@ -48,11 +48,25 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
-from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime, is_weekend, routine_day
+from app.services.daily_routine import (
+    DEFAULT_ROUTINE,
+    Routine,
+    RoutineDay,
+    Routines,
+    dose_datetime,
+    is_weekend,
+    routine_day,
+)
 from app.services.daily_routine_service import load_routines
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
-from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
+from app.services.prescription_query import (
+    MAX_TOTAL_DAYS,
+    dose_reason,
+    dose_schedule_status,
+    format_condition_label,
+    schedule_for,
+)
 from app.services.text_rules import has_sure_non_oral_word
 from app.services.visit_question_service import add_auto_question, resolve_questions_for_item
 
@@ -757,6 +771,33 @@ def _newly_skipped(
         (day_type, condition_id) in skipped and calculate_schedule([before], routine)[0].reason != "meal_skipped"
         for day_type, routine in _day_routines(routines)
     )
+
+
+def row_use_time(row: DoseSchedule | None) -> time | None:
+    """'쓰는 시각' = adjusted_time ?? calculated_time. 확인 필요 행·행 없음은 None(명세 4-10)."""
+    if row is None or row.status != ScheduleStatus.OK or row.calculated_time is None:
+        return None
+    return row.adjusted_time or row.calculated_time
+
+
+def routine_of_type(routines: Routines, day_type: DayType) -> Routine:
+    if day_type == DayType.WEEKEND and routines.weekend is not None:
+        return routines.weekend
+    return routines.weekday or DEFAULT_ROUTINE
+
+
+def schedule_use_times(
+    timed: list[DoseCondition], routines: Routines
+) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
+    """rebuild_future_logs() 입력: 일과 종류별 '쓰는 시각'과 끼니를 먹지 않는 회차(meal_skipped, 그 회차만 기록 없음)."""
+    day_types = [DayType.WEEKDAY] + ([DayType.WEEKEND] if routines.weekend is not None else [])
+    use_times: dict[DayType, dict[int, time | None]] = {}
+    skipped: set[tuple[DayType, int]] = set()
+    for day_type in day_types:
+        today = RoutineDay(day_type, routine_of_type(routines, day_type))
+        use_times[day_type] = {c.id: row_use_time(schedule_for(c, day_type)) for c in timed}
+        skipped |= {(day_type, c.id) for c in timed if dose_reason(c, today) == "meal_skipped"}
+    return use_times, frozenset(skipped)
 
 
 def condition_doses(timed: list[DoseCondition]) -> list[DoseIn]:
