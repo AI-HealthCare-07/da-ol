@@ -53,7 +53,7 @@ from app.services.prescription_query import (
     earliest_ongoing_start,
     format_condition_summary,
     item_end_date,
-    weekday_schedule,
+    schedule_for,
 )
 from app.services.rag_search import RagHit, search_chunks
 from app.services.text_rules import mask_text, normalize_drug_name
@@ -316,7 +316,7 @@ async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
 
 def _dose_time(condition: DoseCondition) -> str | None:
     """회차의 복용 시각(HH:MM). 시간표가 확정(ok)이 아니면 None."""
-    schedule = weekday_schedule(condition)
+    schedule = schedule_for(condition)
     if schedule is None or schedule.status != ScheduleStatus.OK or schedule.calculated_time is None:
         return None
     return schedule.calculated_time.strftime("%H:%M")

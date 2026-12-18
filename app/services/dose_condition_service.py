@@ -9,7 +9,7 @@ from datetime import datetime, time
 from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.transactions import in_transaction
 
-from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest
+from app.dtos.dose_condition import DoseConditionUpdated, DoseConditionUpdateRequest, DoseReason
 from app.dtos.prescription import DoseIn
 from app.models.enums import DoseConditionType, MealType, ParsedBy
 from app.models.prescriptions import DoseCondition
@@ -75,6 +75,12 @@ async def update_dose_condition(
         # 아침↔저녁 바꾸기는 한 회차를 빈 끼니로 먼저 옮긴 뒤 바꿈
         if slot.calculated_time is not None and slot.calculated_time in await _other_dose_times(conn, condition):
             raise DoseConditionValidationError({"timing": "같은 복용 조건이 두 번 있어요"})
+        before = DoseIn(
+            dose_no=condition.slot_no,
+            timing=_value(condition.condition_type),
+            meal=_value(condition.meal),
+            offset_min=condition.offset_minutes,
+        )  # 바꾸기 전 조건. 이 회차가 새로 meal_skipped가 됐을 때만 진료 질문을 더함(#304 설아 리뷰 6)
         condition.condition_type = DoseConditionType(timing) if timing else None
         condition.meal = MealType(meal) if meal else None
         condition.offset_minutes = offset_min
@@ -85,7 +91,7 @@ async def update_dose_condition(
         )
 
         item_id: int = condition.prescription_item_id  # type: ignore[attr-defined]
-        result = await recalculate_schedule(conn, item_id, now=now)
+        result = await recalculate_schedule(conn, item_id, now=now, changed=(condition.id, before))
 
     dose_time = result.dose_times.get(condition.id)
     return DoseConditionUpdated(
@@ -96,9 +102,10 @@ async def update_dose_condition(
         timing=timing,
         offset_min=offset_min,
         parsed_by=ParsedBy.USER.value,
-        needs_confirm=dose_time is None,
+        needs_confirm=slot.reason is not None,
         dose_time=dose_time,
         remaining_to_confirm=result.remaining_to_confirm,
+        reason=_reason(slot.reason, dose_time),
     )
 
 
@@ -115,6 +122,16 @@ async def _other_dose_times(conn: BaseDBAsyncClient, condition: DoseCondition) -
         if c.condition_type != DoseConditionType.AS_NEEDED
     ]
     return {s.calculated_time for s in calculate_schedule(doses) if s.calculated_time is not None}
+
+
+def _reason(condition_reason: str | None, dose_time: str | None) -> DoseReason | None:
+    """응답 reason(설아 디코 답 [5]). 조건을 다 골랐는데 시각이 없으면 회원 일과(평일)에서 그 끼니를 안 먹는 것(meal_skipped).
+
+    needs_confirm은 조건을 다 골랐는지만 봄: meal_skipped는 false(확인 화면에서 더 고를 게 없음).
+    """
+    if condition_reason in ("meal_unknown", "timing_unknown"):
+        return condition_reason  # type: ignore[return-value]
+    return "meal_skipped" if dose_time is None else None
 
 
 def _value(enum_value: DoseConditionType | MealType | None) -> str | None:

@@ -12,12 +12,18 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, IntakeStatus, ScheduleStatus
+from app.models.enums import DayType, DrugDataSource, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseSchedule, PrescriptionItem
-from app.models.users import User
-from app.services.intake_service import IntakeDateOutOfRangeError, get_daily_intakes, get_day_summary
+from app.models.users import DailyRoutine, User
+from app.services.intake_service import (
+    IntakeDateOutOfRangeError,
+    IntakeFutureDateError,
+    get_daily_intakes,
+    get_day_summary,
+    update_intake,
+)
 from app.services.prescription_query import get_confirmed_prescription
 from app.services.prescription_service import create_prescription
 
@@ -99,7 +105,7 @@ class DailyIntakesTest(TestCase):
                 source="ocr", background_tasks=BackgroundTasks(), now=now,
             )  # fmt: skip
 
-    async def get(self, log_date: date, *, now: datetime = NOW, user: User | None = None):
+    async def get(self, log_date: date | None, *, now: datetime = NOW, user: User | None = None):
         async with in_transaction() as conn:
             return await get_daily_intakes(conn, (user or self.user).id, log_date, now=now)
 
@@ -191,6 +197,17 @@ class DailyIntakesTest(TestCase):
         # UTC로는 11/19 23:30이지만 KST로는 11/20 08:30 → 오늘은 11/20, 11/20 조회가 범위 안
         result = await self.get(TODAY, now=datetime.fromisoformat("2026-11-19T23:30:00+00:00"))
         assert result.log_date == TODAY and result.is_editable is True
+
+    async def test_uses_default_routine_until_routine_is_saved(self):
+        """명세 4-10 '기존 API에 더하는 칸': 일과 행이 없으면 true, 저장하면 false(홈도 같은 값)."""
+        assert (await self.get(TODAY)).uses_default_routine is True
+
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        assert (await self.get(TODAY)).uses_default_routine is False
 
     # ---- day_summary · flower ----------------------------------------------------------
     async def test_day_summary_counts_taken_without_as_needed(self):
@@ -339,3 +356,82 @@ class DailyIntakesTest(TestCase):
         [item] = (await self.get(TODAY)).schedule_check_items
 
         assert "conditions" in item.model_dump(mode="json")
+
+    async def test_meal_skipped_by_today_routine(self):
+        """평일엔 점심을 안 먹고 주말엔 먹는 회원: 평일 홈은 meal_skipped 회차를 보여 주고, 주말 홈은 확인할 게 없음(4-10)."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=None, dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKEND, wake_time=time(8, 0), breakfast_time=time(9, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        created = await self.create([drug_line("점심없음정")])
+
+        weekday = await self.get(TODAY)  # 11/20 금요일
+        saturday = TODAY + timedelta(days=1)
+        weekend = await self.get(saturday, now=datetime(2026, 11, 21, 10, 0, tzinfo=KST))
+        friday_doses = (await get_confirmed_prescription(created.prescription_id, now=NOW))["drugs"][0]["doses"]
+        saturday_now = datetime(2026, 11, 21, 10, 0, tzinfo=KST)
+        saturday_doses = (await get_confirmed_prescription(created.prescription_id, now=saturday_now))["drugs"][0][
+            "doses"
+        ]
+
+        [item] = weekday.schedule_check_items
+        assert item.reason == "meal_skipped" and item.conditions is not None
+        assert [(c.dose_no, c.reason, c.timing, c.offset_min) for c in item.conditions] == [
+            (2, "meal_skipped", "after_meal", 30)
+        ]
+        assert weekday.slots  # 아침·저녁 회차 기록은 있음
+        assert weekend.schedule_check_items == []
+        # 가이드용 확정 처방 조회도 오늘 일과 기준: 주말엔 weekend 행 시각(12/16 회의 안건 2-4)
+        assert [d["reason"] for d in friday_doses] == [None, "meal_skipped", None]
+        assert [d["dose_time"] for d in saturday_doses] == ["09:30", "13:00", "19:00"]
+        assert [d["reason"] for d in saturday_doses] == [None, None, None]
+
+    # ---- 하루 경계 (명세 4-10: 기본 일과 03:00) ---------------------------------------
+    async def test_before_boundary_yesterday_is_still_today(self):
+        # 11/21 02:00은 아직 11/20 하루. 11/20 pending은 missed가 되지 않고, 날짜를 안 주면 11/20
+        await self.create([drug_line("다올정")])
+        night = datetime(2026, 11, 21, 2, 0, tzinfo=KST)
+
+        result = await self.get(None, now=night)
+
+        assert result.log_date == TODAY
+        assert [s.items[0].status for s in result.slots] == ["pending", "pending", "pending"]
+        with self.assertRaises(IntakeDateOutOfRangeError):  # 11/21은 아직 내일
+            await self.get(TODAY + timedelta(days=1), now=night)
+
+    async def test_at_boundary_yesterday_pending_becomes_missed(self):
+        await self.create([drug_line("다올정")])
+
+        result = await self.get(TODAY, now=datetime(2026, 11, 21, 3, 0, tzinfo=KST))
+
+        assert [s.items[0].status for s in result.slots] == ["missed", "missed", "missed"]
+
+    async def test_after_midnight_slot_is_listed_last(self):
+        # 같은 하루의 00:10 회차는 시계로는 가장 이르지만 그날 마지막 칸
+        await self.create([drug_line("다올정"), bedtime_line("새싹캡슐")])
+        await IntakeLog.filter(user_id=self.user.id, scheduled_time=time(23, 0)).update(scheduled_time=time(0, 10))
+
+        result = await self.get(TODAY)
+
+        assert [s.scheduled_time for s in result.slots] == ["08:30", "13:00", "19:00", "00:10"]
+
+    async def test_update_before_boundary_treats_yesterday_as_today(self):
+        await self.create([drug_line("다올정")])
+        night = datetime(2026, 11, 21, 2, 0, tzinfo=KST)
+        log = await IntakeLog.get(user_id=self.user.id, log_date=TODAY, scheduled_time=time(19, 0))
+        tomorrow = await IntakeLog.get(
+            user_id=self.user.id, log_date=TODAY + timedelta(days=1), scheduled_time=time(8, 30)
+        )
+
+        async with in_transaction() as conn:
+            await update_intake(conn, self.user.id, log.id, "taken", now=night)
+            cancelled = await update_intake(conn, self.user.id, log.id, "pending", now=night)
+
+        assert cancelled.status == "pending"  # 아직 그날이라 missed가 아니라 pending으로 돌아감
+        with self.assertRaises(IntakeFutureDateError):
+            async with in_transaction() as conn:
+                await update_intake(conn, self.user.id, tomorrow.id, "taken", now=night)

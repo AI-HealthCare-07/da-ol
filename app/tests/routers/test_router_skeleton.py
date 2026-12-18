@@ -41,6 +41,10 @@ SPEC_ROUTES = {
 
 # 2차 API (명세 7-A 등)
 PHASE2_ROUTES = {
+    ("GET", "/users/me/daily-routines"),
+    ("PUT", "/users/me/daily-routines"),
+    ("POST", "/users/me/daily-routines/preview"),
+    ("PATCH", "/dose-schedules/{schedule_id}"),
     ("POST", "/auth/demo"),  # 데모 계정으로 둘러보기 (REQ-USER-014)
     ("GET", "/gardens/me"),
     ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
@@ -95,6 +99,7 @@ async def test_routes_require_login(method: str, path: str) -> None:
         guide_id=1,
         message_id=1,
         question_id=1,
+        schedule_id=1,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)

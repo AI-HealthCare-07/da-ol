@@ -4,19 +4,22 @@
 날짜에 따라 바뀌는 값(remaining_days·is_active)은 서비스 함수에 today를 넘겨 고정합니다.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
+from fastapi import BackgroundTasks
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 from tortoise.contrib.test import TestCase
+from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.main import app
-from app.models.enums import GuideStatus, GuideType
+from app.models.enums import DayType, GuideStatus, GuideType
 from app.models.guides import Guide
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.prescription_query import drug_reason, get_prescription_detail, remaining_days
+from app.services.prescription_service import create_prescription
 from app.tests.prescription.test_confirmed_prescription import create_seed_prescription
 
 URL = "/api/v1/prescriptions"
@@ -36,6 +39,8 @@ def test_drug_reason():
     assert drug_reason(["meal_unknown", None]) == "meal_unknown"
     assert drug_reason(["meal_unknown", "timing_unknown"]) == "timing_unknown"  # timing이 먼저
     assert drug_reason([]) is None  # 필요시 약
+    assert drug_reason(["meal_skipped", None]) == "meal_skipped"
+    assert drug_reason(["meal_skipped", "meal_unknown"]) == "meal_unknown"  # 고르면 풀리는 사유가 먼저
 
 
 # ---- API ----
@@ -97,6 +102,51 @@ class TestPrescriptionDetail(TestCase):
         assert (during.is_active, during.items[0].remaining_days) == (True, 18)  # 12/19 - 12/2 + 1
         assert (before.is_active, before.items[0].remaining_days) == (True, 30)
         assert (ended.is_active, ended.items[0].remaining_days) == (False, 0)
+
+    async def test_uses_default_routine_false_after_saving_routine(self):
+        """명세 4-10: 일과를 저장한 회원이면 false."""
+        rx = await create_seed_prescription(self.user, 1)
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        assert (await self.get(rx.id)).json()["uses_default_routine"] is False
+
+    async def test_meal_skipped_follows_today_routine(self):
+        """평일엔 아침을 안 먹고 주말엔 먹는 회원: 평일 상세는 meal_skipped, 주말 상세는 weekend 행 시각(4-10)."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=None,
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKEND, wake_time=time(8, 0), breakfast_time=time(9, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        line = {
+            "drug_id": None, "drug_name": "아침약", "times_per_day": 1, "total_days": 10,
+            "dose_per_time": {"text": "1정", "min": 1, "max": 1, "unit": "정", "parsed": True},
+            "dosage": {
+                "parsed_by": "rule", "as_needed": False,
+                "doses": [{"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30}],
+                "cycle": {"type": "daily", "start_date": "2026-11-20"},
+            },
+        }  # fmt: skip
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn, self.user.id, {"drugs": [line]}, source="ocr", background_tasks=BackgroundTasks(),
+                now=datetime(2026, 11, 20, 6, 0, tzinfo=config.TIMEZONE),
+            )  # fmt: skip
+
+        friday = await get_prescription_detail(created.prescription_id, user_id=self.user.id, today=date(2026, 11, 20))
+        saturday = await get_prescription_detail(
+            created.prescription_id, user_id=self.user.id, today=date(2026, 11, 21)
+        )
+
+        assert friday.items[0].reason == "meal_skipped"
+        assert (friday.items[0].doses[0].reason, friday.items[0].doses[0].dose_time) == ("meal_skipped", None)
+        assert saturday.items[0].reason is None
+        assert (saturday.items[0].doses[0].reason, saturday.items[0].doses[0].dose_time) == (None, "09:30")
 
     async def test_case03_needs_check(self):
         """Case 03: 끼니가 안 적힌 약은 약 reason·회차 문구 모두 확인 필요."""

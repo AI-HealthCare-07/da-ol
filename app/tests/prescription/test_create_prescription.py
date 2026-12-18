@@ -12,19 +12,23 @@ from app.core.exceptions import AppError, ErrorCode
 from app.models.documents import MedicalDocument
 from app.models.drugs import Drug
 from app.models.enums import (
+    DayType,
     DocumentStatus,
     DocumentType,
     DoseConditionType,
     DrugDataSource,
     GuideStatus,
     GuideType,
+    QuestionReason,
     ScheduleStatus,
     TimeBasis,
 )
+from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
-from app.models.users import User
+from app.models.users import DailyRoutine, User
+from app.models.visit_questions import VisitQuestion
 from app.services.prescription_service import PrescriptionValidationError, create_prescription
 
 KST = config.TIMEZONE
@@ -223,6 +227,96 @@ class CreatePrescriptionTest(TestCase):
         assert {s.status for s in schedules} == {ScheduleStatus.NEEDS_CHECK}
         assert all(s.calculated_time is None for s in schedules)
 
+    # ---- 회원 일과로 계산 (명세 4-10, 4장 create_prescription) ----
+    async def routine(
+        self, day_type: DayType, *, wake_time: time = time(6, 0), breakfast_time: time | None = time(7, 0)
+    ) -> None:
+        """점심 12:00 · 저녁 18:00 · 취침 23:00 고정, 기상·아침만 바꿈."""
+        await DailyRoutine.create(
+            user=self.user, day_type=day_type, wake_time=wake_time, breakfast_time=breakfast_time,
+            lunch_time=time(12, 0), dinner_time=time(18, 0), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+    async def logs_of(self, result) -> list[tuple[int, time]]:  # type: ignore[no-untyped-def]
+        item_id = result.items[0].prescription_item_id
+        logs = await IntakeLog.filter(prescription_item_id=item_id).order_by("log_date", "scheduled_time")
+        return [(log.log_date.day, log.scheduled_time) for log in logs]
+
+    async def test_member_weekday_routine_is_used(self):
+        await self.routine(DayType.WEEKDAY)  # 아침 07:00 · 점심 12:00 · 저녁 18:00
+
+        result = await self.create([drug_line()], now=datetime(2026, 11, 20, 6, 0, tzinfo=KST))
+
+        assert [s.dose_time for s in result.items[0].schedules] == ["07:30", "12:30", "18:30"]
+        assert (await self.logs_of(result))[:3] == [(20, time(7, 30)), (20, time(12, 30)), (20, time(18, 30))]
+
+    async def test_weekend_routine_adds_weekend_rows_and_logs(self):
+        await self.routine(DayType.WEEKDAY)
+        await self.routine(DayType.WEEKEND, wake_time=time(9, 0), breakfast_time=time(10, 0))
+
+        result = await self.create([drug_line()])  # 11/20(금) 18:00 ~ 11/22(일)
+
+        item_id = result.items[0].prescription_item_id
+        weekend = await DoseSchedule.filter(
+            dose_condition__prescription_item_id=item_id, day_type=DayType.WEEKEND
+        ).order_by("calculated_time")
+        assert [s.calculated_time for s in weekend] == [time(10, 30), time(12, 30), time(18, 30)]
+        logs = await self.logs_of(result)
+        assert logs[0] == (20, time(18, 30))  # 금요일은 평일 일과
+        assert (21, time(10, 30)) in logs and (21, time(7, 30)) not in logs  # 토요일은 주말 일과
+
+    async def test_skipped_meal_dose_only_has_no_logs_and_is_not_to_confirm(self):
+        """설아 디코 답 [2]: meal_skipped는 conditions_to_confirm에 넣지 않음(홈 schedule_check_items에만)."""
+        await self.routine(DayType.WEEKDAY, breakfast_time=None)
+
+        result = await self.create([drug_line()])
+
+        item = result.items[0]
+        assert result.conditions_to_confirm == []
+        assert item.schedule_status == "needs_check"
+        assert [s.dose_time for s in item.schedules] == [None, "12:30", "18:30"]
+        logs = await self.logs_of(result)
+        assert logs and all(at != time(7, 30) for _, at in logs) and (21, time(12, 30)) in logs
+        conditions = await DoseCondition.filter(prescription_item_id=item.prescription_item_id)
+        assert all(c.time_basis == TimeBasis.PRESCRIPTION for c in conditions)  # 조건은 처방대로, 일과 때문
+        assert await VisitQuestion.filter(
+            user_id=self.user.id, reason=QuestionReason.ROUTINE_CONFLICT,
+            prescription_item_id=item.prescription_item_id, resolved_at__isnull=True,
+        ).exists()  # fmt: skip
+
+    async def test_meal_unknown_with_skipped_meal_keeps_first_phase_rule(self):
+        await self.routine(DayType.WEEKDAY, breakfast_time=None)
+        line = ocr_line(times_per_day=2)
+        line["dosage"]["doses"] = [
+            {"dose_no": 1, "meal": None, "timing": "after_meal", "offset_min": 30},  # 끼니 모름
+            {"dose_no": 2, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},  # 아침 안 먹음
+        ]
+
+        result = await self.create([line], source="ocr")
+
+        assert [(c.dose_no, c.reason) for c in result.conditions_to_confirm] == [(1, "meal_unknown")]
+        assert result.intake_count == 0
+
+    async def test_same_time_by_member_routine_is_422_and_nothing_saved(self):
+        """12/17 민정 결정: 회원 일과로 같은 약 두 회차가 같은 시각이면 등록을 막음(intake_logs unique, PUT과 같은 생각)."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(10, 0), breakfast_time=time(11, 0),
+            lunch_time=time(12, 0), dinner_time=time(18, 0), sleep_time=time(23, 0),
+        )  # fmt: skip
+        line = drug_line(times_per_day=2)
+        line["dosage"]["doses"] = [
+            {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},  # 11:30
+            {"dose_no": 2, "meal": "lunch", "timing": "before_meal", "offset_min": 30},  # 11:30
+        ]
+
+        with self.assertRaises(PrescriptionValidationError) as caught:
+            await self.create([drug_line(), line])
+
+        assert caught.exception.fields == {
+            "drugs[1].dosage.doses[1].meal": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"
+        }
+        assert not await Prescription.filter(user_id=self.user.id).exists()
+
     async def test_ocr_ended_prescription_is_saved_without_logs(self):
         line = ocr_line(total_days=1)
         line["dosage"]["cycle"]["start_date"] = "2026-11-01"
@@ -316,3 +410,55 @@ class CreatePrescriptionTest(TestCase):
             await self.create([line])
         assert e.exception.code == ErrorCode.PRESCRIPTION_ALREADY_ENDED
         await self.assert_nothing_saved()
+
+
+BEDTIME_ONLY = [{"dose_no": 1, "meal": None, "timing": "bedtime", "offset_min": None}]
+
+
+class CreatePrescriptionRoutineDayTest(TestCase):
+    """create_prescription()의 '오늘'은 회원 일과의 날짜 경계 기준(routine_today(), #304 설아 리뷰 3)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="kakao-rx-day", nickname="경계테스터")
+
+    async def sleep_at(self, sleep: time) -> None:
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=sleep,
+        )  # fmt: skip
+
+    async def create(self, line: dict[str, Any], *, now: datetime):
+        async with in_transaction() as conn:
+            return await create_prescription(
+                conn, self.user.id, {"drugs": [line]}, source="manual", background_tasks=BackgroundTasks(), now=now
+            )
+
+    def bedtime_line(self, start: str, total_days: int = 3) -> dict[str, Any]:
+        line = drug_line(times_per_day=1, total_days=total_days)
+        line["dosage"]["doses"] = BEDTIME_ONLY
+        line["dosage"]["cycle"]["start_date"] = start
+        return line
+
+    async def test_before_boundary_yesterday_drug_is_not_ended(self):
+        """기본 일과 03:00 경계 전(11/21 01:00)이면 아직 11/20이라, 11/20에 끝나는 약도 등록됨."""
+        await self.create(self.bedtime_line("2026-11-20", total_days=1), now=datetime(2026, 11, 21, 1, 0, tzinfo=KST))
+
+        assert await Prescription.filter(user=self.user).count() == 1
+
+    async def test_first_intake_at_uses_dose_datetime(self):
+        """취침 00:30 회원이 11/20 20:00에 등록하면 첫 복용은 11/21 00:30(11/20의 하루)."""
+        await self.sleep_at(time(0, 30))
+
+        result = await self.create(self.bedtime_line("2026-11-20"), now=datetime(2026, 11, 20, 20, 0, tzinfo=KST))
+
+        assert result.first_intake_at == datetime(2026, 11, 21, 0, 30, tzinfo=KST)
+
+    async def test_flower_of_routine_today_is_judged(self):
+        """11/21 01:00(아직 11/20의 하루)에 11/20 칸이 새로 생기면 11/20 꽃을 다시 판정해 지움."""
+        await self.sleep_at(time(1, 30))  # 취침 01:30 → 11/20 칸은 11/21 01:30
+        await DailyFlower.create(user=self.user, log_date=date(2026, 11, 20))
+
+        await self.create(self.bedtime_line("2026-11-20"), now=datetime(2026, 11, 21, 1, 0, tzinfo=KST))
+
+        assert not await DailyFlower.filter(user=self.user, log_date=date(2026, 11, 20)).exists()
