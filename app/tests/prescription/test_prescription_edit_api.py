@@ -21,10 +21,11 @@ from app.dtos.prescription import PrescriptionUpdateRequest
 from app.main import app
 from app.models.enums import DayType, IntakeStatus
 from app.models.garden import DailyFlower
+from app.models.guides import Guide
 from app.models.intake import IntakeLog
-from app.models.prescriptions import Prescription, PrescriptionItem
+from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import DailyRoutine, User
-from app.services.prescription_edit_service import update_prescription
+from app.services.prescription_edit_service import delete_prescription, update_prescription
 from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
 from app.services.prescription_service import PrescriptionValidationError, create_prescription
 
@@ -451,3 +452,59 @@ class TestPatchPrescriptionApi(PrescriptionEditTestBase):
         assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
         assert response.json()["code"] == "VALIDATION_ERROR"
         assert response.json()["fields"] == {"prescribed_date": "날짜 형식이 맞지 않아요"}
+
+
+class TestDeletePrescription(PrescriptionEditTestBase):
+    async def delete(self, prescription_id: int, *, user: User | None = None, now: datetime = MORNING) -> None:
+        await delete_prescription((user or self.user).id, prescription_id, now=now)
+
+    async def test_deletes_prescription_and_everything_under_it(self):
+        """처방을 지우면 약·조건·시간표·복용 기록(지난 것 포함)·가이드가 함께 지워짐(4-11 처리 순서 3, CASCADE)."""
+        rx_id = await self.create()
+        item_ids = [i.id for i in await PrescriptionItem.filter(prescription_id=rx_id)]
+        await IntakeLog.filter(prescription_item_id__in=item_ids, log_date=START).update(status=IntakeStatus.TAKEN)
+        assert await Guide.filter(prescription_id=rx_id).exists()  # 등록 때 만든 가이드
+
+        await self.delete(rx_id)
+
+        assert not await Prescription.filter(id=rx_id).exists()
+        assert not await PrescriptionItem.filter(id__in=item_ids).exists()
+        assert not await DoseCondition.filter(prescription_item_id__in=item_ids).exists()
+        assert not await DoseSchedule.filter(dose_condition__prescription_item_id__in=item_ids).exists()
+        assert not await IntakeLog.filter(prescription_item_id__in=item_ids).exists()
+        assert not await Guide.filter(prescription_id=rx_id).exists()
+
+    async def test_continued_item_keeps_and_link_is_cleared(self):
+        """다른 처방에서 이어서 먹는 약은 남고 continued_from_item_id만 비워짐(4-11 처리 순서 4)."""
+        old_rx = await self.create()
+        new_rx = await self.create()
+        old_item = await PrescriptionItem.get(prescription_id=old_rx)
+        await PrescriptionItem.filter(prescription_id=new_rx).update(continued_from_item_id=old_item.id)
+
+        await self.delete(old_rx)
+
+        new_item = await PrescriptionItem.get(prescription_id=new_rx)
+        assert new_item.continued_from_item_id is None  # type: ignore[attr-defined]
+
+    async def test_missing_or_other_members_prescription_is_404(self):
+        others = await self.create(user=self.other)
+
+        with self.assertRaises(PrescriptionNotFoundError):
+            await self.delete(999999)
+        with self.assertRaises(PrescriptionNotFoundError):
+            await self.delete(others)
+        assert await Prescription.filter(id=others).exists()  # 다른 회원 처방은 그대로
+
+
+class TestDeletePrescriptionApi(PrescriptionEditTestBase):
+    async def test_204_then_404(self):
+        rx_id = await self.create()
+        headers = {"Authorization": f"Bearer {AccessToken.for_user(self.user)}"}
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            deleted = await client.delete(f"{URL}/{rx_id}", headers=headers)
+            again = await client.delete(f"{URL}/{rx_id}", headers=headers)
+
+        assert deleted.status_code == status.HTTP_204_NO_CONTENT
+        assert deleted.content == b""
+        assert again.status_code == status.HTTP_404_NOT_FOUND
+        assert again.json()["code"] == "NOT_FOUND"

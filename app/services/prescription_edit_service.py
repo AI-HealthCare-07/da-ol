@@ -199,3 +199,18 @@ async def _change_total_days(
         use_times, skipped = schedule_use_times(timed, routines)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
     await judge_flower(conn, user_id, today)  # 오늘 기록이 생기거나 지워졌을 수 있음. 지난 날 꽃은 그대로(4-11)
+
+
+async def delete_prescription(user_id: int, prescription_id: int, *, now: datetime | None = None) -> None:
+    """처방을 지웁니다. 약·조건·시간표·복용 기록·가이드는 DB가 함께 지움(CASCADE, 4-11 처리 순서 3).
+
+    이어서 먹는 약의 `continued_from_item_id`는 DB가 비움(SET NULL). 없는 처방·다른 회원 처방은 PrescriptionNotFoundError.
+    """
+    async with in_transaction() as conn:
+        await User.filter(id=user_id).using_db(conn).select_for_update().get()
+        prescription = (
+            await Prescription.filter(id=prescription_id, user_id=user_id).using_db(conn).select_for_update().first()
+        )
+        if prescription is None:
+            raise PrescriptionNotFoundError(prescription_id)
+        await prescription.delete(using_db=conn)

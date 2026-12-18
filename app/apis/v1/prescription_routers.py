@@ -20,7 +20,7 @@ from app.dtos.prescription import (
     PrescriptionUpdateRequest,
 )
 from app.models.users import User
-from app.services.prescription_edit_service import update_prescription
+from app.services.prescription_edit_service import delete_prescription, update_prescription
 from app.services.prescription_query import (
     PrescriptionItemNotFoundError,
     PrescriptionNotFoundError,
@@ -114,6 +114,15 @@ async def patch_prescription(
             extra={"fields": e.fields},
         ) from None
     return await get_prescription_detail(prescription_id, user_id=user.id)  # 커밋 뒤 GET 상세와 같은 형식
+
+
+@prescription_router.delete("/prescriptions/{prescription_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_prescription(prescription_id: int, user: Annotated[User, Depends(get_request_user)]) -> None:
+    """처방 삭제: 약·조건·시간표·복용 기록·가이드도 함께 (MED-004, 명세 4-11). 구현: 민정"""
+    try:
+        await delete_prescription(user.id, prescription_id)
+    except PrescriptionNotFoundError:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "처방을 찾을 수 없어요") from None
 
 
 @prescription_router.get(
