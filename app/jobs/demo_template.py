@@ -144,11 +144,10 @@ async def create_demo_template(
         raise DemoTemplateError(f"공공데이터(drugs)에서 찾지 못한 약: {', '.join(missing)}")
     drug_ids = {name: drug.id for name, drug in found.items() if drug is not None}
 
-    if reset:
-        await User.filter(kakao_id=DEMO_TEMPLATE_KAKAO_ID).delete()
-
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     async with in_transaction() as conn:
+        if reset:  # 같은 트랜잭션에서 지워서, 만들다 실패하면 기존 원본 회원이 그대로 남음
+            await User.filter(kakao_id=DEMO_TEMPLATE_KAKAO_ID).using_db(conn).delete()
         user = await User.create(
             kakao_id=DEMO_TEMPLATE_KAKAO_ID,
             nickname=DEMO_TEMPLATE_NICKNAME,

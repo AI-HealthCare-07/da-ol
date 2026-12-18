@@ -297,6 +297,29 @@ class DemoTemplateResetTest(TestCase):
         self.assertTrue(await User.exists(id=other.id))
         self.assertEqual(await Drug.all().count(), len(DEMO_TEMPLATE_DRUG_NAMES))
 
+    async def test_reset_works_when_todays_demo_ai_limit_is_reached(self):
+        await _create_template_drugs()
+        old = await create_demo_template(background_tasks=BackgroundTasks())
+        await _fill_demo_llm_calls(300)
+
+        new = await create_demo_template(background_tasks=BackgroundTasks(), reset=True)
+
+        self.assertFalse(await User.exists(id=old.id))
+        self.assertEqual(await Prescription.filter(user_id=new.id).count(), 2)
+
+    async def test_reset_keeps_the_old_template_when_creating_fails(self):
+        await _create_template_drugs()
+        old = await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW)
+
+        with (
+            patch("app.jobs.demo_template.create_prescription", new=AsyncMock(side_effect=RuntimeError("failed"))),
+            self.assertRaises(RuntimeError),
+        ):
+            await create_demo_template(background_tasks=BackgroundTasks(), now=TEMPLATE_NOW, reset=True)
+
+        self.assertTrue(await User.exists(id=old.id))
+        self.assertEqual(await Prescription.filter(user_id=old.id).count(), 2)
+
 
 class DemoLoginApiTest(TestCase):
     async def asyncSetUp(self):
@@ -743,6 +766,18 @@ class DemoIpLimitTest(TestCase):
             await _post_demo_with({"X-Real-IP": "203.0.113.7"})
 
         response = await _post_demo_with({"X-Real-IP": "203.0.113.8"})
+
+        assert response.status_code == status.HTTP_200_OK
+
+    async def test_unavailable_demo_does_not_use_up_the_limit(self):
+        # 원본 가이드가 준비되지 않아 503인 동안 여러 번 눌러도, 준비되면 하루 한도를 그대로 쓸 수 있음
+        await Guide.all().update(status=GuideStatus.GENERATING)
+        for _ in range(demo_service.DEMO_LOGINS_PER_IP_PER_DAY):
+            unavailable = await _post_demo_with({"X-Real-IP": "203.0.113.7"})
+            assert unavailable.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        await Guide.all().update(status=GuideStatus.COMPLETED)
+
+        response = await _post_demo_with({"X-Real-IP": "203.0.113.7"})
 
         assert response.status_code == status.HTTP_200_OK
 

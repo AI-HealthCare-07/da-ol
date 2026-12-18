@@ -95,3 +95,16 @@ class EmbeddingDemoLogTest(TestCase):
         await self._embed(kakao.id)
         await self._embed(None)
         assert [log.is_demo for log in await LlmCallLog.all()] == [False, False]
+
+    async def test_log_is_kept_when_user_is_deleted_during_call(self):
+        # 24시간 정리가 호출 도중 회원을 지워도 데모 비용으로 남아야 함(LlmClient와 같음)
+        demo = await User.create(kakao_id="demo:embed-gone", nickname="체험삭제", signup_type=SignupType.DEMO)
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            await User.filter(id=demo.id).delete()
+            return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.0] * EMBEDDING_DIM}]})
+
+        await embed_texts(["질문"], transport=httpx.MockTransport(handler), log_call=True, user_id=demo.id)
+
+        log = await LlmCallLog.get()
+        assert (log.user_id, log.purpose, log.is_demo) == (None, LlmPurpose.EMBED, True)

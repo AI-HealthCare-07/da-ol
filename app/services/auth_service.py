@@ -25,7 +25,7 @@ from app.services.demo_service import (
     DEMO_HEALTH_PROFILE,
     DEMO_PROFILE,
     copy_demo_prescriptions,
-    is_demo_template_ready,
+    ensure_demo_template_ready,
 )
 from app.services.jwt import JwtService
 from app.services.kakao_oauth import KakaoOAuthClient
@@ -148,10 +148,7 @@ class AuthService:
 
         원본 회원이 없거나 가이드가 다 만들어지지 않았으면 회원을 만들지 않고 503 `DEMO_UNAVAILABLE`입니다.
         """
-        if not await is_demo_template_ready():
-            raise AppError(
-                status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.DEMO_UNAVAILABLE, "지금은 둘러보기를 쓸 수 없어요"
-            )
+        await ensure_demo_template_ready()
         user = await self._create_demo_user(now or datetime.now(tz=config.TIMEZONE))
         tokens = await self.issue_tokens(user)
         return LoginResult(user=user, is_new_user=True, tokens=tokens)

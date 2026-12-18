@@ -17,6 +17,7 @@ from app.models.prescriptions import Prescription
 from app.models.users import User
 from app.services.chat_quota import DAILY_CHAT_LIMIT
 
+DEMO_TEMPLATE_KAKAO_ID = "demo_template"  # 데모 원본 회원(app/jobs/demo_template.py)
 DEMO_NOT_ALLOWED_MESSAGE = "카카오로 시작하면 쓸 수 있어요"
 # 데모 회원이 하루(KST 0시 기준) 직접 입력할 수 있는 처방 수. 샘플 처방(source=ocr)은 세지 않습니다.
 DEMO_MANUAL_INPUTS_PER_DAY = 3
@@ -28,6 +29,11 @@ DEMO_CHAT_QUESTIONS_PER_DAY = 10
 
 def is_demo_user(user: User) -> bool:
     return user.signup_type == SignupType.DEMO
+
+
+def _has_daily_limit(user: User) -> bool:
+    """하루 한도를 받는 데모 회원인지 봅니다. 원본 회원은 뺍니다(한도가 차도 `--reset`으로 다시 만들 수 있게)."""
+    return is_demo_user(user) and user.kakao_id != DEMO_TEMPLATE_KAKAO_ID
 
 
 def daily_chat_limit(user: User) -> int:
@@ -46,7 +52,7 @@ async def check_demo_manual_limit(conn: BaseDBAsyncClient, user: User, now: date
 
     `create_prescription()`이 회원 행을 잠근 뒤에 불러서, 같은 회원의 동시 요청도 하나씩 셉니다.
     """
-    if not is_demo_user(user):
+    if not _has_daily_limit(user):
         return
     count = (
         await Prescription.filter(user_id=user.id, source=PrescriptionSource.MANUAL, created_at__gte=kst_day_start(now))
@@ -64,7 +70,7 @@ async def check_demo_llm_budget(user: User, now: datetime) -> None:
 
     세기와 호출 사이에 잠금이 없어 진행 중인 호출만큼 조금 넘을 수 있습니다(명세 4장).
     """
-    if not is_demo_user(user):
+    if not _has_daily_limit(user):
         return
     # 임베딩은 데모 비용 구분용으로만 기록하고 상한에서는 뺌(질문 하나가 여러 번으로 세어지지 않게)
     used = (

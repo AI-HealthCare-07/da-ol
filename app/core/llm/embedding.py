@@ -83,6 +83,8 @@ async def _save_log(
     """임베딩 호출 1건을 기록합니다. 입력 토큰은 `usage.prompt_tokens`, 출력 토큰은 0입니다. 기록 실패는 호출 결과에 영향을 주지 않습니다."""
     try:
         usage = (response.json().get("usage") or {}) if response is not None else {}
+        if user_id is not None and not await User.filter(id=user_id).exists():
+            user_id = None  # LlmClient와 같음: 호출 중 회원이 지워지면 외래 키 오류로 기록이 사라짐
         await LlmCallLog.create(
             user_id=user_id,
             purpose=LlmPurpose.EMBED,

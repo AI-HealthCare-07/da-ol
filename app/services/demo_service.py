@@ -28,12 +28,12 @@ from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
+from app.services.demo_limits import DEMO_TEMPLATE_KAKAO_ID
 from app.services.intake_service import judge_flower
 from app.services.prescription_service import build_intake_logs
 
 logger = logging.getLogger(__name__)
 
-DEMO_TEMPLATE_KAKAO_ID = "demo_template"
 # 샘플 처방 시작일을 오늘−6일로 옮겨 홈 요일 미니 약통·화단에 지난 기록이 보이게 합니다(명세 4장 '복사 규칙').
 DEMO_PAST_DAYS = 6
 # 지난 6일 중 일부만 먹은 날(며칠 전). 그날 가장 늦은 회차를 안 먹은 것으로 둬서 빈 흙이 됩니다. 나머지 날은 다 먹어 꽃이 핍니다.
@@ -128,6 +128,14 @@ async def is_demo_template_ready() -> bool:
     )
     ready = {(pid, guide_type) for pid, guide_type, status in guides if status in TEMPLATE_READY_STATUSES}
     return all((pid, guide_type) in ready for pid in prescription_ids for guide_type in GuideType)
+
+
+async def ensure_demo_template_ready() -> None:
+    """원본 회원이 준비되지 않았으면 503 `DEMO_UNAVAILABLE`입니다."""
+    if not await is_demo_template_ready():
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.DEMO_UNAVAILABLE, "지금은 둘러보기를 쓸 수 없어요"
+        )
 
 
 async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: datetime) -> dict[int, int]:

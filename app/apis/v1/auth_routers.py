@@ -9,7 +9,7 @@ from app.dependencies.security import get_logged_in_user
 from app.dtos.auth import KakaoLoginRequest, KakaoLoginResponse, LoginUser, TokenRefreshResponse
 from app.models.users import User
 from app.services.auth_service import AuthService
-from app.services.demo_service import check_demo_ip_limit
+from app.services.demo_service import check_demo_ip_limit, ensure_demo_template_ready
 from app.services.kakao_oauth import KakaoOAuthClient, get_kakao_client
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -78,6 +78,7 @@ async def demo_login(
     """
     if not config.DEMO_ENABLED:
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "요청한 주소를 찾을 수 없어요")
+    await ensure_demo_template_ready()  # IP 한도보다 먼저 봄: 503일 때는 하루 횟수를 줄이지 않음
     await check_demo_ip_limit(demo_client_ip(request), datetime.now(tz=config.TIMEZONE))
     result = await auth_service.demo_login()
     set_refresh_cookie(response, result.tokens.refresh_token)
