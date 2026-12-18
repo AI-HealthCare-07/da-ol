@@ -254,6 +254,42 @@ class RecalculateScheduleTest(TestCase):
 
         assert caught.exception.fields == {"timing": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"}
 
+    async def test_new_time_same_as_other_dose_adjusted_time_is_422_and_changes_nothing(self):
+        """다른 회차를 직접 바꾼 시각과 새 계산 시각이 같으면 422(쓰는 시각 = adjusted ?? calculated, #304 재경 리뷰 1)."""
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        first, second = await self.conditions(item)
+        await DoseSchedule.filter(dose_condition_id=first.id).update(adjusted_time=time(13, 0))
+        before_logs = await self.logs(item)
+        await DoseCondition.filter(id=second.id).update(meal=MealType.LUNCH)  # 저녁 → 점심 식후 30 (13:00)
+
+        with self.assertRaises(PrescriptionValidationError) as caught:
+            await self.recalc(item)
+
+        assert caught.exception.fields == {"timing": "직접 바꾼 복용 시각이 다른 회차와 겹쳐요"}
+        schedules = await DoseSchedule.filter(dose_condition__prescription_item_id=item.id).order_by("id")
+        assert [(s.calculated_time, s.adjusted_time) for s in schedules] == [
+            (time(8, 30), time(13, 0)),
+            (time(19, 0), None),
+        ]  # 시간표 그대로
+        assert await self.logs(item) == before_logs  # 복용 기록 그대로
+
+    async def test_copied_weekday_adjustment_same_as_weekend_time_is_422_and_changes_nothing(self):
+        """새 주말 행이 이어받는 평일 조정 시각이 다른 회차의 주말 계산 시각과 같으면 422(#304 재경 리뷰 1)."""
+        [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
+        first, _ = await self.conditions(item)
+        await DoseSchedule.filter(dose_condition_id=first.id).update(
+            adjusted_time=time(20, 0)
+        )  # 평일은 19:00과 안 겹침
+        await self.save_routine(DayType.WEEKEND, time(10, 0), time(19, 30))  # 주말 저녁 식후 30 = 20:00
+
+        with self.assertRaises(PrescriptionValidationError) as caught:
+            await self.recalc(item)
+
+        assert caught.exception.fields == {"timing": "직접 바꾼 복용 시각이 다른 회차와 겹쳐요"}
+        assert not await DoseSchedule.filter(
+            dose_condition__prescription_item_id=item.id, day_type=DayType.WEEKEND
+        ).exists()  # 주말 행을 만들지 않음
+
     async def test_skips_time_taken_by_other_dose_same_day(self):
         """다른 회차가 같은 날·같은 시각 기록을 이미 갖고 있으면 만들지 않음(설아님 재현 순서)."""
         [item] = await self.create([line("두번약", [BREAKFAST_1, DINNER_2])])
@@ -270,7 +306,11 @@ class RecalculateScheduleTest(TestCase):
 
         assert result.schedule_status == "ok"
         today = [entry for entry in await self.logs(item) if entry[0] == date(2026, 11, 21)]
-        assert today == [(date(2026, 11, 21), time(19, 0), IntakeStatus.TAKEN)]
+        # 아침이던 회차의 오늘 08:30은 남음(새 시각 19:00이 오늘 먹은 칸과 같아 옮길 수 없음, #310 설아 리뷰 1)
+        assert today == [
+            (date(2026, 11, 21), time(8, 30), IntakeStatus.PENDING),
+            (date(2026, 11, 21), time(19, 0), IntakeStatus.TAKEN),
+        ]
 
     # ---- 그 밖 ------------------------------------------------------------------------
     async def test_other_items_are_untouched(self):

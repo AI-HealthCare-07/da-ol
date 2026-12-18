@@ -5,7 +5,7 @@
 `recalculate_schedule()`은 부르지 않습니다(조건·일과가 바뀌지 않아 시간표 계산과 routine_conflict 질문은 그대로 둠).
 """
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.transactions import in_transaction
@@ -19,7 +19,6 @@ from app.models.users import User
 from app.services.daily_routine import (
     Routines,
     adjust_warning,
-    dose_datetime,
     is_weekend,
     routine_day,
 )
@@ -94,12 +93,13 @@ async def _adjust(
         )  # fmt: skip
 
     applies_to = _applies_to(routines, row.day_type)
-    applies_from = await _applies_from(conn, condition.id, applies_to, routines, now_kst)  # 기록을 다시 만들기 전에 봄
     await DoseSchedule.filter(id=row.id).using_db(conn).update(adjusted_time=adjusted, adjust_warning=warning)
 
     timed = await _timed_conditions(conn, item.id)  # 바꾼 값으로 다시 읽음
     use_times, skipped = schedule_use_times(timed, routines)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
+    # 미리 예측하지 않고 다시 만든 기록에서 읽음(오늘 칸을 못 옮긴 경우·마지막 날·시작 전도 기록과 같게, #310 설아 리뷰 2)
+    applies_from = await _applies_from(conn, condition.id, applies_to, new_time, routines, now_kst)
     await judge_flower(conn, user_id, routine_day(routines, now_kst))  # 오늘 = 회원 일과 기준(4-10)
     await _sync_time_adjusted(conn, user_id, item, warning, adjusted, timed)
 
@@ -136,27 +136,33 @@ def _applies_to(routines: Routines, day_type: DayType) -> list[DayType]:
 
 
 async def _applies_from(
-    conn: BaseDBAsyncClient, condition_id: int, applies_to: list[DayType], routines: Routines, now_kst: datetime
-) -> date:
-    """새 시각이 적용되는 log_date. 오늘 그 회차 pending이 아직 안 지났으면 오늘, 아니면 내일(12/7 결정).
+    conn: BaseDBAsyncClient,
+    condition_id: int,
+    applies_to: list[DayType],
+    new_time: time,
+    routines: Routines,
+    now_kst: datetime,
+) -> date | None:
+    """새 시각으로 다시 만든 기록 중 가장 이른 log_date(이 행이 쓰이는 날만). 남은 기록이 없으면 None.
 
-    rebuild_future_logs()가 오늘 칸을 옮기는 기준(오늘·지금 이후 pending)과 같습니다. '오늘'과 '안 지남'은 회원 일과의
-    날짜 경계와 복용 일시로 봅니다(자정 넘은 01:00 칸은 그날 마지막 칸, 4-10). 이 행이 쓰이지 않는 날(주말 일과가
-    있을 때 평일 행의 토·일 등)은 건너뜁니다.
+    오늘 칸을 옮겼으면 오늘, 옛 시각이 지났거나 오늘 남은 다른 칸과 겹쳐 못 옮겼으면 내일, 시작 전 처방이면 첫 기록 날.
+    마지막 날 옛 시각이 지난 뒤면 새 시각이 쓰이는 날이 없어 None입니다.
     """
-    today = routine_day(routines, now_kst)
-    pending = await IntakeLog.filter(
-        dose_condition_id=condition_id, log_date=today, status=IntakeStatus.PENDING
-    ).using_db(conn)
-    pending_today = any(dose_datetime(routines, today, log.scheduled_time) >= now_kst for log in pending)
-
-    def applies(day: date) -> bool:
-        return (DayType.WEEKEND if is_weekend(day) else DayType.WEEKDAY) in applies_to
-
-    day = today if pending_today and applies(today) else today + timedelta(days=1)
-    while not applies(day):
-        day += timedelta(days=1)
-    return day
+    days: list[date] = await (  # type: ignore[assignment]  # values_list(flat=True)는 날짜 목록
+        IntakeLog.filter(
+            dose_condition_id=condition_id,
+            log_date__gte=routine_day(routines, now_kst),
+            scheduled_time=new_time,
+            status=IntakeStatus.PENDING,
+        )
+        .using_db(conn)
+        .order_by("log_date")
+        .values_list("log_date", flat=True)
+    )
+    return next(
+        (d for d in days if (DayType.WEEKEND if is_weekend(d) else DayType.WEEKDAY) in applies_to),
+        None,
+    )
 
 
 async def _sync_time_adjusted(

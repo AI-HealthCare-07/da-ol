@@ -9,6 +9,8 @@
 //       → VERI-003·MED-021은 별도 칸이 없어 note 문구만 고침
 //   - 12/11 회의 담당 조정(12/14 확정): OCR-001 '이 페이지 제외'·OCR-002 전자 PDF 바로 읽기를 2차로
 //       → document_pages.text_source 추가 (담당 채민, '이 페이지 제외'는 DB 변경 없음)
+//   - 12/15 데모 계정으로 둘러보기(USER-014)를 2차로 새로 넣음 (12/14 회의록 안건 14, 12/15 팀장 결정)
+//       → signup_type 에 demo, llm_call_logs.is_demo 추가 (담당 설아)
 //   - 3차 테이블·칸·enum 값은 뺐음
 //       → push_subscriptions(NOTI-002), user_settings 알림 시점·웹 푸시·처방 종료 칸(NOTI-001·002·003),
 //         prescription_items.notify_enabled(NOTI-001), notifications.read_at(알림 센터 NOTI-004),
@@ -39,6 +41,7 @@ Enum user_status {
 Enum signup_type {
   general [note: '일반 회원 (추가 정보 입력 완료 후 모든 기능 사용)']
   partner [note: '[2차] 초대 링크로 들어온 파트너 간단 가입 (NOTI-006, 12/9 3차→2차). 추가 정보 입력·민감정보 동의 생략']
+  demo [note: '[2차] 데모 계정으로 둘러보기 (USER-014). 로그인 화면에서 만든 체험용 회원, 24시간 뒤 삭제. kakao_id = demo:<uuid>, 데모 원본 회원은 kakao_id = demo_template']
 }
 
 Enum consent_type {
@@ -263,7 +266,7 @@ Table users [headercolor: #3B82F6] {
   birth_date date [note: '추가 정보 입력 전까지 NULL']
   gender varchar(10) [note: '추가 정보 입력 전까지 NULL']
   is_profile_completed boolean [not null, default: false, note: "추가 정보 입력 완료 여부. false면 로그인 후 '추가 정보 입력' 화면으로 이동 (signup_type = partner 는 예외)"]
-  signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입 (NOTI-006, 12/9 3차→2차). 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정)"]
+  signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입 (NOTI-006, 12/9 3차→2차). 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정) / [2차] demo = 데모 계정으로 둘러보기 회원 (USER-014, 12/15). 추가 정보는 체험용 값으로 채워 is_profile_completed = true, 만든 지 24시간 뒤 cleanup 이 삭제 (kakao_id = demo_template 원본 회원은 제외)"]
   profile_image_url varchar(500) [note: '[2차] JPG/PNG 5MB 이하 (USER-008·009)']
   status user_status [not null, default: 'active']
   kakao_access_token text [note: '[2차] 카카오 액세스 토큰 (6시간). 암호화. 카카오톡 알림 발송용 (NOTI-005)']
@@ -673,9 +676,9 @@ Table chat_messages [headercolor: #3B82F6] {
   content text [not null, note: '최대 500자(질문). 암호화']
   is_recommended_question boolean [not null, default: false, note: '추천 질문 버튼 - 1회로 셈']
   counts_toward_quota boolean [not null, default: true, note: '[2차] 응급·범위 밖·실패는 false (하루 50회, CHAT-006)']
-  check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만 (API 4-8 E11, 6-4)"]
-  verify_status chat_verify_status [not null, default: 'not_needed', note: '[2차] VERI-007 정정 안내']
-  correction_note text
+  check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만, 2차부터 걸리면 정정 안내(verify_status, API 7-6) (API 4-8 E11, 6-4)"]
+  verify_status chat_verify_status [not null, default: 'not_needed', note: '[2차] VERI-007 정정 안내. 통과 passed, 걸림 corrected, 검사 오류·질문·109 안내·범위 밖 행은 not_needed (API 7-6)']
+  correction_note text [note: '[2차] corrected일 때 정정 안내 고정 문구. 대화 이력에 그대로 표시 (API 7-6)']
   prompt_version_id bigint [ref: >? prompt_versions.id]
   created_at timestamptz [not null, default: `now()`]
 
@@ -835,6 +838,7 @@ Table llm_call_logs [headercolor: #3B82F6] {
   cache_read_tokens int [not null, default: 0, note: 'Prompt Caching 효과 확인']
   latency_ms int [not null]
   success boolean [not null]
+  is_demo boolean [not null, default: false, note: '[2차] 호출할 때 데모 회원이었는지 (USER-014, embed 포함). 회원을 지워도 남아 데모 비용 구분과 데모 전체 하루 AI 사용량 상한 계산에 씀(상한은 embed 제외)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {

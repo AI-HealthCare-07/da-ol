@@ -58,6 +58,7 @@ from app.services.daily_routine import (
     routine_day,
 )
 from app.services.daily_routine_service import load_routines
+from app.services.demo_limits import check_demo_llm_budget, check_demo_manual_limit
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import (
@@ -352,7 +353,7 @@ async def create_prescription(
     manual = source == PrescriptionSource.MANUAL.value
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     # 0. 다른 행을 넣기 전에 회원 행을 먼저 잠금(외래 키 FOR KEY SHARE와의 교착 방지)
-    await User.filter(id=user_id).using_db(conn).select_for_update().get()
+    user = await User.filter(id=user_id).using_db(conn).select_for_update().get()
     body = _parse_input(data)
     routines = await load_routines(conn, user_id)  # 회원 일과로 계산(명세 4-10), 없으면 기본 일과
     today = routine_day(routines, now_kst)  # 오늘 = 회원 일과의 날짜 경계 기준(routine_today(), 4-10)
@@ -363,6 +364,9 @@ async def create_prescription(
     drugs_by_id = await _load_drugs(conn, body)
 
     if manual:
+        # 데모 회원 하루 3회·데모 전체 하루 AI 상한(USER-014). 회원 행을 잠근 뒤라 동시 요청도 하나씩 셈
+        await check_demo_manual_limit(conn, user, now_kst)
+        await check_demo_llm_budget(user, now_kst)
         for drug in body.drugs:
             if end_date_of(drug.dosage.cycle.start_date, drug.total_days) < today:
                 raise AppError(
@@ -840,9 +844,6 @@ async def rebuild_future_logs(
         prescription_item_id=item.id, log_date__gte=today, status=IntakeStatus.PENDING
     ).using_db(conn)
     future = [x for x in pending if dose_datetime(before, x.log_date, x.scheduled_time) >= now_kst]
-    # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
-    moved_today = {x.dose_condition_id for x in future if x.log_date == today}  # type: ignore[attr-defined]
-    await IntakeLog.filter(id__in=[x.id for x in future]).using_db(conn).delete()
 
     # 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
     all_ok = all(
@@ -850,6 +851,25 @@ async def rebuild_future_logs(
         for day_type, per_day in use_times.items()
         for cid, at in per_day.items()
     )
+    today_times = weekend_times if weekend_times is not None and is_weekend(today) else times
+    if all_ok:
+        # 새 시각이 오늘 남는 칸(지난 pending·taken·missed)과 같으면 unique라 옮길 수 없음. 지우고 못 만들면 오늘 회차가
+        # 줄어드니, 그 회차의 오늘 칸은 옛 시각 그대로 두고 내일부터 새 시각(12/7 '지났으면 내일부터'와 같음, #310 설아 리뷰 1)
+        stays: set[time | None] = set(
+            await IntakeLog.filter(prescription_item_id=item.id, log_date=today)  # type: ignore[arg-type]  # flat=True는 time 목록
+            .exclude(id__in=[x.id for x in future])
+            .using_db(conn)
+            .values_list("scheduled_time", flat=True)
+        )
+        future = [
+            x
+            for x in future
+            if x.log_date != today or today_times.get(x.dose_condition_id) not in stays  # type: ignore[attr-defined]
+        ]
+    # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
+    moved_today = {x.dose_condition_id for x in future if x.log_date == today}  # type: ignore[attr-defined]
+    await IntakeLog.filter(id__in=[x.id for x in future]).using_db(conn).delete()
+
     if all_ok:
         # 경계가 바뀌어 하루가 밀려도 이미 먹은 회차를 다시 만들지 않게 어제 기록부터 봄
         existing = await (
@@ -873,7 +893,6 @@ async def rebuild_future_logs(
             routines=routines,
         )
         # 오늘 칸을 옮긴 회차는 새 시각이 지금보다 앞이어도 오늘 칸을 만듦(체크할 수 있게, 오늘 회차 수 유지)
-        today_times = weekend_times if weekend_times is not None and is_weekend(today) else times
         moved = [(cid, at) for cid, at in today_times.items() if cid in moved_today and at is not None]
         logs += build_intake_logs(
             user_id=user_id,
@@ -935,6 +954,27 @@ def _raise_if_same_time(doses: list[DoseIn], slots: dict[int, SlotSchedule]) -> 
     raise PrescriptionValidationError({"timing": message})
 
 
+def _raise_if_adjusted_overlap(timed: list[DoseCondition], computed: dict[DayType, dict[int, SlotSchedule]]) -> None:
+    """일과 종류별 '쓰는 시각'(adjusted_time ?? calculated_time)이 겹치면 PrescriptionValidationError.
+
+    계산 시각끼리는 `_raise_if_same_time()`이 막으니, 여기서는 직접 바꾼 시각이 낀 겹침을 봅니다. 새 weekend 행이
+    이어받을 평일 조정 시각도 포함합니다. 안 막으면 같은 날·같은 시각 기록이 둘 생겨 500(#304 재경 리뷰 1).
+    """
+    for day_type, slots in computed.items():
+        seen: set[time] = set()
+        for condition in timed:
+            calculated = slots[condition.slot_no].calculated_time
+            if calculated is None:
+                continue
+            row = next((s for s in condition.schedules if s.day_type == day_type), None)
+            if row is None and day_type == DayType.WEEKEND:  # 새 weekend 행은 평일 조정 시각을 이어받음
+                row = next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
+            at = (row.adjusted_time if row else None) or calculated
+            if at in seen:
+                raise PrescriptionValidationError({"timing": "직접 바꾼 복용 시각이 다른 회차와 겹쳐요"})
+            seen.add(at)
+
+
 async def _update_schedule_rows(
     conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
 ) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
@@ -954,6 +994,7 @@ async def _update_schedule_rows(
         # 같은 시각 회차가 둘이면 복용 기록이 겹침(intake_logs unique). 시간표를 고치기 전에 막음(#151 리뷰)
         _raise_if_same_time(doses, slots)
         computed[day_type] = slots
+    _raise_if_adjusted_overlap(timed, computed)
     # 일과 종류별 회차의 '쓰는 시각' = adjusted_time ?? calculated_time, 확인 필요면 None(명세 4-10)
     use_times: dict[DayType, dict[int, time | None]] = {day_type: {} for day_type, _ in day_routines}
     skipped: set[tuple[DayType, int]] = set()

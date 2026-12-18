@@ -135,6 +135,40 @@ class TestAdjustDoseSchedule(DoseScheduleTestBase):
         assert logs[0][:2] == (START, time(8, 30))
         assert [at for _, at, _ in logs[1:]] == [time(9, 0)] * 4
 
+    async def test_swap_keeps_todays_slot_when_new_time_is_taken_today(self):
+        """시각 맞바꾸기(#310 설아 리뷰 1): 새 시각이 오늘 남은 다른 회차 칸과 같으면 오늘은 옛 시각 그대로, 내일부터."""
+        item_id = await self.create(THREE_MEALS)
+        breakfast, lunch = await self.row(item_id, 1), await self.row(item_id, 2)
+        await self.adjust(breakfast.id, time(20, 0), now=LATE_MORNING)  # 지난 아침 08:30 칸은 오늘 그대로
+
+        result = await self.adjust(lunch.id, time(8, 30), now=LATE_MORNING)  # 오늘 08:30은 아침 칸이 차지
+
+        assert result.applies_from == START + timedelta(days=1)  # 응답도 실제 기록과 같이 내일(#310 설아 리뷰 2)
+        lunch_logs = await self.logs(item_id, 2)
+        assert (START, time(13, 0), IntakeStatus.PENDING) in lunch_logs  # 오늘 점심 칸이 사라지지 않음
+        assert [at for d, at, _ in lunch_logs if d > START] == [time(8, 30)] * 4  # 내일부터 새 시각
+        today = await IntakeLog.filter(prescription_item_id=item_id, log_date=START).count()
+        assert today == 3  # 오늘 회차 수 유지
+
+    async def test_last_day_after_old_time_applies_from_is_null(self):
+        # 마지막 날 10:00에 아침(08:30, 지남)을 바꾸면 새 시각이 쓰이는 날이 없음(#310 설아 리뷰 2)
+        item_id = await self.create(THREE_MEALS, total_days=1)
+        breakfast = await self.row(item_id, 1)
+
+        result = await self.adjust(breakfast.id, time(9, 0), now=LATE_MORNING)
+
+        assert result.applies_from is None
+
+    async def test_not_started_yet_applies_from_first_log_day(self):
+        # 3일 뒤 시작하는 처방: 새 시각의 첫 기록 날짜(#310 설아 리뷰 2)
+        item_id = await self.create(THREE_MEALS, start=START + timedelta(days=3))
+        breakfast = await self.row(item_id, 1)
+
+        result = await self.adjust(breakfast.id, time(9, 0), now=LATE_MORNING)
+
+        assert result.applies_from == START + timedelta(days=3)
+        assert (await self.logs(item_id, 1))[0][:2] == (START + timedelta(days=3), time(9, 0))
+
     async def test_taken_log_is_kept(self):
         item_id = await self.create(THREE_MEALS)
         breakfast = await self.row(item_id, 1)
@@ -322,6 +356,17 @@ class TestPatchDoseScheduleApi(DoseScheduleTestBase):
 
         assert bad.status_code == 422 and "adjusted_time" in bad.json()["fields"]
         assert missing.status_code == 422 and "adjusted_time" in missing.json()["fields"]
+
+    async def test_422_time_must_be_hh_mm(self):
+        """생활 일과와 같은 "HH:MM"만 받음. 초·시간대·한 자리 시는 422이고 아무것도 안 바뀜(#310 재경 리뷰 3)."""
+        item_id = await self.create_today()
+        breakfast = await self.row(item_id, 1)
+
+        for value in ("08:45:30", "08:45:00Z", "08:45+09:00", "8:45"):
+            response = await self.patch(breakfast.id, {"adjusted_time": value})
+            assert response.status_code == 422, value
+            assert response.json()["fields"] == {"adjusted_time": "시각은 07:00처럼 입력해 주세요"}, value
+        assert (await DoseSchedule.get(id=breakfast.id)).adjusted_time is None
 
     async def test_422_same_time_fields(self):
         item_id = await self.create_today()
