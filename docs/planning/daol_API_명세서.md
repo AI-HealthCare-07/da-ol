@@ -63,7 +63,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 | `NOT_FOUND` | 404 | 대상이 없거나 다른 회원의 데이터. 없는 주소를 부른 경우도 같음("요청한 주소를 찾을 수 없어요") |
 | `METHOD_NOT_ALLOWED` | 405 | 주소는 있는데 지원하지 않는 방식(GET·POST 등)으로 부름. 프론트 호출 실수일 때만 생김("지원하지 않는 요청 방식이에요") |
 | `VALIDATION_ERROR` | 422 | 입력값 오류. 대표 `message`는 "입력한 내용을 확인해 주세요"이고, 항목별 사유는 `fields`에 `{ "필드 경로": "사유 문장" }` 형식으로 담습니다(아래 예시) |
-| `RATE_LIMITED` | 429 | 호출 제한 초과(OCR·가이드·챗봇) |
+| `RATE_LIMITED` | 429 | 호출 제한 초과(OCR·가이드·챗봇·데모 회원 제한) |
 | `EXTERNAL_API_ERROR` | 502 | CLOVA OCR·LLM·공공데이터 호출 실패 |
 | `INTERNAL_ERROR` | 500 | 그 외 서버 오류("잠시 후 다시 시도해 주세요"). 오류 내용은 응답에 넣지 않고 서버 로그에만 남김 |
 
@@ -105,8 +105,9 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-| 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
-| 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
+| 3 | `correction` | AI | 답변 검사에 걸렸을 때, 답변을 저장한 뒤 (2차, VERI-007) | `{"types": ["forbidden"], "text": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."}`. 통과·검사 오류면 보내지 않음 |
+| 4 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "..."}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
+| 5 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
 | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 사용량 차감 규칙은 2차(CHAT-006) |
 
 ### 1-4. 작성 양식
@@ -183,6 +184,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 인증 | POST | `/auth/kakao` | 카카오 인가 코드로 로그인·가입, 토큰 발급 | USER-002 | A-1 | 민정 | 리뷰 요청 |
 | 인증 | POST | `/auth/refresh` | 토큰 재발급 | USER-006 | - | 민정 | 리뷰 요청 |
 | 인증 | POST | `/auth/logout` | 로그아웃(리프레시 토큰 무효화) | USER-006 | 공통 헤더 | 민정 | 리뷰 요청 |
+| 인증 | POST | `/auth/demo` | 데모 계정으로 둘러보기: 데모 회원 만들기·토큰 발급(2차) | USER-014 | A-1 | 설아 | 리뷰 요청 |
 | 회원 | GET | `/users/me` | 내 정보 | USER-008 | E-1 | 설아(명세 4장) | 확정 |
 | 회원 | POST | `/users/me/profile` | 추가 정보 입력 + 필수 약관 동의 | USER-002 | A-1 | 민정 | 리뷰 요청 |
 | 회원 | GET | `/users/me/health-profile` | 건강 프로필 조회 | USER-010 | E-2 | 설아(명세 4장) | 확정 |
@@ -204,6 +206,7 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 처방 등록 | PATCH | `/dose-conditions/{condition_id}` | '복용 조건 확인 필요' 항목을 회원이 고름 | MED-008 | B-2 | 채민 | 리뷰 요청 |
 | 가이드 | GET | `/prescriptions/{prescription_id}/guides` | 복약·생활습관 가이드 보기(만드는 중이면 진행 상태) | GUIDE-001·002·004·006·007 | D-2, C-1 | 유정 | 리뷰 요청 |
 | 가이드 | POST | `/prescriptions/{prescription_id}/guides/retry` | 실패 화면의 [다시 시도] | GUIDE-007 | D-2 | 유정 | 리뷰 요청 |
+| 가이드 | POST | `/prescriptions/{prescription_id}/guides/regenerate` | 다 만든 가이드 [다시 만들기](2차, 7-2-1) | GUIDE-005 | D-2 | 채민 | 리뷰 요청 |
 | 가이드 | GET | `/guides` | 내 가이드 목록 | GUIDE-004 | D-1 | 유정 | 리뷰 요청 |
 | 챗봇 | GET | `/chat/suggestions` | 추천 질문 3개 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions` | 채팅창을 열 때 새 대화 만들기 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
@@ -252,6 +255,9 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | `INTAKE_FUTURE_DATE` | 422 | 내일 이후 날짜의 기록을 체크 | "아직 오지 않은 날은 체크할 수 없어요" |
 | `DRUG_NOT_FOUND` | 422 | 직접 입력(4장)·OCR 확정(6장)에서 `drugs`에 없는 `drug_id`를 보냄 | "약을 다시 검색해서 골라 주세요" |
 | `PRESCRIPTION_ALREADY_ENDED` | 422 | 시작일과 총 일수로 계산한 종료일이 오늘보다 이전 | "이미 복용이 끝난 처방이에요. 시작일을 확인해 주세요" |
+| `DEMO_NOT_ALLOWED` | 403 | (2차, USER-014) 데모 회원이 데모에서 막은 기능(사진 업로드 `POST /scans`, 가이드 다시 만들기 7-2-1, 프로필 사진 올리기 7-F `PATCH /users/me`의 `profile_image`)을 부름 | "카카오로 시작하면 쓸 수 있어요" + [카카오로 시작하기] |
+| `DEMO_CLOSED` | 429 | (2차, USER-014) 데모 회원 전체의 오늘 AI 사용량이 상한을 넘었는데 데모 회원이 AI를 쓰는 기능(직접 입력·가이드 다시 시도·챗봇 질문)을 부름 | "오늘 데모 체험이 마감됐어요. 카카오로 시작해 보세요" + [카카오로 시작하기] |
+| `DEMO_UNAVAILABLE` | 503 | (2차, USER-014) 둘러보기를 지금 만들 수 없음(데모 원본 회원이 없거나 가이드가 다 만들어지지 않음, Redis 연결 실패) | "지금은 둘러보기를 쓸 수 없어요" |
 
 `REJOIN_RESTRICTED`는 1-1 형식에 날짜 하나를 더해서 내려줍니다.
 
@@ -350,6 +356,53 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 이 기기의 토큰 행만 `revoked_at`을 채우고, 다른 기기의 로그인은 유지됩니다.
   - 액세스 토큰은 블랙리스트를 두지 않아 만료(30분)까지 유효합니다. 프론트는 메모리의 액세스 토큰을 지우고 메인 페이지로 이동합니다.
 
+### [POST] /api/v1/auth/demo (2차)
+- 설명: 로그인 화면의 [로그인 없이 둘러보기]입니다. 부를 때마다 새 데모 회원을 만들고, 샘플 처방·완성된 가이드·지난 6일 복용 기록을 넣은 뒤 로그인합니다.
+- 인증: 불필요
+- 관련 요구사항: REQ-USER-014
+- 관련 화면: A-1-1 로그인(둘러보기 버튼은 이 화면에만 둠)
+- 관련 테이블: `users`, `user_consents`, `health_profiles`, `refresh_tokens`, `prescriptions`, `prescription_items`, `dose_conditions`, `dose_schedules`, `intake_logs`, `daily_flowers`, `guides`
+- Path / Query: 없음
+- Request Body: 없음
+- Response Body (200): `POST /auth/kakao`와 같은 모양입니다. 리프레시 토큰도 같은 쿠키로 내려줍니다(4-1).
+
+  ```json
+  {
+    "access_token": "eyJhbGciOiJIUzI1NiIs...",
+    "token_type": "Bearer",
+    "expires_in": 1800,
+    "is_new_user": true,
+    "is_profile_completed": true,
+    "user": { "user_id": 203, "nickname": "체험회원k2m7" }
+  }
+  ```
+- 에러: `NOT_FOUND`(404) 둘러보기가 꺼져 있음(서버 `DEMO_ENABLED=false`) / `RATE_LIMITED`(429) 같은 IP에서 오늘 만든 데모 회원이 한도를 넘음 → "오늘은 더 둘러볼 수 없어요. 카카오로 시작해 보세요" / `DEMO_UNAVAILABLE`(503) → "지금은 둘러보기를 쓸 수 없어요"
+- 비고:
+  - 데모 회원: `kakao_id = demo:<uuid>`, `signup_type = demo`, `is_profile_completed = true`. 이름·생년월일·성별은 체험용 값, 필수 동의 3개는 `agreed = true`로 넣어 추가 정보 입력(A-1-2)을 건너뜁니다. 닉네임은 `체험회원` + 무작위 4자리이고, 겹치면 `/auth/kakao`와 같은 규칙으로 다시 붙입니다. 건강 프로필은 원본 회원과 같게 넣고 기저질환은 넣지 않습니다.
+  - 데모 원본 회원: `kakao_id = demo_template`, `signup_type = demo`인 회원 1명입니다. 배포 때 `uv run python -m app.jobs.demo_template`으로 한 번 만들고, 공용 테스트 처방 2건(Case 07·05)을 실제 파이프라인으로 등록해 가이드를 만들어 둡니다(가이드가 다 만들어질 때까지 기다림, 다시 만들기는 `--reset`). 원본 회원으로는 로그인하지 않고, 24시간 삭제·IP 한도·직접 입력 한도·데모 AI 상한에서 뺍니다. `--reset`은 지우기와 다시 만들기를 한 트랜잭션으로 해서, 만들다 실패하면 기존 원본 회원이 그대로 남습니다.
+  - 복사 규칙: 원본 회원의 처방·약·복용 조건·시간표와 가이드를 복사합니다. 처방 시작일은 오늘−6일로 옮기고, `document`와 `continued_from_item`은 `null`입니다. 가이드는 `content`·`status`·검증 결과(`check`)를 그대로 두고 복약 가이드의 `prescription_item_id`만 새 값으로 바꿉니다. 그래서 둘러보기 1번에 LLM을 부르지 않습니다. 지난 6일 복용 기록과 꽃은 새로 만듭니다. 응답·조회 어디에도 원본 회원의 id는 나오지 않습니다.
+  - 회원·처방·기록·가이드는 한 트랜잭션으로 만듭니다. 중간에 실패하면 회원 행도 남지 않습니다. 원본 회원이 없거나 원본 가이드가 다 만든 상태(`completed`·`completed_with_replacements`, 7-2-1과 같음)가 아니면 `DEMO_UNAVAILABLE`입니다.
+  - IP 한도: 같은 IP에서 하루(KST 0시 기준) 5개(제안값)까지 만듭니다. IP는 Nginx가 덮어쓰는 `X-Real-IP`만 보고(`X-Forwarded-For` 앞부분은 방문자가 바꿀 수 있음), Redis 카운터로 셉니다. 원본 회원이 준비됐는지 먼저 보고 세므로, 준비되지 않아 `DEMO_UNAVAILABLE`이면 횟수가 줄지 않습니다. IP는 DB에 저장하지 않습니다. Redis에 연결하지 못하면 `DEMO_UNAVAILABLE`입니다.
+  - 데모 회원은 만든 지 24시간이 지나면 정리 작업(cleanup)이 지웁니다. 연결된 행은 CASCADE로 같이 지워집니다. 지워진 뒤 재발급을 부르면 `REFRESH_TOKEN_EXPIRED`(401)이고, 프론트는 로그인 화면에 "둘러보기 시간이 끝났어요"를 보여 줍니다.
+  - 데모 회원 기능 제한:
+
+    | 기능 | API | 데모 회원 |
+    | --- | --- | --- |
+    | 사진 업로드 | `POST /scans` | 막음 → `DEMO_NOT_ALLOWED`(403) |
+    | 가이드 다시 만들기 | 7-2-1 | 막음 → `DEMO_NOT_ALLOWED`(403) |
+    | 처방 직접 입력 | `POST /prescriptions` | 하루 3회, 4번째부터 `RATE_LIMITED`(429). 샘플 처방은 `source = ocr`라 세지 않음 |
+    | 챗봇 질문 | 7-6 | 하루 10회(일반 회원 50회, CHAT-006과 같은 차감 규칙) |
+    | 가이드 다시 시도 | 7-2 | 일반 회원과 같음 |
+    | 처방 삭제 | `DELETE /prescriptions/{prescription_id}`(2차, MED-004) | 막음 → `DEMO_NOT_ALLOWED`(403) "카카오로 시작하면 쓸 수 있어요" |
+    | 처방 수정 | MED-004 수정 API | 일반 회원과 같음 |
+    | 프로필 사진 올리기 | 7-F `PATCH /users/me`의 `profile_image` | 막음 → `DEMO_NOT_ALLOWED`(403). 닉네임 수정·사진 지우기(`remove_profile_image`)는 일반 회원과 같음 |
+
+    프로필 사진을 막는 이유: 방문자가 올린 사진 파일이 서버에 쌓이지 않게 합니다. 체험에 꼭 필요한 기능이 아니고, 24시간 정리에서 지울 파일도 생기지 않습니다(12/17 팀장 결정).
+
+    처방 삭제를 막는 이유: 삭제는 처방 행을 실제로 지우는데 직접 입력 하루 3회를 오늘 만든 처방 수로 세서, 만들고 지우기를 반복하면 3회를 넘길 수 있습니다(12/15 디스코드 생활 일과 API 스레드).
+
+  - 데모 전체 하루 AI 사용량 상한: LLM을 부를 때마다 `llm_call_logs.is_demo`에 데모 회원 여부를 적습니다. 직접 입력·가이드 다시 시도·챗봇 질문은 시작 전에 오늘(KST) `is_demo = true` 행 수를 보고, 300개(제안값) 이상이면 `DEMO_CLOSED`(429)입니다. 임베딩(`purpose = embed`)도 `is_demo`를 적지만 상한에서는 세지 않습니다(질문 하나가 여러 번으로 세어지지 않게). 세기와 호출 사이에 잠금이 없어 진행 중인 호출만큼 조금 넘을 수 있습니다(7-C 알약 확인 하루 20회와 같은 수준).
+
 ### [GET] /api/v1/users/me
 - 설명: 로그인한 회원의 정보입니다. 앱을 처음 열 때 추가 정보 입력 화면으로 보낼지 판단하는 데도 씁니다.
 - 인증: 필요(`PROFILE_REQUIRED` 예외 API)
@@ -370,6 +423,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
     "gender": "female",
     "profile_image_url": null,
     "is_profile_completed": true,
+    "is_demo": false,
     "created_at": "2026-11-20T10:12:00+09:00"
   }
   ```
@@ -380,6 +434,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - `users.gender`는 enum이 없는 `varchar(10)`이라 값을 이 문서에서 `male / female`로 정합니다. ERD에 enum 추가를 제안합니다(4-8).
   - 내 정보 화면(REQ-USER-008)은 2차지만, 라우팅에 필요해서 API는 1차에 만듭니다.
   - [2차] `profile_image_url`: 사진이 없으면 `null`, 있으면 `/api/v1/users/me/profile-image?v=...` (7-F). 프론트는 `apiBlob()`으로 받아서 보여 줌
+  - `is_demo`(2차, USER-014)는 `users.signup_type = demo`이면 `true`입니다. 프론트는 `true`면 화면 위쪽에 둘러보는 중 안내를 띄우고, 사진 업로드·가이드 다시 만들기 버튼 대신 '카카오로 시작하면 쓸 수 있어요'를 보여 줍니다.
 
 ### [POST] /api/v1/users/me/profile
 - 설명: 최초 로그인 직후 추가 정보(이름·생년월일·성별)와 필수 약관 동의를 받습니다. 성공하면 서비스 화면으로 들어갈 수 있습니다.
@@ -765,7 +820,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   }
   ```
   위 예시는 18:00에 등록한 경우라 첫 복용이 그날 저녁 19:00입니다. `conditions_to_confirm`은 6장 확정 응답과 같은 칸이며, 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열입니다.
-- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`, 먹는 약이 아닌 이름은 `drugs[0].drug_name` "먹는 약만 등록할 수 있어요") / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내
+- 에러: `VALIDATION_ERROR`(422) → `fields`의 항목 아래에 사유 표시(경로 예: `drugs[0].total_days`, 먹는 약이 아닌 이름은 `drugs[0].drug_name` "먹는 약만 등록할 수 있어요") / `DRUG_NOT_FOUND`(422) 보낸 `drug_id`가 `drugs`에 없음 → 약 다시 검색 / `PRESCRIPTION_ALREADY_ENDED`(422) → 시작일 확인 안내 / (2차, USER-014) `RATE_LIMITED`(429) 데모 회원이 오늘 직접 입력을 3번 함 → "데모에서는 하루 3번까지 직접 입력할 수 있어요" / `DEMO_CLOSED`(429) 데모 전체 하루 AI 사용량 상한
 - 비고:
   - `end_date`는 ERD에 칸이 없어 `start_date + total_days − 1`로 계산해서 내려줍니다.
   - `schedule_status`는 ERD `schedule_status`(`ok / needs_check`) 값을 약 단위로 모은 것입니다. 회차 하나라도 `needs_check`이면 `needs_check`, 필요시 약은 시간표가 없어 `null`입니다.
@@ -1018,7 +1073,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
 | E8 | `guides` | ✅ `guide_status`에 `failed` 추가, 실패해도 행 유지(11/20 반영) | 7장 요청 |
 | E9 | `parsed_by` | ✅ ERD v2대로 1차는 `rule / user`만 씀. 6장도 1차 LLM 복용법 해석을 빼고 같은 값으로 맞춤(채민님 6장 PR). enum 추가 없음(`llm`은 2차) | 6장과 ERD 값이 달랐음 |
 | E10 | `prescription_items` | ✅ `times_per_day`를 NULL 허용으로 바꿈(11/23). 필요시 약만 `NULL` 가능하고, 직접 입력은 지금처럼 하루 최대 횟수를 받음. 공통 테이블 마이그레이션에 반영 | 처방전에 '필요시'만 적힌 약을 저장할 수 없음 |
-| E11 | `chat_messages` | ✅ `check_result jsonb` NULL 허용 추가(11/23 채민·유정 동의). `check_full()` 반환값을 그대로 저장: 걸림 `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v1"}`, 통과 `{"passed": true, "types": [], "rules_version": "verify_rules_v1"}`, 검사를 안 했거나 오류면 `NULL`(오류여도 답변은 막지 않음), 회원 질문 행은 항상 `NULL`. 6-4의 `verify_status`·`flagged` 제안은 채민님이 `check_result`로 바꿈. `verify_status`는 2차 정정 안내(VERI-007) 때 다시 논의. 공통 테이블 마이그레이션에 반영 | 칸 하나만 추가하면 되고, 걸린 종류·규칙 버전이 남아 변경 권유 빈도를 볼 수 있음 |
+| E11 | `chat_messages` | ✅ `check_result jsonb` NULL 허용 추가(11/23 채민·유정 동의). `check_full()` 반환값을 그대로 저장: 걸림 `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v1"}`, 통과 `{"passed": true, "types": [], "rules_version": "verify_rules_v1"}`, 검사를 안 했거나 오류면 `NULL`(오류여도 답변은 막지 않음), 회원 질문 행은 항상 `NULL`. 6-4의 `verify_status`·`flagged` 제안은 채민님이 `check_result`로 바꿈. `verify_status`는 2차 정정 안내(VERI-007) 때 다시 논의. → 7-6 비고에서 정함(12/17, VERI-007). 공통 테이블 마이그레이션에 반영 | 칸 하나만 추가하면 되고, 걸린 종류·규칙 버전이 남아 변경 권유 빈도를 볼 수 있음 |
 
 ### 4-9. 확인할 것
 
@@ -1505,7 +1560,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - `next_dose`: 오늘(`is_today: true`)만 채웁니다. `slot_status`가 `due`인 첫 칸입니다. 없거나 지난 날짜면 `null`입니다. 화면은 지금 시각과 비교해 "저녁까지 1시간"처럼 보여 줍니다.
   - `week`: 선택한 날짜와 상관없이 항상 오늘이 든 주의 일요일 ~ 토요일 7일입니다(12/14 디스코드). 오늘 이후 날짜는 미리 만든 기록으로 `total_count`만 세고 `done_count: 0`·`bloomed: false`입니다(체크는 오늘−3일 ~ 오늘만 가능). 화면은 오늘 이후 칸을 흐리게, 누를 수 없게 보여 줍니다. 개수는 `day_summary`와 같은 규칙(필요시 약 제외)이고, `bloomed`는 `daily_flowers` 행이 있는지입니다. `total_count: 0`이면 빈 동그라미로 보여 줍니다. 날짜별 집계 한 번으로 조회합니다.
   - `schedule_check_items`는 오늘만 담고, 지난 날짜면 빈 배열입니다. 복용 중인 약만 담습니다. `timing_unknown` 카드의 [처방 상세에서 확인하기]는 그 약의 약 상세(C-2, `GET /prescription-items/{prescription_item_id}`)로 보내고, 거기서 회차마다 `PATCH /dose-conditions`(6장)로 고칩니다(4-9 23).
-  - `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다.
+  - 오늘(`is_today: true`)을 볼 때 `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다. 지난 날짜는 이 값과 상관없이 그날 약통을 보여 줍니다(처방이 끝난 뒤에도 오늘−3일까지 고칠 수 있게, REQ-MED-019). 빈 상태에서도 `week`에 `total_count`가 0보다 큰 날이 있으면 요일 줄을 같이 보여 줍니다.
   - `generating_guides`: 복약·생활습관 가이드 중 하나라도 `generating`·`verifying`인 처방입니다(7-1 상태 값). 있으면 맨 위에 "약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요"를 띄우고, 누르면 D-2로 갑니다. 홈은 이 값 때문에 다시 부르지 않습니다(진행 상황은 D-2가 7-1로 확인). 7-1의 30초 규칙에 따라 오래된 `generating`은 이 목록에서 뺍니다.
   - 기본 일과 배너(`uses_default_routine: true`)는 1차에 항상 보입니다(REQ-USER-013은 2차).
   - 홈 화면의 '오늘'은 서버 응답의 `is_today`·`date`로만 정합니다. 2차부터 하루는 일과 기준(4-10, `routine_today()`)이라 기기의 KST 날짜와 다를 수 있습니다(#294, 채민 리뷰). 화면을 켜 둔 동안 날짜가 바뀌었는지는 `date` 없이 이 API를 다시 불러 `date`로 비교합니다(5분마다, 화면으로 돌아올 때).
@@ -1934,7 +1989,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
     "image_delete_due_at": "2026-11-20T21:30:00+09:00"
   }
   ```
-- 에러: `VALIDATION_ERROR`(422) 파일 없음·`doc_type` 누락이나 잘못된 값 → 해당 칸 표시 / `FILE_TOO_LARGE`(413)·`UNSUPPORTED_FILE_TYPE`(415)·`ENCRYPTED_PDF`(422)·`INVALID_FILE`(422)·`TOO_MANY_PAGES`(422) → 올리는 단계에서 `message` 표시 후 다시 고르기 / `RATE_LIMITED`(429) OCR 호출 제한 초과 → "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요" / `EXTERNAL_API_ERROR`는 여기서 돌려주지 않습니다(읽기 실패는 상태 조회의 `ocr_failed`로 알림)
+- 에러: `VALIDATION_ERROR`(422) 파일 없음·`doc_type` 누락이나 잘못된 값 → 해당 칸 표시 / `FILE_TOO_LARGE`(413)·`UNSUPPORTED_FILE_TYPE`(415)·`ENCRYPTED_PDF`(422)·`INVALID_FILE`(422)·`TOO_MANY_PAGES`(422) → 올리는 단계에서 `message` 표시 후 다시 고르기 / `RATE_LIMITED`(429) OCR 호출 제한 초과 → "오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요" / `DEMO_NOT_ALLOWED`(403) 데모 회원(2차, USER-014) → "카카오로 시작하면 쓸 수 있어요" / `EXTERNAL_API_ERROR`는 여기서 돌려주지 않습니다(읽기 실패는 상태 조회의 `ocr_failed`로 알림)
 - 비고:
   - 파일 크기·형식·암호·손상 검사는 요청을 받을 때 끝내고, 통과한 경우에만 `202`를 돌려줍니다.
   - PDF 페이지는 그 파일 자리에 펼쳐서 번호를 매깁니다(예: 사진 1장 + 3쪽 PDF → 1, 2, 3, 4). 페이지마다 PNG로 그리는 일은 요청 안에서 하지 않고 읽기 작업(워커)이 OCR 전에 합니다(NFR-002). 업로드 때는 그림 경로(`image_path`)만 정해 둡니다.
@@ -2467,7 +2522,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | `mask_text(text, user_name=None)` | 6장 OCR 글자(LLM에 넘기기 전), 7-6 챗봇 질문(저장 전) | 글자 → 가린 글자(`[주민번호]`, `[연락처]`, `[이메일]`, `[환자번호]`, `[면허번호]`) | 규칙(정규식)으로 가립니다. 이름은 처방전의 '성명' 칸처럼 위치로 알 수 있을 때만 `[이름]`으로 가리고, 챗봇 질문 속 이름은 1차에 가리지 않습니다. 2차: `user_name`(회원 이름 `User.name`)을 넘기면 이름표가 없어도 그 이름을 `[이름]`으로 가립니다(7-6 챗봇 질문, #101) |
 | `has_sure_non_oral_word(name)` | 6장 인식 결과 `is_oral`, 4장 `create_prescription()` 입력 검사(민정), drugs 만들기 `build_drug_rows.py` | `"후시딘 연 고"` → `true`, `"다올정 10mg"` → `false` | 단어 목록 `NOT_ORAL_NAME_SURE` 10개(12/2 회의 안건 5)와 함께 `app/services/text_rules.py`에 둡니다. 공백·탭을 빼고 비교합니다(#195). 처방 인식은 `is_oral: false`, 처방 저장은 422 "먹는 약만 등록할 수 있어요" |
 | `has_non_oral_hint_word(name)` | 7-1 가이드 문장 `build_easy_text()`(유정) | `"가상 크림"` → `true`, `"다올정 10mg"` → `false` | 확실한 말 10개에 먹는 약 이름에도 드물게 나오는 말 7개(외용·크림·로션·플라스타·흡입·정주·의료용)를 더한 `NOT_ORAL_NAME_HINT`로 봅니다. 공백·탭을 빼고 비교하되, `정주`만 원래 이름으로 봅니다("가상정 주1회" 같은 주 1회 약이 걸리지 않게, #236 리뷰). 막지는 않고, 있으면 "드세요" 대신 "사용하세요"로 씁니다 |
-| `check_full(answer, *, question, current_drugs, user_conditions=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v5"}` | VERI-004 ⓐⓑⓒ 검사. 상표명 사전(`drug_names`)은 아직 넘기지 않습니다(챗봇 답변 검사는 2차 VERI-007). 질문에 나온 약은 처방에 없어도 실패로 보지 않습니다. 결과는 **기록만** 하고 화면에는 보내지 않습니다(정정 안내는 2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v5"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 정정 안내(VERI-007)를 넣는 2차에 다시 정합니다. 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
+| `check_full(answer, *, question, current_drugs, user_conditions=None, drug_names=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v5"}` | VERI-004 ⓐⓑⓒ 검사. `drug_names`에는 `load_drug_names()` 반환값을 넘깁니다(2차 VERI-007). 없으면 상표명은 검사하지 않습니다. 최근 대화의 회원 질문(7-6 최근 10턴)과 지금 질문에 나온 약·질환은 처방·건강 프로필에 없어도 실패로 보지 않습니다. 앞 답변은 넣지 않아 LLM이 먼저 꺼낸 약은 그대로 걸립니다. 챗봇은 끊거나 바꾸지 말라는 안전 안내("약을 끊으면 안 돼요")를 ⓐ에서 제외합니다. 잊은 약 건너뛰기는 약마다 처리가 달라 그대로 검사합니다(#303 리뷰). 걸리면 7-6이 `correction` 이벤트로 정정 안내를 보냅니다(2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v5"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 통과 `passed`, 걸림 `corrected`, `null`이면 `not_needed`입니다(7-6 비고). 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
 | `load_drug_names()` | 7-7 `run_guide_generation()`(유정)이 `verify_guide()`를 부르기 전 | 없음 → `frozenset[str]`(drugs 제품명 줄기, 예: `"타이레놀"`, `"게보린"`) | `async`. 처음 부를 때 `drugs.item_name_norm`을 한 번 읽어 서버 메모리에 두고, 다음부터는 그 값을 돌려줍니다. drugs는 사전 적재라 서버가 떠 있는 동안 바뀌지 않습니다. `app/services/drug_names.py` |
 
 ### 6-5. [내부] record_guide_attempt() (2차)
@@ -2496,7 +2551,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | `verify_passed` | `result["passed"]`. 검증까지 못 갔으면 `NULL` |
   | `failure_reasons` | `result["fail_reasons"]`에서 `{type, prescription_item_id, item_id, detail}`만. `unknown_drug`의 `detail`(LLM이 쓴 약 이름)은 `null`로 바꿉니다. 문장 원문과 약 이름은 저장하지 않습니다 |
   | `error_message` | 예외 종류 이름만(예: `LlmCallFailed`, `TimeoutError`, `VerifyError`). 메시지 본문은 넣지 않습니다 |
-  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음) |
+  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음). #313 재배포로 모델 칸을 고치기 전 `guide_medication_v2` 시도는 Haiku 호출(호출별 모델은 `llm_call_logs.model`) |
   | `verify_ms` | `result["duration_ms"]` |
 
 - 경로별로 남는 줄:
@@ -2560,7 +2615,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 복용 시각: 1차는 기본 일과로 계산한 `dose_schedules`(weekday 한 행)를 그대로 씁니다. `needs_check`인 회차는 시각을 비우고 "복용 시간 확인 필요"로 둡니다(백엔드 전달사항 3-3은 생활 일과가 2차로 내려가 1차에서는 해당 없음) | 민정 · 설아 |
 | **SSE 이벤트는 이 섹션(7-6)을 기준으로 해 주세요.** (민정님이 1-3 표를 고치기로 함, 11/20) 1-3 표는 백엔드 합의(전달사항 2-4) 전 이름이라 수정이 필요합니다: `token` → `delta`, `message` → `text`, 응급 `type`은 `physical` / `self_harm` + `call`(`119` / `109`), `done`은 API가 보냄 | 설아 · 민정 |
 | ✅ 생활습관 가이드도 같은 `verify_guide()`를 `kind="lifestyle"`로 부르고, 금지 표현(VERI-004)만 검사합니다. 질환 단정 검사를 위해 기저질환(`user_conditions`)을 함께 넘깁니다. 검사하는 칸은 LLM이 쓴 `text`·`my_situation`이고, 근거 보기 원문 `source_text`는 검사하지 않습니다(VERI-004 예외: 공공데이터 원문 인용). 걸린 카드는 제외하고 보여 주되, 금기 카드(`is_contraindication:true`)는 빼지 않고 고정 문장으로 표시합니다 (7-1 비고 표, 11/30 채민님 #113리뷰). | 채민 |
-| ✅ 챗봇 금지 표현(VERI-004) 1차: 시스템 프롬프트로 막고, 답변이 끝난 뒤 `check_full()`(채민)로 검사해 **결과는 기록만** 합니다. 검사 오류가 나도 답변은 막지 않습니다. 화면 정정 안내(`correction` 이벤트)는 2차(VERI-007)입니다 | 채민 |
+| ✅ 챗봇 금지 표현(VERI-004) 1차: 시스템 프롬프트로 막고, 답변이 끝난 뒤 `check_full()`(채민)로 검사해 **결과는 기록만** 합니다. 검사 오류가 나도 답변은 막지 않습니다. 화면 정정 안내(`correction` 이벤트)는 2차(VERI-007)에 넣었습니다(7-6) | 채민 |
 | 챗봇 검사 결과는 `chat_messages.check_result`(jsonb)에 저장합니다. 민정님이 ERD에 추가 제안(11/20) | 민정 · 채민 |
 | 챗봇 질문은 저장 전에 개인정보 가리기 함수(`mask_text()`, 채민)를 거칩니다. 3-1 표 담당 추가는 민정님 PR에서 반영 | 채민 · 민정 |
 | 이전 대화 목록·내용 조회는 2차(CHAT-003)입니다. 1차는 채팅창을 열 때마다 대화방을 만들고 목록은 숨깁니다(AI 문서 D23) | 설아 |
@@ -2778,7 +2833,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "lifestyle": { "guide_id": 9002, "status": "completed" }
   }
   ```
-- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_FAILED`(409) 실패한 가이드가 없음(이미 완성됐거나 만드는 중) → 7-1을 다시 불러 현재 상태 표시
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_FAILED`(409) 실패한 가이드가 없음(이미 완성됐거나 만드는 중) → 7-1을 다시 불러 현재 상태 표시 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014)
 - 비고:
   - 이후 진행 상태는 7-1로 확인합니다.
   - 다시 시도할 때 `status = generating`과 함께 `updated_at`을 지금 시각으로 바꿔, 30초를 새로 셉니다. 가이드 행이 없으면 새로 만듭니다.
@@ -2802,7 +2857,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "lifestyle": { "guide_id": 9002, "status": "generating" }
   }
   ```
-- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_COMPLETED`(409) 복약 가이드가 다 만든 상태(`completed`·`completed_with_replacements`)가 아님("가이드를 다 만든 뒤에 다시 만들 수 있어요") → 7-1을 다시 불러 현재 상태 표시 / `RATE_LIMITED`(429) 오늘 3회를 다 씀("오늘은 더 이상 다시 만들 수 없어요") → 지금 가이드를 그대로 두고 안내만 표시
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_COMPLETED`(409) 복약 가이드가 다 만든 상태(`completed`·`completed_with_replacements`)가 아님("가이드를 다 만든 뒤에 다시 만들 수 있어요") → 7-1을 다시 불러 현재 상태 표시 / `RATE_LIMITED`(429) 오늘 3회를 다 씀("오늘은 더 이상 다시 만들 수 없어요") → 지금 가이드를 그대로 두고 안내만 표시 / `DEMO_NOT_ALLOWED`(403) 데모 회원(USER-014) → "카카오로 시작하면 쓸 수 있어요"
 - 비고:
   - 횟수: 처방 하나에 하루 3회(KST 0시 기준)입니다. 복약 행의 `regen_date`·`regen_count`에만 셉니다(7-1·7-3이 복약 행을 대표로 씀). `regen_date`가 오늘이 아니면 `regen_count = 1`, 오늘이면 1을 더합니다. 3회째까지 받고 4회째에 429입니다.
   - 횟수는 누른 순간 씁니다. 새로 만들다 실패(`failed`)해도 돌려주지 않습니다. 실패하면 7-2 [다시 시도]로 만들고, 다시 시도는 횟수에 세지 않습니다.
@@ -2896,7 +2951,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 ### 7-6. [POST] /api/v1/chat/sessions/{session_id}/messages
 - 설명: 질문을 보내면 답변을 SSE(`text/event-stream`)로 조금씩 내려줍니다.
 - 인증: 필요
-- 관련 요구사항: REQ-CHAT-001·002·004·005, REQ-VERI-004
+- 관련 요구사항: REQ-CHAT-001·002·004·005, REQ-VERI-004·007
 - 관련 화면: F-1 챗봇
 - 관련 테이블: `chat_sessions`, `chat_messages`, `rag_documents`, `rag_chunks`, `prompt_versions`, `llm_call_logs`
 - Path / Query: Path `session_id`(`chat_sessions.id`)
@@ -2914,8 +2969,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이면 답변 없이 바로 `done` |
   | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}` → 바로 `done` |
   | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
-  | 3 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만, 아래 비고), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
-  | 4 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
+  | 3 | `correction` | AI | 답변 검사에 걸렸을 때, 답변을 저장한 뒤 (2차, VERI-007) | `{"types": ["forbidden"], "text": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."}`. 통과·검사 오류면 보내지 않음 |
+  | 4 | `sources` | AI | 답변이 끝났을 때 | `{"items": [{"drug_id": 1204, "name": "의약품개요정보(e약은요): 가상정"}]}`. 약 근거는 `drug_id`(질문·답변에 이름이 나온 복용 중인 약만, 아래 비고), 생활 지침 근거는 `rag_document_id`(`name`은 `rag_documents.title`) |
+  | 5 | `done` | API | 마지막 | `{"message_id": 812, "show_profile_link": false}` |
   | - | `error` | AI | 도중에 실패 | `{"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요"}`. `error` 뒤에는 `done`을 보내지 않고 스트림을 닫습니다. 화면은 `error`도 끝으로 보고, `done`·`error` 없이 연결이 끊겨도 실패로 표시합니다 |
 
   일반 질문 예시:
@@ -2936,9 +2992,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   event: done
   data: {"message_id": 812, "show_profile_link": false}
   ```
-- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성. SSE 도중 실패는 `error` 이벤트로 보냅니다.
+- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
-  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 금지 표현 검사(`check_full()`, 1차는 기록만) ⑦ `sources`(약 근거는 질문·답변에 나온 약만) ⑧ 답변 저장 → `done`
+  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 답변 검사(`check_full()`, 2차부터 상표명 사전 `drug_names` 포함) ⑦ 답변 저장, 검사에 걸리면 `correction`(2차) ⑧ `sources`(약 근거는 질문·답변에 나온 약만) → `done`
   - `sources`의 약 근거: LLM에는 상호작용을 판단하도록 복용 중인 약을 모두 넣지만, `sources`에는 가린 질문(`masked_content`)이나 답변 전문에 이름이 나온 약만 넣습니다. 이름은 괄호·용량을 뗀 제품명(`노바스크정5밀리그람(암로디핀베실산염)` → `노바스크정`·`노바스크`)이나 염·수화물을 뗀 성분명(`암로디핀`)으로 찾습니다. 나온 약이 없으면 약 근거는 넣지 않고, 생활 지침 근거(`rag_document_id`)는 그대로 보냅니다(12/17 디스코드 유정·설아, 설아 결정).
   - ③ 범위 확인도 같은 이름(괄호·용량을 뗀 제품명, 염·수화물을 뗀 성분명)으로 복용 중인 약을 찾습니다. 전체 이름(`가스모틴정5밀리그램(모사프리드시트르산염수화물)`)으로만 비교하면 "가스모틴정이랑 와인 같이 마셔도 돼요?"가 범위 밖이 됐습니다. 건강 관련 낱말에는 `마셔`·`마셨`과 술 이름(와인·맥주·소주·막걸리·위스키)을 더했습니다(12/17 설아 결정).
   - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다.
@@ -2948,8 +3004,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 신체 응급(`physical`)은 빨간 카드로 119 안내를 먼저 보여 주고 이어서 답변합니다. 자해·자살(`self_harm`)은 109 안내만 보여 주고 일반 답변을 하지 않습니다(CHAT-004).
   - 범위 밖 안내는 LLM을 쓰지 않는 고정 문구입니다. '진료 준비에 추가' 버튼은 2차(MED-015)에 붙입니다.
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
+  - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
   - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`.
-  - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다.
+  - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
 
 ### 7-7. 내부 함수: `start_guide_generation(db, prescription_id, background_tasks)`
 - 설명: 확정된 처방으로 복약 가이드와 생활습관 가이드를 따로, 동시에 만들기 시작합니다. 바로 돌아오고, 실제 생성은 백그라운드에서 합니다.
@@ -2995,7 +3052,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `guides.prompt_version_id`에는 생성에 쓴 프롬프트 버전을 저장합니다(7-B 평가 집계). 캐시를 다시 쓴 복약 가이드도 같습니다. LLM을 부르지 않은 생활습관 가이드는 `NULL`입니다.
   - 1회 용량의 `min`·`max`·`parsed`는 ERD에 칸이 없어 `get_confirmed_prescription()`(설아)이 `dose_text`를 표현 사전(채민)으로 읽어 만듭니다. 직접 입력은 `min = max`입니다(✅ 5장 `get_confirmed_prescription()` 반영)
   - LLM을 부를 때마다 `llm_call_logs`에 목적·모델·토큰·응답 시간·성공 여부·프롬프트 버전을 남깁니다. 질문·답변 본문과 개인정보는 남기지 않습니다(NFR-004·006).
-  - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v2`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 0.1~0.2로 고정합니다(NFR-017).
+  - (2차, USER-014) `llm_call_logs.is_demo`에는 호출할 때 회원이 데모 회원(`users.signup_type = demo`)이었는지 적습니다. LLM 클라이언트(답변 스트림 포함)와 임베딩 호출이 시작할 때 회원을 한 번 조회해 정하므로, 호출 중이나 24시간 뒤에 데모 회원이 지워져도 값이 남습니다. 회원이 없는 호출은 `false`입니다. 데모 전체 하루 AI 사용량 상한은 오늘(KST) `is_demo = true` 행 중 `purpose = embed`를 뺀 수로 셉니다(4장 `POST /auth/demo`).
+  - 프롬프트는 코드 파일로 두고 배포할 때 `prompt_versions`에 버전을 등록합니다(`guide_medication_v2`, `guide_lifestyle_v2`, `chat_v1`). Temperature는 보내지 않고, 가이드는 구조화 출력(JSON 스키마)으로 형식을 고정합니다(NFR-017, ARCHITECTURE D7).
 
 <!-- 유정 END -->
 
@@ -3143,6 +3201,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 - 저장할 때 대상의 `prompt_version_id`를 함께 적습니다(프롬프트 버전별 만족도, REQ-VERI-006). 다시 누르면 그때의 버전으로 바뀝니다.
 - `(user_id, guide_id)`, `(user_id, chat_message_id)`가 각각 유일합니다. 동시에 두 번 눌러도 행은 하나만 남고 나중 값이 이깁니다.
+- 데모 회원(`users.signup_type = demo`, USER-014)도 평가를 남길 수 있지만, 만족도를 집계할 때는 뺍니다. 데모 회원은 24시간 뒤 지워지므로 평가도 함께 지워집니다.
 
 ### [GET] /api/v1/guides/{guide_id}/feedback
 - 설명: 이 가이드에 내가 남긴 평가를 돌려줍니다. D-2가 탭을 열 때 부릅니다.
@@ -3707,6 +3766,18 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-15 | 채민 | 6-6 `check_evidence()`: 근거 대조 임베딩도 `llm_call_logs`에 `purpose = embed`로 남김(함수 모양에 `user_id`, 7-7이 그 가이드 회원을 넘김, #290 리뷰). 7-7 비고 한 줄(유정 허락) |
 | 2026-12-15 | 유정 | 복약 가이드 프롬프트를 `guide_medication_v2`로 올림(6장 `verify_guide()` 비고·7-7 비고의 버전 이름): 원문의 중지·금지 지시를 반대로 쓰지 않기, "드시면 안 돼요"·"드시지 마세요" 쓰지 않기, 약 종류 이름도 쓰지 않기(#263 리뷰) |
 | 2026-12-16 | 재경 | 7-A `GET /gardens/me`에 `streak`(2차)·`rest_tokens_left`·`rest` 상태(3차) 추가 및 `[POST] /api/v1/gardens/me/rest-day`(REQ-MED-024 쉼표, 일요일~토요일 주, 3차) 명세 작성, 4장 `judge_flower()` 쉼표 유지 규칙 반영(#291) |
+| 2026-12-15 | 설아 | 데모 계정으로 둘러보기(REQ-USER-014 2차): 4장 `POST /auth/demo` 추가, 4-0에 `DEMO_NOT_ALLOWED`·`DEMO_CLOSED`·`DEMO_UNAVAILABLE`, `GET /users/me`에 `is_demo`, `POST /prescriptions`·`POST /scans`·7-2·7-2-1·7-6 에러에 데모 제한, 7-B 집계에서 데모 제외, 1-1 `RATE_LIMITED` 설명. 3장 목록에 `/auth/demo`와 빠져 있던 7-2-1 줄 추가 (민정·채민·유정 허락) |
+| 2026-12-15 | 설아 | 7장 `llm_call_logs` 비고에 `is_demo`(2차, USER-014): 호출 시작 때 데모 회원 여부를 적고, 데모 전체 하루 AI 사용량 상한을 이 칸으로 셈 (유정 허락) |
+| 2026-12-15 | 설아 | 4장 `POST /auth/demo` 데모 회원 기능 제한 표에 처방 삭제 막음(`DEMO_NOT_ALLOWED`)·처방 수정 허용 추가(12/15 디스코드 생활 일과 API 스레드). **민정 확인 필요**: MED-004 삭제 API(`DELETE /prescriptions/{prescription_id}`)를 4장에 넣을 때 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원)도 함께 적어 주세요 |
 | 2026-12-16 | 유정 | 6-4 `mask_text()`에 `user_name` 추가, 7-6 ① 챗봇 질문 속 회원 이름(`User.name`)은 이름표가 없어도 `[이름]`으로 가림(2차, #101) |
+| 2026-12-17 | 유정 | 7-6 정정 안내(VERI-007, 2차): `correction` 이벤트 추가(1-3 표 포함), `verify_status`·`correction_note` 저장 규칙(E11에서 미룬 것), 6-4 `check_full()`에 `drug_names` 추가. 스트리밍 중 실시간 거르기와 용량 숫자 검사는 3차 |
+| 2026-12-17 | 설아 | 4장 데모 전체 하루 AI 사용량 상한·7장 `llm_call_logs` 비고: 챗봇 답변 스트림과 임베딩 호출에도 `is_demo`를 적고, 상한에서는 임베딩(`purpose = embed`)을 뺌(USER-014, 유정 허락 범위) |
+| 2026-12-17 | 설아 | 4장 `POST /auth/demo` 데모 회원 기능 제한 표·4-0 `DEMO_NOT_ALLOWED` 설명에 프로필 사진 올리기(7-F `PATCH /users/me`의 `profile_image`) 막음 추가(12/17 팀장 결정). **재경 확인 필요**: 7-F 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원이 `profile_image`를 보냄)를 함께 적어 주세요 |
+| 2026-12-18 | 설아 | 4장 `POST /auth/demo` 비고: 원본 회원을 직접 입력 한도·데모 AI 상한에서 빼고, `--reset`은 실패하면 기존 원본 회원을 남김. IP 한도는 원본 준비 확인 뒤에 셈(USER-014, #289 재경 리뷰) |
 | 2026-12-17 | 설아 | 7-6 ⑦ `sources` 약 근거를 질문·답변에 이름이 나온 복용 중인 약만으로 줄임(LLM 입력은 그대로, 데모 샘플에서 질문과 상관없이 약 7개가 모두 붙던 문제), 처리 순서 비고에 이름 찾는 규칙 추가, 1-3 SSE 표 `sources` 행도 같게 맞춤. 7-6은 유정님 구역이라 PR 리뷰로 확인(12/17 디스코드 유정·설아) |
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
+| 2026-12-17 | 유정 | 6-4 `check_full()`: 최근 대화의 회원 질문에 나온 약·질환 허용, 끊거나 바꾸지 말라는 안전 안내 ⓐ 제외(잊은 약 건너뛰기는 검사), #303 리뷰 |
+| 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
+| 2026-12-17 | 설아 | 5장 `GET /home` 비고: 빈 상태는 오늘을 볼 때만, 지난 날짜는 처방이 끝났어도 그날 약통을 보여 줌. 빈 상태에서도 이번 주 기록이 있으면 요일 줄을 보여 줌(처방이 끝난 뒤 지난 기록을 고치는 길, 응답 모양은 그대로, #309 리뷰) |
+| 2026-12-18 | 유정 | 7-7 `guide_attempts.prompt_version_id`: 복약 가이드 v2 모델을 Sonnet으로 바꾸며 등록 스크립트가 `prompt_versions.model`만 고치므로, #313 재배포 전 v2 시도는 Haiku 호출이고 호출별 모델은 `llm_call_logs.model`로 확인 |
+| 2026-12-18 | 설아 | 4장 `POST /auth/demo` 비고: 처방 삭제를 막는 이유에서 '삭제 API 경로는 아직 이 문서에 없어 MED-004 명세가 들어올 때 맞춥니다' 문장 삭제(4장 `DELETE /prescriptions/{prescription_id}`가 들어와 낡은 문장, 문서만) |

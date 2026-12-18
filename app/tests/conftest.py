@@ -2,6 +2,7 @@ import asyncio
 import base64
 import os
 from collections.abc import Generator
+from datetime import datetime
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -57,13 +58,24 @@ async def generate_schemas_with_extensions(*args: Any, **kwargs: Any) -> None:
 
 
 class FakeQueue:
-    """작업 큐(arq `ArqRedis`) 대역. 넣은 작업을 (함수 이름, 인자, 키워드 인자) 목록으로 기록합니다."""
+    """작업 큐(arq `ArqRedis`) 대역. 넣은 작업을 (함수 이름, 인자, 키워드 인자) 목록으로 기록합니다.
+    데모 IP 한도(app/services/demo_service.py)가 쓰는 카운터(`incr`·`expireat`)도 흉내 냅니다."""
 
     def __init__(self) -> None:
         self.jobs: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+        self.counters: dict[str, int] = {}
+        self.expire_at: dict[str, datetime] = {}
 
     async def enqueue_job(self, function: str, *args: Any, **kwargs: Any) -> None:
         self.jobs.append((function, args, kwargs))
+
+    async def incr(self, key: str) -> int:
+        self.counters[key] = self.counters.get(key, 0) + 1
+        return self.counters[key]
+
+    async def expireat(self, key: str, when: datetime) -> bool:
+        self.expire_at[key] = when
+        return True
 
 
 @pytest.fixture(autouse=True)

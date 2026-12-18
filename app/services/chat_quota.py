@@ -59,18 +59,19 @@ async def count_daily_chat_usage(
 async def ensure_daily_chat_quota(
     user_id: int,
     *,
+    limit: int = DAILY_CHAT_LIMIT,
     now: datetime | None = None,
     conn: BaseDBAsyncClient | None = None,
 ) -> int:
-    """오늘 사용량이 50회 이상이면 429 RATE_LIMITED를 발생시키고, 아니면 남은 횟수를 반환합니다."""
+    """오늘 사용량이 `limit`(기본 50회, 데모 회원 10회) 이상이면 429 RATE_LIMITED를 발생시키고, 아니면 남은 횟수를 반환합니다."""
     used = await count_daily_chat_usage(user_id, now=now, conn=conn)
-    if used >= DAILY_CHAT_LIMIT:
+    if used >= limit:
         raise AppError(
             status.HTTP_429_TOO_MANY_REQUESTS,
             ErrorCode.RATE_LIMITED,
             CHAT_RATE_LIMIT_MESSAGE,
         )
-    return DAILY_CHAT_LIMIT - used
+    return limit - used
 
 
 async def exclude_message_from_quota(

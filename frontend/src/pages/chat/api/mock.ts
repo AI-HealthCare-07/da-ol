@@ -1,16 +1,17 @@
 import type { ChatEvent, SessionResponse, SuggestionResponse } from "./chat";
 
 // VITE_USE_MOCK=true일 때 쓰는 챗봇 가짜 응답. 약 이름은 모두 가상입니다.
-// 문장은 백엔드 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서만 옮겼습니다.
+// 문장은 백엔드 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서 옮겼고, 정정 안내 문구는 명세 7-6과 같습니다.
 // 이벤트 순서와 간격(0.3초)은 가짜 라우터(app/apis/v1/chat_routers.py)를 따릅니다.
 //
 // 질문에 아래 낱말이 있으면 그 상황의 카드를 볼 수 있어요(없으면 일반 답변).
 // - "가슴" 또는 "119" → 신체 응급(119) 카드 뒤에 답변
 // - "109" 또는 "힘들" → 자해 응급(109) 카드만
 // - "진단" → 범위 밖 카드만
+// - "정정" → 답변 뒤에 정정 안내
 // - "오류" → 답변 도중 실패, [다시 보내기]
 
-type MockCase = "normal" | "physical" | "self_harm" | "out_of_scope" | "error";
+type MockCase = "normal" | "physical" | "self_harm" | "out_of_scope" | "correction" | "error";
 type MiddleEvent = Exclude<ChatEvent, { event: "meta" } | { event: "done" }>;
 
 const SUGGESTIONS: SuggestionResponse = {
@@ -46,6 +47,18 @@ const EVENTS: Record<MockCase, MiddleEvent[]> = {
   out_of_scope: [
     { event: "out_of_scope", data: { type: "diagnosis", text: "진단은 의사만 할 수 있어요. 진료 때 의사에게 물어봐 주세요." } },
   ],
+  correction: [
+    { event: "delta", data: { text: "홍삼을 가상정과 함께 드셔도 되는지 " } },
+    { event: "delta", data: { text: "의사·약사에게 확인해 주세요." } },
+    {
+      event: "correction",
+      data: {
+        types: ["unknown_drug"],
+        text: "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요.",
+      },
+    },
+    { event: "sources", data: { items: [{ drug_id: 1204, name: "의약품개요정보(e약은요): 가상정" }] } },
+  ],
   error: [
     { event: "delta", data: { text: "가상진통정은 " } },
     { event: "error", data: { code: "EXTERNAL_API_ERROR", message: "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요" } },
@@ -58,6 +71,7 @@ function pickCase(content: string): MockCase {
   if (content.includes("가슴") || content.includes("119")) return "physical";
   if (content.includes("109") || content.includes("힘들")) return "self_harm";
   if (content.includes("진단")) return "out_of_scope";
+  if (content.includes("정정")) return "correction";
   if (content.includes("오류")) return "error";
   return "normal";
 }

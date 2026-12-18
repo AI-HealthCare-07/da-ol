@@ -23,6 +23,7 @@ export interface AssistantMessage {
   text: string;
   emergency: Emergency | null;
   outOfScope: OutOfScope | null;
+  correction: string | null; // 답변 검사에 걸렸을 때 답변 아래에 붙는 정정 안내 문구 (VERI-007)
   sources: ChatSource[];
   showProfileLink: boolean;
   errorMessage: string;
@@ -41,6 +42,8 @@ export function applyEvent(m: AssistantMessage, e:ChatEvent): AssistantMessage {
       return { ...m, outOfScope: e.data };
     case "delta":
       return { ...m, text: m.text + e.data.text };
+    case "correction":
+      return { ...m, correction: e.data.text };
     case "sources":
       return { ...m, sources: e.data.items };
     case "done":

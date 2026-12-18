@@ -5,8 +5,9 @@ import CheckNotice from "./CheckNotice";
 import Fold, { FOLD_OVER } from "./Fold";
 import GuideFailed from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
+import { VerifiedLegend, VerifiedMark } from "./VerifiedMark";
 
-// D-2 복약 가이드 탭 (REQ-GUIDE-001, REQ-VERI-005, 명세 7-1 medication)
+// D-2 복약 가이드 탭 (REQ-GUIDE-001, REQ-VERI-005·006, 명세 7-1 medication)
 // 약마다 먹는 법 / 주의할 점 / 부작용·대처 / 병원에 가야 할 증상. 용량·횟수·일수·시각은 확정 처방 값 그대로입니다.
 
 interface Props {
@@ -24,6 +25,7 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
     case "completed_with_replacements":
       return (
         <div className="space-y-4">
+          {guide.content.drugs.some(hasVerified) && <VerifiedLegend />}
           {guide.content.drugs.map((d) => (
             <DrugCard key={d.prescription_item_id} drug={d} />
           ))}
@@ -32,6 +34,11 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
     case "failed":
       return <GuideFailed prescriptionId={prescriptionId} fallbackDrugs={guide.fallback?.drugs} onRetried={onRetried} />;
   }
+}
+
+/** 원문과 맞춰 본 문장이 하나도 없으면 체크 설명도 숨깁니다(대조에 실패하면 표시 없이 옴, 명세 6-6) */
+function hasVerified(drug: MedicationDrug): boolean {
+  return [...drug.cautions, ...drug.side_effects, ...drug.see_doctor_if].some((item) => item.check === "verified");
 }
 
 function DrugCard({ drug }: { drug: MedicationDrug }) {
@@ -50,7 +57,12 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
             items={drug.side_effects}
             render={(s) => (
               <>
-                {s.check === "fallback" ? <ItemText text={s.symptom} check={s.check} /> : <span className="font-bold">{s.symptom}</span>}
+                {/* 서버가 원문과 맞춰 보는 것은 증상뿐이라(명세 6-6) 체크는 대처가 아니라 증상 끝에 붙습니다 */}
+                {s.check === "fallback" ? (
+                  <ItemText text={s.symptom} check={s.check} />
+                ) : (
+                  <span className="font-bold"><ItemText text={s.symptom} check={s.check} /></span>
+                )}
                 <span className="block text-ink-sub">{s.what_to_do}</span>
               </>
             )}
@@ -88,9 +100,11 @@ function HowToTakeText({ how }: { how: HowToTake }) {
 /**
  * 검증에 걸려 공공데이터 원문으로 바뀐 문장(check: fallback)은 여러 줄이고 최대 3000자라(#189 apply_fallbacks)
  * 줄바꿈을 살리고, 길면 접어 둡니다. LLM이 쓴 문장은 그대로 표시합니다.
+ * 원문과 맞춰 본 문장(check: verified)은 끝에 작은 체크를 붙입니다.
  * 원문이 없어 고정 문구로 바뀐 문장은 아래 '확인이 필요해요' 표시와 같아서 숨깁니다(같은 문장 두 번 방지).
  */
 function ItemText({ text, check }: { text: string; check: Check }) {
+  if (check === "verified") return <>{text}<VerifiedMark /></>;
   if (check !== "fallback") return <>{text}</>;
   if (text === FALLBACK_FIXED_TEXT) return null;
   if (text.length <= FOLD_OVER) return <span className="whitespace-pre-line">{text}</span>;

@@ -9,7 +9,7 @@
   연결 종료 시 `Starlette`가 태스크를 취소하므로 정리 작업은 취소 보호 구간(`anyio.CancelScope(shield=True)`)에서 실행합니다.
 - 근거: 복용 중인 약물은 `drugs` 원문(칸별 앞 `2,000`자, 허가정보 약은 이상반응·상호작용 문단 분리), 생활 지침은 `search_chunks()` 청크 `5`개.
   질문에 언급된 약물의 `drugs` 조회는 후속 작업입니다.
-- `sources`: LLM에는 복용 중인 약을 모두 넣고, `sources`에는 질문·답변에 이름이 나온 약만 넣습니다(7-6 ⑦).
+- `sources`: LLM에는 복용 중인 약을 모두 넣고, `sources`에는 질문·답변에 이름이 나온 약만 넣습니다(7-6 ⑧).
 """
 
 from __future__ import annotations
@@ -37,13 +37,13 @@ from app.core.llm.prompts import CHAT_V1, get_prompt_version_id
 from app.dtos.users import HealthProfileResponse
 from app.models.chats import ChatMessage, ChatSession
 from app.models.drugs import Drug
-from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole, LlmPurpose, ScheduleStatus
+from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole, ChatVerifyStatus, LlmPurpose, ScheduleStatus
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import HealthProfile, User, UserCondition
 from app.services.chat_guard import detect_emergency, detect_out_of_scope
 from app.services.chat_quota import exclude_message_from_quota
 from app.services.chat_verify import check_full
-from app.services.drug_names import drug_name_stems
+from app.services.drug_names import drug_name_stems, load_drug_names
 from app.services.lifestyle_rules import SECTION_TITLE
 from app.services.medication_guide import SOURCE_LABELS, split_side_effects
 from app.services.prescription_query import (
@@ -63,6 +63,8 @@ HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, �
 CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
+# 정정 안내 고정 문구(명세 7-6 correction, VERI-007). 걸린 종류와 관계없이 하나
+CORRECTION_TEXT = "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."
 
 SESSION_NOT_FOUND_MESSAGE = "대화방을 찾을 수 없어요"
 ANSWER_IN_PROGRESS_MESSAGE = "앞 질문의 답변이 아직 나오고 있어요"
@@ -204,6 +206,8 @@ async def _events(
     profile = await load_profile(user, today)
     show_profile_link = profile is None and not await _has_answer(turn)
     messages = await load_history(turn.session_id, before_id=turn.user_message_id)
+    # 검사 허용 약·질환: 최근 10턴 대화의 회원 질문·현재 질문 내 언급 항목 한정(이전 답변 내용 제외, LLM이 먼저 언급한 약은 검증 유지)
+    asked = "\n".join([m["content"] for m in messages if m["role"] == "user"] + [turn.masked_content])
     messages.append({"role": "user", "content": build_user_content(turn.masked_content, drugs, hits, profile)})
 
     # ⑤ LLM 답변
@@ -223,14 +227,21 @@ async def _events(
         with anyio.CancelScope(shield=True):  # 연결 끊김으로 취소돼도 Claude 스트림 닫기
             await chunks.aclose()
 
-    # ⑥ 금지 표현 검사(1차 기록만) ⑦ sources ⑧ 답변 저장 → done
+    # ⑥ 답변 검사 ⑦ 답변 저장, 걸리면 correction ⑧ sources → done
     answer = "".join(parts)
+    try:  # 상표명 사전 조회(VERI-007). DB 오류 시 사전 없이 검사, 답변 유지
+        brand_names: frozenset[str] | None = await load_drug_names()
+    except Exception as e:
+        logger.warning("chat drug_names load failed: %s", type(e).__name__)
+        brand_names = None
     check = check_full(
         answer,
-        question=turn.masked_content,
+        question=asked,
         current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
         user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
+        drug_names=brand_names,
     )
+    verify_status = to_verify_status(check)
     sources = build_sources(drugs, hits, mentioned_in=f"{turn.masked_content}\n{answer}")
     # 답변이 아직 streaming일 때만 저장 (60초 경과로 failed 처리된 답변 덮어쓰기 방지)
     saved = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
@@ -238,6 +249,8 @@ async def _events(
         status=ChatMessageStatus.COMPLETED,
         message_type=message_type,
         check_result=check,
+        verify_status=verify_status,
+        correction_note=CORRECTION_TEXT if verify_status == ChatVerifyStatus.CORRECTED else None,
         prompt_version_id=await get_prompt_version_id(CHAT_V1),
     )
     if not saved:  # DB의 failed 상태와 같게 error 송출
@@ -245,8 +258,17 @@ async def _events(
         return
     if message_type == ChatMessageType.EMERGENCY_PHYSICAL:
         await exclude_message_from_quota(turn.user_message_id)
+    if check is not None and verify_status == ChatVerifyStatus.CORRECTED:
+        yield "correction", {"types": check["types"], "text": CORRECTION_TEXT}
     yield "sources", {"items": sources}
     yield "done", {"message_id": turn.answer_id, "show_profile_link": show_profile_link}
+
+
+def to_verify_status(check: dict[str, Any] | None) -> ChatVerifyStatus:
+    """check_full() 결과를 verify_status로 바꿉니다. 검사 오류(None)는 not_needed (명세 7-6 비고, VERI-007)."""
+    if check is None:
+        return ChatVerifyStatus.NOT_NEEDED
+    return ChatVerifyStatus.PASSED if check["passed"] else ChatVerifyStatus.CORRECTED
 
 
 async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:

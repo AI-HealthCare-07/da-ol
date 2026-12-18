@@ -422,14 +422,14 @@ Table prompt_versions [headercolor: #3B82F6] {
   kind prompt_kind [not null]
   version varchar(20) [not null]
   content text [not null, note: '시스템 프롬프트 + 출력 항목 템플릿 (1차부터 고정, 6-6)']
-  model varchar(50) [not null, note: '개발 Haiku / 배포 Sonnet']
-  temperature decimal(3,2) [not null, default: 0.1, note: 'NFR-017(1차): 0.1~0.2 고정']
+  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 복약 가이드는 Sonnet, 나머지는 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
+  temperature decimal(3,2) [not null, default: 0.1, note: '안 쓰는 칸. LLM 호출에 temperature를 보내지 않음 (ARCHITECTURE D7)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (kind, version) [unique]
   }
-  Note: 'NFR-017 템플릿·Temperature 고정(1차), NFR-013 정식 일관성 평가(2차), VERI-006 이력, GUIDE-008 버전별 만족도, NFR-011 검수 기록'
+  Note: 'NFR-017 출력 템플릿 고정(1차), NFR-013 정식 일관성 평가(2차), VERI-006 이력, GUIDE-008 버전별 만족도, NFR-011 검수 기록'
 }
 
 Table guides [headercolor: #3B82F6] {

@@ -1,7 +1,7 @@
 import type { AdherenceWindow, DayState, StatDay, StatPeriod, StatsResponse, Weekday } from "./stats";
 
 // VITE_USE_MOCK=true일 때 쓰는 복약 통계 가짜 데이터.
-// 내 화단 목업(pages/garden/api/mock.ts)과 같은 기록: 하루 1회(저녁) 약, 오늘 12/11, 12/1~12/10 중 12/3·12/7만 못 먹음.
+// 홈·내 화단 목업(오늘 11/20)과는 따로 둔 기록: 하루 1회(저녁) 약, 오늘 12/11, 12/1~12/10 중 12/3·12/7만 못 먹음.
 // → 일주일(12/4~12/10) 6/7, 한 달 8/10·꽃 8송이·최장 3일
 const TODAY = "2026-12-11";
 const PAST: DayState[] = ["flower", "flower", "soil", "flower", "flower", "flower", "soil", "flower", "flower", "flower"];

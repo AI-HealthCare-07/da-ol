@@ -8,6 +8,7 @@
 
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
@@ -15,11 +16,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.apis.v1.examples import guide_chat_examples as examples
+from app.core import config
 from app.core.llm.client import LlmClient, get_llm_client
 from app.dependencies.security import get_request_user
 from app.models.users import User
 from app.services import chat_service
 from app.services.chat_quota import ensure_daily_chat_quota
+from app.services.demo_limits import check_demo_llm_budget, daily_chat_limit
 
 chat_router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -29,7 +32,7 @@ class ChatMessageRequest(BaseModel):
     is_recommended_question: bool = False
 
 
-async def get_chat_quota_checker() -> Callable[[int], Awaitable[int]]:
+async def get_chat_quota_checker() -> Callable[..., Awaitable[int]]:
     """회원별 하루 50회 챗봇 사용량 검증 함수를 반환합니다(테스트에서 교체 가능)."""
     return ensure_daily_chat_quota
 
@@ -74,11 +77,12 @@ async def send_message(
     session_id: int,
     request: ChatMessageRequest,
     user: Annotated[User, Depends(get_request_user)],
-    check_quota: Annotated[Callable[[int], Awaitable[int]], Depends(get_chat_quota_checker)],
+    check_quota: Annotated[Callable[..., Awaitable[int]], Depends(get_chat_quota_checker)],
     get_llm: Annotated[Callable[[], LlmClient], Depends(get_chat_llm)],
 ) -> StreamingResponse:
     """7-6 질문 전송: 일일 한도(50회)·대화방·응답 진행 여부 검증 후 답변을 SSE(text/event-stream)로 스트리밍합니다."""
-    await check_quota(user.id)
+    await check_quota(user.id, limit=daily_chat_limit(user))  # 데모 회원은 10회(USER-014)
+    await check_demo_llm_budget(user, datetime.now(config.TIMEZONE))  # 데모 전체 하루 AI 상한(USER-014)
     turn = await chat_service.start_message(
         session_id, user, request.content, is_recommended_question=request.is_recommended_question
     )
