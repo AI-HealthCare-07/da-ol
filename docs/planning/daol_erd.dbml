@@ -30,6 +30,7 @@
 //       + 12/14: 12/11 회의 담당 조정으로 OCR-001 '이 페이지 제외'·OCR-002 전자 PDF 바로 읽기를 2차로
 //         → document_pages.text_source [2차] 추가 ('이 페이지 제외'는 DB 변경 없음)
 //       + 12/14: 알약 확인(EXT-001, 3차) → drug_pill_features [3차] 추가, llm_purpose·prompt_kind 에 pill_identify [3차]
+//       + 12/15: 데모 계정으로 둘러보기(USER-014, 2차) → signup_type 에 demo [2차], llm_call_logs.is_demo [2차] (12/14 회의록 안건 14, 12/15 팀장 결정)
 // dbdiagram.io 에 그대로 붙여넣어 사용 / DB: PostgreSQL 가정
 //
 // 헤더 색상 = 구현 단계 (결정 사항 5-1)
@@ -60,6 +61,7 @@ Enum user_status {
 Enum signup_type {
   general [note: '일반 회원 (추가 정보 입력 완료 후 모든 기능 사용)']
   partner [note: '[2차] 초대 링크로 들어온 파트너 간단 가입 (NOTI-006). 추가 정보 입력·민감정보 동의 생략']
+  demo [note: '[2차] 데모 계정으로 둘러보기 (USER-014). 로그인 화면에서 만든 체험용 회원, 24시간 뒤 삭제. kakao_id = demo:<uuid>, 데모 원본 회원은 kakao_id = demo_template']
 }
 
 Enum consent_type {
@@ -291,7 +293,7 @@ Table users [headercolor: #3B82F6] {
   birth_date date [note: '추가 정보 입력 전까지 NULL']
   gender varchar(10) [note: '추가 정보 입력 전까지 NULL']
   is_profile_completed boolean [not null, default: false, note: "추가 정보 입력 완료 여부. false면 로그인 후 '추가 정보 입력' 화면으로 이동 (signup_type = partner 는 예외)"]
-  signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입. 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정)"]
+  signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입. 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정) / [2차] demo = 데모 계정으로 둘러보기 회원 (USER-014, 12/15). 추가 정보는 체험용 값으로 채워 is_profile_completed = true, 만든 지 24시간 뒤 cleanup 이 삭제 (kakao_id = demo_template 원본 회원은 제외)"]
   profile_image_url varchar(500) [note: '[2차] JPG/PNG 5MB 이하']
   status user_status [not null, default: 'active']
   kakao_access_token text [note: '[2차] 카카오 액세스 토큰 (6시간). 암호화. 카카오톡 알림 발송용 (NOTI-005)']
@@ -896,6 +898,7 @@ Table llm_call_logs [headercolor: #3B82F6] {
   cache_read_tokens int [not null, default: 0, note: 'Prompt Caching 효과 확인']
   latency_ms int [not null]
   success boolean [not null]
+  is_demo boolean [not null, default: false, note: '[2차] 호출할 때 데모 회원이었는지 (USER-014, embed 포함). 회원을 지워도 남아 데모 비용 구분과 데모 전체 하루 AI 사용량 상한 계산에 씀(상한은 embed 제외)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
