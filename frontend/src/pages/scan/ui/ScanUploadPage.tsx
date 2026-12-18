@@ -85,14 +85,14 @@ export default function ScanUploadPage() {
   };
 
   const chip = (on: boolean) =>
-    `tap flex-1 rounded-2xl border-[1.5px] px-4 py-3 text-left ${on ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`;
+    `tap flex-1 rounded-2xl border-[1.5px] px-4 py-2 text-left ${on ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`;
 
   // 데모 회원은 사진 업로드가 막혀 있어요(403 DEMO_NOT_ALLOWED). 올리기 영역 대신 안내, 직접 입력은 그대로 (USER-014)
   if (me?.is_demo) {
     return (
-      <div className="px-5 pt-2 pb-8">
+      <div className="px-4 pt-2 pb-6">
         <DemoKakaoNotice message="사진으로 등록하기는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
-        <Link to="/register/manual" className="tap mt-4 block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+        <Link to="/register/manual" className="tap mt-6 block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
           직접 입력하기
         </Link>
       </div>
@@ -100,10 +100,10 @@ export default function ScanUploadPage() {
   }
 
   return (
-    <div className="px-5 pt-2 pb-36">
+    <div className="px-4 pt-2 pb-36">
       {/* 문서 종류 */}
       <h2 className="text-lg font-bold">어떤 문서인가요?</h2>
-      <div className="mt-3 flex gap-3">
+      <div className="mt-2 flex gap-2">
         {DOC_TYPES.map((t) => (
           <button key={t.value} type="button" className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => setDocType(t.value)}>
             <span className={`block text-lg font-bold ${docType === t.value ? "text-leaf" : ""}`}>{t.label}</span>
@@ -115,7 +115,7 @@ export default function ScanUploadPage() {
       {/* 촬영 가이드 */}
       <section className="mt-6 rounded-2xl bg-whitegold-light p-4">
         <h3 className="font-bold">이렇게 찍어 주세요</h3>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] text-ink-sub">
+        <ul className="mt-2 list-disc space-y-2 pl-4 text-[15px] text-ink-sub">
           <li>평평한 곳에 놓고</li>
           <li>글자가 똑바로 서 있게 (종이를 옆으로·거꾸로 돌리지 말고)</li>
           <li>그림자나 빛 반사 없이</li>
@@ -124,7 +124,7 @@ export default function ScanUploadPage() {
       </section>
 
       {/* 올리기 */}
-      <div className="mt-6 grid gap-3">
+      <div className="mt-6 grid gap-2">
         <button type="button" onClick={() => cameraInput.current?.click()} className="tap rounded-2xl bg-leaf py-4 text-lg font-bold text-white">
           카메라로 촬영하기
         </button>
@@ -139,7 +139,7 @@ export default function ScanUploadPage() {
           className="tap rounded-2xl border-[1.5px] border-dashed border-leaf bg-white px-4 py-6 text-center"
         >
           <span className="block text-lg font-bold text-leaf">파일 선택하기</span>
-          <span className="mt-1 block text-[15px] text-ink-sub">JPG·PNG·PDF / 한 개 10MB, 모두 합쳐 30MB, 여러 장 가능</span>
+          <span className="mt-2 block text-[15px] text-ink-sub">JPG·PNG·PDF / 한 개 10MB, 모두 합쳐 30MB, 여러 장 가능</span>
         </button>
         <input
           ref={cameraInput}
@@ -165,7 +165,7 @@ export default function ScanUploadPage() {
         />
       </div>
 
-      {notice && <p className="mt-3 rounded-xl bg-[#fbeee8] p-3 text-[15px] text-[#c0502a]">{notice}</p>}
+      {notice && <p className="mt-2 rounded-xl bg-[#fbeee8] p-4 text-[15px] text-[#c0502a]">{notice}</p>}
 
       {/* 고른 파일 */}
       {files.length > 0 && (
@@ -178,21 +178,25 @@ export default function ScanUploadPage() {
             <div className={`h-full ${overTotal ? "bg-[#c0502a]" : "bg-leaf"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
           </div>
           {overTotal && <p className="mt-2 text-[15px] text-[#c0502a]">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
-          <ul className="mt-3 grid gap-2">
+          <ul className="mt-2 grid gap-2">
             {files.map((f, i) => (
-              <li key={f.key} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 shadow-sm">
-                <span className="w-6 text-center font-bold text-ink-sub">{i + 1}</span>
+              <li key={f.key} className="rounded-xl bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-2">
+                <span className="flex-none font-bold text-ink-sub">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate">{f.file.name}</span>
-                <span className="text-[14px] text-ink-sub">{fmt(f.file.size)}</span>
-                <button type="button" className="tap px-2 disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
+                <span className="flex-none text-[14px] text-ink-sub">{fmt(f.file.size)}</span>
+                </div>
+                <div className="mt-2 flex justify-end gap-2">
+                <button type="button" className="tap disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
                   ↑
                 </button>
-                <button type="button" className="tap px-2 disabled:opacity-30" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
+                <button type="button" className="tap disabled:opacity-30" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
                   ↓
                 </button>
-                <button type="button" className="tap px-2" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
+                <button type="button" className="tap" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
                   ×
                 </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -204,11 +208,11 @@ export default function ScanUploadPage() {
         주민번호·이름·면허번호·연락처는 가린 뒤에 읽어요. 원본 사진은 저장하면 바로 지우고, 저장하지 않으면 3시간 뒤에 자동으로 지워져요.
       </p>
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
           {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
         </button>
-        <Link to="/register/manual" className="tap mt-2 block py-2 text-center text-[15px] text-ink-sub underline">
+        <Link to="/register/manual" className="tap mt-2 flex items-center justify-center text-[15px] text-ink-sub underline">
           직접 입력하기
         </Link>
       </div>

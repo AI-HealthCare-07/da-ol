@@ -37,14 +37,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col justify-between px-6 py-16">
-      <div className="mt-16 text-center">
+    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col px-4 py-6">
+      <div className="flex flex-1 flex-col justify-center text-center">
         <h1 className="text-3xl font-bold text-leaf">다올</h1>
-        <p className="mt-3 text-ink-sub">처방전 한 장으로 복약 안내와 생활 습관 가이드를</p>
+        <p className="mt-2 text-ink-sub">처방전 한 장으로 복약 안내와 생활 습관 가이드를</p>
       </div>
       <div>
         {error && (
-          <p role="alert" className="mb-4 rounded-xl bg-white p-3 text-center text-[15px] text-ink">
+          <p role="alert" className="mb-2 rounded-xl bg-white p-4 text-center text-[15px] text-ink">
             {error}
           </p>
         )}
@@ -57,7 +57,7 @@ export default function LoginPage() {
         {DEMO_ENABLED && (
           <button
             type="button"
-            className="tap mt-3 w-full py-3 text-[17px] text-ink-sub underline underline-offset-4 disabled:opacity-50"
+            className="tap mt-2 w-full py-2 text-[17px] text-ink-sub underline underline-offset-4 disabled:opacity-50"
             onClick={startDemo}
             disabled={starting}
           >

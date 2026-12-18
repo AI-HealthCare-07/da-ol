@@ -43,13 +43,13 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
   };
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl bg-white p-5 text-center shadow-sm">
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-white p-4 text-center shadow-sm">
         <p className="text-lg font-bold">가이드 생성이 지연되고 있어요</p>
-        <p className="mt-1 text-ink-sub">잠시 후 다시 시도해 주세요</p>
+        <p className="mt-2 text-ink-sub">잠시 후 다시 시도해 주세요</p>
         <button
           type="button"
-          className="tap mt-4 w-full rounded-xl bg-leaf py-3.5 text-lg font-bold text-white"
+          className="tap mt-6 w-full rounded-xl bg-leaf py-4 text-lg font-bold text-white"
           onClick={retry}
           disabled={sending}
         >
@@ -75,11 +75,11 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
             ) : (
               <div key={key} className="mt-2 border-t border-line pt-2">
                 <h3 className="font-bold">{label}</h3>
-                <p className="mt-1 text-[15px] leading-7 text-ink-sub">{text}</p>
+                <p className="mt-2 text-[15px] leading-7 text-ink-sub">{text}</p>
               </div>
             );
           })}
-          {d.data_fetched_at && <p className="mt-4 text-[13px] text-ink-sub">공공데이터 · {d.data_fetched_at} 기준</p>}
+          {d.data_fetched_at && <p className="mt-6 text-[13px] text-ink-sub">공공데이터 · {d.data_fetched_at} 기준</p>}
         </section>
       ))}
     </div>

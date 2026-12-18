@@ -77,13 +77,13 @@ export default function GuidePage() {
   const regenLeft = data && tab === "medication" && "regen_left" in data.medication ? data.medication.regen_left : null;
 
   return (
-    <div className="px-5 pt-2">
+    <div className="px-4 pt-2">
       {!data ? (
-        <p className="py-10 text-center text-ink-sub">불러오는 중...</p>
+        <p className="py-6 text-center text-ink-sub">불러오는 중...</p>
       ) : (
         <>
           {data.used_default_profile === true && <ProfileBanner />}
-          <div className="mb-4 grid grid-cols-2 gap-2">
+          <div className="mb-6 grid grid-cols-2 gap-2">
             {([
               { value: "medication", label: "복약 가이드" },
               { value: "lifestyle", label: "생활습관 가이드" },

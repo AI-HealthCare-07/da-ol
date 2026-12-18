@@ -13,7 +13,7 @@ export default function DemoKakaoNotice({ message, onStart, className = "" }: Pr
       <p className="text-[17px] text-ink">{message}</p>
       <button
         type="button"
-        className="tap mt-3 w-full rounded-xl bg-[#FEE500] py-3 text-lg font-bold text-[#191919]"
+        className="tap mt-2 w-full rounded-xl bg-[#FEE500] py-2 text-lg font-bold text-[#191919]"
         onClick={onStart}
       >
         카카오로 시작하기
