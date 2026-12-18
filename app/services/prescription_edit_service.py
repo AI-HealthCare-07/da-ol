@@ -36,6 +36,7 @@ from app.services.prescription_service import (
     schedule_use_times,
 )
 from app.services.text_rules import parse_dose_text
+from app.services.visit_question_service import delete_unasked_auto_questions_for_prescription
 
 INFO_FIELDS = ("hospital_name", "prescribed_date", "memo")
 EMPTY_BODY_MESSAGE = "고칠 내용을 보내 주세요"
@@ -213,4 +214,6 @@ async def delete_prescription(user_id: int, prescription_id: int, *, now: dateti
         )
         if prescription is None:
             raise PrescriptionNotFoundError(prescription_id)
+        # 처방을 지우면 질문의 prescription_id가 비어(SET NULL) 못 찾으니 먼저(4-11 처리 순서 2, 7-E)
+        await delete_unasked_auto_questions_for_prescription(conn, user_id=user_id, prescription_id=prescription.id)
         await prescription.delete(using_db=conn)

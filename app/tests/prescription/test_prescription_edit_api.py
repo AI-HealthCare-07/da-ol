@@ -19,15 +19,17 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.prescription import PrescriptionUpdateRequest
 from app.main import app
-from app.models.enums import DayType, IntakeStatus
+from app.models.enums import DayType, IntakeStatus, QuestionReason, QuestionSource, QuestionTarget
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import DailyRoutine, User
+from app.models.visit_questions import VisitQuestion
 from app.services.prescription_edit_service import delete_prescription, update_prescription
 from app.services.prescription_query import PrescriptionItemNotFoundError, PrescriptionNotFoundError
 from app.services.prescription_service import PrescriptionValidationError, create_prescription
+from app.services.visit_question_service import _encrypt_sensitive_text, add_auto_question
 
 KST = config.TIMEZONE
 URL = "/api/v1/prescriptions"
@@ -485,6 +487,34 @@ class TestDeletePrescription(PrescriptionEditTestBase):
 
         new_item = await PrescriptionItem.get(prescription_id=new_rx)
         assert new_item.continued_from_item_id is None  # type: ignore[attr-defined]
+
+    async def test_unasked_auto_questions_go_and_others_stay_unlinked(self):
+        """안 물어본 자동 질문은 지우고, 물어본 자동 질문·버튼·직접 질문은 남기고 처방·약 칸만 비움(4-11 처리 순서 2·4)."""
+        rx_id = await self.create()
+        item = await PrescriptionItem.get(prescription_id=rx_id)
+        common = {
+            "user_id": self.user.id,
+            "prescription_id": rx_id,
+            "prescription_item_id": item.id,
+            "drug_name": "수정약",
+        }
+        unasked = await add_auto_question(None, reason=QuestionReason.DUR_WARNING, **common)
+        asked = await add_auto_question(None, reason=QuestionReason.CONDITION_CHECK, **common)
+        await VisitQuestion.filter(id=asked.id).update(is_asked=True)
+        button = await VisitQuestion.create(
+            user_id=self.user.id, prescription_id=rx_id, prescription_item_id=item.id,
+            source=QuestionSource.BUTTON, reason=QuestionReason.VERIFY_FAILED,
+            question_text=_encrypt_sensitive_text("수정약 주의사항 확인"), target=QuestionTarget.PHARMACY,
+        )  # fmt: skip
+
+        await self.delete(rx_id)
+
+        assert not await VisitQuestion.filter(id=unasked.id).exists()
+        left = await VisitQuestion.filter(id__in=[asked.id, button.id]).order_by("id")
+        assert [(q.id, q.prescription_id, q.prescription_item_id) for q in left] == [  # type: ignore[attr-defined]
+            (asked.id, None, None),
+            (button.id, None, None),
+        ]
 
     async def test_missing_or_other_members_prescription_is_404(self):
         others = await self.create(user=self.other)
