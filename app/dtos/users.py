@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from app.core import config
 from app.core.crypto import decrypt_text
 from app.core.exceptions import UserMessageError
-from app.models.enums import ConditionCode, Gender
+from app.models.enums import ConditionCode, Gender, SignupType
 from app.models.users import HealthProfile, User, UserCondition
 
 MIN_BIRTH_DATE = date(1900, 1, 1)
@@ -81,6 +81,7 @@ class UserMeResponse(BaseModel):
     gender: Gender | None
     profile_image_url: str | None = None
     is_profile_completed: bool
+    is_demo: bool  # 2차 USER-014: signup_type이 demo이면 true
     created_at: datetime
 
     @classmethod
@@ -97,6 +98,7 @@ class UserMeResponse(BaseModel):
             gender=user.gender,
             profile_image_url=image_url,
             is_profile_completed=user.is_profile_completed,
+            is_demo=user.signup_type == SignupType.DEMO,
             created_at=user.created_at.astimezone(config.TIMEZONE),  # 명세 예시처럼 +09:00
         )
 

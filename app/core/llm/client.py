@@ -22,9 +22,10 @@ import anyio
 
 from app.core import config
 from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id, load_prompt_text, prompt_model
-from app.models.enums import LlmPurpose
+from app.models.enums import LlmPurpose, SignupType
 from app.models.guides import PromptVersion
 from app.models.llm_logs import LlmCallLog
+from app.models.users import User
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,8 @@ class LlmClient:
             raise LlmCallFailed("prompt") from None
         model = self.model or prompt_model(prompt)
         await self._warn_model_mismatch(prompt_version_id, model)
+        # 호출 전에 한 번 정해 둠. 호출 도중 데모 회원이 지워져도 데모 비용으로 남음(USER-014, 명세 7장)
+        is_demo = user_id is not None and await User.filter(id=user_id, signup_type=SignupType.DEMO).exists()
 
         output_config: dict[str, Any] = {"effort": effort}
         if json_schema is not None:
@@ -102,6 +105,7 @@ class LlmClient:
                 model=model,
                 prompt_version_id=prompt_version_id,
                 user_id=user_id,
+                is_demo=is_demo,
                 response=response,
                 latency_ms=int((time.monotonic() - started) * 1000),
                 success=success,
@@ -131,6 +135,8 @@ class LlmClient:
             raise LlmCallFailed("prompt") from None
         model = self.model or prompt_model(prompt)
         await self._warn_model_mismatch(prompt_version_id, model)
+        # complete()와 같음: 호출 전에 한 번 정해 데모 챗봇 답변도 데모 비용으로 남김(USER-014, 명세 7장)
+        is_demo = user_id is not None and await User.filter(id=user_id, signup_type=SignupType.DEMO).exists()
 
         response = None
         success = False
@@ -163,6 +169,7 @@ class LlmClient:
                     model=model,
                     prompt_version_id=prompt_version_id,
                     user_id=user_id,
+                    is_demo=is_demo,
                     response=response,
                     latency_ms=int((time.monotonic() - started) * 1000),
                     success=success,
@@ -183,12 +190,15 @@ class LlmClient:
         model: str,
         prompt_version_id: int,
         user_id: int | None,
+        is_demo: bool,
         response: Any,
         latency_ms: int,
         success: bool,
     ) -> None:
         usage = getattr(response, "usage", None)
         try:
+            if user_id is not None and not await User.filter(id=user_id).exists():
+                user_id = None  # 호출 중 회원이 지워짐. 없는 회원으로 넣으면 외래 키 오류로 기록이 사라짐
             await LlmCallLog.create(
                 user_id=user_id,
                 purpose=purpose,
@@ -199,6 +209,7 @@ class LlmClient:
                 cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
                 latency_ms=latency_ms,
                 success=success,
+                is_demo=is_demo,
             )
         except Exception as e:
             logger.warning("llm call log save failed: error=%s", type(e).__name__)

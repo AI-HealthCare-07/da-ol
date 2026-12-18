@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -26,6 +27,7 @@ from app.models.enums import (
 from app.models.guides import Guide, GuideAttempt, PromptVersion
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, User, UserCondition
+from app.services import guide_service
 from app.services.drug_names import clear_drug_names_cache
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
 from app.services.guide_verify import VerifyError, verify_guide
@@ -172,6 +174,41 @@ class MedicationGenerationTest(TestCase):
         ]
         assert guide.content["drugs"][0]["cautions"][0]["text"] == "어지러울 수 있어요."
         assert guide.content["drugs"][1]["cautions"] == []
+
+    async def test_deleted_guide_during_write_only_warns(self):
+        # 24시간 정리가 생성 도중 데모 회원을 지움(REQ-USER-014). 회원을 지우면 가이드도 CASCADE로 지워짐
+        user_id = self.user.id
+
+        class DeletingWriter(FakeWriter):
+            async def write(self, drugs, *, user_id):
+                await User.filter(id=owner_id).delete()
+                return await super().write(drugs, user_id=user_id)
+
+        owner_id = user_id
+        with self.assertLogs("app", level=logging.WARNING) as logs:
+            await run_guide_generation(self.guide_id, DeletingWriter(LlmCallFailed("api")))
+
+        assert not await Guide.filter(id=self.guide_id).exists()
+        assert [r.getMessage() for r in logs.records if r.levelno >= logging.ERROR] == []
+        assert any("guide deleted" in r.getMessage() for r in logs.records)
+
+    async def test_deleted_guide_during_verify_only_warns(self):
+        user_id = self.user.id
+        real_verify = guide_service._verify_written
+
+        async def delete_then_verify(*args, **kwargs):
+            await User.filter(id=user_id).delete()
+            return await real_verify(*args, **kwargs)
+
+        with (
+            patch.object(guide_service, "_verify_written", side_effect=delete_then_verify),
+            self.assertLogs("app", level=logging.WARNING) as logs,
+        ):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        assert not await Guide.filter(id=self.guide_id).exists()
+        assert [r.getMessage() for r in logs.records if r.levelno >= logging.ERROR] == []
+        assert any("guide deleted" in r.getMessage() for r in logs.records)
 
     async def test_llm_error_marks_failed(self):
         await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))
