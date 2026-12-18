@@ -11,7 +11,7 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
-from app.core.llm.prompts import PromptRef, reset_prompt_cache
+from app.core.llm.prompts import PromptRef, prompt_model, reset_prompt_cache
 from app.core.queue import enqueue_guide
 from app.models.drugs import Drug
 from app.models.enums import (
@@ -316,6 +316,23 @@ class MedicationGenerationTest(TestCase):
         second = await Guide.get(id=second_id)
         assert second.input_hash != (await Guide.get(id=self.guide_id)).input_hash
         assert writer.drugs != []
+
+    async def test_hash_uses_medication_model(self):
+        # 복약 가이드 모델 변경 시 동일한 약 구성이라도 캐시 키가 달라져 기존 가이드 재사용 중단(#313 리뷰)
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        with patch.object(config, "LLM_GUIDE_MEDICATION_MODEL", "other-model"):
+            await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        assert second.input_hash != (await Guide.get(id=self.guide_id)).input_hash
+        assert writer.drugs != []
+
+    async def test_medication_prompt_uses_guide_model(self):
+        # 복약 가이드 새 버전 파일 추가 시 `prompt_model()` 누락 방지(#313 리뷰)
+        assert prompt_model(MEDICATION_PROMPT) == config.LLM_GUIDE_MEDICATION_MODEL
 
     async def test_cache_hit_skips_llm(self):
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))

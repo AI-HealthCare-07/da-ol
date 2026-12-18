@@ -209,6 +209,16 @@ class TestLlmClient(TestCase):
         assert log.prompt_version_id == (await PromptVersion.get(kind=PromptKind.CHAT, version="v1")).id
         assert fake.streams[0].closed is True
 
+    async def test_stream_model_follows_prompt(self):
+        """스트림도 프롬프트별 모델로 호출하고 기록합니다(#313 리뷰)."""
+        fake = FakeAnthropic([stream_response(["답"]), stream_response(["답"])])
+        c = LlmClient(fake, model=None, max_concurrency=4)
+        await self.collect(c)
+        await self.collect(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
+        expected = [config.LLM_MODEL, config.LLM_GUIDE_MEDICATION_MODEL]
+        assert [req["model"] for req in fake.calls] == expected
+        assert [log.model for log in await LlmCallLog.all().order_by("id")] == expected
+
     async def test_stream_request_shape(self):
         messages = [{"role": "user", "content": "이전 질문"}, {"role": "assistant", "content": "이전 답"}]
         messages.append({"role": "user", "content": SECRET_LINE})
