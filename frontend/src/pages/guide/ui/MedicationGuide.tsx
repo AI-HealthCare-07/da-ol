@@ -51,10 +51,11 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
       </section>
       {drug.has_public_data ? (
         <>
-          <ItemSection title="주의할 점" items={drug.cautions} render={(c) => <ItemText text={c.text} check={c.check} />} />
+          <ItemSection title="주의할 점" items={drug.cautions} replacedText={(c) => c.text} render={(c) => <ItemText text={c.text} check={c.check} />} />
           <ItemSection
             title="부작용·대처"
             items={drug.side_effects}
+            replacedText={(s) => s.symptom}
             render={(s) => (
               <>
                 {/* 서버가 원문과 맞춰 보는 것은 증상뿐이라(명세 6-6) 체크는 대처가 아니라 증상 끝에 붙습니다 */}
@@ -67,7 +68,7 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
               </>
             )}
           />
-          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} render={(h) => <ItemText text={h.text} check={h.check} />} />
+          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} replacedText={(h) => h.text} render={(h) => <ItemText text={h.text} check={h.check} />} />
         </>
       ) : (
         <p className="mt-3 rounded-xl bg-[#faf6ee] px-4 py-3 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
@@ -101,6 +102,7 @@ function HowToTakeText({ how }: { how: HowToTake }) {
  * 검증에 걸려 공공데이터 원문으로 바뀐 문장(check: fallback)은 여러 줄이고 최대 3000자라(#189 apply_fallbacks)
  * 줄바꿈을 살리고, 길면 접어 둡니다. LLM이 쓴 문장은 그대로 표시합니다.
  * 원문과 맞춰 본 문장(check: verified)은 끝에 작은 체크를 붙입니다.
+ * 원문으로 바뀐 문장은 아래에 '원문 그대로' 표시가 붙습니다.
  * 원문이 없어 고정 문구로 바뀐 문장은 아래 '확인이 필요해요' 표시와 같아서 숨깁니다(같은 문장 두 번 방지).
  */
 function ItemText({ text, check }: { text: string; check: Check }) {
@@ -115,14 +117,19 @@ function ItemText({ text, check }: { text: string; check: Check }) {
   );
 }
 
-/** 목록이 비면 칸을 숨깁니다. 검증에 걸린 항목(check: fallback)은 '확인이 필요해요' 표시 */
+/**
+ * 목록이 비면 칸을 숨깁니다. 검증에 걸린 항목(check: fallback)은 바뀐 문장(replacedText)이
+ * 공공데이터 원문이면 '원문 그대로', 고정 문구면 '확인이 필요해요' 표시
+ */
 function ItemSection<T extends { item_id: string; check: Check }>({
   title,
   items,
+  replacedText,
   render,
 }: {
   title: string;
   items: T[];
+  replacedText: (item: T) => string;
   render: (item: T) => ReactNode;
 }) {
   if (items.length === 0) return null;
@@ -135,7 +142,7 @@ function ItemSection<T extends { item_id: string; check: Check }>({
             <span aria-hidden className="text-ink-sub">•</span>
             <div>
               {render(item)}
-              {item.check === "fallback" && <CheckNotice />}
+              {item.check === "fallback" && <CheckNotice original={replacedText(item) !== FALLBACK_FIXED_TEXT} />}
             </div>
           </li>
         ))}
