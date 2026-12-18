@@ -270,7 +270,11 @@ class RecalculateScheduleTest(TestCase):
 
         assert result.schedule_status == "ok"
         today = [entry for entry in await self.logs(item) if entry[0] == date(2026, 11, 21)]
-        assert today == [(date(2026, 11, 21), time(19, 0), IntakeStatus.TAKEN)]
+        # 아침이던 회차의 오늘 08:30은 남음(새 시각 19:00이 오늘 먹은 칸과 같아 옮길 수 없음, #310 설아 리뷰 1)
+        assert today == [
+            (date(2026, 11, 21), time(8, 30), IntakeStatus.PENDING),
+            (date(2026, 11, 21), time(19, 0), IntakeStatus.TAKEN),
+        ]
 
     # ---- 그 밖 ------------------------------------------------------------------------
     async def test_other_items_are_untouched(self):

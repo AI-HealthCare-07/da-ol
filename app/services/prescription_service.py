@@ -799,9 +799,6 @@ async def rebuild_future_logs(
         prescription_item_id=item.id, log_date__gte=today, status=IntakeStatus.PENDING
     ).using_db(conn)
     future = [x for x in pending if dose_datetime(before, x.log_date, x.scheduled_time) >= now_kst]
-    # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
-    moved_today = {x.dose_condition_id for x in future if x.log_date == today}  # type: ignore[attr-defined]
-    await IntakeLog.filter(id__in=[x.id for x in future]).using_db(conn).delete()
 
     # 약 전체가 ok면 지금 이후 ~ 종료일 다시 만들기
     all_ok = all(
@@ -809,6 +806,25 @@ async def rebuild_future_logs(
         for day_type, per_day in use_times.items()
         for cid, at in per_day.items()
     )
+    today_times = weekend_times if weekend_times is not None and is_weekend(today) else times
+    if all_ok:
+        # 새 시각이 오늘 남는 칸(지난 pending·taken·missed)과 같으면 unique라 옮길 수 없음. 지우고 못 만들면 오늘 회차가
+        # 줄어드니, 그 회차의 오늘 칸은 옛 시각 그대로 두고 내일부터 새 시각(12/7 '지났으면 내일부터'와 같음, #310 설아 리뷰 1)
+        stays: set[time | None] = set(
+            await IntakeLog.filter(prescription_item_id=item.id, log_date=today)  # type: ignore[arg-type]  # flat=True는 time 목록
+            .exclude(id__in=[x.id for x in future])
+            .using_db(conn)
+            .values_list("scheduled_time", flat=True)
+        )
+        future = [
+            x
+            for x in future
+            if x.log_date != today or today_times.get(x.dose_condition_id) not in stays  # type: ignore[attr-defined]
+        ]
+    # 오늘 아직 안 먹은 칸이 있던 회차: 새 시각이 이미 지났어도 오늘 칸을 새 시각으로 옮김(4단계, #151 채민님 질문)
+    moved_today = {x.dose_condition_id for x in future if x.log_date == today}  # type: ignore[attr-defined]
+    await IntakeLog.filter(id__in=[x.id for x in future]).using_db(conn).delete()
+
     if all_ok:
         # 경계가 바뀌어 하루가 밀려도 이미 먹은 회차를 다시 만들지 않게 어제 기록부터 봄
         existing = await (
@@ -832,7 +848,6 @@ async def rebuild_future_logs(
             routines=routines,
         )
         # 오늘 칸을 옮긴 회차는 새 시각이 지금보다 앞이어도 오늘 칸을 만듦(체크할 수 있게, 오늘 회차 수 유지)
-        today_times = weekend_times if weekend_times is not None and is_weekend(today) else times
         moved = [(cid, at) for cid, at in today_times.items() if cid in moved_today and at is not None]
         logs += build_intake_logs(
             user_id=user_id,
