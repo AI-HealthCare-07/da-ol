@@ -22,7 +22,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const matches = useMatches();
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { me, signOut, startKakao } = useAuth();
 
   const onLogout = async () => {
     await signOut();
@@ -63,7 +63,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95 px-4 backdrop-blur">
           {sub ? (
             <>
-              <button className="tap -ml-2 text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
+              <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
                 ‹
               </button>
               <h1 className="text-lg font-bold">{handle.title}</h1>
@@ -73,7 +73,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           ) : (
             <>
               {/* 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
-              <Link to="/" className="text-lg font-bold text-leaf lg:invisible">
+              <Link to="/" className="tap flex items-center text-lg font-bold text-leaf lg:invisible">
                 다올
               </Link>
               <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
@@ -83,7 +83,17 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           )}
         </header>
 
-        <main className={`flex-1 ${sub ? "pb-8" : "pb-24 lg:pb-8"}`}>
+        {me?.is_demo && (
+          // 데모 안내 띠 (2차 REQ-USER-014, 와이어프레임 공통)
+          <div role="status" className="flex items-center justify-between gap-2 bg-whitegold-light px-4 py-2 text-[15px]">
+            <span className="text-ink">둘러보는 중이에요 · 24시간 뒤 사라져요</span>
+            <button type="button" className="tap shrink-0 font-bold text-sun-ink underline underline-offset-4" onClick={startKakao}>
+              카카오로 시작하기
+            </button>
+          </div>
+        )}
+
+        <main className={`flex-1 ${sub ? "pb-6" : "pb-24 lg:pb-6"}`}>
           <Outlet />
         </main>
       </div>
@@ -98,9 +108,9 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         </Link>
       )}
 
-      {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 좌우 여백을 줄임 (docs/fe-code-convention.md 5장) */}
+      {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 탭 안쪽 좌우 여백을 없앰 (docs/fe-code-convention.md 5장) */}
       {!sub && (
-        <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
           {TABS.map((t) => (
             <NavLink
               key={t.to}
@@ -108,8 +118,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               end={t.end}
               className={({ isActive }) =>
                 t.center
-                  ? "tap my-2 rounded-full bg-leaf px-3 py-2 text-[15px] font-bold text-white"
-                  : `tap flex items-center justify-center px-1 text-[15px] ${active(t, isActive) ? "font-bold text-leaf" : "text-ink-sub"}`
+                  ? "tap my-2 flex items-center rounded-full bg-leaf px-2 py-2 text-[15px] font-bold text-white"
+                  : `tap flex items-center justify-center text-[15px] ${active(t, isActive) ? "font-bold text-leaf" : "text-ink-sub"}`
               }
             >
               {t.label}
