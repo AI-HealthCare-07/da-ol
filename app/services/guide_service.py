@@ -50,6 +50,7 @@ from app.services.medication_guide import (
     MedicationWriter,
     apply_fallbacks,
     build_content,
+    read_source_lines,
 )
 
 logger = logging.getLogger(__name__)
@@ -174,6 +175,7 @@ async def _write_medication(
     )
     cached = await find_cached_content(input_hash, exclude_guide_id=guide.id) if use_cache else None
     reused = _reuse_cached(guide.id, cached, prescription, drugs, drug_names) if cached is not None else None
+    source_lines: dict[str, list[int]] = {}  # 캐시를 다시 쓴 내용은 검증을 미리 통과해서 바꿀 문장이 없음
     if reused is not None:
         content = reused
     else:
@@ -181,10 +183,11 @@ async def _write_medication(
         # 작성기는 캐시가 안 걸릴 때만 만듦 (API 키가 없어도 적중이면 완성)
         llm_text = await (writer or _medication_writer()).write(drugs, user_id=guide.user_id)  # type: ignore[attr-defined]
         content = build_content(drugs, llm_text)
+        source_lines = read_source_lines(drugs, llm_text)
     return WrittenGuide(
         content=content,
         prescription=prescription,
-        replace=lambda content, item_checks: apply_fallbacks(content, drugs, item_checks),
+        replace=lambda content, item_checks: apply_fallbacks(content, drugs, item_checks, source_lines),
         mark=lambda content: check_evidence(content, drugs, user_id=guide.user_id),
     )
 

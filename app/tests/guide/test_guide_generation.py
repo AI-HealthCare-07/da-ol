@@ -259,13 +259,13 @@ class MedicationGenerationTest(TestCase):
         assert guide.content is None
 
     async def test_forbidden_sentence_replaced(self):
-        # 금지 표현 문장은 주의사항 원문으로 대체 후 completed_with_replacements 처리 (7-1 비고 표)
+        # 금지 표현 문장은 근거로 적은 주의사항 원문 줄로 대체 후 completed_with_replacements 처리 (7-1 비고 표)
         bad_text = json.dumps(
             {
                 "drugs": [
                     {
                         "drug_no": "d1",
-                        "cautions": ["술과 함께 드시면 안 돼요."],
+                        "cautions": [{"text": "술과 함께 드시면 안 돼요.", "source_lines": [1]}],
                         "side_effects": [],
                         "see_doctor_if": [],
                     }
@@ -347,7 +347,7 @@ class MedicationGenerationTest(TestCase):
         second_id = await self._second_guide()
         writer = FakeWriter(LLM_TEXT)
 
-        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v3")):
+        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v-next")):
             await run_guide_generation(second_id, writer)
 
         second = await Guide.get(id=second_id)
@@ -470,7 +470,9 @@ class MedicationGenerationTest(TestCase):
                 "drugs": [
                     {
                         "drug_no": "d1",
-                        "cautions": ["타이레놀을 같이 드시면 어지러움이 심해질 수 있어요."],
+                        "cautions": [
+                            {"text": "타이레놀을 같이 드시면 어지러움이 심해질 수 있어요.", "source_lines": [1]}
+                        ],
                         "side_effects": [],
                         "see_doctor_if": [],
                     }
@@ -513,7 +515,9 @@ class MedicationGenerationTest(TestCase):
                 "drugs": [
                     {
                         "drug_no": "d1",
-                        "cautions": ["타이레놀을 같이 드시면 어지러움이 심해질 수 있어요."],
+                        "cautions": [
+                            {"text": "타이레놀을 같이 드시면 어지러움이 심해질 수 있어요.", "source_lines": [1]}
+                        ],
                         "side_effects": [],
                         "see_doctor_if": [],
                     }
@@ -568,7 +572,7 @@ class MedicationGenerationTest(TestCase):
                 "drugs": [
                     {
                         "drug_no": "d1",
-                        "cautions": ["술과 함께 드시면 안 돼요."],
+                        "cautions": [{"text": "술과 함께 드시면 안 돼요.", "source_lines": [1]}],
                         "side_effects": [],
                         "see_doctor_if": [],
                     }

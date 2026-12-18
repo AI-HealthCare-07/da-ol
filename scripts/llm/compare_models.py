@@ -51,7 +51,11 @@ from app.services.medication_guide import (  # noqa: E402
     MedicationFormatError,
     MedicationWriter,
     build_content,
+    build_drug_sources,
     has_llm_target,
+    quote_lines,
+    read_source_lines,
+    source_lines_of,
 )
 from app.services.verify_rules import CONDITION_ASSERTION, DOSE_NUMBER, VERIFY_RULES_VERSION  # noqa: E402
 from scripts.llm.record_medication import SEED, load_drugs  # noqa: E402
@@ -123,7 +127,9 @@ async def run_once(
     last = await LlmCallLog.filter(model=model).order_by("-id").first()
     before_id = last.id if last else 0  # 이번 호출 전 마지막 기록 (이전 호출 기록 재사용 방지)
     try:
-        row["content"] = build_content(drugs, await writer.write(drugs, user_id=None))
+        llm_text = await writer.write(drugs, user_id=None)
+        row["content"] = build_content(drugs, llm_text)
+        row["source_quotes"] = source_quotes(drugs, llm_text)
     except LlmCallFailed as e:
         if e.kind == "prompt":  # 호출 기록이 남지 않아 토큰 정보 조회 불가
             raise SystemExit("프롬프트가 등록되지 않았어요. register_prompts.py를 먼저 실행하세요.") from None
@@ -137,6 +143,20 @@ async def run_once(
     row["latency_ms"] = log.latency_ms
     row["cost"] = call_cost(model, log.input_tokens, log.output_tokens)
     return row
+
+
+def source_quotes(drugs: list[MedicationDrug], llm_text: str | None) -> dict[str, str]:
+    """{item_id: LLM이 근거로 적은 원문 줄}. 검증에 걸리면 화면에 나올 글이라, 문장과 맞는지 사람이 확인합니다. 맞는 줄이 없으면 빈 글자."""
+    quotes = {}
+    numbers = read_source_lines(drugs, llm_text)
+    for no, drug in enumerate(drugs, start=1):
+        sources = build_drug_sources(drug)
+        for letter, text in (("c", sources.caution), ("s", sources.side_effect)):
+            lines = source_lines_of(text)
+            for item_id, cited in numbers.items():
+                if item_id.startswith(f"d{no}-{letter}"):
+                    quotes[item_id] = quote_lines(lines, cited)
+    return quotes
 
 
 def check_row(row: dict[str, Any], rx: dict[str, Any]) -> dict[str, Any]:
@@ -218,7 +238,7 @@ def fail_text(reason: dict[str, Any]) -> str:
 
 
 def case_sections(rows: list[dict[str, Any]]) -> str:
-    """케이스·모델별 첫 번째 실행 결과 문장입니다. 검증에서 불일치한 문장 끝에는 `(검증 실패: 사유)`를 덧붙입니다."""
+    """케이스·모델별 첫 번째 실행 결과 문장과 그 근거 원문 줄입니다. 검증에서 불일치한 문장 끝에는 `(검증 실패: 사유)`를 덧붙입니다."""
     parts = []
     for case_no in dict.fromkeys(r["case"] for r in rows):
         parts.append(f"## case {case_no}")
@@ -233,6 +253,9 @@ def case_sections(rows: list[dict[str, Any]]) -> str:
                     why = [fail_text(r) for r in row["fail_reasons"] if r["item_id"] == item["item_id"]]
                     mark = f" (검증 실패: {', '.join(why)})" if why else ""
                     parts.append(f"  - `{item['item_id']}` {text}{mark}")
+                    quote = row.get("source_quotes", {}).get(item["item_id"])  # v2까지의 저장 기록에는 없음
+                    if quote is not None:
+                        parts.append(f"    - 근거 줄: {quote.replace('\n', ' / ') or '없음(걸리면 고정 문구)'}")
     return "\n".join(parts)
 
 

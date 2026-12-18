@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from app.models.enums import DrugDataSource
+from app.services.medication_guide import MedicationDrug
 from scripts.llm import compare_models
 from scripts.llm.compare_models import (
     call_cost,
@@ -13,6 +15,7 @@ from scripts.llm.compare_models import (
     replay,
     report,
     save_run,
+    source_quotes,
     summary_table,
 )
 
@@ -125,3 +128,32 @@ def test_report_header_shows_effort_and_max_tokens():
     assert "effort: claude-haiku-5-5=max, claude-sonnet-5-5=medium · max_tokens: 16000" in report(rows, "t")
     # effort가 없는 예전 기록은 low·4096으로 표시
     assert "effort: claude-haiku-5-5=low · max_tokens: 4096" in report([row("claude-haiku-5-5", "통과", [])], "t")
+
+
+def test_source_quotes_pairs_item_with_cited_lines():
+    # LLM이 적은 줄 번호가 문장과 맞는지 볼 수 있게 근거 줄을 기록에 남김. 없는 번호는 빈 글자
+    d = MedicationDrug(
+        prescription_item_id=1,
+        drug_name="가상정",
+        has_public_data=True,
+        drug_id=1,
+        data_source=DrugDataSource.EASY_DRUG,
+        precautions="임부는 상의하십시오. 운전을 피하십시오.",
+        side_effects="구역이 나타날 수 있습니다.",
+    )
+    llm_text = json.dumps(
+        {
+            "drugs": [
+                {
+                    "drug_no": "d1",
+                    "cautions": [{"text": "운전은 피해 주세요.", "source_lines": [2]}],
+                    "side_effects": [{"symptom": "구역", "what_to_do": "…", "source_lines": [9]}],
+                    "see_doctor_if": [],
+                }
+            ]
+        }
+    )
+    assert source_quotes([d], llm_text) == {"d1-c1": "운전을 피하십시오.", "d1-s1": ""}
+
+    saved = {**row("claude-sonnet-5-5", "통과", []), "source_quotes": {"d1-c1": "1. 경고\n1) 어지러움"}}
+    assert "    - 근거 줄: 1. 경고 / 1) 어지러움" in case_sections([saved])

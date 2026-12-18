@@ -39,13 +39,14 @@ class PromptRef:
 PARSE_DOCUMENT_V1 = PromptRef(PromptKind.PARSE_DOCUMENT, "v1")
 GUIDE_MEDICATION_V1 = PromptRef(PromptKind.GUIDE_MEDICATION, "v1")
 GUIDE_MEDICATION_V2 = PromptRef(PromptKind.GUIDE_MEDICATION, "v2")
+GUIDE_MEDICATION_V3 = PromptRef(PromptKind.GUIDE_MEDICATION, "v3")
 GUIDE_LIFESTYLE_V2 = PromptRef(PromptKind.GUIDE_LIFESTYLE, "v2")
 CHAT_V1 = PromptRef(PromptKind.CHAT, "v1")
 
 
 def prompt_model(ref: PromptRef) -> str:
-    """프롬프트별 호출 모델을 반환합니다. 복약 가이드 v2만 `LLM_GUIDE_MEDICATION_MODEL`, 나머지는 `LLM_MODEL`입니다(12/16 회의 안건 1)."""
-    if ref == GUIDE_MEDICATION_V2:
+    """프롬프트별 호출 모델을 반환합니다. 복약 가이드 v2·v3만 `LLM_GUIDE_MEDICATION_MODEL`, 나머지는 `LLM_MODEL`입니다(12/16 회의 안건 1)."""
+    if ref in (GUIDE_MEDICATION_V2, GUIDE_MEDICATION_V3):
         return config.LLM_GUIDE_MEDICATION_MODEL
     return config.LLM_MODEL
 
