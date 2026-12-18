@@ -20,6 +20,7 @@ from app.dtos.prescription import (
     PrescriptionUpdateRequest,
 )
 from app.models.users import User
+from app.services.demo_limits import ensure_not_demo
 from app.services.prescription_edit_service import delete_prescription, update_prescription
 from app.services.prescription_query import (
     PrescriptionItemNotFoundError,
@@ -119,6 +120,7 @@ async def patch_prescription(
 @prescription_router.delete("/prescriptions/{prescription_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_prescription(prescription_id: int, user: Annotated[User, Depends(get_request_user)]) -> None:
     """처방 삭제: 약·조건·시간표·복용 기록·가이드도 함께 (MED-004, 명세 4-11). 구현: 민정"""
+    ensure_not_demo(user)  # 데모 회원은 삭제를 막음(403, 만들고 지우기로 직접 입력 하루 3회를 넘기지 않게, USER-014)
     try:
         await delete_prescription(user.id, prescription_id)
     except PrescriptionNotFoundError:

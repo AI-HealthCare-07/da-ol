@@ -19,7 +19,7 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.prescription import PrescriptionUpdateRequest
 from app.main import app
-from app.models.enums import DayType, IntakeStatus, QuestionReason, QuestionSource, QuestionTarget
+from app.models.enums import DayType, IntakeStatus, QuestionReason, QuestionSource, QuestionTarget, SignupType
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
@@ -551,3 +551,21 @@ class TestDeletePrescriptionApi(PrescriptionEditTestBase):
         assert deleted.content == b""
         assert again.status_code == status.HTTP_404_NOT_FOUND
         assert again.json()["code"] == "NOT_FOUND"
+
+    async def test_demo_member_cannot_delete_but_can_edit(self):
+        """데모 회원: 삭제는 403 DEMO_NOT_ALLOWED(만들고 지우기로 직접 입력 하루 3회를 넘기지 않게), 수정은 일반 회원과 같음(4장 데모 표)."""
+        demo = await User.create(
+            kakao_id="demo:rx-edit", nickname="체험회원", signup_type=SignupType.DEMO, is_profile_completed=True
+        )
+        now = datetime.now(tz=KST)
+        rx_id = await self.create([line(THREE_MEALS, start=now.date(), total_days=5)], now=now, user=demo)
+        headers = {"Authorization": f"Bearer {AccessToken.for_user(demo)}"}
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            deleted = await client.delete(f"{URL}/{rx_id}", headers=headers)
+            edited = await client.patch(f"{URL}/{rx_id}", json={"memo": "메모"}, headers=headers)
+
+        assert deleted.status_code == status.HTTP_403_FORBIDDEN
+        assert deleted.json()["code"] == "DEMO_NOT_ALLOWED"
+        assert deleted.json()["message"] == "카카오로 시작하면 쓸 수 있어요"
+        assert await Prescription.filter(id=rx_id).exists()
+        assert edited.status_code == status.HTTP_200_OK
