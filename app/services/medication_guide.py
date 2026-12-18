@@ -2,7 +2,7 @@
 
 - build_drug_sources(drug): 약의 공공데이터에서 LLM에 보낼 주의사항·부작용·병원 갈 증상 원문을 고릅니다.
 - split_side_effects(...): 약 상세(C-2)에 보여 줄 주의사항·부작용 원문을 나눕니다. 문단 나누기 규칙은 build_drug_sources()와 같고 자르지 않습니다.
-- MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v4와 함께 보내 설명 칸을 받습니다. 약이 많으면 나눠서 동시에 부릅니다.
+- MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v5와 함께 보내 설명 칸을 받습니다. 약이 많으면 나눠서 동시에 부릅니다.
 - build_content(drugs, llm_text): LLM 응답(JSON 글자)을 7-1 medication.content 모양으로 만듭니다. 모양이 틀리면 MedicationFormatError.
 - read_source_lines(drugs, llm_text): LLM이 문장마다 적은 근거 원문 줄 번호를 item_id별로 읽습니다.
 - apply_fallbacks(content, drugs, item_checks, source_lines): verify_guide()가 틀렸다고 표시한 문장을 7-1 비고 표대로(근거 원문 줄로) 바꿉니다.
@@ -21,7 +21,7 @@ from datetime import date
 from typing import Any
 
 from app.core.llm.client import LlmClient
-from app.core.llm.prompts import GUIDE_MEDICATION_V4
+from app.core.llm.prompts import GUIDE_MEDICATION_V5
 from app.models.enums import DrugDataSource, LlmPurpose
 from app.services.lifestyle_rules import SECTION_TITLE
 
@@ -33,7 +33,7 @@ MEDICATION_MAX_TOKENS = 4096
 MAX_DRUGS_PER_CALL = 4
 
 # 복약 가이드 프롬프트. 작성기(MedicationWriter)와 캐시 키(guide_service, NFR-013)가 함께 참조하므로 버전은 여기서만 올림
-MEDICATION_PROMPT = GUIDE_MEDICATION_V4
+MEDICATION_PROMPT = GUIDE_MEDICATION_V5
 
 # 약 1개당 LLM 입력 원문 최대 길이 지정. 허가정보 주의사항이 중앙값 약 3,500자, 최대 5만 자에 달해 앞부분만 사용.
 # 30초 이내 생성·검증 완료를 위한 조치 (7-1 비고).
