@@ -127,12 +127,11 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
   const canOpen = garden.days.map((d) => pillboxPath(d.date, garden.today) !== null);
   const boxLength = canOpen.filter(Boolean).length;
   const box = boxLength > 0 ? position(canOpen.indexOf(true)) : null;
-  const prevMonthEditable = garden.prev_month !== null && hasEditableInPrevMonth(garden.month, garden.today);
 
   return (
     <>
-      {/* 0일째는 숨김: 다 못 먹은 날 뒤에 '0일째'를 보여 주지 않음(놓친 날을 탓하는 연출 금지, REQ-NFR-018). 서버가 아직 안 보내도 숨김 */}
-      {(garden.streak ?? 0) > 0 && (
+      {/* 서버가 아직 안 보내거나 0일이면 숨김. 놓친 다음 날 '0일째'로 다그치지 않게 (REQ-NFR-018) */}
+      {!!garden.streak && (
         <p className="mx-4 mb-2 text-lg font-bold">
           연속 기록 <span className="text-leaf">{garden.streak}일째</span>
         </p>
@@ -142,7 +141,7 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
         <GardenMonthNav garden={garden} onChange={onChangeMonth} />
       </div>
       {box && <p className="mx-4 mt-2 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
-      {prevMonthEditable && (
+      {hasEditableInPrevMonth(garden) && (
         <p className="mx-4 mt-2 flex flex-wrap items-center gap-x-2 break-keep text-ink-sub">
           지난달에도 고칠 수 있는 날이 있어요
           <button type="button" onClick={() => garden.prev_month && onChangeMonth(garden.prev_month)} className="tap font-bold text-leaf underline underline-offset-4">
