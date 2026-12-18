@@ -219,6 +219,25 @@ def test_early_before_meal_dose_stays_on_same_day() -> None:
     assert dose_datetime(Routines(), WEDNESDAY, time(6, 50)) == kst(WEDNESDAY, 6, 50)
 
 
+# 주말 경계 07:00(기상 11:00·취침 03:00), 평일은 기본 일과(경계 03:00)
+LATE_WEEKEND = Routine(wake=time(11, 0), breakfast=None, lunch=time(13, 0), dinner=time(19, 0), bedtime=time(3, 0))
+MONDAY = date(2026, 12, 21)
+
+
+def test_first_weekend_day_uses_its_own_boundary() -> None:
+    """토요일 취침 03:00 회차는 토요일 일과의 경계(일 07:00) 안 → 일 03:00. 금요일 경계(03:00)를 쓰면 토 03:00(#304 재경 리뷰 2)."""
+    routines = Routines(weekend=LATE_WEEKEND)
+    assert dose_datetime(routines, SATURDAY, time(3, 0)) == kst(SUNDAY, 3, 0)
+    assert dose_datetime(routines, SATURDAY, time(13, 0)) == kst(SATURDAY, 13, 0)
+
+
+def test_first_weekday_after_weekend_uses_its_own_boundary() -> None:
+    """월요일 06:00 회차는 월요일 일과의 하루(월 03:00~화 03:00) 안 → 월 06:00. 일요일 경계(07:00)를 쓰면 화 06:00(#304 재경 리뷰 2)."""
+    routines = Routines(weekend=LATE_WEEKEND)
+    assert dose_datetime(routines, MONDAY, time(6, 0)) == kst(MONDAY, 6, 0)
+    assert dose_datetime(routines, MONDAY, time(0, 30)) == kst(date(2026, 12, 22), 0, 30)
+
+
 def test_build_intake_logs_keeps_after_midnight_dose_of_today() -> None:
     # 수요일 23:00에 만들면 저녁 식후 00:10 회차는 아직 안 지났으므로 수요일 기록으로 만듦
     logs = build_intake_logs(

@@ -201,11 +201,12 @@ def routine_day(routines: Routines, now: datetime) -> date:
 
 
 def dose_datetime(routines: Routines, log_date: date, at: time) -> datetime:
-    """기록의 실제 복용 일시. `log_date`의 하루(시작 ~ 다음 날 시작) 안에 오는 `at` 시각입니다.
+    """기록의 실제 복용 일시. `log_date` 일과의 하루(그날 경계 24시간 전 ~ 그날 경계) 안에 오는 `at` 시각입니다.
 
-    기본 일과에서는 '시각이 경계(03:00)보다 이르면 +1일'과 같습니다(명세 4-10).
+    기본 일과에서는 '시각이 경계(03:00)보다 이르면 +1일'과 같습니다(명세 4-10). 시간표는 그날 일과로 계산하므로
+    전날 경계가 아니라 그날 일과의 경계로 정합니다. 평일↔주말이 바뀌는 날 전날 경계를 쓰면 하루가 앞뒤로 밀림(#304 재경 리뷰 2).
     """
-    start = _day_start(routines, log_date)
+    start = _day_start(routines, log_date + timedelta(days=1)) - timedelta(days=1)
     candidate = datetime.combine(start.date(), at, tzinfo=config.TIMEZONE)
     if candidate < start:
         candidate += timedelta(days=1)

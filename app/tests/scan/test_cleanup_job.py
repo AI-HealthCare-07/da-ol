@@ -75,6 +75,42 @@ def test_token_purge_failure_does_not_stop_scan_cleanup(caplog):
     assert "refresh token cleanup failed: error=ConnectionError" in caplog.text
 
 
+def test_demo_purge_runs_every_cycle_and_failure_does_not_stop_others(caplog):
+    # 24시간 지난 데모 회원 정리(REQ-USER-014)도 주기마다 돌고, 실패해도 다른 정리는 계속 돎
+    repo = FlakyRepo()
+    repo.calls = 1  # 처음부터 후보 없음
+    tokens, demos = [], []
+
+    async def fake_sleep(seconds):
+        pass
+
+    async def fake_tokens(now):
+        tokens.append(now)
+        return 0
+
+    async def broken_demo_purge(now):
+        demos.append(now)
+        raise ConnectionError("db down")
+
+    async def no_withdrawn(now):
+        return 0
+
+    with caplog.at_level(logging.WARNING, logger=cleanup.__name__):
+        run(
+            cleanup.run_forever(
+                flaky_deps(repo),
+                sleep=fake_sleep,
+                cycles=2,
+                purge_tokens=fake_tokens,
+                purge_users=no_withdrawn,
+                purge_demo_users=broken_demo_purge,
+            )
+        )
+
+    assert (len(demos), len(tokens), repo.calls) == (2, 2, 3)
+    assert "demo user purge failed: error=ConnectionError" in caplog.text
+
+
 class CleanupJobDbTest(TestCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()

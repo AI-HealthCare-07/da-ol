@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { DoseConditionPicker } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
+import { useSwipe } from "@/shared/lib/useSwipe";
+import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -23,6 +25,9 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
+  const navigate = useNavigate();
+  // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2). 저장 중에 넘어가면 화단이 저장 전 순응도를 보여 줄 수 있어 막음(위쪽 링크도 같음)
+  const swipe = useSwipe({ onSwipeRight: () => !saving && navigate("/garden") });
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? undefined;
@@ -244,17 +249,65 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, DONE, slotDone, saving, editable, home]);
 
-  if (error) return <p className="px-5 py-10 text-center text-ink-sub">{error}</p>;
-  if (!home) return <p className="px-5 py-10 text-center text-ink-sub">불러오는 중…</p>;
+  if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
+  if (!home) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중…</p>;
 
-  // 명세 5장: 빈 상태는 복용 중인 처방이 없을 때만. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
-  if (!home.has_active_prescription) {
+  const d = new Date(`${home.date}T00:00:00+09:00`);
+  const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
+  const dateLabel = (
+    <p className="text-ink-sub">
+      {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
+    </p>
+  );
+  // 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`)
+  const weekRow = (
+    <div className="mt-2 flex">
+      {home.week.map((w) => {
+        const wd = new Date(`${w.date}T00:00:00+09:00`);
+        const ratio = w.total_count ? w.done_count / w.total_count : 0;
+        // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
+        const future = today === null ? w.date > home.date : w.date > today;
+        return (
+          <button
+            key={w.date}
+            type="button"
+            onClick={() => selectDate(w.date)}
+            disabled={saving || future}
+            aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
+            aria-pressed={w.date === home.date}
+            // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
+            className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
+          >
+            {WEEKDAYS[wd.getDay()]}
+            <span
+              className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
+              style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  // 명세 5장: 빈 상태는 오늘을 볼 때 복용 중인 처방이 없으면. 처방은 있는데 그날 칸이 없으면(시작 전, 필요시 약만 등) 빈 약통
+  // 지난 날짜는 처방이 끝났어도 약통을 보여 줌(화단에서 들어와 고칠 수 있게, REQ-MED-019)
+  if (home.is_today && !home.has_active_prescription) {
     return (
-      <div className="px-6 py-16 text-center">
-        <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
-        <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 py-3 text-lg font-bold text-white">
-          처방 등록하기
-        </Link>
+      <div {...swipe}>
+        <HomeGardenNav current="home" />
+        {/* 이번 주에 먹던 약이 끝났으면 요일 줄로 지난 날을 열어 고칠 수 있게 함. 이번 주 기록이 없으면(처음 가입 등) 숨김 */}
+        {home.week.some((w) => w.total_count > 0) && (
+          <section className="px-4">
+            {dateLabel}
+            {weekRow}
+          </section>
+        )}
+        <div className="px-4 py-6 text-center">
+          <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 py-2 text-lg font-bold text-white">
+            처방 등록하기
+          </Link>
+        </div>
       </div>
     );
   }
@@ -262,23 +315,20 @@ export default function HomePage() {
   const noSlots = slots.length === 0;
   const cur = current === DONE ? null : slots[current];
   const curDone = current !== DONE && slotDone[current];
-  const d = new Date(`${home.date}T00:00:00+09:00`);
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
-  const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
 
   return (
-    <div className="pb-6">
+    <div className="pb-6" {...swipe}>
+      <HomeGardenNav current="home" disabled={saving} />
       {home.generating_guides.length > 0 && (
-        <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="mx-5 mb-2 block rounded-xl bg-white px-4 py-3 text-[15px] shadow-sm">
+        <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="mx-4 mb-2 block rounded-xl bg-white px-4 py-4 text-[15px] shadow-sm">
           약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요 ›
         </Link>
       )}
 
-      <section className="px-5">
-        <p className="text-ink-sub">
-          {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
-        </p>
-        <h2 className="mt-1 text-[28px] font-bold">
+      <section className="px-4">
+        {dateLabel}
+        <h2 className="mt-2 text-[28px] font-bold">
           {noSlots ? (
             <span>정해진 복용 시간이 없어요</span>
           ) : allDone ? (
@@ -289,38 +339,13 @@ export default function HomePage() {
             </>
           )}
         </h2>
-        {/* 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`) */}
-        <div className="mt-3 flex justify-between">
-          {home.week.map((w) => {
-            const wd = new Date(`${w.date}T00:00:00+09:00`);
-            const ratio = w.total_count ? w.done_count / w.total_count : 0;
-            // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
-            const future = today === null ? w.date > home.date : w.date > today;
-            return (
-              <button
-                key={w.date}
-                type="button"
-                onClick={() => selectDate(w.date)}
-                disabled={saving || future}
-                aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
-                aria-pressed={w.date === home.date}
-                className={`flex flex-col items-center gap-1 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
-              >
-                {WEEKDAYS[wd.getDay()]}
-                <span
-                  className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
-                  style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
-                />
-              </button>
-            );
-          })}
-        </div>
+        {weekRow}
       </section>
 
       {noSlots ? (
-        <section className="mx-5 mt-6 rounded-2xl bg-white p-5 text-center shadow-sm">
+        <section className="mx-4 mt-6 rounded-2xl bg-white p-4 text-center shadow-sm">
           <p className="text-lg font-bold">이날은 약통에 들어갈 약이 없어요</p>
-          <p className="mt-1.5 text-ink-sub">
+          <p className="mt-2 text-ink-sub">
             복용 시작 전이거나, 필요할 때만 먹는 약만 있는 날이에요.
           </p>
         </section>
@@ -355,14 +380,14 @@ export default function HomePage() {
       </div>
 
       {/* 지금 칸 카드 */}
-      <section className="mx-5 mt-4 rounded-2xl bg-white p-4 shadow-sm">
+      <section className="mx-4 mt-6 rounded-2xl bg-white p-4 shadow-sm">
         {cur ? (
           <>
             <p className="text-xl font-bold">
               {slotName(cur)} {cur.scheduled_time}
               {cur.slot_status === "late" && !curDone && <span className="ml-2 align-middle text-sm font-bold text-sun-ink">시간 지남</span>}
             </p>
-            <p className="mt-1.5 mb-3.5 text-ink-sub">
+            <p className="my-2 text-ink-sub">
               {cur.items.length <= 3
                 ? cur.items.map((i) => `${i.drug_name} ${i.dose_text}`).join(", ")
                 : `${cur.items[0].drug_name} 외 ${cur.items.length - 1}개`}
@@ -373,7 +398,7 @@ export default function HomePage() {
               <button
                 onClick={toggleSlot}
                 disabled={saving}
-                className={`tap w-full rounded-xl py-3.5 text-lg font-bold ${curDone ? "bg-[#efe9de] text-ink" : "bg-leaf text-white"}`}
+                className={`tap w-full rounded-xl py-4 text-lg font-bold ${curDone ? "bg-[#efe9de] text-ink" : "bg-leaf text-white"}`}
               >
                 {saving ? "저장 중…" : curDone ? "체크 취소" : "먹었어요"}
               </button>
@@ -382,19 +407,19 @@ export default function HomePage() {
         ) : (
           <>
             <p className="text-xl font-bold">{allDone ? `${dayWord} 복용 완료` : "남은 약이 있어요"}</p>
-            {allDone && <p className="mt-1.5 text-ink-sub">{home.is_today ? "꽃이 피었어요. 내일도 함께해요." : "꽃이 피었어요."}</p>}
+            {allDone && <p className="mt-2 text-ink-sub">{home.is_today ? "꽃이 피었어요. 내일도 함께해요." : "꽃이 피었어요."}</p>}
           </>
         )}
       </section>
 
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
+      <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
         return (
-          <section key={`${s.scheduled_time}-${k}`} className="mx-5 mb-3 rounded-2xl bg-white p-3 shadow-sm">
-            <p className="mx-1 mb-2 flex items-baseline gap-1 text-[15px] text-ink-sub">
+          <section key={`${s.scheduled_time}-${k}`} className="mx-4 mb-2 rounded-2xl bg-white p-4 shadow-sm">
+            <p className="mb-2 flex items-baseline gap-2 text-[15px] text-ink-sub">
               <b className="text-base text-ink">{slotName(s)}</b> {s.scheduled_time}
               <span className={`ml-auto text-sm font-bold ${n === s.items.length ? "text-leaf" : "text-sun-ink"}`}>
                 {s.items.length}개 중 {n}개
@@ -407,12 +432,12 @@ export default function HomePage() {
                   key={it.intake_id}
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
-                  className={`mt-1.5 flex min-h-[52px] w-full items-center gap-3 rounded-xl px-3 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
+                  className={`mt-2 flex min-h-[52px] w-full items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
                   <span className="flex-1">
                     {it.drug_name}
-                    <small className="ml-1.5 text-[15px] text-ink-sub">{it.dose_text}</small>
+                    <small className="ml-2 text-[15px] text-ink-sub">{it.dose_text}</small>
                   </span>
                   <span
                     className={`flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 font-bold text-white ${
@@ -437,10 +462,10 @@ export default function HomePage() {
           일과에서 그 끼니를 안 먹음(meal_skipped, 2차): 같은 카드에서 그 회차만 안내 문구(골라도 안 풀림, 명세 4-10) */}
       {home.schedule_check_items.length > 0 && (
         <>
-          <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
+          <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
           {home.schedule_check_items.map((it) =>
             (it.reason === "meal_unknown" || it.reason === "meal_skipped") && it.conditions?.length ? (
-              <div key={it.prescription_item_id} className="mx-5 mb-2 rounded-2xl bg-whitegold-light px-4 py-3">
+              <div key={it.prescription_item_id} className="mx-4 mb-2 rounded-2xl bg-whitegold-light px-4 py-4">
                 <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
                 <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
                 {it.conditions.map((c) => (
@@ -459,7 +484,7 @@ export default function HomePage() {
             <Link
               key={it.prescription_item_id}
               to={`/meds/items/${it.prescription_item_id}`}
-              className="mx-5 mb-2 flex items-center justify-between rounded-2xl bg-whitegold-light px-4 py-3"
+              className="mx-4 mb-2 flex items-center justify-between rounded-2xl bg-whitegold-light px-4 py-4"
             >
               <span>
                 <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
@@ -475,13 +500,13 @@ export default function HomePage() {
       {/* 필요할 때 복용 (1차는 목록만, 체크 없음 · 명세 4-9 6) */}
       {home.as_needed_items.length > 0 && (
         <>
-          <h3 className="mx-5 mt-6 mb-2 text-lg font-bold">필요할 때 복용</h3>
-          <section className="mx-5 rounded-2xl bg-white p-3 shadow-sm">
+          <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">필요할 때 복용</h3>
+          <section className="mx-4 rounded-2xl bg-white p-4 shadow-sm">
             {home.as_needed_items.map((it) => (
-              <p key={it.prescription_item_id} className="flex items-baseline gap-2 px-1 py-2">
+              <p key={it.prescription_item_id} className="flex items-baseline gap-2 py-2">
                 <span className="flex-1">
                   {it.drug_name}
-                  <small className="ml-1.5 text-[15px] text-ink-sub">{it.dose_text}</small>
+                  <small className="ml-2 text-[15px] text-ink-sub">{it.dose_text}</small>
                 </span>
                 <span className="text-[14px] text-ink-sub">{it.condition_summary}</span>
               </p>
@@ -491,7 +516,7 @@ export default function HomePage() {
       )}
 
       {home.uses_default_routine && (
-        <p className="mx-5 mt-4 rounded-xl bg-white px-4 py-3 text-[14px] text-ink-sub">
+        <p className="mx-4 mt-6 rounded-xl bg-white px-4 py-4 text-[14px] text-ink-sub">
           기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 계산 중이에요
         </p>
       )}
