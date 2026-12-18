@@ -82,6 +82,12 @@ def test_merging_dev_passes_but_editing_its_file_is_blocked() -> None:
     assert find_changed_migrations() == [DEV_NEW]
 
 
+def test_deleting_dev_file_while_merging_is_blocked() -> None:
+    git("merge", "--no-ff", "--no-commit", "dev")
+    git("rm", "-f", DEV_NEW)
+    assert find_changed_migrations() == [DEV_NEW]
+
+
 def test_missing_origin_dev_is_blocked(capsys: pytest.CaptureFixture[str]) -> None:
     git("update-ref", "-d", "refs/remotes/origin/dev")
     assert main() == 1

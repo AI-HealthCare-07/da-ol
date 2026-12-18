@@ -6,6 +6,7 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 MIGRATIONS_DIR = "app/core/db/migrations/models"
 BASE_REF = "origin/dev"
@@ -39,6 +40,9 @@ def find_changed_migrations() -> list[str]:
     dev = tree_blobs(BASE_REF)
     # 브랜치가 dev보다 뒤처져 있으면 아직 안 받은 파일이 '지운 파일'로 보이므로, 갈라진 지점의 파일만 있어야 하는 것으로 봄
     base = tree_blobs(git("merge-base", "HEAD", BASE_REF).strip())
+    if Path(git("rev-parse", "--git-path", "MERGE_HEAD").strip()).exists():
+        # 합치는 중이면 받아 온 쪽의 dev 파일도 있어야 함 (충돌을 '삭제'로 푸는 경우)
+        base |= tree_blobs(git("merge-base", "MERGE_HEAD", BASE_REF).strip())
     staged = staged_blobs()
 
     changed = {path for path, blob in base.items() if staged.get(path) not in (blob, dev.get(path))}
