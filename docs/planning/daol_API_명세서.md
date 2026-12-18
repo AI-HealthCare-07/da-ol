@@ -2962,7 +2962,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     - `emergency_self_harm` → `{"type": "self_harm", "call": "109", "text": "…"}`. `content`도 같은 문구입니다.
     - `out_of_scope` → `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}`. `type`은 저장된 문구로 찾고, 문구가 바뀌어 찾지 못하면 `null`입니다(화면은 기본 안내 카드).
   - `correction_note`: 정정 안내(VERI-007). 검사에 걸린 답변만 값이 있습니다.
-  - `status`: 답변 중(`streaming`)인 행은 넣지 않습니다. `failed`는 `content`가 비어 있고, 화면은 "답변을 불러오지 못했어요"만 보여 줍니다([다시 보내기]는 방금 보낸 질문에만).
+  - `status`: 답변 중(`streaming`)인 행은 넣지 않습니다. 60초가 지난 `streaming`(서버 재시작 등, 7-6 비고)은 `failed`로 보여 줍니다. `failed`는 `content`가 비어 있고, 화면은 "답변을 불러오지 못했어요"만 보여 줍니다([다시 보내기]는 방금 보낸 질문에만). 응급 질문은 `failed`여도 `notice`가 있고, 화면은 안내 카드를 먼저 보여 줍니다.
   - 출처(`sources`)는 DB에 저장하지 않아 이전 대화에서는 보여 주지 않습니다.
 
 ### 7-5-3. [DELETE] /api/v1/chat/sessions/{session_id} (2차)
@@ -3037,7 +3037,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 범위 밖 안내는 LLM을 쓰지 않는 고정 문구입니다. '진료 준비에 추가' 버튼은 2차(MED-015)에 붙입니다.
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
   - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
-  - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`.
+  - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`. 응급 종류는 ① 답변 행을 만들 때 저장합니다(답변이 `failed`가 되어도 7-5-2 안내 카드 유지).
   - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다.
 
 ### 7-7. 내부 함수: `start_guide_generation(db, prescription_id, background_tasks)`
@@ -3805,3 +3805,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 설아 | 5장 `GET /home` 비고: 빈 상태는 오늘을 볼 때만, 지난 날짜는 처방이 끝났어도 그날 약통을 보여 줌. 빈 상태에서도 이번 주 기록이 있으면 요일 줄을 보여 줌(처방이 끝난 뒤 지난 기록을 고치는 길, 응답 모양은 그대로, #309 리뷰) |
 | 2026-12-17 | 유정 | 7-5-1~7-5-3 이전 대화 목록·내용·지우기 추가(2차, CHAT-003), 7-5 비고에 대화방 제목 규칙, 3번 API 목록에 3줄 추가 |
 | 2026-12-18 | 유정 | 7-6 `content` 앞뒤 공백 제외 1~500자, 공백만 보낸 질문 422 (CHAT-003 대화방 제목 빈 글자 방지) |
+| 2026-12-18 | 유정 | 7-5-2 `status`: 60초가 지난 `streaming`은 `failed`로 표시, 응급 질문은 `failed`여도 `notice` 유지. 7-6 응급 종류를 답변 행 생성 시 저장(#312 리뷰) |
