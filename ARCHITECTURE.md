@@ -43,7 +43,7 @@ flowchart LR
 | 정리 작업 | API와 같은 이미지, 별도 compose 서비스 | 10분마다 만료된 처방전 원본 삭제·미확정 문서 만료(`run_cleanup`), 만료·무효화된 지 30일 지난 리프레시 토큰 행 삭제(#51) |
 | DB | PostgreSQL 16 + pgvector | 서비스 데이터 + RAG 문서 조각 벡터 검색을 한 DB에서 |
 | 파일 저장 | `FileStore` (로컬 폴더 / S3) | 처방전 원본. 로컬 개발은 폴더, 배포는 S3 |
-| 외부 API | 카카오 OAuth, CLOVA OCR(General V2), Claude API(개발 `claude-haiku-5-5`), OpenAI `text-embedding-3-small`, 식약처 e약은요·의약품 허가정보 | 로그인, 글자 인식, 구조화·가이드·챗봇, 임베딩, 약 정보 |
+| 외부 API | 카카오 OAuth, CLOVA OCR(General V2), Claude API(복약 가이드 `claude-sonnet-5-5`, 나머지 `claude-haiku-5-5`), OpenAI `text-embedding-3-small`, 식약처 e약은요·의약품 허가정보 | 로그인, 글자 인식, 구조화·가이드·챗봇, 임베딩, 약 정보 |
 | CI/CD | GitHub Actions, Docker Hub, `scripts/deployment.sh` | PR마다 ruff 검사·포맷·pytest(pgvector). 개발자 PC에서 amd64 이미지 build & push → EC2에서 compose pull |
 
 ## 3. 주요 흐름
@@ -154,7 +154,9 @@ flowchart LR
 - **검증 사전** (12/10, NFR-014): 처방에 없는 상표명(예: 타이레놀)을 잡으려고 `verify_guide()`에 `drugs` 제품명 줄기를 넘깁니다. 검증은 규칙만 쓰고 DB를 부르지 않게 두고, 사전은 `load_drug_names()`가 처음 한 번 읽어 서버 메모리에 둡니다(약 3.5만 건, drugs는 사전 적재라 실행 중 바뀌지 않음).
 - **장애·과사용**: LLM이 응답하지 않거나 시간을 넘기면 공공데이터 기본 약 정보 + '다시 시도'를 보여 줍니다. 호출 제한을 넘으면 429 `RATE_LIMITED`.
 - **비용**: Claude 크레딧은 1인당 월 $20(NFR-006), 팀 5명이라 월 $100입니다. 80% 주의·100% 제한은 운영진 요금 관리 가이드 기준이고(11/27 회의 안건 8), 팀 채널 80% 알림은 2차입니다. 필요한 줄만 넣고 `max_tokens`를 정하며, 프롬프트 캐싱은 2차입니다.
-- **모델**: 개발은 `claude-haiku-5-5`. NFR-006에는 배포 기간 Sonnet으로 적혀 있지만, 11/27 회의에서 고도화 주간에 Haiku·Sonnet을 비교해 정하기로 했습니다. 정해지면 NFR-006도 함께 고칩니다.
+- **모델** (12/16 회의 안건 1, 12/17 확정): 복약 가이드는 `claude-sonnet-5-5`, 처방 인식·생활습관 가이드·챗봇은 `claude-haiku-5-5`이고 effort는 모두 `low`입니다.
+  - **왜**: 복약 가이드 프롬프트 v2 비교에서 실제로 쓸 수 있는 통과가 18번 중 Sonnet 15번, Haiku 4번이었습니다(#292, `docs/guide_model_comparison.md`). 호출당 비용은 Sonnet이 약 20배라서 차이를 확인한 복약 가이드에만 씁니다. 처방 인식 정확도는 Haiku로 쟀습니다.
+  - **어떻게**: 모델은 `prompt_model()`이 프롬프트별로 고릅니다(`LLM_GUIDE_MEDICATION_MODEL`·`LLM_MODEL`, #313). 모델이 둘이어도 클라이언트는 하나라 동시 호출 제한을 같이 씁니다. 호출마다 실제로 쓴 모델은 `llm_call_logs.model`에 남습니다.
 - **사용량 확인**: LLM·임베딩 호출마다 기능·모델·입출력 토큰·응답 시간·성공 여부를 `llm_call_logs`에 남겨 사용량을 확인합니다(NFR-006, #106). 질문·처방 내용 같은 개인정보는 남기지 않습니다. 데모 회원의 호출은 `is_demo = true`로 남겨 데모 비용을 따로 보고, 데모 회원을 지운 뒤에도 구분합니다(2차, D12).
 - **공용 호출 모듈** (12/1, #102): Claude 호출은 `app/core/llm/`을 거칩니다. 처방 인식·가이드·챗봇이 같이 씁니다.
   - `client.py`의 `LlmClient`가 하는 일
@@ -204,7 +206,7 @@ flowchart LR
 | 서비스 | 이유 |
 | --- | --- |
 | CLOVA OCR | 한글 처방전·약봉투 인식, 운영진 제공 키. 칸별 정확도는 문서로 정리(이채민, 12/11). 멘토님 권고로 다른 OCR과 비교해 보니 테스트 처방 13건 칸별 정확도가 CLOVA 100%, Claude Haiku 5.5(이미지 입력) 92.7~96.6%, PaddleOCR 86.7%(실행 실패 포함 80.9%)로 CLOVA를 유지함(Haiku는 약 이름을 비슷한 글자로 바꿔 적고 신뢰도를 주지 않음, PaddleOCR은 로컬·무료지만 약 이름 오인식·약봉투 사진 실행 실패, [`docs/ocr_service_comparison.md`](docs/ocr_service_comparison.md), #68). **고르지 않은 안**: VLM(처방전 이미지를 LLM에 바로 보내기) — 원본 이미지가 가리기 전에 LLM으로 가서 D8의 "가린 뒤에만 Claude로" 원칙과 맞지 않음 |
-| Claude API | 운영진 제공 키·예산. 개발은 Haiku, 배포 모델은 고도화 주간에 Haiku·Sonnet 비교 |
+| Claude API | 운영진 제공 키·예산. 복약 가이드는 Sonnet, 나머지는 Haiku(12/17 확정, D7) |
 | OpenAI Embeddings | Anthropic은 자체 임베딩 모델을 제공하지 않습니다([Anthropic 문서](https://platform.claude.com/docs/en/build-with-claude/embeddings)). 운영진 OpenAI 키는 `text-embedding-3-small`만 허용해서(NFR-006 비고) 이 모델의 길이(1536)에 맞춰 `rag_chunks.embedding`을 `vector(1536)`으로 만들었습니다(#106). 가이드 근거 대조(VERI-003 3차, 12/15)에도 같은 모델로 가이드 문장과 공공데이터 원문의 유사도를 잽니다. 보내는 글에 회원 정보가 없어 마스킹 대상이 아니고, 유사도는 '출처 확인됨' 표시에만 씁니다(`docs/verify_performance.md` 7장) |
 | 식약처 공공데이터 | 약 정보의 근거. 이용허락 범위 제한이 없는 e약은요·의약품 허가정보만 씀 |
 
@@ -250,7 +252,7 @@ flowchart LR
 | 건강 프로필 암호화 적용(공용 함수 `app/core/crypto.py`는 #104에서 만듦), 배포 서버에 `DATA_ENCRYPTION_KEY` 넣기 | 1차 | — |
 | 가이드 생성 시간 초과(30초) → 실패 처리 | 1차 | 박유정 |
 | `FileStore` 로컬·S3 구현, 정리 작업 10분 실행 | 1차 | 이재경·이채민 |
-| 배포용 Claude 모델, Redis·시맨틱 캐시 필요 여부 (같은 입력 캐시는 DB로 만듦, D3) | 고도화 주간 | 박유정 |
+| Redis·시맨틱 캐시 필요 여부 (같은 입력 캐시는 DB로 만듦, D3) | 고도화 주간 | 박유정 |
 
 ## 7. 발표 예상 질문
 
@@ -299,3 +301,4 @@ flowchart LR
 | 2026-12-17 | D12 데모 AI 상한: 임베딩 호출에도 `is_demo`를 적되 상한에서는 뺌(질문 하나가 여러 번으로 세어지지 않게) |
 | 2026-12-17 | D4에 프로필 사진 저장·조회·삭제 방식 추가 (#293 후속) |
 | 2026-12-17 | D7에 NFR-017 문구를 고친 것과 `prompt_versions.temperature` 칸을 쓰지 않고 남겨 두는 이유 반영 (12/3 회의록 할 일) |
+| 2026-12-18 | 2장·D7·D10에 배포 모델 결정(복약 가이드 Sonnet, 나머지 Haiku, effort low)과 이유 반영, 6장에서 해당 할 일 삭제 (12/16 회의 안건 1, #313) |
