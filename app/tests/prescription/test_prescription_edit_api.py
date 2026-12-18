@@ -516,6 +516,19 @@ class TestDeletePrescription(PrescriptionEditTestBase):
             (button.id, None, None),
         ]
 
+    async def test_rejudges_todays_flower_and_keeps_past_flowers(self):
+        """남은 오늘 기록이 다 먹은 것뿐이면 꽃이 핌. 지난 날 꽃은 그대로(4-11 처리 순서 5·비고)."""
+        kept = await self.create()
+        kept_item = await PrescriptionItem.get(prescription_id=kept)
+        await IntakeLog.filter(prescription_item_id=kept_item.id, log_date=START).update(status=IntakeStatus.TAKEN)
+        removed = await self.create([line(THREE_MEALS, start=date(2026, 11, 18))])  # 오늘 pending이 남아 꽃이 안 핌
+        await DailyFlower.create(user=self.user, log_date=START - timedelta(days=1))
+
+        await self.delete(removed)
+
+        assert await DailyFlower.filter(user=self.user, log_date=START).exists()
+        assert await DailyFlower.filter(user=self.user, log_date=START - timedelta(days=1)).exists()
+
     async def test_missing_or_other_members_prescription_is_404(self):
         others = await self.create(user=self.other)
 

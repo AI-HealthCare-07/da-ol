@@ -217,3 +217,6 @@ async def delete_prescription(user_id: int, prescription_id: int, *, now: dateti
         # 처방을 지우면 질문의 prescription_id가 비어(SET NULL) 못 찾으니 먼저(4-11 처리 순서 2, 7-E)
         await delete_unasked_auto_questions_for_prescription(conn, user_id=user_id, prescription_id=prescription.id)
         await prescription.delete(using_db=conn)
+        now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
+        # 오늘(회원 일과 기준) 남은 기록으로 꽃 다시 판정. 지난 날 꽃은 그대로(4-11 처리 순서 5·비고)
+        await judge_flower(conn, user_id, routine_day(await load_routines(conn, user_id), now_kst))
