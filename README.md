@@ -231,7 +231,7 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
 
 | 언제 | 검사 |
 | --- | --- |
-| 커밋 | Ruff 검사·포맷, `frontend/`가 바뀌면 `tsc` + ESLint |
+| 커밋 | `origin/dev`에 이미 있는 마이그레이션 파일을 고치거나 지웠는지, Ruff 검사·포맷, `frontend/`가 바뀌면 `tsc` + ESLint |
 | 푸시 | 백엔드 pytest (`app/`, `ai_worker/`, `pyproject.toml`, `uv.lock`, `.py`가 바뀔 때만. DB 컨테이너 필요: `docker compose up -d db`. 전체 테스트라 1~2분 걸림) |
 
 훅을 켜기 전에 만든 브랜치는 최신 `dev`를 먼저 받아 주세요. `.pre-commit-config.yaml`이 없는 브랜치에서는 커밋이 막힙니다.
