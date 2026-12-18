@@ -3,7 +3,8 @@
 수행 절차:
   1) `scripts/seed_data.json` 케이스마다 `record_medication.load_drugs()`로 약을 조회하고, 측정 프로필별 주제로 카드를 구성합니다.
   2) 카드가 존재하면 실제 Claude(`guide_lifestyle_v2`)를 호출하고, 앱과 동일한 순서로 `verify_guide(kind="lifestyle")` 검증 후 `apply_lifestyle_fallbacks()`로 대체합니다(명세 `7-1` 비고 표 기준: 금기 카드는 고정 문구로 대체하고 그 외 카드는 제외합니다).
-  3) 실행마다 `docs/guide_model_runs/{날짜}_{프롬프트 이름}/{프로필}_case{N}_{회차}.json` 경로에 `content`, `prescription`, `user_conditions`를 저장합니다(`measure_verify.py --runs` 입력 형식, `#286`).
+  3) 실행마다 `docs/guide_model_runs/{날짜}_{프롬프트 이름}/{프로필}_case{N}_{회차}.json` 경로에 `model`, `content`, `prescription`, `user_conditions`를 저장합니다(`measure_verify.py --runs` 입력 형식, `#286`).
+     측정 중에는 `{날짜}_{프롬프트 이름}_tmp/`에 저장하고, 전체 실행 완료 후 결과 폴더로 교체합니다(중단 시 기존 결과 유지).
   4) 요약 표와 검증 통과 실패 카드 목록을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}.md`에 저장합니다.
 
 사전 준비: `record_medication.py`와 동일하며(`.env` 키 설정, DB·`drugs` 적재, `register_prompts.py` 실행) 진행합니다.
@@ -11,6 +12,7 @@
 실행 방법(저장소 루트 기준, 카드가 존재하는 케이스 수 × 프로필 수 × 반복 수만큼 Claude를 호출합니다):
   uv run python scripts/llm/measure_lifestyle.py --dry-run     # Claude 호출 없이 케이스·프로필별 카드 수만 출력
   uv run python scripts/llm/measure_lifestyle.py --repeat 3
+  uv run python scripts/llm/measure_lifestyle.py --repeat 3 --overwrite   # 같은 날 결과 폴더가 있으면 삭제 후 재측정(미지정 시 중단)
 
 개인정보 안내: 처방과 프로필은 모두 가상 데이터로 구성되어 있으며, 실제 회원 정보로는 실행하지 않습니다.
 """

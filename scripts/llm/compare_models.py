@@ -4,6 +4,7 @@
   1) `scripts/seed_data.json` 케이스별로 의약품을 조회(`record_medication.py`와 동일 방식)하고 모델별 가이드를 생성합니다.
   2) `verify_guide()`로 검증한 뒤, `llm_call_logs`에서 토큰과 응답 시간을 읽어 비용을 계산합니다.
   3) 실행마다 생성 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}/{모델}_case{N}_{회차}.json`에 저장합니다.
+     측정 중에는 `{날짜}_{프롬프트 이름}_{모델-effort}_tmp/`에 저장하고, 전체 실행 완료 후 결과 폴더로 교체합니다(중단 시 기존 결과 유지).
   4) 요약 표(실패 사유별 건수 포함)와 케이스별 문장을 `docs/guide_model_runs/{날짜}_{프롬프트 이름}_{모델-effort}.md`에 저장합니다.
 
 사전 준비: `record_medication.py`와 동일합니다(`.env` 키, DB·`drugs` 적재, `register_prompts.py` 실행).
@@ -11,6 +12,7 @@
 실행 (저장소 루트 기준. Claude를 케이스 수 × 모델 수 × 반복 수만큼 호출합니다)
   uv run python scripts/llm/compare_models.py --dry-run     # Claude 호출 없이 예상 호출 횟수만 출력
   uv run python scripts/llm/compare_models.py --repeat 3
+  uv run python scripts/llm/compare_models.py --repeat 3 --overwrite   # 같은 날 같은 조합 결과 폴더가 있으면 삭제 후 재측정(미지정 시 중단)
 
 effort 비교 (모델별 effort 지정, 지정하지 않은 모델은 low. 높은 effort는 생각 토큰이 늘어 max_tokens와 시간 제한을 같이 늘립니다)
   uv run python scripts/llm/compare_models.py --repeat 3 --efforts claude-haiku-5-5=max,claude-sonnet-5-5=medium \
@@ -78,7 +80,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--efforts", default="", help="모델=effort, 쉼표로 구분. 지정하지 않은 모델은 low")
     p.add_argument("--max-tokens", type=int, default=MEDICATION_MAX_TOKENS, help="호출 한 번의 최대 출력 토큰")
     p.add_argument("--timeout", type=float, help="호출 한 번의 시간 제한(초). 지정하지 않으면 LLM_TIMEOUT_SEC")
-    p.add_argument("--overwrite", action="store_true", help="같은 날 같은 조합의 결과를 지우고 다시 측정")
+    p.add_argument("--overwrite", action="store_true", help="같은 날 같은 조합의 결과를 삭제 후 재측정")
     return p.parse_args()
 
 
