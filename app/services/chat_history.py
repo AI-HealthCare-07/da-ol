@@ -2,13 +2,14 @@
 
 - `list_sessions(user_id, ...)`: `7-5-1` 제목이 있는(질문을 `1`회 이상 전송한) 대화방을 최근 대화순으로 반환합니다.
 - `get_messages(user_id, session_id)`: `7-5-2` 질문·답변을 오래된 순서로 반환하며, 응답 진행 중(`streaming`) 레코드는 제외합니다.
+  `60`초가 지난 `streaming` 레코드(서버 재시작 등)는 `failed`로 반환합니다.
 - `delete_session(user_id, session_id)`: `7-5-3` `deleted_at`만 기록하고 메시지 레코드는 유지하여 일일 사용량(`REQ-CHAT-006`) 집계에 포함합니다.
 - 응급·범위 밖 안내(`notice`)는 `message_type`과 `chat_guard` 고정 문구로 구성하며, 출처(`sources`)는 저장하지 않으므로 반환하지 않습니다.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import status
@@ -18,13 +19,10 @@ from app.core.exceptions import AppError, ErrorCode
 from app.models.chats import ChatMessage, ChatSession
 from app.models.enums import ChatMessageStatus, ChatMessageType
 from app.services.chat_guard import EMERGENCY_EVENTS, OUT_OF_SCOPE_EVENTS
-from app.services.chat_service import SESSION_NOT_FOUND_MESSAGE
+from app.services.chat_service import ANSWER_LOCK_SECONDS, EMERGENCY_TYPES, SESSION_NOT_FOUND_MESSAGE
 
 # 응급 안내 행의 message_type → 7-6 emergency 이벤트 종류
-EMERGENCY_KINDS = {
-    ChatMessageType.EMERGENCY_PHYSICAL: "physical",
-    ChatMessageType.EMERGENCY_SELF_HARM: "self_harm",
-}
+EMERGENCY_KINDS = {message_type: kind for kind, message_type in EMERGENCY_TYPES.items()}
 
 
 async def list_sessions(user_id: int, *, page: int, size: int) -> dict[str, Any]:
@@ -41,7 +39,9 @@ async def list_sessions(user_id: int, *, page: int, size: int) -> dict[str, Any]
 async def get_messages(user_id: int, session_id: int) -> dict[str, Any]:
     """7-5-2 이전 대화 내용. 없는 대화방·다른 회원의 대화방·삭제한 대화방이면 404 `NOT_FOUND`."""
     session = await _own_session(user_id, session_id)
-    rows = await ChatMessage.filter(session_id=session.id).exclude(status=ChatMessageStatus.STREAMING).order_by("id")
+    expired = datetime.now(config.TIMEZONE) - timedelta(seconds=ANSWER_LOCK_SECONDS)
+    rows = await ChatMessage.filter(session_id=session.id).order_by("id")
+    rows = [row for row in rows if row.status != ChatMessageStatus.STREAMING or row.created_at <= expired]
     return {"session_id": session.id, "title": session.title, "messages": [_message(row) for row in rows]}
 
 
@@ -79,7 +79,7 @@ def _message(row: ChatMessage) -> dict[str, Any]:
         "message_id": row.id,
         "role": row.role,
         "message_type": row.message_type,
-        "status": row.status,
+        "status": ChatMessageStatus.FAILED if row.status == ChatMessageStatus.STREAMING else row.status,
         "content": row.content,
         "notice": notice_of(row.message_type, row.content),
         "correction_note": row.correction_note,

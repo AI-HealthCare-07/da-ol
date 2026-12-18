@@ -1,5 +1,6 @@
 """챗봇 이전 대화 API 테스트 (명세서 `7-5-1` ~ `7-5-3`, `REQ-CHAT-003`)를 수행합니다. 테스트 DB를 사용하고, LLM은 호출하지 않습니다."""
 
+from contextlib import aclosing
 from datetime import date, datetime, timedelta
 
 from httpx import ASGITransport, AsyncClient
@@ -94,18 +95,37 @@ class TestChatHistory(TestCase):
         diagnosis = OUT_OF_SCOPE_EVENTS["diagnosis"]
         await self.add_turn(session, "무슨 병이에요?", diagnosis["text"], message_type=ChatMessageType.OUT_OF_SCOPE)
         await self.add_turn(session, "다시 물어볼게요", status=ChatMessageStatus.FAILED)
+        stale = await self.add_turn(session, "서버 재시작 전 질문", status=ChatMessageStatus.STREAMING)
+        old = self.now - timedelta(seconds=chat_service.ANSWER_LOCK_SECONDS + 1)
+        await ChatMessage.filter(id=stale.id).update(created_at=old)
         await self.add_turn(session, "답변 기다리는 중", status=ChatMessageStatus.STREAMING)
 
         response = await self.call("GET", f"/sessions/{session.id}/messages")
         assert response.status_code == status.HTTP_200_OK
         messages = response.json()["messages"]
-        assert len(messages) == 9  # 답변 중(streaming) 행 제외
+        assert len(messages) == 11  # 60초 안의 답변 중(streaming) 행 제외
         assert [m["role"] for m in messages[:2]] == ["user", "assistant"]
         assert (messages[0]["notice"], messages[1]["correction_note"]) == (None, CORRECTION)
         assert messages[3]["notice"] == EMERGENCY_EVENTS["physical"]
         assert messages[5]["notice"] == diagnosis
         assert (messages[7]["status"], messages[7]["content"]) == ("failed", "")
+        assert messages[9]["status"] == "failed"  # 60초가 지난 streaming 행
         assert messages[-1]["content"] == "답변 기다리는 중"
+
+    async def test_emergency_notice_kept_after_disconnect(self):
+        # 응급 안내 송출 직후 연결 종료로 답변 `failed`일 경우에도 이전 대화의 안내 카드 유지(신체 응급, 자해·자살 응급 관련 대화도 동일 적용)
+        session = await ChatSession.create(user=self.user)
+        for question in ("약을 한꺼번에 많이 먹었어요", "죽고 싶어요"):
+            turn = await chat_service.start_message(session.id, self.user, question, is_recommended_question=False)
+            async with aclosing(chat_service.stream_answer(turn, self.user, lambda: None)) as events:
+                async for event, _ in events:
+                    if event == "emergency":
+                        break
+        messages = (await self.call("GET", f"/sessions/{session.id}/messages")).json()["messages"]
+        assert [(m["status"], m["notice"]) for m in messages[1::2]] == [
+            ("failed", EMERGENCY_EVENTS["physical"]),
+            ("failed", EMERGENCY_EVENTS["self_harm"]),
+        ]
 
     async def test_notice_of(self):
         assert notice_of(ChatMessageType.EMERGENCY_SELF_HARM, "") == EMERGENCY_EVENTS["self_harm"]
