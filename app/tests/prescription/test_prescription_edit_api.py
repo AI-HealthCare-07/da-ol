@@ -259,7 +259,7 @@ class TestUpdateDoseText(PrescriptionEditTestBase):
         assert await DailyFlower.filter(user_id=self.user.id, log_date=START).exists()
 
 
-class TestExtendTotalDays(PrescriptionEditTestBase):
+class TotalDaysTestBase(PrescriptionEditTestBase):
     async def item(self, rx_id: int) -> PrescriptionItem:
         return (await Prescription.get(id=rx_id).prefetch_related("items")).items[0]
 
@@ -270,6 +270,8 @@ class TestExtendTotalDays(PrescriptionEditTestBase):
     async def extend(self, rx_id: int, item_id: int, total_days: int, now: datetime = MORNING):
         await self.update(rx_id, {"items": [{"prescription_item_id": item_id, "total_days": total_days}]}, now=now)
 
+
+class TestExtendTotalDays(TotalDaysTestBase):
     async def test_adds_logs_for_added_days_and_keeps_taken(self):
         rx_id = await self.create()  # 11/20~11/24, 하루 세 번
         item = await self.item(rx_id)
@@ -328,6 +330,53 @@ class TestExtendTotalDays(PrescriptionEditTestBase):
 
         assert ctx.exception.fields == {"items[0].total_days": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"}
         assert (await PrescriptionItem.get(id=item.id)).total_days == 5  # 한 트랜잭션이라 그대로
+
+
+class TestShortenTotalDays(TotalDaysTestBase):
+    async def test_removes_pending_after_new_end(self):
+        rx_id = await self.create()  # 11/20~11/24
+        item = await self.item(rx_id)
+
+        await self.extend(rx_id, item.id, 3, now=LATE_MORNING)  # 11/22까지
+
+        assert sorted({d for d, _, _ in await self.logs(item.id)}) == [START + timedelta(days=n) for n in range(3)]
+
+    async def test_new_end_before_today_is_422_and_changes_nothing(self):
+        rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 18))])  # 11/18~11/22
+        item = await self.item(rx_id)
+        before = await self.logs(item.id)
+
+        with self.assertRaises(PrescriptionValidationError) as ctx:
+            await self.extend(rx_id, item.id, 2)  # 11/19까지 → 오늘(11/20)보다 앞
+
+        assert ctx.exception.fields == {"items[0].total_days": "오늘 이전으로 줄일 수 없어요"}
+        assert (await PrescriptionItem.get(id=item.id)).total_days == 5
+        assert await self.logs(item.id) == before
+
+        await self.extend(rx_id, item.id, 3)  # 오늘까지는 됨
+        assert max(d for d, _, _ in await self.logs(item.id)) == START
+
+    async def test_ended_drug_same_days_is_not_checked(self):
+        # 끝난 처방의 용량 문구만 고칠 때 화면이 같은 복용 일수를 함께 보내도 막지 않음(#294 설아 리뷰)
+        rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 10))])  # 11/14에 끝남
+        item = await self.item(rx_id)
+
+        await self.update(
+            rx_id, {"items": [{"prescription_item_id": item.id, "dose_per_time": {"text": "2정"}, "total_days": 5}]}
+        )
+
+        assert (await PrescriptionItem.get(id=item.id)).dose_text == "2정"
+        with self.assertRaises(PrescriptionValidationError):
+            await self.extend(rx_id, item.id, 4)  # 바꾸면 검사(11/13 < 오늘)
+
+    async def test_today_is_routine_day_after_midnight(self):
+        # 11/21 00:30은 일과 기준으로 아직 11/20(경계 03:00) → 11/20까지로 줄여도 됨
+        rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 18))])
+        item = await self.item(rx_id)
+
+        await self.extend(rx_id, item.id, 3, now=datetime(2026, 11, 21, 0, 30, tzinfo=KST))
+
+        assert (await PrescriptionItem.get(id=item.id)).total_days == 3
 
 
 class TestPatchPrescriptionApi(PrescriptionEditTestBase):

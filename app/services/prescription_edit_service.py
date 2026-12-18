@@ -3,7 +3,7 @@
 한 트랜잭션으로 바꾸고 이 함수가 커밋합니다. 잠금은 다른 시간표 함수와 같은 순서(회원 → 약 → 기록)입니다.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from tortoise.backends.base.client import BaseDBAsyncClient
@@ -178,6 +178,8 @@ async def _change_total_days(
     """
     today = routine_day(routines, now_kst)
     was_ended = item_end_date(item) < today
+    if item.start_date + timedelta(days=total_days - 1) < today:  # 값이 바뀔 때만 부름(같은 값은 검사 안 함, 4-11 표)
+        raise PrescriptionValidationError({f"{path}.total_days": "오늘 이전으로 줄일 수 없어요"})
     item.total_days = total_days
     await item.save(using_db=conn, update_fields=["total_days"])
     conditions = await (
