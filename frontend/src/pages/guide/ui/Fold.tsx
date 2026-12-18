@@ -4,11 +4,11 @@ import type { ReactNode } from "react";
 
 export const FOLD_OVER = 100; // 공공데이터 원문은 수백 자라 이보다 길면 접어 둡니다
 
-/** inList: 목록 항목 안에서 쓸 때는 위 구분선을 빼서 앞의 • 와 같은 줄에 둡니다 */
+/** inList: 목록 항목 안에서 쓸 때는 위 구분선을 빼고, 누르는 높이 48px 중 글줄(28px)보다 큰 만큼을 위아래 10px씩 당겨 앞의 • 와 높이를 맞춥니다 */
 export default function Fold({ summary, children, inList = false }: { summary: ReactNode; children: ReactNode; inList?: boolean }) {
   return (
     <details className={`group ${inList ? "" : "mt-2 border-t border-line pt-2"}`}>
-      <summary className="tap flex cursor-pointer items-center justify-between">
+      <summary className={`tap flex cursor-pointer items-center justify-between ${inList ? "-my-2.5" : ""}`}>
         {summary}
         <span className="flex items-center gap-1 text-[14px] font-normal text-ink-sub">
           <span className="hidden group-open:inline">접기</span>

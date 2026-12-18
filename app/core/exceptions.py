@@ -1,12 +1,18 @@
 """명세 1-1 에러 응답 형식 `{"code": ..., "message": ...}`을 내려주는 공용 예외. 모든 에러가 이 형식으로 나갑니다."""
 
+import logging
+import traceback
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import ORJSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+logger = logging.getLogger("daol.error")
+APP_DIR = Path(__file__).resolve().parents[1]  # app/ 폴더
 
 
 class ErrorCode(StrEnum):
@@ -19,6 +25,9 @@ class ErrorCode(StrEnum):
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     RATE_LIMITED = "RATE_LIMITED"
+    DEMO_UNAVAILABLE = "DEMO_UNAVAILABLE"  # 503 데모 계정으로 둘러보기를 지금 쓸 수 없음 (명세 4-0, REQ-USER-014)
+    DEMO_NOT_ALLOWED = "DEMO_NOT_ALLOWED"  # 403 데모 회원이 데모에서 막은 기능을 부름 (명세 4-0, REQ-USER-014)
+    DEMO_CLOSED = "DEMO_CLOSED"  # 429 데모 전체 하루 AI 사용량 상한을 넘음 (명세 4-0, REQ-USER-014)
     EXTERNAL_API_ERROR = "EXTERNAL_API_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
@@ -27,6 +36,7 @@ class ErrorCode(StrEnum):
     REJOIN_RESTRICTED = "REJOIN_RESTRICTED"
     REFRESH_TOKEN_EXPIRED = "REFRESH_TOKEN_EXPIRED"
     PROFILE_ALREADY_COMPLETED = "PROFILE_ALREADY_COMPLETED"
+    NICKNAME_ALREADY_EXISTS = "NICKNAME_ALREADY_EXISTS"
     INTAKE_EDIT_EXPIRED = "INTAKE_EDIT_EXPIRED"
     INTAKE_FUTURE_DATE = "INTAKE_FUTURE_DATE"
     DRUG_NOT_FOUND = "DRUG_NOT_FOUND"
@@ -45,6 +55,7 @@ class ErrorCode(StrEnum):
     # 7 가이드·챗봇
     GUIDE_NOT_FAILED = "GUIDE_NOT_FAILED"
     GUIDE_NOT_COMPLETED = "GUIDE_NOT_COMPLETED"  # 7-2-1 다시 만들기 (2차)
+    ANSWER_IN_PROGRESS = "ANSWER_IN_PROGRESS"  # 회원이 보낸 질문 답변 생성 중 (완료 전 추가 질문 시 409 반환)
 
     # 7-B 만족도 평가 (2차)
     FEEDBACK_NOT_ALLOWED = "FEEDBACK_NOT_ALLOWED"
@@ -183,8 +194,19 @@ async def http_exception_handler(_request: Request, exc: Exception) -> ORJSONRes
     )
 
 
-async def unhandled_error_handler(_request: Request, _exc: Exception) -> ORJSONResponse:
+async def unhandled_error_handler(request: Request, exc: Exception) -> ORJSONResponse:
     """예상 못 한 서버 오류. 에러 내용은 응답에 넣지 않고 서버 로그에만 남습니다."""
+    tb = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ else []
+    frame = tb[-1] if tb else None
+    app_frame = next((f for f in reversed(tb) if Path(f.filename).is_relative_to(APP_DIR)), None)
+    logger.error(
+        "unhandled server error: %s %s error=%s at=%s app_at=%s",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+        f"{frame.filename}:{frame.lineno}" if frame else "-",
+        f"{app_frame.filename}:{app_frame.lineno}" if app_frame else "-",
+    )
     return ORJSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"code": ErrorCode.INTERNAL_ERROR.value, "message": INTERNAL_MESSAGE},

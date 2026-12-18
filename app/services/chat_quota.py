@@ -13,9 +13,9 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.exceptions import AppError, ErrorCode
+from app.core.utils.kst import kst_day_start
 from app.models.chats import ChatMessage
 from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole
-from app.repositories.scan_repository import kst_day_start
 
 DAILY_CHAT_LIMIT = 50
 CHAT_RATE_LIMIT_MESSAGE = "오늘 사용량을 모두 사용했어요. 내일 다시 이용해 주세요"
@@ -59,18 +59,19 @@ async def count_daily_chat_usage(
 async def ensure_daily_chat_quota(
     user_id: int,
     *,
+    limit: int = DAILY_CHAT_LIMIT,
     now: datetime | None = None,
     conn: BaseDBAsyncClient | None = None,
 ) -> int:
-    """오늘 사용량이 50회 이상이면 429 RATE_LIMITED를 발생시키고, 아니면 남은 횟수를 반환합니다."""
+    """오늘 사용량이 `limit`(기본 50회, 데모 회원 10회) 이상이면 429 RATE_LIMITED를 발생시키고, 아니면 남은 횟수를 반환합니다."""
     used = await count_daily_chat_usage(user_id, now=now, conn=conn)
-    if used >= DAILY_CHAT_LIMIT:
+    if used >= limit:
         raise AppError(
             status.HTTP_429_TOO_MANY_REQUESTS,
             ErrorCode.RATE_LIMITED,
             CHAT_RATE_LIMIT_MESSAGE,
         )
-    return DAILY_CHAT_LIMIT - used
+    return limit - used
 
 
 async def exclude_message_from_quota(

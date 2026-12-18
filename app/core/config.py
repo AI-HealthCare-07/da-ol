@@ -5,6 +5,7 @@ from dataclasses import field
 from enum import StrEnum
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,9 @@ class Config(BaseSettings):
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
 
+    # 데모 계정으로 둘러보기 (REQ-USER-014). 꺼져 있으면 `POST /auth/demo`가 404
+    DEMO_ENABLED: bool = False
+
     COOKIE_DOMAIN: str = "localhost"
 
     # DB 민감 정보 암호화 키 (AES-256, app/core/crypto.py). 32바이트 base64. 비어 있으면 앱이 시작하지 않음
@@ -47,14 +51,18 @@ class Config(BaseSettings):
     # CLOVA General OCR (6장 처방 등록). 콘솔 Domain > API Gateway 연동의 Invoke URL과 Secret Key
     CLOVA_OCR_URL: str = ""
     CLOVA_OCR_SECRET: str = ""
+    # 워커 프로세스 하나의 CLOVA 동시 호출 수. 개발·데모가 같은 키를 쓰고, 이 키는 동시 5건까지 성공, 넘으면 code=0025로 거절(측정 3-7)
+    OCR_MAX_CONCURRENCY: int = Field(default=5, ge=1)  # 0이면 자리가 없어 모든 처방 읽기가 timeout
 
-    # Claude API (app/core/llm). 개발 모델은 Haiku, 배포 모델은 고도화 주간에 결정(ARCHITECTURE D7)
+    # Claude API (app/core/llm). 프롬프트별 호출 모델은 prompts.prompt_model() (12/16 회의 안건 1, 12/17 배포 모델 확정)
     ANTHROPIC_API_KEY: str = ""
-    LLM_MODEL: str = "claude-haiku-5-5"
+    LLM_MODEL: str = "claude-haiku-5-5"  # 처방 인식·생활습관 가이드·챗봇
+    LLM_GUIDE_MEDICATION_MODEL: str = "claude-sonnet-5-5"  # 복약 가이드 (effort low)
     # 시도 한 번당 제한. 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
     LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
-    LLM_MAX_CONCURRENCY: int = 4  # 앱 전체 동시 호출 수
+    # 프로세스 하나의 동시 호출 수. Claude 호출은 모두 워커 프로세스 하나에서 나가서 곧 서버 전체 값(NFR-002 10건, 측정 3-7)
+    LLM_MAX_CONCURRENCY: int = Field(default=10, ge=1)
 
     # OpenAI 임베딩 (RAG 근거 조각·질문 벡터). 운영진 키는 text-embedding-3-small만 허용(NFR-006 비고)
     OPENAI_API_KEY: str = ""
@@ -63,6 +71,7 @@ class Config(BaseSettings):
     # 카카오 로그인 (명세 4-1). 값은 카카오 개발자 콘솔 [플랫폼 키] > REST API 키
     KAKAO_REST_API_KEY: str = ""
     KAKAO_CLIENT_SECRET: str = ""
+    KAKAO_ADMIN_KEY: str = ""
     KAKAO_REDIRECT_URI: str = "http://localhost:5173/auth/kakao/callback"
     KAKAO_TIMEOUT_SECONDS: float = 5.0
 

@@ -132,6 +132,7 @@ class PrescriptionCreated(BaseModel):
     intake_count: int  # 만든 intake_logs 수
     first_intake_at: datetime | None
     guide_ids: dict[str, int]  # {"medication": guide_id, "lifestyle": guide_id} (7-7)
+    uses_default_routine: bool = True  # 저장한 일과가 없어 기본 일과로 계산했는지(명세 4-10)
 
 
 class ScheduleRecalculated(BaseModel):
@@ -188,7 +189,7 @@ class ManualPrescriptionResponse(BaseModel):
     status: Literal["active"] = "active"
     items: list[ManualItem]
     conditions_to_confirm: list[ConditionToConfirm]  # 직접 입력은 끼니를 꼭 고르므로 항상 빈 배열
-    uses_default_routine: bool = True  # 1차는 항상 기본 일과(REQ-USER-013은 2차)
+    uses_default_routine: bool  # 저장한 일과가 없어 기본 일과로 계산했으면 true(명세 4-10)
     first_intake_at: datetime | None
 
 

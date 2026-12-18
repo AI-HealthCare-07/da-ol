@@ -2,6 +2,8 @@ from fastapi import APIRouter
 
 from app.apis.v1.auth_routers import auth_router
 from app.apis.v1.chat_routers import chat_router
+from app.apis.v1.daily_routine_routers import daily_routine_router
+from app.apis.v1.dose_schedule_routers import dose_schedule_router
 from app.apis.v1.drug_routers import drug_router
 from app.apis.v1.feedback_routers import feedback_router
 from app.apis.v1.garden_routers import garden_router
@@ -12,6 +14,7 @@ from app.apis.v1.prescription_routers import prescription_router
 from app.apis.v1.scan_routers import scan_router
 from app.apis.v1.stat_routers import stat_router
 from app.apis.v1.user_routers import user_router
+from app.apis.v1.visit_question_routers import visit_question_router
 
 v1_routers = APIRouter(prefix="/api/v1")
 
@@ -19,6 +22,8 @@ v1_routers = APIRouter(prefix="/api/v1")
 # → 만족도 평가(7-B, 2차) → 복약 통계(7-D, 3차)
 v1_routers.include_router(auth_router)
 v1_routers.include_router(user_router)
+v1_routers.include_router(daily_routine_router)
+v1_routers.include_router(dose_schedule_router)
 v1_routers.include_router(intake_router)
 v1_routers.include_router(home_router)
 v1_routers.include_router(prescription_router)
@@ -29,3 +34,4 @@ v1_routers.include_router(chat_router)
 v1_routers.include_router(garden_router)
 v1_routers.include_router(feedback_router)
 v1_routers.include_router(stat_router)
+v1_routers.include_router(visit_question_router)

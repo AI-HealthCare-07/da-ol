@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -11,7 +12,7 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.llm.client import LlmCallFailed, get_llm_client
-from app.core.llm.prompts import GUIDE_MEDICATION_V1, PromptRef, reset_prompt_cache
+from app.core.llm.prompts import PromptRef, prompt_model, reset_prompt_cache
 from app.core.queue import enqueue_guide
 from app.models.drugs import Drug
 from app.models.enums import (
@@ -26,6 +27,7 @@ from app.models.enums import (
 from app.models.guides import Guide, GuideAttempt, PromptVersion
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, User, UserCondition
+from app.services import guide_service
 from app.services.drug_names import clear_drug_names_cache
 from app.services.guide_service import _medication_writer, run_guide_generation, start_guide_generation
 from app.services.guide_verify import VerifyError, verify_guide
@@ -38,6 +40,16 @@ from app.tests.prescription import test_confirmed_prescription as seed
 LLM_TEXT = json.dumps(
     {"drugs": [{"drug_no": "d1", "cautions": ["어지러울 수 있어요."], "side_effects": [], "see_doctor_if": []}]}
 )
+
+
+async def same_embedding(texts, **_):
+    """모든 문장이 같은 방향 → 유사도 1.0 (근거 있음)."""
+    return [[1.0, 0.0] for _ in texts]
+
+
+async def distinct_embedding(texts, **_):
+    """문장마다 다른 축 → 유사도 0.0 (근거 없음)."""
+    return [[1.0 if i == k else 0.0 for i in range(len(texts))] for k in range(len(texts))]
 
 
 class FakeWriter:
@@ -162,6 +174,41 @@ class MedicationGenerationTest(TestCase):
         ]
         assert guide.content["drugs"][0]["cautions"][0]["text"] == "어지러울 수 있어요."
         assert guide.content["drugs"][1]["cautions"] == []
+
+    async def test_deleted_guide_during_write_only_warns(self):
+        # 24시간 정리가 생성 도중 데모 회원을 지움(REQ-USER-014). 회원을 지우면 가이드도 CASCADE로 지워짐
+        user_id = self.user.id
+
+        class DeletingWriter(FakeWriter):
+            async def write(self, drugs, *, user_id):
+                await User.filter(id=owner_id).delete()
+                return await super().write(drugs, user_id=user_id)
+
+        owner_id = user_id
+        with self.assertLogs("app", level=logging.WARNING) as logs:
+            await run_guide_generation(self.guide_id, DeletingWriter(LlmCallFailed("api")))
+
+        assert not await Guide.filter(id=self.guide_id).exists()
+        assert [r.getMessage() for r in logs.records if r.levelno >= logging.ERROR] == []
+        assert any("guide deleted" in r.getMessage() for r in logs.records)
+
+    async def test_deleted_guide_during_verify_only_warns(self):
+        user_id = self.user.id
+        real_verify = guide_service._verify_written
+
+        async def delete_then_verify(*args, **kwargs):
+            await User.filter(id=user_id).delete()
+            return await real_verify(*args, **kwargs)
+
+        with (
+            patch.object(guide_service, "_verify_written", side_effect=delete_then_verify),
+            self.assertLogs("app", level=logging.WARNING) as logs,
+        ):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        assert not await Guide.filter(id=self.guide_id).exists()
+        assert [r.getMessage() for r in logs.records if r.levelno >= logging.ERROR] == []
+        assert any("guide deleted" in r.getMessage() for r in logs.records)
 
     async def test_llm_error_marks_failed(self):
         await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))
@@ -300,12 +347,29 @@ class MedicationGenerationTest(TestCase):
         second_id = await self._second_guide()
         writer = FakeWriter(LLM_TEXT)
 
-        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v2")):
+        with patch("app.services.guide_service.MEDICATION_PROMPT", PromptRef(PromptKind.GUIDE_MEDICATION, "v3")):
             await run_guide_generation(second_id, writer)
 
         second = await Guide.get(id=second_id)
         assert second.input_hash != (await Guide.get(id=self.guide_id)).input_hash
         assert writer.drugs != []
+
+    async def test_hash_uses_medication_model(self):
+        # 복약 가이드 모델 변경 시 동일한 약 구성이라도 캐시 키가 달라져 기존 가이드 재사용 중단(#313 리뷰)
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        second_id = await self._second_guide()
+        writer = FakeWriter(LLM_TEXT)
+
+        with patch.object(config, "LLM_GUIDE_MEDICATION_MODEL", "other-model"):
+            await run_guide_generation(second_id, writer)
+
+        second = await Guide.get(id=second_id)
+        assert second.input_hash != (await Guide.get(id=self.guide_id)).input_hash
+        assert writer.drugs != []
+
+    async def test_medication_prompt_uses_guide_model(self):
+        # 복약 가이드 새 버전 파일 추가 시 `prompt_model()` 누락 방지(#313 리뷰)
+        assert prompt_model(MEDICATION_PROMPT) == config.LLM_GUIDE_MEDICATION_MODEL
 
     async def test_cache_hit_skips_llm(self):
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
@@ -599,7 +663,7 @@ class MedicationGenerationTest(TestCase):
 
     async def test_saves_prompt_version_on_guide_and_attempt(self):
         version = await PromptVersion.create(
-            kind=GUIDE_MEDICATION_V1.kind, version=GUIDE_MEDICATION_V1.version, content="…", model="test-model"
+            kind=MEDICATION_PROMPT.kind, version=MEDICATION_PROMPT.version, content="…", model="test-model"
         )
 
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
@@ -616,7 +680,8 @@ class MedicationGenerationTest(TestCase):
         assert (await Guide.get(id=self.guide_id)).prompt_version_id is None
 
     async def test_completed_marks_verified(self):
-        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+        with patch("app.services.guide_evidence.embed_texts", same_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.content["drugs"][0]["cautions"][0]["check"] == "verified"
@@ -635,20 +700,53 @@ class MedicationGenerationTest(TestCase):
             }
         )
 
-        await run_guide_generation(self.guide_id, FakeWriter(text))
+        with patch("app.services.guide_evidence.embed_texts", same_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(text))
 
         guide = await Guide.get(id=self.guide_id)
         assert guide.status == GuideStatus.COMPLETED_WITH_REPLACEMENTS
         assert [c["check"] for c in guide.content["drugs"][0]["cautions"]] == ["fallback", "verified"]
 
     async def test_cache_hit_marks_verified_again(self):
-        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
-        second_id = await self._second_guide()
+        with patch("app.services.guide_evidence.embed_texts", same_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+            second_id = await self._second_guide()
 
-        await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
+            await run_guide_generation(second_id, FakeWriter(LlmCallFailed("api")))
 
         second = await Guide.get(id=second_id)
         assert second.content["drugs"][0]["cautions"][0]["check"] == "verified"
+
+    # ── 근거 대조 (REQ-VERI-003 3차, 명세 6-6) ──
+
+    async def test_low_similarity_leaves_unmarked(self):
+        with patch("app.services.guide_evidence.embed_texts", distinct_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED
+        assert guide.content["drugs"][0]["cautions"][0]["check"] is None
+
+    async def test_evidence_embedding_logged_with_guide_user(self):
+        """근거 대조 임베딩은 그 가이드 회원으로 `llm_call_logs`에 남깁니다(명세 6-6, #290 리뷰)."""
+        calls: list[dict] = []
+
+        async def recording_embedding(texts, **kwargs):
+            calls.append(kwargs)
+            return await same_embedding(texts)
+
+        with patch("app.services.guide_evidence.embed_texts", recording_embedding):
+            await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
+
+        user_id = (await Guide.get(id=self.guide_id)).user_id
+        assert calls and all(c == {"log_call": True, "user_id": user_id} for c in calls)
+
+    async def test_embedding_failure_keeps_status_and_leaves_unmarked(self):
+        await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))  # conftest 기본 가짜는 실패
+
+        guide = await Guide.get(id=self.guide_id)
+        assert guide.status == GuideStatus.COMPLETED
+        assert guide.content["drugs"][0]["cautions"][0]["check"] is None
 
 
 # 허가정보 모양을 흉내 낸 가상 주의사항

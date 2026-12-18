@@ -9,7 +9,7 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -21,7 +21,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
-from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id
+from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id, prompt_model
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
@@ -32,6 +32,7 @@ from app.models.users import HealthProfile, User, UserCondition
 from app.services.drug_names import load_drug_names
 from app.services.guide_attempt import record_guide_attempt
 from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
+from app.services.guide_evidence import check_evidence
 from app.services.guide_verify import VerifyError, verify_guide
 from app.services.lifestyle_guide import (
     LIFESTYLE_PROMPT,
@@ -49,7 +50,6 @@ from app.services.medication_guide import (
     MedicationWriter,
     apply_fallbacks,
     build_content,
-    mark_verified,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,6 +57,11 @@ logger = logging.getLogger(__name__)
 # 7-1 비고 30초 규칙. '만드는 중'인데 updated_at에서 이만큼 지나면 실패로 봅니다(7-1 조회·홈이 같이 씀)
 GUIDE_TIMEOUT = timedelta(seconds=30)
 IN_PROGRESS_STATUSES = (GuideStatus.GENERATING, GuideStatus.VERIFYING)
+
+
+async def _unmarked(content: dict[str, Any]) -> dict[str, Any]:
+    """표시를 붙이지 않는 기본값(생활습관 가이드)."""
+    return content
 
 
 @dataclass(frozen=True)
@@ -67,9 +72,9 @@ class WrittenGuide:
     prescription: ConfirmedPrescription
     replace: Callable[[dict[str, Any], dict[str, str]], dict[str, Any]]  # 검증에 걸린 항목 대체 함수 (7-1 비고 표)
     user_conditions: list[str] | None = None  # 회원 기저질환 코드 (VERI-004 ⓒ, 생활습관만 사용)
-    mark: Callable[[dict[str, Any]], dict[str, Any]] = (
-        lambda content: content
-    )  # 통과 문장 표시 (복약만 mark_verified, VERI-006)
+    mark: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] = (
+        _unmarked  # 통과 문장 표시 (복약만 check_evidence, VERI-003·006)
+    )
 
 
 def is_guide_timed_out(status: GuideStatus, updated_at: datetime, now: datetime | None = None) -> bool:
@@ -162,7 +167,7 @@ async def _write_medication(
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
     # 캐시 키는 적중 여부와 상관없이 저장 (다음 가이드가 이 행을 찾을 수 있게, NFR-013)
-    input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=config.LLM_MODEL)
+    input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=prompt_model(MEDICATION_PROMPT))
     # 캐시 키에 프롬프트 버전이 들어 있어, 캐시를 다시 쓴 가이드도 같은 버전으로 저장 (#260 리뷰)
     await Guide.filter(id=guide.id).update(
         input_hash=input_hash, prompt_version_id=await _prompt_version_id(MEDICATION_PROMPT)
@@ -180,7 +185,7 @@ async def _write_medication(
         content=content,
         prescription=prescription,
         replace=lambda content, item_checks: apply_fallbacks(content, drugs, item_checks),
-        mark=lambda content: mark_verified(content, drugs),
+        mark=lambda content: check_evidence(content, drugs, user_id=guide.user_id),
     )
 
 
@@ -278,14 +283,15 @@ async def _write_lifestyle(guide: Guide, writer: LifestyleWriter | None) -> Writ
     )
 
 
-def _verify_written(
+async def _verify_written(
     guide_id: int, kind: GuideType, written: WrittenGuide, drug_names: frozenset[str]
 ) -> tuple[GuideStatus, dict[str, Any] | None, dict[str, Any] | None, Exception | None]:
     """`verify_guide()` 검증 결과를 바탕으로 저장할 상태와 본문을 결정합니다(명세 7-7 처리 순서 5~6).
 
     - 검증 통과: `completed`
     - 일부 항목 불일치(`item_checks`): 명세 7-1 비고 표 기준으로 대체한 뒤 `completed_with_replacements`
-    - 두 경우 모두 `written.mark()`를 씌웁니다. 복약은 통과한 문장에 `check: "verified"`(`mark_verified()`, VERI-006 2차)
+    - 두 경우 모두 `written.mark()`를 씌웁니다. 복약은 원문과 유사도 0.75 이상인 문장에 `check: "verified"`(`check_evidence()`, 명세 6-6, VERI-003 3차).
+      대조를 못 하면 표시 없이 저장하고 상태는 그대로입니다.
     - 약 단위 실패(`item_id` 누락) 또는 검증 함수 예외: 오류 기록 후 `failed` 처리(`content`는 `NULL`)
 
     반환: `(상태, 본문, 검증 결과, 예외)`. 검증 결과·예외는 `record_guide_attempt()`(명세 6-5)에 넘깁니다.
@@ -309,8 +315,8 @@ def _verify_written(
         return GuideStatus.FAILED, None, result, None
     if result["item_checks"]:
         replaced = written.replace(written.content, result["item_checks"])
-        return GuideStatus.COMPLETED_WITH_REPLACEMENTS, written.mark(replaced), result, None
-    return GuideStatus.COMPLETED, written.mark(written.content), result, None
+        return GuideStatus.COMPLETED_WITH_REPLACEMENTS, await written.mark(replaced), result, None
+    return GuideStatus.COMPLETED, await written.mark(written.content), result, None
 
 
 async def run_guide_generation(
@@ -358,7 +364,7 @@ async def run_guide_generation(
     result: dict[str, Any] | None = None
     error: Exception | None = None
     try:
-        status, checked, result, error = _verify_written(guide_id, guide.guide_type, written, drug_names)
+        status, checked, result, error = await _verify_written(guide_id, guide.guide_type, written, drug_names)
     except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
         logger.error("guide verify step failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         status, checked, error = GuideStatus.FAILED, None, e

@@ -30,6 +30,7 @@
 //       + 12/14: 12/11 회의 담당 조정으로 OCR-001 '이 페이지 제외'·OCR-002 전자 PDF 바로 읽기를 2차로
 //         → document_pages.text_source [2차] 추가 ('이 페이지 제외'는 DB 변경 없음)
 //       + 12/14: 알약 확인(EXT-001, 3차) → drug_pill_features [3차] 추가, llm_purpose·prompt_kind 에 pill_identify [3차]
+//       + 12/15: 데모 계정으로 둘러보기(USER-014, 2차) → signup_type 에 demo [2차], llm_call_logs.is_demo [2차] (12/14 회의록 안건 14, 12/15 팀장 결정)
 // dbdiagram.io 에 그대로 붙여넣어 사용 / DB: PostgreSQL 가정
 //
 // 헤더 색상 = 구현 단계 (결정 사항 5-1)
@@ -60,6 +61,7 @@ Enum user_status {
 Enum signup_type {
   general [note: '일반 회원 (추가 정보 입력 완료 후 모든 기능 사용)']
   partner [note: '[2차] 초대 링크로 들어온 파트너 간단 가입 (NOTI-006). 추가 정보 입력·민감정보 동의 생략']
+  demo [note: '[2차] 데모 계정으로 둘러보기 (USER-014). 로그인 화면에서 만든 체험용 회원, 24시간 뒤 삭제. kakao_id = demo:<uuid>, 데모 원본 회원은 kakao_id = demo_template']
 }
 
 Enum consent_type {
@@ -275,6 +277,7 @@ Enum llm_purpose {
   parse
   verify
   classify
+  embed [note: '앱 실행 중 임베딩 호출 (7-6 질문 검색, 6-6 근거 대조). output_tokens는 0, 적재 스크립트는 기록 안 함 (#262 리뷰)']
   pill_identify [note: '[3차] 알약 사진 특징 읽기 (EXT-001)']
 }
 
@@ -290,7 +293,7 @@ Table users [headercolor: #3B82F6] {
   birth_date date [note: '추가 정보 입력 전까지 NULL']
   gender varchar(10) [note: '추가 정보 입력 전까지 NULL']
   is_profile_completed boolean [not null, default: false, note: "추가 정보 입력 완료 여부. false면 로그인 후 '추가 정보 입력' 화면으로 이동 (signup_type = partner 는 예외)"]
-  signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입. 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정)"]
+  signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입. 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정) / [2차] demo = 데모 계정으로 둘러보기 회원 (USER-014, 12/15). 추가 정보는 체험용 값으로 채워 is_profile_completed = true, 만든 지 24시간 뒤 cleanup 이 삭제 (kakao_id = demo_template 원본 회원은 제외)"]
   profile_image_url varchar(500) [note: '[2차] JPG/PNG 5MB 이하']
   status user_status [not null, default: 'active']
   kakao_access_token text [note: '[2차] 카카오 액세스 토큰 (6시간). 암호화. 카카오톡 알림 발송용 (NOTI-005)']
@@ -376,7 +379,7 @@ Table daily_routines [headercolor: #F97316] {
   indexes {
     (user_id, day_type) [unique]
   }
-  Note: "[2차] USER-013 생활 일과 (11/20 축소안: 2차). 1차는 행 없이 기본값으로 계산. 하루 = 기상 ~ 다음 기상 전. 적용 순서: 요일별 값(mon~sun) → 평일·주말 값 → 기본값(07:00 / 08:00·12:30·18:30 / 23:00, '기본값 사용 중' 표시)"
+  Note: "[2차] USER-013 생활 일과 (11/20 축소안: 2차). 1차는 행 없이 기본값으로 계산. 하루 = 기상 ~ 다음 기상 전(날짜 경계는 취침과 다음 기상 사이 가운데, 기본 03:00, 명세 4-10). 적용 순서: (요일별 값 mon~sun, 12/18 뒤) → 토·일이면 weekend → weekday → 기본값(07:00 / 08:00·12:30·18:30 / 23:00, '기본값 사용 중' 표시). 주말을 따로 입력하지 않으면 weekend 행 없이 주말에도 weekday를 씀(12/15 설아, 명세 4-10)"
 }
 
 // ---------------------------------------------------------------------
@@ -589,11 +592,11 @@ Table dose_conditions [headercolor: #3B82F6] {
 Table dose_schedules [headercolor: #3B82F6] {
   id bigint [pk, increment]
   dose_condition_id bigint [not null, ref: > dose_conditions.id]
-  day_type day_type [not null, note: "생활 일과 종류별로 계산. 1차는 기본 일과로 'weekday' 한 행만 만들고 매일 같은 시각 사용"]
+  day_type day_type [not null, note: "생활 일과 종류별로 계산. 1차는 기본 일과로 'weekday' 한 행만 만들고 매일 같은 시각 사용. [2차] 생활 일과가 있으면 그 day_type별로 계산, 주말 일과가 없으면 weekend 행을 만들지 않음(명세 4-10)"]
   calculated_time time [note: 'needs_check 이면 NULL (임의로 정하지 않음)']
   status schedule_status [not null, default: 'ok']
   adjusted_time time [note: "[2차] 회원이 직접 바꾼 시각. 재계산해도 유지 + '직접 조정한 시각' 표시"]
-  adjust_warning varchar(30) [note: '[2차] 마지막 조정의 경고 종류: after_meal_moved_before / before_meal_moved_after / interval_shortened. 경고가 있으면 진료 준비 질문(visit_questions, reason=time_adjusted) 자동 추가 = 이력 역할 (MED-010)']
+  adjust_warning varchar(30) [note: '[2차] 마지막 조정의 경고 종류: after_meal_moved_before / before_meal_moved_after / order_changed(같은 약 회차 순서가 뒤바뀜. 간격 조건이 없어 "처방보다 짧음"은 아직 안 봄, 12/15 명세 4-10). 경고가 있으면 진료 준비 질문(visit_questions, reason=time_adjusted) 자동 추가 = 이력 역할 (MED-010)']
   group_key varchar(30) [note: '[2차] 30분 이내 묶음 표시용. 식전·식후끼리, 시간 띄울 조합은 안 묶음']
   updated_at timestamptz [not null, default: `now()`]
 
@@ -632,17 +635,17 @@ Table visit_questions [headercolor: #F97316] {
   chat_message_id bigint [ref: >? chat_messages.id, note: 'CHAT-005 답변에서 추가한 경우']
   source question_source [not null]
   reason question_reason [not null]
-  question_text varchar(200) [not null, note: '자동 추가는 고정 문구 (LLM 생성 안 함)']
+  question_text text [not null, note: '질문 내용. mask_text() 후 AES-256 암호화(NFR-004). 자동 추가는 고정 문구 (LLM 생성 안 함)']
   target question_target [not null, note: '기본값은 reason 기준, 회원이 언제든 옮길 수 있음']
   is_asked boolean [not null, default: false, note: "'물어봤어요'"]
-  answer_memo varchar(500) [note: '메모로 처방을 자동 변경하지 않음']
+  answer_memo text [note: '답변 메모. mask_text() 후 AES-256 암호화(NFR-004). 메모로 처방을 자동 변경하지 않음']
   resolved_at timestamptz [note: "원인이 풀리면 지우지 않고 '해결됨'"]
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (user_id, reason, prescription_item_id) [unique, note: '같은 이유·같은 약 중복 추가 방지. prescription_item_id가 NULL인 질문(직접 작성 등)은 PostgreSQL에서 중복 검사 대상이 아님']
+    (user_id, reason, prescription_item_id) [note: "source = 'auto' 일 때만 중복 방지 (부분 unique 인덱스 WHERE source = 'auto')"]
   }
-  Note: 'MED-015 진료 준비 질문 목록'
+  Note: '[2차] MED-015 진료 준비 질문 목록'
 }
 
 // ---------------------------------------------------------------------
@@ -653,14 +656,14 @@ Table prompt_versions [headercolor: #3B82F6] {
   kind prompt_kind [not null]
   version varchar(20) [not null]
   content text [not null, note: '시스템 프롬프트 + 출력 항목 템플릿 (1차부터 고정, 6-6)']
-  model varchar(50) [not null, note: '개발 Haiku / 배포 Sonnet']
-  temperature decimal(3,2) [not null, default: 0.1, note: 'NFR-017(1차): 0.1~0.2 고정']
+  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 복약 가이드는 Sonnet, 나머지는 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
+  temperature decimal(3,2) [not null, default: 0.1, note: '안 쓰는 칸. LLM 호출에 temperature를 보내지 않음 (ARCHITECTURE D7)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (kind, version) [unique]
   }
-  Note: 'NFR-017 템플릿·Temperature 고정(1차), NFR-013 정식 일관성 평가(2차), VERI-006 이력, GUIDE-008 버전별 만족도, NFR-011 검수 기록'
+  Note: 'NFR-017 출력 템플릿 고정(1차), NFR-013 정식 일관성 평가(2차), VERI-006 이력, GUIDE-008 버전별 만족도, NFR-011 검수 기록'
 }
 
 Table guides [headercolor: #3B82F6] {
@@ -669,7 +672,7 @@ Table guides [headercolor: #3B82F6] {
   prescription_id bigint [not null, ref: > prescriptions.id]
   guide_type guide_type [not null]
   status guide_status [not null, default: 'generating', note: '진행 상태 표시용']
-  content jsonb [note: "약별 항목이 나뉜 JSON (VERI-001 대조용). 항목마다 check(1차는 fallback만: 기본 정보로 대체된 항목 → '확인이 필요해요' (VERI-005). verified·needs_check와 근거(drug_id 또는 rag_document_id) → '출처 확인됨 / 확인 필요'는 VERI-006(2차)·VERI-003(3차)). 생성 중·실패 시 NULL"]
+  content jsonb [note: "약별 항목이 나뉜 JSON (VERI-001 대조용). 항목마다 check(1차는 fallback만: 기본 정보로 대체된 항목 → '확인이 필요해요' (VERI-005). verified와 근거(drug_id 또는 rag_document_id) → '출처 확인됨'은 VERI-006(2차), [3차] VERI-003은 공공데이터 원문과 임베딩 유사도 0.75 이상인 문장에만 verified. needs_check는 쓰지 않음(12/15 측정)). 생성 중·실패 시 NULL"]
   prompt_version_id bigint [ref: >? prompt_versions.id]
   input_hash char(64) [note: "[2차] 동일 입력 캐싱 키 (NFR-013, 6-6). '다시 만들기'는 캐시 무시"]
   used_default_profile boolean [not null, default: false, note: '건강 프로필 없이 생성 → 상단 표시']
@@ -722,9 +725,9 @@ Table chat_messages [headercolor: #3B82F6] {
   content text [not null, note: '최대 500자(질문). 암호화']
   is_recommended_question boolean [not null, default: false, note: '추천 질문 버튼 - 1회로 셈']
   counts_toward_quota boolean [not null, default: true, note: '[2차] 응급·범위 밖·실패는 false (하루 50회)']
-  check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만 (API 4-8 E11, 6-4)"]
-  verify_status chat_verify_status [not null, default: 'not_needed', note: '[2차] VERI-007 정정 안내. 1차는 check_result만 씀 (2차에 다시 논의)']
-  correction_note text
+  check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만, 2차부터 걸리면 정정 안내(verify_status, API 7-6) (API 4-8 E11, 6-4)"]
+  verify_status chat_verify_status [not null, default: 'not_needed', note: '[2차] VERI-007 정정 안내. 통과 passed, 걸림 corrected, 검사 오류·질문·109 안내·범위 밖 행은 not_needed (API 7-6)']
+  correction_note text [note: '[2차] corrected일 때 정정 안내 고정 문구. 대화 이력에 그대로 표시 (API 7-6)']
   prompt_version_id bigint [ref: >? prompt_versions.id]
   created_at timestamptz [not null, default: `now()`]
 
@@ -792,7 +795,7 @@ Table garden_profiles [headercolor: #F97316] {
   longest_streak int [not null, default: 0, note: '[2차] 최장 연속 기록 (MED-018, 통계 표시)']
   point_balance int [not null, default: 0, note: '[2차] 현재 포인트 (MED-022)']
   next_flower_type_id bigint [ref: >? flower_types.id, note: "[2차] '다음에 키울 꽃' (MED-023). NULL이면 기본 꽃"]
-  rest_token_week date [note: '[3차] 쉼표를 쓴 주의 월요일. 이번 주 월요일과 같으면 이미 사용 (MED-024)']
+  rest_token_week date [note: '[3차] 쉼표를 쓴 주의 일요일(일~토 주). 이번 주 일요일과 같으면 이미 사용 (MED-024)']
   updated_at timestamptz [not null, default: `now()`]
   Note: '회원당 1개. 화단 상단 표시값'
 }
@@ -895,6 +898,7 @@ Table llm_call_logs [headercolor: #3B82F6] {
   cache_read_tokens int [not null, default: 0, note: 'Prompt Caching 효과 확인']
   latency_ms int [not null]
   success boolean [not null]
+  is_demo boolean [not null, default: false, note: '[2차] 호출할 때 데모 회원이었는지 (USER-014, embed 포함). 회원을 지워도 남아 데모 비용 구분과 데모 전체 하루 AI 사용량 상한 계산에 씀(상한은 embed 제외)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {

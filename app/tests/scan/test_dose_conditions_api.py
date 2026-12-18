@@ -17,10 +17,10 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.dose_condition import DoseConditionUpdateRequest
 from app.main import app
-from app.models.enums import DoseConditionType, IntakeStatus, MealType, ParsedBy
+from app.models.enums import DayType, DoseConditionType, IntakeStatus, MealType, ParsedBy
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.dose_condition_service import DoseConditionValidationError, update_dose_condition
 from app.services.prescription_service import PrescriptionValidationError, create_prescription
 
@@ -97,6 +97,7 @@ class TestPatchDoseConditionApi(DoseConditionTestBase):
             "needs_confirm": False,
             "dose_time": "08:30",
             "remaining_to_confirm": 1,  # 2회차가 아직 남음
+            "reason": None,
         }
         saved = await DoseCondition.get(id=first.id)
         assert saved.meal == MealType.BREAKFAST and saved.parsed_by == ParsedBy.USER and saved.user_confirmed
@@ -122,7 +123,24 @@ class TestPatchDoseConditionApi(DoseConditionTestBase):
         assert data["needs_confirm"] is True and data["dose_time"] is None
         assert data["meal"] == "breakfast" and data["timing"] is None
         assert data["remaining_to_confirm"] == 1
+        assert data["reason"] == "timing_unknown"
         assert not (await DoseCondition.get(id=condition.id)).user_confirmed
+
+    async def test_meal_skipped_pick_is_confirmed_with_reason(self):
+        """점심을 안 먹는 일과에서 점심 식후를 고름: 조건은 확인 끝(needs_confirm false), 시각만 없음(설아 디코 답 [5])."""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(6, 0), breakfast_time=time(7, 0),
+            lunch_time=None, dinner_time=time(18, 0), sleep_time=time(23, 0),
+        )  # fmt: skip
+        [item] = await self.create([line("모름약", [TIMING_UNKNOWN])])
+        [condition] = await self.conditions(item)
+
+        data = (await self.patch(condition.id, {"meal": "lunch", "timing": "after_meal", "offset_min": 30})).json()
+
+        assert data["needs_confirm"] is False and data["dose_time"] is None
+        assert data["reason"] == "meal_skipped"
+        assert data["remaining_to_confirm"] == 0  # 확인 화면에서 더 고를 회차가 없음
+        assert (await DoseCondition.get(id=condition.id)).user_confirmed
 
     async def test_bedtime(self):
         [item] = await self.create([line("모름약", [TIMING_UNKNOWN])])

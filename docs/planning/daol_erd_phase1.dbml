@@ -9,6 +9,7 @@
 //   - 12/01: medical_documents를 전체 ERD·마이그레이션과 맞춤(processing_started_at·fail_reason·step·masked_lines 추가, #63)
 //   - 12/11: prescription_items.drug_name_raw 길이를 전체 ERD·마이그레이션(0_init)과 맞춤(200 → 500)
 //   - 12/14: rag_chunks.content 조각 규칙을 적재 코드와 맞춤(800자·겹침 150 → 약 500자·겹침 없음, #262)
+//   - 12/15: llm_purpose에 embed 추가(앱 실행 중 임베딩 호출 기록, #262 리뷰)
 // 공통 규칙
 //   - 날짜·시각은 한국 시간(KST) 기준
 //   - '암호화' 표시 컬럼은 AES-256 으로 저장 (REQ-NFR-004)
@@ -152,6 +153,7 @@ Enum llm_purpose {
   parse
   verify
   classify
+  embed [note: '앱 실행 중 임베딩 호출 (7-6 질문 검색, 6-6 근거 대조). output_tokens는 0, 적재 스크립트는 기록 안 함 (#262 리뷰)']
 }
 
 // ---------------------------------------------------------------------
@@ -420,14 +422,14 @@ Table prompt_versions [headercolor: #3B82F6] {
   kind prompt_kind [not null]
   version varchar(20) [not null]
   content text [not null, note: '시스템 프롬프트 + 출력 항목 템플릿 (1차부터 고정, 6-6)']
-  model varchar(50) [not null, note: '개발 Haiku / 배포 Sonnet']
-  temperature decimal(3,2) [not null, default: 0.1, note: 'NFR-017(1차): 0.1~0.2 고정']
+  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 복약 가이드는 Sonnet, 나머지는 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
+  temperature decimal(3,2) [not null, default: 0.1, note: '안 쓰는 칸. LLM 호출에 temperature를 보내지 않음 (ARCHITECTURE D7)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (kind, version) [unique]
   }
-  Note: 'NFR-017 템플릿·Temperature 고정(1차), NFR-013 정식 일관성 평가(2차), VERI-006 이력, GUIDE-008 버전별 만족도, NFR-011 검수 기록'
+  Note: 'NFR-017 출력 템플릿 고정(1차), NFR-013 정식 일관성 평가(2차), VERI-006 이력, GUIDE-008 버전별 만족도, NFR-011 검수 기록'
 }
 
 Table guides [headercolor: #3B82F6] {

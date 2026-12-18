@@ -29,6 +29,8 @@ from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
+from app.services.daily_routine import RoutineDay, dose_datetime, routine_day, routine_of_day
+from app.services.daily_routine_service import load_routines, routine_today
 from app.services.prescription_query import (
     ConditionParts,
     display_drug_name,
@@ -41,10 +43,10 @@ from app.services.prescription_query import (
     item_end_date,
 )
 
-VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (요일 미니 약통 7일)
+VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (이번 주 일~토 요일 미니 약통의 지난 날짜가 모두 들어감)
 EDIT_DAYS = 4  # 수정: 오늘−3일 ~ 오늘
 
-CheckReason = Literal["meal_unknown", "timing_unknown"]
+CheckReason = Literal["meal_unknown", "timing_unknown", "meal_skipped"]
 
 
 class IntakeNotFoundError(Exception):
@@ -70,7 +72,7 @@ class IntakeDateOutOfRangeError(Exception):
 async def get_daily_intakes(
     conn: BaseDBAsyncClient,
     user_id: int,
-    log_date: date,
+    log_date: date | None,
     *,
     now: datetime | None = None,
 ) -> DailyIntakes:
@@ -84,9 +86,12 @@ async def get_daily_intakes(
     6. day_summary(get_day_summary()), flower(그날 daily_flowers 행이 있는지)
 
     커밋하지 않습니다. 2번 때문에 조회 API지만 부른 API가 커밋합니다.
+    오늘은 회원 일과의 날짜 경계로 정합니다(routine_today(), 명세 4-10). log_date가 None이면 오늘.
     now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
     """
-    today = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE).date()
+    routines = await load_routines(conn, user_id)
+    today = routine_day(routines, now or datetime.now(tz=config.TIMEZONE))
+    log_date = log_date or today
     if not today - timedelta(days=VIEW_DAYS - 1) <= log_date <= today:
         raise IntakeDateOutOfRangeError(log_date)
 
@@ -102,7 +107,8 @@ async def get_daily_intakes(
         .using_db(conn)
         .prefetch_related("prescription_item__drug", "dose_condition")
     )
-    logs.sort(key=lambda log: (log.scheduled_time, log.prescription_item_id, log.id))  # type: ignore[attr-defined]
+    # 실제 복용 일시 순: 같은 하루의 00:10 회차는 그날 마지막 칸(명세 4-10)
+    logs.sort(key=lambda log: (dose_datetime(routines, log_date, log.scheduled_time), log.prescription_item_id, log.id))  # type: ignore[attr-defined]
     slots = [
         IntakeSlot(scheduled_time=at.strftime("%H:%M"), items=[_intake_item(log) for log in group])
         for at, group in groupby(logs, key=lambda log: log.scheduled_time)
@@ -111,6 +117,7 @@ async def get_daily_intakes(
     return DailyIntakes(
         log_date=log_date,
         is_editable=log_date >= today - timedelta(days=EDIT_DAYS - 1),
+        uses_default_routine=routines.uses_default,
         slots=slots,
         as_needed_items=await _as_needed_items(conn, user_id, log_date),
         schedule_check_items=await _schedule_check_items(conn, user_id, today) if log_date == today else [],
@@ -171,20 +178,21 @@ async def _as_needed_items(conn: BaseDBAsyncClient, user_id: int, log_date: date
     ]
 
 
-def _check_reason(condition: DoseCondition) -> CheckReason:
-    """회차 reason은 dose_reason()(5-0). 확인 필요 회차만 부르므로 값이 항상 있습니다."""
-    return cast(CheckReason, dose_reason(condition))
+def _check_reason(condition: DoseCondition, today: RoutineDay) -> CheckReason:
+    """회차 reason은 dose_reason()(5-0). 확인 필요 회차만 부르므로 값이 항상 있습니다. 끼니를 안 먹는 날이면 meal_skipped(4-10)."""
+    return cast(CheckReason, dose_reason(condition, today))
 
 
-def _needs_check(condition: DoseCondition) -> bool:
-    """확인 필요 회차: 시간표가 needs_check이거나 시간표 행이 없음(5-0). 필요시 회차는 시간표가 없어서 뺍니다."""
+def _needs_check(condition: DoseCondition, today: RoutineDay) -> bool:
+    """확인 필요 회차: 오늘 시간표 행이 needs_check이거나 시간표 행이 없음(5-0). 필요시 회차는 시간표가 없어서 뺍니다."""
     if condition.condition_type == DoseConditionType.AS_NEEDED:
         return False
-    return dose_schedule_status(condition) == ScheduleStatus.NEEDS_CHECK
+    return dose_schedule_status(condition, today.day_type) == ScheduleStatus.NEEDS_CHECK
 
 
 async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[ScheduleCheckItem]:
-    """오늘 복용 중(종료일 ≥ 오늘, 5-0)이면서 확인 필요 회차가 있는 약."""
+    """오늘 복용 중(종료일 ≥ 오늘, 5-0)이면서 확인 필요 회차가 있는 약. 회원의 오늘 일과·시간표 행 기준(4-10)."""
+    routine = routine_of_day(await load_routines(conn, user_id), today)
     items = await (
         # 시간표 행이 없는 회차도 확인 필요라(5-0) 시간표 상태로 미리 거르지 않고 파이썬에서 거릅니다
         PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
@@ -196,10 +204,10 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
         if item_end_date(item) < today:
             continue
         conditions = sorted(item.conditions, key=lambda c: c.slot_no)
-        to_check = [c for c in conditions if _needs_check(c)]
+        to_check = [c for c in conditions if _needs_check(c, routine)]
         if not to_check:
             continue
-        reasons = [_check_reason(c) for c in to_check]
+        reasons = [_check_reason(c, routine) for c in to_check]
         reason = cast(CheckReason, drug_reason(reasons))
         result.append(
             ScheduleCheckItem(
@@ -219,7 +227,7 @@ async def _schedule_check_items(conn: BaseDBAsyncClient, user_id: int, today: da
                     )
                     for c, r in zip(to_check, reasons, strict=True)
                 ]
-                if reason == "meal_unknown"
+                if reason in ("meal_unknown", "meal_skipped")  # 회차마다 끼니 버튼·안내를 나눠 보여 줌
                 else None,
             )
         )
@@ -242,6 +250,7 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) ->
     - 대상 기록(is_as_needed=False) 0건이거나 미복용이 있으면 행 삭제 후 bloomed=False.
     - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
     - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
+    - 부르는 쪽이 회원 행을 잠근 뒤 부릅니다.
     """
     statuses = await (
         IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
@@ -278,7 +287,7 @@ async def update_intake(
     now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
     """
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now_kst.date()
+    today = await routine_today(conn, user_id, now_kst)  # 회원 일과의 날짜 경계 기준(명세 4-10)
 
     # 1. 같은 회원의 체크를 한 줄로 세움. 잠그지 않으면 동시에 온 두 요청이 서로를 pending으로 보고 꽃을 안 피움
     await User.filter(id=user_id).using_db(conn).select_for_update().get()

@@ -41,12 +41,27 @@ SPEC_ROUTES = {
 
 # 2차 API (명세 7-A 등)
 PHASE2_ROUTES = {
+    ("GET", "/users/me/daily-routines"),
+    ("PUT", "/users/me/daily-routines"),
+    ("POST", "/users/me/daily-routines/preview"),
+    ("PATCH", "/dose-schedules/{schedule_id}"),
+    ("POST", "/auth/demo"),  # 데모 계정으로 둘러보기 (REQ-USER-014)
     ("GET", "/gardens/me"),
     ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
     ("GET", "/guides/{guide_id}/feedback"),
     ("PUT", "/guides/{guide_id}/feedback"),
     ("GET", "/chat/messages/{message_id}/feedback"),
     ("PUT", "/chat/messages/{message_id}/feedback"),
+    ("GET", "/chat/sessions"),
+    ("GET", "/chat/sessions/{session_id}/messages"),
+    ("DELETE", "/chat/sessions/{session_id}"),
+    ("PATCH", "/users/me"),
+    ("DELETE", "/users/me"),
+    ("GET", "/users/me/profile-image"),
+    ("GET", "/visit-questions"),
+    ("POST", "/visit-questions"),
+    ("PATCH", "/visit-questions/{question_id}"),
+    ("DELETE", "/visit-questions/{question_id}"),
 }
 
 # 3차 API (명세 7-D 등)
@@ -54,11 +69,11 @@ PHASE3_ROUTES = {
     ("GET", "/stats/me"),
 }
 
-PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh")}
+PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh"), ("POST", "/auth/demo")}
 
 
 def registered_routes() -> set[tuple[str, str]]:
-    routes = set()
+    routes: set[tuple[str, str]] = set()
     for route in app.routes:
         if isinstance(route, APIRoute) and route.path.startswith("/api/v1"):
             for method in route.methods:
@@ -83,6 +98,8 @@ async def test_routes_require_login(method: str, path: str) -> None:
         session_id=1,
         guide_id=1,
         message_id=1,
+        question_id=1,
+        schedule_id=1,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)

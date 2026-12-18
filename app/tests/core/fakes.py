@@ -19,14 +19,45 @@ def text_response(
     )
 
 
+def stream_response(chunks: list[str], *, stop_reason: str = "end_turn", output_tokens: int = 20) -> SimpleNamespace:
+    """스트림 응답. chunks는 text_stream이 차례로 내보낼 조각, 최종 응답 본문은 조각을 이은 글자."""
+    resp = text_response("".join(chunks), stop_reason=stop_reason, output_tokens=output_tokens)
+    resp.chunks = list(chunks)
+    return resp
+
+
 def thinking_only_response() -> SimpleNamespace:
     resp = text_response("")
     resp.content = [SimpleNamespace(type="thinking", thinking="")]
     return resp
 
 
+class FakeStream:
+    """messages.stream()이 반환하는 객체 대신 사용합니다. 종료 시 closed가 True."""
+
+    def __init__(self, response: Any):
+        self.response = response
+        self.closed = False
+        self.text_stream = self._texts()
+
+    async def _texts(self):
+        for chunk in self.response.chunks:
+            yield chunk
+
+    async def get_final_message(self) -> Any:
+        return self.response
+
+    async def __aenter__(self) -> FakeStream:
+        if isinstance(self.response, BaseException):
+            raise self.response
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        self.closed = True
+
+
 class FakeAnthropic:
-    """AsyncAnthropic 대신 씁니다. messages.create의 인자를 calls에 쌓고, 준비한 응답(또는 예외)을 차례로 돌려줍니다."""
+    """AsyncAnthropic 대신 사용합니다. messages.create·stream의 인자를 calls에 누적하고, 준비한 응답(또는 예외)을 차례로 반환합니다."""
 
     def __init__(self, responses: list[Any], *, delay: float = 0.0):
         self.responses = list(responses)
@@ -34,7 +65,8 @@ class FakeAnthropic:
         self.delay = delay
         self.in_flight = 0
         self.max_in_flight = 0
-        self.messages = SimpleNamespace(create=self._create)
+        self.streams: list[FakeStream] = []
+        self.messages = SimpleNamespace(create=self._create, stream=self._stream)
 
     async def _create(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
@@ -49,3 +81,9 @@ class FakeAnthropic:
             return r
         finally:
             self.in_flight -= 1
+
+    def _stream(self, **kwargs: Any) -> FakeStream:
+        self.calls.append(kwargs)
+        stream = FakeStream(self.responses.pop(0))
+        self.streams.append(stream)
+        return stream
