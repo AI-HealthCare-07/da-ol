@@ -34,6 +34,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from app.core.db.databases import TORTOISE_ORM  # noqa: E402
 from app.core.llm.client import LlmCallFailed, build_llm_client  # noqa: E402
+from app.core.llm.prompts import prompt_model  # noqa: E402
 from app.services.drug_names import load_drug_names  # noqa: E402
 from app.services.guide_verify import verify_guide  # noqa: E402
 from app.services.lifestyle_guide import (  # noqa: E402
@@ -49,7 +50,7 @@ from app.services.lifestyle_guide import (  # noqa: E402
 from app.services.lifestyle_rules import LifestyleProfile, topics_for  # noqa: E402
 from app.services.medication_guide import MedicationDrug  # noqa: E402
 from app.services.verify_rules import VERIFY_RULES_VERSION  # noqa: E402
-from scripts.llm.compare_models import to_prescription  # noqa: E402
+from scripts.llm.compare_models import finish_run, start_run, to_prescription  # noqa: E402
 from scripts.llm.record_medication import load_drugs  # noqa: E402
 
 OUT_DIR = ROOT_DIR / "docs" / "guide_model_runs"
@@ -71,6 +72,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--profiles", default=",".join(PROFILES), help="측정 프로필, 쉼표로 구분")
     p.add_argument("--repeat", type=int, default=1, help="케이스·프로필마다 부르는 횟수")
     p.add_argument("--dry-run", action="store_true", help="Claude를 부르지 않고 카드 수만 출력")
+    p.add_argument("--overwrite", action="store_true", help="같은 날 결과를 삭제 후 재측정")
     return p.parse_args()
 
 
@@ -176,7 +178,7 @@ def report(rows: list[dict[str, Any]]) -> str:
     header = (
         f"# 생활습관 가이드 13건 측정 기록 ({LIFESTYLE_PROMPT.name})\n\n"
         f"> 기록일: {date.today().isoformat()} · 케이스: {cases} · 반복: {repeat}"
-        f" · 검증 규칙: {VERIFY_RULES_VERSION}\n"
+        f" · 모델: {prompt_model(LIFESTYLE_PROMPT)} · 검증 규칙: {VERIFY_RULES_VERSION}\n"
     )
     profiles = "\n".join(f"- `{name}`: {topics_for(p)}" for name, p in PROFILES.items())
     hits = "\n".join(hit_lines(rows)) or "- 없음"
@@ -191,7 +193,18 @@ def save_run(run_dir: Path, row: dict[str, Any]) -> None:
     """`measure_verify.py --runs`용 저장. 카드가 있는 생성 결과만 저장합니다(검증 결과는 다시 계산하므로 제외)."""
     if not (row["content"] or {}).get("items"):
         return
-    keep = ("profile", "case", "run", "topics", "status", "latency_ms", "content", "prescription", "user_conditions")
+    keep = (
+        "profile",
+        "case",
+        "run",
+        "model",
+        "topics",
+        "status",
+        "latency_ms",
+        "content",
+        "prescription",
+        "user_conditions",
+    )
     path = run_dir / f"{row['profile']}_case{row['case']:02d}_{row['run']}.json"
     path.write_text(json.dumps({k: row[k] for k in keep}, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -224,10 +237,6 @@ async def generate(
     try:
         drug_names = await load_drug_names()
         writer = None if dry_run else LifestyleWriter(build_llm_client())  # 키 없이 --dry-run 가능
-        if writer is not None:
-            run_dir.mkdir(parents=True, exist_ok=True)
-            for old in run_dir.glob("*.json"):  # 같은 날 재실행 시 이전 실행 JSON 제거
-                old.unlink()
         rows = []
         for case_no in cases:
             med_drugs = await load_drugs(case_no)
@@ -243,6 +252,7 @@ async def generate(
                         "profile": name,
                         "case": case_no,
                         "run": run_no,
+                        "model": prompt_model(LIFESTYLE_PROMPT),
                         "topics": topics,
                         "user_conditions": user_conditions(PROFILES[name]),
                         "prescription": rx,
@@ -268,9 +278,12 @@ async def main() -> None:
     if unknown:
         raise SystemExit(f"--profiles 오류: {unknown} (가능한 값: {list(PROFILES)})")
     run_dir = OUT_DIR / f"{date.today().isoformat()}_{LIFESTYLE_PROMPT.name}"
-    rows = await generate(cases, profiles, args.repeat, run_dir, args.dry_run)
     if args.dry_run:
+        await generate(cases, profiles, args.repeat, run_dir, dry_run=True)
         return
+    tmp = start_run(run_dir, args.overwrite)
+    rows = await generate(cases, profiles, args.repeat, tmp, dry_run=False)
+    finish_run(tmp, run_dir)
     out = OUT_DIR / f"{run_dir.name}.md"
     out.write_text(report(rows), encoding="utf-8")
     print(summary_table(rows))

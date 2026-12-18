@@ -1,5 +1,6 @@
 """`scripts/llm/measure_lifestyle.py` (공용 처방 13건 생활습관 측정) — DB·Claude 없이 검증·대체 집계와 저장 모양을 확인합니다."""
 
+import json
 from typing import Any
 
 from app.services.drug_names import build_drug_names
@@ -21,6 +22,7 @@ def row(content: dict[str, Any] | None, *, profile: str = "full", run: int = 1, 
         "profile": profile,
         "case": 1,
         "run": run,
+        "model": "claude-haiku-5-5",
         "topics": ["음주", "공통"],
         "user_conditions": [],
         "prescription": PRESCRIPTION,
@@ -82,6 +84,7 @@ def test_save_run_skips_guide_without_cards_and_is_readable_by_measure_verify(tm
 
     assert [p.name for p in tmp_path.glob("*.json")] == ["full_case01_1.json"]
     assert mv.load_runs(tmp_path) == [("full_case01_1", mixed_guide(), PRESCRIPTION, [])]
+    assert json.loads((tmp_path / "full_case01_1.json").read_text(encoding="utf-8"))["model"] == "claude-haiku-5-5"
 
 
 def test_user_conditions_follow_profile():
