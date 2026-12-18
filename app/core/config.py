@@ -54,9 +54,10 @@ class Config(BaseSettings):
     # 워커 프로세스 하나의 CLOVA 동시 호출 수. 개발용 키는 동시 5건까지 성공, 넘으면 code=0025로 거절(측정 3-7)
     OCR_MAX_CONCURRENCY: int = Field(default=5, ge=1)  # 0이면 자리가 없어 모든 처방 읽기가 timeout
 
-    # Claude API (app/core/llm). 개발 모델은 Haiku, 배포 모델은 고도화 주간에 결정(ARCHITECTURE D7)
+    # Claude API (app/core/llm). 프롬프트별 호출 모델은 prompts.prompt_model() (12/16 회의 안건 1, 12/17 배포 모델 확정)
     ANTHROPIC_API_KEY: str = ""
-    LLM_MODEL: str = "claude-haiku-5-5"
+    LLM_MODEL: str = "claude-haiku-5-5"  # 처방 인식·생활습관 가이드·챗봇
+    LLM_GUIDE_MEDICATION_MODEL: str = "claude-sonnet-5-5"  # 복약 가이드 (effort low)
     # 시도 한 번당 제한. 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
     LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)

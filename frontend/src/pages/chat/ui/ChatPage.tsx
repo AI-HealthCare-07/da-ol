@@ -67,6 +67,7 @@ export default function ChatPage() {
         text: "",
         emergency: null,
         outOfScope: null,
+        correction: null,
         sources: [],
         showProfileLink: false,
         errorMessage: "",

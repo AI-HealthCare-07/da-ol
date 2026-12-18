@@ -145,7 +145,8 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 
 | 이름 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `LLM_MODEL` | `claude-haiku-5-5` | 호출 모델(개발용) |
+| `LLM_MODEL` | `claude-haiku-5-5` | 처방 인식·생활습관 가이드·챗봇 호출 모델 |
+| `LLM_GUIDE_MEDICATION_MODEL` | `claude-sonnet-5-5` | 복약 가이드 호출 모델 |
 | `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
 | `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
 | `LLM_MAX_CONCURRENCY` | `10` | 프로세스 하나의 동시 호출 수. 지금 Claude 호출은 모두 워커 하나에서 나가서 곧 서버 전체 값 |

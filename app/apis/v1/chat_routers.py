@@ -4,6 +4,7 @@
 - 7-4 추천 질문은 아직 가짜 응답입니다.
 - POST /sessions/{session_id}/messages 는 스트림을 열기 전에 하루 50회 제한(CHAT-006), 대화방(404), 답변 중(409)을 먼저 검사합니다.
 - 질문 처리 순서는 app/services/chat_service.py에 있습니다.
+- `7-5-1` ~ `7-5-3` 이전 대화 목록·내용·지우기(2차, `CHAT-003`)는 `app/services/chat_history.py`에 있습니다.
 """
 
 import json
@@ -11,16 +12,16 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 
 from app.apis.v1.examples import guide_chat_examples as examples
 from app.core import config
 from app.core.llm.client import LlmClient, get_llm_client
 from app.dependencies.security import get_request_user
 from app.models.users import User
-from app.services import chat_service
+from app.services import chat_history, chat_service
 from app.services.chat_quota import ensure_daily_chat_quota
 from app.services.demo_limits import check_demo_llm_budget, daily_chat_limit
 
@@ -28,7 +29,8 @@ chat_router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 class ChatMessageRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=500)
+    # 앞뒤 공백 제거 후 1~500자(명세 7-6, 공백만 보낸 질문은 빈 대화방 제목 방지 위해 422)
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     is_recommended_question: bool = False
 
 
@@ -70,6 +72,29 @@ async def create_session(user: Annotated[User, Depends(get_request_user)]) -> di
     """7-5 새 대화방."""
     session = await chat_service.create_session(user.id)
     return {"session_id": session.id, "created_at": session.created_at}
+
+
+@chat_router.get("/sessions", status_code=status.HTTP_200_OK)
+async def list_sessions(
+    user: Annotated[User, Depends(get_request_user)],
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+) -> dict[str, Any]:
+    """7-5-1 이전 대화 목록 (CHAT-003)."""
+    return await chat_history.list_sessions(user.id, page=page, size=size)
+
+
+@chat_router.get("/sessions/{session_id}/messages", status_code=status.HTTP_200_OK)
+async def get_messages(session_id: int, user: Annotated[User, Depends(get_request_user)]) -> dict[str, Any]:
+    """7-5-2 이전 대화 내용 (CHAT-003)."""
+    return await chat_history.get_messages(user.id, session_id)
+
+
+@chat_router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_session(session_id: int, user: Annotated[User, Depends(get_request_user)]) -> Response:
+    """7-5-3 대화 지우기 (CHAT-003)."""
+    await chat_history.delete_session(user.id, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @chat_router.post("/sessions/{session_id}/messages")

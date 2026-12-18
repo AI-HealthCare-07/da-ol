@@ -210,6 +210,9 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 가이드 | GET | `/guides` | 내 가이드 목록 | GUIDE-004 | D-1 | 유정 | 리뷰 요청 |
 | 챗봇 | GET | `/chat/suggestions` | 추천 질문 3개 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions` | 채팅창을 열 때 새 대화 만들기 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
+| 챗봇 | GET | `/chat/sessions` | 이전 대화 목록(2차) | CHAT-003 | F-1 | 유정 | 리뷰 요청 |
+| 챗봇 | GET | `/chat/sessions/{session_id}/messages` | 이전 대화 내용 보기(2차) | CHAT-003, VERI-007 | F-1 | 유정 | 리뷰 요청 |
+| 챗봇 | DELETE | `/chat/sessions/{session_id}` | 대화 지우기(2차) | CHAT-003 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
@@ -399,7 +402,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 
     프로필 사진을 막는 이유: 방문자가 올린 사진 파일이 서버에 쌓이지 않게 합니다. 체험에 꼭 필요한 기능이 아니고, 24시간 정리에서 지울 파일도 생기지 않습니다(12/17 팀장 결정).
 
-    처방 삭제를 막는 이유: 삭제는 처방 행을 실제로 지우는데 직접 입력 하루 3회를 오늘 만든 처방 수로 세서, 만들고 지우기를 반복하면 3회를 넘길 수 있습니다(12/15 디스코드 생활 일과 API 스레드). 삭제 API 경로는 아직 이 문서에 없어 MED-004 명세가 들어올 때 맞춥니다.
+    처방 삭제를 막는 이유: 삭제는 처방 행을 실제로 지우는데 직접 입력 하루 3회를 오늘 만든 처방 수로 세서, 만들고 지우기를 반복하면 3회를 넘길 수 있습니다(12/15 디스코드 생활 일과 API 스레드).
 
   - 데모 전체 하루 AI 사용량 상한: LLM을 부를 때마다 `llm_call_logs.is_demo`에 데모 회원 여부를 적습니다. 직접 입력·가이드 다시 시도·챗봇 질문은 시작 전에 오늘(KST) `is_demo = true` 행 수를 보고, 300개(제안값) 이상이면 `DEMO_CLOSED`(429)입니다. 임베딩(`purpose = embed`)도 `is_demo`를 적지만 상한에서는 세지 않습니다(질문 하나가 여러 번으로 세어지지 않게). 세기와 호출 사이에 잠금이 없어 진행 중인 호출만큼 조금 넘을 수 있습니다(7-C 알약 확인 하루 20회와 같은 수준).
 
@@ -2562,7 +2565,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | `verify_passed` | `result["passed"]`. 검증까지 못 갔으면 `NULL` |
   | `failure_reasons` | `result["fail_reasons"]`에서 `{type, prescription_item_id, item_id, detail}`만. `unknown_drug`의 `detail`(LLM이 쓴 약 이름)은 `null`로 바꿉니다. 문장 원문과 약 이름은 저장하지 않습니다 |
   | `error_message` | 예외 종류 이름만(예: `LlmCallFailed`, `TimeoutError`, `VerifyError`). 메시지 본문은 넣지 않습니다 |
-  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음) |
+  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음). #313 재배포로 모델 칸을 고치기 전 `guide_medication_v2` 시도는 Haiku 호출(호출별 모델은 `llm_call_logs.model`) |
   | `verify_ms` | `result["duration_ms"]` |
 
 - 경로별로 남는 줄:
@@ -2629,7 +2632,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | ✅ 챗봇 금지 표현(VERI-004) 1차: 시스템 프롬프트로 막고, 답변이 끝난 뒤 `check_full()`(채민)로 검사해 **결과는 기록만** 합니다. 검사 오류가 나도 답변은 막지 않습니다. 화면 정정 안내(`correction` 이벤트)는 2차(VERI-007)에 넣었습니다(7-6) | 채민 |
 | 챗봇 검사 결과는 `chat_messages.check_result`(jsonb)에 저장합니다. 민정님이 ERD에 추가 제안(11/20) | 민정 · 채민 |
 | 챗봇 질문은 저장 전에 개인정보 가리기 함수(`mask_text()`, 채민)를 거칩니다. 3-1 표 담당 추가는 민정님 PR에서 반영 | 채민 · 민정 |
-| 이전 대화 목록·내용 조회는 2차(CHAT-003)입니다. 1차는 채팅창을 열 때마다 대화방을 만들고 목록은 숨깁니다(AI 문서 D23) | 설아 |
+| 이전 대화 목록·내용 조회는 2차(CHAT-003)입니다. 1차는 채팅창을 열 때마다 대화방을 만들고 목록은 숨깁니다(AI 문서 D23). → 2차 7-5-1~7-5-3에 반영(12/17) | 설아 |
 | 공공데이터 `drugs` 적재를 RAG 수집과 같은 파이프라인에서 처리합니다. 컬럼은 ERD `drugs`를 따르고, 데이터 기준일(`data_fetched_at`)을 함께 저장합니다 | 민정 · 채민(약품 매칭) |
 | ✅ 근거 검색의 벡터 DB는 PostgreSQL pgvector를 씁니다(11/23 공지). 문서 조각·임베딩 테이블과 임베딩 모델은 유정이 ERD에 추가합니다(11/27까지) | 민정 · 설아 |
 | 공용 테스트 처방 시나리오 10건(NFR-011)은 재경님이 `docs/test-prescriptions/`에 작성합니다(11/20 공지). 가이드·챗봇은 이 시나리오로 결과(처방에 없는 약·변경 권유·면책 문구 누락)를 확인합니다 | 재경 · 채민 |
@@ -2958,6 +2961,89 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 비고:
   - 1차는 대화 목록 화면이 없습니다. 채팅창을 열 때마다 새 대화방을 만들고, LLM에는 이 대화방의 최근 10턴만 보냅니다.
   - 대화방 제목(첫 질문 앞 20자)·목록·삭제는 2차(CHAT-003)입니다.
+  - 2차(CHAT-003): 대화방 제목은 첫 질문을 저장할 때(7-6 ①) 가린 질문(`masked_content`)의 줄바꿈·연속 공백을 한 칸으로 줄인 앞 20자로 정합니다. 제목은 이후 질문에서 바뀌지 않습니다. 목록은 7-5-1, 내용은 7-5-2, 지우기는 7-5-3입니다.
+
+### 7-5-1. [GET] /api/v1/chat/sessions (2차)
+- 설명: 이전 대화 목록. 최근 대화 순입니다.
+- 인증: 필요
+- 관련 요구사항: REQ-CHAT-003
+- 관련 화면: F-1 챗봇 상단 목록 아이콘
+- 관련 테이블: `chat_sessions`
+- Path / Query: Query `page`, `size`(1번 공통 규칙)
+- Request Body: 없음
+- Response Body (200):
+
+  ```json
+  {
+    "items": [
+      { "session_id": 77, "title": "지금 먹는 약이랑 가상진통정 같이", "updated_at": "2026-12-17T10:05:00+09:00" }
+    ],
+    "page": 1,
+    "size": 20,
+    "total": 1
+  }
+  ```
+- 에러: 공통 에러만 사용
+- 비고:
+  - `updated_at`(마지막 질문 시각) 최신순, 같으면 `session_id` 큰 순입니다.
+  - 질문 없이 열기만 한 대화방(`title`이 비어 있음)과 지운 대화방은 넣지 않습니다. 화면이 채팅창을 열 때마다 7-5로 대화방을 만들기 때문입니다.
+  - 제목 규칙이 생기기 전(1차)에 만든 대화방은 제목이 없어 목록에 나오지 않습니다.
+  - 대화방이 하나도 없으면 `items: []`입니다.
+
+### 7-5-2. [GET] /api/v1/chat/sessions/{session_id}/messages (2차)
+- 설명: 이전 대화를 다시 열 때 질문·답변을 오래된 순서로 돌려줍니다. 이어서 질문하면 7-6을 같은 `session_id`로 부릅니다.
+- 인증: 필요
+- 관련 요구사항: REQ-CHAT-003, REQ-VERI-007
+- 관련 화면: F-1 챗봇
+- 관련 테이블: `chat_sessions`, `chat_messages`
+- Path / Query: Path `session_id`(`chat_sessions.id`)
+- Request Body: 없음
+- Response Body (200):
+
+  ```json
+  {
+    "session_id": 77,
+    "title": "지금 먹는 약이랑 가상진통정 같이",
+    "messages": [
+      {
+        "message_id": 811, "role": "user", "message_type": "normal", "status": "completed",
+        "content": "지금 먹는 약이랑 가상진통정 같이 먹어도 되나요?", "notice": null, "correction_note": null,
+        "created_at": "2026-12-17T10:05:00+09:00"
+      },
+      {
+        "message_id": 812, "role": "assistant", "message_type": "normal", "status": "completed",
+        "content": "가상진통정은 지금 드시는 약과 …", "notice": null,
+        "correction_note": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요.",
+        "created_at": "2026-12-17T10:05:01+09:00"
+      }
+    ]
+  }
+  ```
+- 에러: `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방·지운 대화방 → "대화방을 찾을 수 없어요"
+- 비고:
+  - `content`: 회원 질문은 가린 질문(7-6 `meta`의 `masked_content`), 답변은 저장된 답변입니다.
+  - `notice`: 응급·범위 밖 안내 카드. DB 칸을 따로 두지 않고 `message_type`과 7-6 고정 문구로 만듭니다. 그 밖의 행은 `null`입니다.
+    - `emergency_physical` → `{"type": "physical", "call": "119", "text": "…"}`. 화면은 119 카드 뒤에 `content`(LLM 답변)를 보여 줍니다.
+    - `emergency_self_harm` → `{"type": "self_harm", "call": "109", "text": "…"}`. `content`도 같은 문구입니다.
+    - `out_of_scope` → `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}`. `type`은 저장된 문구로 찾고, 문구가 바뀌어 찾지 못하면 `null`입니다(화면은 기본 안내 카드).
+  - `correction_note`: 정정 안내(VERI-007). 검사에 걸린 답변만 값이 있습니다.
+  - `status`: 답변 중(`streaming`)인 행은 넣지 않습니다. 60초가 지난 `streaming`(서버 재시작 등, 7-6 비고)은 `failed`로 보여 줍니다. `failed`는 `content`가 비어 있고, 화면은 "답변을 불러오지 못했어요"만 보여 줍니다([다시 보내기]는 방금 보낸 질문에만). 응급 질문은 `failed`여도 `notice`가 있고, 화면은 안내 카드를 먼저 보여 줍니다.
+  - 출처(`sources`)는 DB에 저장하지 않아 이전 대화에서는 보여 주지 않습니다.
+
+### 7-5-3. [DELETE] /api/v1/chat/sessions/{session_id} (2차)
+- 설명: 대화방을 지웁니다.
+- 인증: 필요
+- 관련 요구사항: REQ-CHAT-003
+- 관련 화면: F-1 대화 목록 → 삭제 → 확인 팝업
+- 관련 테이블: `chat_sessions`
+- Path / Query: Path `session_id`(`chat_sessions.id`)
+- Request Body: 없음
+- Response: 204 No Content
+- 에러: `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방·이미 지운 대화방
+- 비고:
+  - `chat_sessions.deleted_at`만 기록하고 메시지 행은 남깁니다. 지운 뒤에는 7-5-1 목록에서 빠지고, 7-5-2·7-6·피드백·진료 준비에 추가(`chat_message_id`)는 404입니다.
+  - 하루 사용량(CHAT-006)은 지운 대화방의 질문도 셉니다. 지웠다가 다시 물어 50회를 넘기지 못하게 하기 위해서입니다.
+  - 확인 팝업 문구는 프론트가 가집니다(예: "대화를 지우면 다시 볼 수 없어요").
 
 ### 7-6. [POST] /api/v1/chat/sessions/{session_id}/messages
 - 설명: 질문을 보내면 답변을 SSE(`text/event-stream`)로 조금씩 내려줍니다.
@@ -2971,7 +3057,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```json
   { "content": "지금 먹는 약이랑 가상진통정 같이 먹어도 되나요?", "is_recommended_question": false }
   ```
-  `content`는 1~500자입니다.
+  `content`는 앞뒤 공백을 뺀 1~500자입니다. 공백만 보내면 빈 질문으로 봅니다.
 - Response Body (200, SSE): 이벤트는 아래 표 순서로 내려갑니다. `meta`와 `done`은 API가 보내고, 나머지는 AI 모듈이 만들어 API가 그대로 흘려보냅니다(백엔드 전달사항 2-4).
 
   | 순서 | event | 보내는 쪽 | 언제 | data |
@@ -3003,7 +3089,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   event: done
   data: {"message_id": 812, "show_profile_link": false}
   ```
-- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
+- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문(공백만 포함)·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
   - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 답변 검사(`check_full()`, 2차부터 상표명 사전 `drug_names` 포함) ⑦ 답변 저장, 검사에 걸리면 `correction`(2차) ⑧ `sources`(약 근거는 질문·답변에 나온 약만) → `done`
   - `sources`의 약 근거: LLM에는 상호작용을 판단하도록 복용 중인 약을 모두 넣지만, `sources`에는 가린 질문(`masked_content`)이나 답변 전문에 이름이 나온 약만 넣습니다. 이름은 괄호·용량을 뗀 제품명(`노바스크정5밀리그람(암로디핀베실산염)` → `노바스크정`·`노바스크`)이나 염·수화물을 뗀 성분명(`암로디핀`)으로 찾습니다. 나온 약이 없으면 약 근거는 넣지 않고, 생활 지침 근거(`rag_document_id`)는 그대로 보냅니다(12/17 디스코드 유정·설아, 설아 결정).
@@ -3016,7 +3102,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 범위 밖 안내는 LLM을 쓰지 않는 고정 문구입니다. '진료 준비에 추가' 버튼은 2차(MED-015)에 붙입니다.
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
   - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
-  - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`.
+  - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`. 응급 종류는 ① 답변 행을 만들 때 저장합니다(답변이 `failed`가 되어도 7-5-2 안내 카드 유지).
   - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
 
 ### 7-7. 내부 함수: `start_guide_generation(db, prescription_id, background_tasks)`
@@ -3799,3 +3885,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-18 | 민정 | #310 재경 리뷰 반영: 4-10 `PATCH /dose-schedules` 422 시각 형식을 생활 일과와 같은 `"HH:MM"`로 맞춤(초·시간대·한 자리 시도 422) |
 | 2026-12-18 | 민정 | #304 재경 리뷰 반영: 4장 `recalculate_schedule()` 처리 순서 2에 직접 바꾼 시각이 낀 '쓰는 시각' 겹침 422("직접 바꾼 복용 시각이 다른 회차와 겹쳐요", 새 weekend 행이 이어받을 평일 조정 시각 포함). 4-10 '하루'의 복용 일시(그날 경계 기준)는 문장 그대로이고, 평일↔주말이 바뀌는 날 전날 경계를 쓰던 코드를 문서에 맞춤 |
 | 2026-12-17 | 설아 | 5장 `GET /home` 비고: 빈 상태는 오늘을 볼 때만, 지난 날짜는 처방이 끝났어도 그날 약통을 보여 줌. 빈 상태에서도 이번 주 기록이 있으면 요일 줄을 보여 줌(처방이 끝난 뒤 지난 기록을 고치는 길, 응답 모양은 그대로, #309 리뷰) |
+| 2026-12-17 | 유정 | 7-5-1~7-5-3 이전 대화 목록·내용·지우기 추가(2차, CHAT-003), 7-5 비고에 대화방 제목 규칙, 3번 API 목록에 3줄 추가 |
+| 2026-12-18 | 유정 | 7-7 `guide_attempts.prompt_version_id`: 복약 가이드 v2 모델을 Sonnet으로 바꾸며 등록 스크립트가 `prompt_versions.model`만 고치므로, #313 재배포 전 v2 시도는 Haiku 호출이고 호출별 모델은 `llm_call_logs.model`로 확인 |
+| 2026-12-18 | 설아 | 4장 `POST /auth/demo` 비고: 처방 삭제를 막는 이유에서 '삭제 API 경로는 아직 이 문서에 없어 MED-004 명세가 들어올 때 맞춥니다' 문장 삭제(4장 `DELETE /prescriptions/{prescription_id}`가 들어와 낡은 문장, 문서만) |
+| 2026-12-18 | 유정 | 7-6 `content` 앞뒤 공백 제외 1~500자, 공백만 보낸 질문 422 (CHAT-003 대화방 제목 빈 글자 방지) |
+| 2026-12-18 | 유정 | 7-5-2 `status`: 60초가 지난 `streaming`은 `failed`로 표시, 응급 질문은 `failed`여도 `notice` 유지. 7-6 응급 종류를 답변 행 생성 시 저장(#312 리뷰) |
