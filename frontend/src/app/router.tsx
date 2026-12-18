@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 import { ChatPage } from "@/pages/chat";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
+import { GardenPage } from "@/pages/garden";
 import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
         element: <AppLayout />, // 헤더 + 하단 탭 + 챗봇 버튼
         children: [
           { path: "/", element: <HomePage />, handle: { tab: "home" } }, // A-2
+          { path: "/garden", element: <GardenPage />, handle: { tab: "home" } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
           { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
           { path: "/my", element: <MyPage />, handle: { tab: "my" } }, // E-1
