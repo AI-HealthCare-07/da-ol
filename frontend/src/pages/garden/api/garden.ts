@@ -55,3 +55,15 @@ export function pillboxPath(date: string, today: string): string | null {
   const thisSunday = daysAgo(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
   return date >= daysAgo(EDIT_DAYS_BACK) && date < thisSunday ? `/?date=${date}` : null;
 }
+
+// 이번 달(month = today의 달) 화단을 볼 때, 고칠 수 있는 지난주 날짜가 지난달에 있는지.
+// 월초(예: 12/1 화요일 → 11/28 토요일)에는 이번 달 달력에 상자가 없어서 지난달로 가라고 알려 주는 데 씁니다.
+export function hasEditableInPrevMonth(month: string, today: string): boolean {
+  if (!today.startsWith(month)) return false; // 지난 달을 보는 중이면 그 달 달력에 상자가 보임
+  const [y, m, d] = today.split("-").map(Number);
+  for (let n = 1; n <= EDIT_DAYS_BACK; n++) {
+    const date = new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+    if (date < `${month}-01` && pillboxPath(date, today) !== null) return true;
+  }
+  return false;
+}

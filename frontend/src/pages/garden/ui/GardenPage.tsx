@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
-import { getGarden, pillboxPath, type GardenResponse } from "../api/garden";
+import { getGarden, hasEditableInPrevMonth, pillboxPath, type GardenResponse } from "../api/garden";
 import AdherenceSummary from "./AdherenceSummary";
 import DayPlant from "./DayPlant";
 import GardenDayCell from "./GardenDayCell";
@@ -127,10 +127,12 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
   const canOpen = garden.days.map((d) => pillboxPath(d.date, garden.today) !== null);
   const boxLength = canOpen.filter(Boolean).length;
   const box = boxLength > 0 ? position(canOpen.indexOf(true)) : null;
+  const prevMonthEditable = garden.prev_month !== null && hasEditableInPrevMonth(garden.month, garden.today);
 
   return (
     <>
-      {!!garden.streak && (
+      {/* 0일째는 숨김: 다 못 먹은 날 뒤에 '0일째'를 보여 주지 않음(놓친 날을 탓하는 연출 금지, REQ-NFR-018). 서버가 아직 안 보내도 숨김 */}
+      {(garden.streak ?? 0) > 0 && (
         <p className="mx-4 mb-2 text-lg font-bold">
           연속 기록 <span className="text-leaf">{garden.streak}일째</span>
         </p>
@@ -140,6 +142,14 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
         <GardenMonthNav garden={garden} onChange={onChangeMonth} />
       </div>
       {box && <p className="mx-4 mt-2 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
+      {prevMonthEditable && (
+        <p className="mx-4 mt-2 flex flex-wrap items-center gap-x-2 break-keep text-ink-sub">
+          지난달에도 고칠 수 있는 날이 있어요
+          <button type="button" onClick={() => garden.prev_month && onChangeMonth(garden.prev_month)} className="tap font-bold text-leaf underline underline-offset-4">
+            지난달 보기
+          </button>
+        </p>
+      )}
       <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-2xl bg-white py-4 shadow-sm">
         <div aria-hidden="true" className="grid grid-cols-7 text-center text-ink-sub">
           {WEEKDAYS.map((w) => (

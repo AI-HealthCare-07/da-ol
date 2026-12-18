@@ -15,6 +15,7 @@ export default function HomeGardenNav({ current, disabled = false }: Props) {
         <Link
           to="/garden"
           aria-disabled={disabled}
+          tabIndex={disabled ? -1 : undefined} // 저장 중에는 키보드 탭 이동으로도 못 가게
           onClick={(e) => disabled && e.preventDefault()}
           className={`${link} ${disabled ? "opacity-40" : ""}`}
         >
