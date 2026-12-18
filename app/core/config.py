@@ -51,7 +51,7 @@ class Config(BaseSettings):
     # CLOVA General OCR (6장 처방 등록). 콘솔 Domain > API Gateway 연동의 Invoke URL과 Secret Key
     CLOVA_OCR_URL: str = ""
     CLOVA_OCR_SECRET: str = ""
-    # 워커 프로세스 하나의 CLOVA 동시 호출 수. 개발용 키는 동시 5건까지 성공, 넘으면 code=0025로 거절(측정 3-7)
+    # 워커 프로세스 하나의 CLOVA 동시 호출 수. 개발·데모가 같은 키를 쓰고, 이 키는 동시 5건까지 성공, 넘으면 code=0025로 거절(측정 3-7)
     OCR_MAX_CONCURRENCY: int = Field(default=5, ge=1)  # 0이면 자리가 없어 모든 처방 읽기가 timeout
 
     # Claude API (app/core/llm). 프롬프트별 호출 모델은 prompts.prompt_model() (12/16 회의 안건 1, 12/17 배포 모델 확정)
