@@ -1,9 +1,11 @@
+// E-1 프로필 카드: 사진·닉네임 수정 (REQ-USER-009, 명세 7-F PATCH /users/me). 데모 회원은 사진 올리기 대신 안내 (REQ-USER-014)
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { fetchProfileImage, updateMe, type MyProfile } from "../api/profile";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
+const IMAGE_ERROR_CODES = new Set(["FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "INVALID_FILE"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const NICKNAME_MIN = 2;
 const NICKNAME_MAX = 10;
@@ -31,7 +33,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
   const profileImageUrl = profile.profile_image_url ?? null;
   const avatarUrl =
     profileImageUrl && loadedAvatar?.src === profileImageUrl ? loadedAvatar.objectUrl : null;
-  const isDemo = Boolean(profile.is_demo);
+  const isDemo = profile.is_demo;
 
   // 저장된 프로필 이미지는 인증 헤더가 필요해 apiBlob()으로 받아 ObjectURL로 표시합니다.
   useEffect(() => {
@@ -152,8 +154,9 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields?.nickname) setNicknameError(err.fields.nickname);
-        if (err.fields?.profile_image) setImageError(err.fields.profile_image);
-        if (!err.fields?.nickname && !err.fields?.profile_image) setError(err.message);
+        else if (err.code === "NICKNAME_ALREADY_EXISTS") setNicknameError(err.message);
+        else if (IMAGE_ERROR_CODES.has(err.code)) setImageError(err.message);
+        else setError(err.message);
       } else {
         setError("저장하지 못했어요. 잠시 후 다시 시도해 주세요");
       }
@@ -183,7 +186,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
         {avatar}
         <div className="min-w-0 flex-1">
           <p className="truncate text-xl font-bold">{profile.nickname}</p>
-          <p className="mt-2 text-base text-ink-sub">
+          <p className="mt-2 break-keep text-base text-ink-sub">
             {isDemo ? "둘러보기 체험 중" : "카카오 계정으로 로그인 중"}
           </p>
         </div>
@@ -255,7 +258,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               </div>
             )}
             {!isDemo && (
-              <p className="mt-2 text-[14px] text-ink-sub">JPG · PNG, 5MB 이하</p>
+              <p className="mt-2 text-base text-ink-sub">JPG · PNG, 5MB 이하</p>
             )}
             {imageError && (
               <p role="alert" className="mt-2 text-base text-[#c0502a]">

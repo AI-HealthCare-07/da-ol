@@ -1,10 +1,10 @@
+// E-1 내 정보 수정·회원탈퇴 API (REQ-USER-009·011, 명세 7-F GET /users/me/profile-image, PATCH·DELETE /users/me)
 import { api, apiBlob } from "@/shared/api/client";
 import type { Me } from "@/shared/api/types";
 
 // shared/api/types.ts를 건드리지 않아 다른 PR과 충돌을 피합니다.
 export type MyProfile = Me & {
   profile_image_url?: string | null;
-  is_demo?: boolean;
 };
 
 export interface UpdateMeParams {

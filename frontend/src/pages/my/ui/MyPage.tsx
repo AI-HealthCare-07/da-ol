@@ -36,7 +36,7 @@ const TAB_BASE = "tap shrink-0 rounded-xl border-[1.5px] px-4 text-base";
 function TabItem({ tab }: { tab: MyTab }) {
   if (!("to" in tab)) {
     return (
-      <span className={`${TAB_BASE} flex items-center gap-1 border-line text-ink-sub opacity-60`}>
+      <span className={`${TAB_BASE} flex items-center gap-2 border-line text-ink-sub opacity-60`}>
         {tab.label}
         <span className="text-[13px]">({tab.phase})</span>
       </span>

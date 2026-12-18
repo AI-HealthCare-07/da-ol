@@ -1,3 +1,4 @@
+// E-1 회원탈퇴 + 확인 팝업 (REQ-USER-011, 명세 7-F DELETE /users/me). 데모 회원은 탈퇴 대신 24시간 자동 삭제 안내 (REQ-USER-014)
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { DemoKakaoNotice } from "@/features/user";
