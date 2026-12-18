@@ -299,6 +299,18 @@ class TestExtendTotalDays(TotalDaysTestBase):
         assert min(d for d, _, _ in added) == START  # 11/15~11/19는 채우지 않음
         assert max(d for d, _, _ in added) == date(2026, 11, 24)
 
+    async def test_needs_check_drug_gets_no_logs_when_extended(self):
+        """끼니를 모르는 회차가 있는 약은 기록이 없고, 늘려도 만들지 않음(회원이 고른 뒤 recalculate_schedule()이 만듦, 4-11)."""
+        meal_unknown = {"dose_no": 1, "meal": None, "timing": "after_meal", "offset_min": 30}
+        rx_id = await self.create([line([meal_unknown, THREE_MEALS[2] | {"dose_no": 2}])])
+        item = await self.item(rx_id)
+        assert await self.logs(item.id) == []
+
+        await self.extend(rx_id, item.id, 7)
+
+        assert (await PrescriptionItem.get(id=item.id)).total_days == 7
+        assert await self.logs(item.id) == []
+
     async def test_ended_drug_uses_current_routine(self):
         # 약이 끝난 뒤 일과를 바꾸면 그 약의 시간표는 다시 계산되지 않음(PUT은 복용 중인 약만) → 늘릴 때 다시 계산
         rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 10), total_days=5)])
