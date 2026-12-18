@@ -14,9 +14,9 @@ interface Props {
 
 export default function GardenMonthNav({ garden, onChange }: Props) {
   const { month, prev_month, next_month } = garden;
-  const button = "rounded-full px-3 py-2 text-base text-ink-sub disabled:opacity-30";
+  const button = "tap text-base text-ink-sub disabled:opacity-30";
   return (
-    <nav aria-label="화단 달 넘기기" className="mx-5 flex items-center justify-between">
+    <nav aria-label="화단 달 넘기기" className="mx-4 flex items-center justify-between">
       <button
         type="button"
         className={button}
