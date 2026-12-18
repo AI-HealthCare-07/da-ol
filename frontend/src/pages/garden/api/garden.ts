@@ -38,20 +38,31 @@ export function getGarden(month?: string): Promise<GardenResponse> {
   return api<GardenResponse>(`/gardens/me${query}`);
 }
 
-// 지난달 화단을 보고 있는지 (화단 앨범은 읽기 전용이라 바꾸는 버튼을 숨길 때 씀)
+// 지난달 화단을 보고 있는지 (지난 화단은 꽃 배치를 바꿀 수 없어 꾸미기 버튼을 숨길 때 씀)
 export function isPastMonth(garden: GardenResponse): boolean {
   return garden.month !== garden.today.slice(0, 7);
 }
 
 const EDIT_DAYS_BACK = 3; // 체크·취소할 수 있는 범위(오늘−3일 ~ 오늘, 명세 4장 PATCH /intakes)
 
+// today에서 n일 전 날짜 (YYYY-MM-DD)
+function daysBefore(today: string, n: number): string {
+  const [y, m, d] = today.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+}
+
 // 화단 날짜 칸을 눌렀을 때 열 홈(그날 약통) 주소. 누를 수 없는 날이면 null (REQ-MED-019, 와이어프레임 A-3)
 // 이번 주(일~토)는 홈 요일 줄에서 고치므로, 아직 고칠 수 있는데 요일 줄에 없는 지난주 날짜만 누를 수 있습니다.
 // → 오늘이 일요일이면 목·금·토, 월요일이면 금·토, 화요일이면 토. 수~토요일에는 없음
 // 오늘은 기기 시계가 아니라 화단 응답의 today로만 판단합니다.
 export function pillboxPath(date: string, today: string): string | null {
-  const [y, m, d] = today.split("-").map(Number);
-  const daysAgo = (n: number) => new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
-  const thisSunday = daysAgo(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
-  return date >= daysAgo(EDIT_DAYS_BACK) && date < thisSunday ? `/?date=${date}` : null;
+  const thisSunday = daysBefore(today, new Date(`${today}T00:00:00Z`).getUTCDay());
+  return date >= daysBefore(today, EDIT_DAYS_BACK) && date < thisSunday ? `/?date=${date}` : null;
+}
+
+// 이번 달 화단을 볼 때, 고칠 수 있는 지난주 날짜가 지난달에 있는지 (월초에 지난달로 넘겨 보라고 안내할 때 씀)
+// 고칠 수 있는 가장 이른 날(오늘−3일)이 지난달이면서 누를 수 있는 날이면 true. 가입한 달이면 넘겨 볼 지난달이 없어 false
+export function hasEditableInPrevMonth({ month, today, prev_month }: GardenResponse): boolean {
+  const oldest = daysBefore(today, EDIT_DAYS_BACK);
+  return prev_month !== null && month === today.slice(0, 7) && oldest < `${month}-01` && pillboxPath(oldest, today) !== null;
 }

@@ -15,6 +15,7 @@ export default function HomeGardenNav({ current, disabled = false }: Props) {
         <Link
           to="/garden"
           aria-disabled={disabled}
+          tabIndex={disabled ? -1 : undefined}
           onClick={(e) => disabled && e.preventDefault()}
           className={`${link} ${disabled ? "opacity-40" : ""}`}
         >

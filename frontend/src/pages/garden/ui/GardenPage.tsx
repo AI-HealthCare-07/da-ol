@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
-import { getGarden, pillboxPath, type GardenResponse } from "../api/garden";
+import { getGarden, hasEditableInPrevMonth, pillboxPath, type GardenResponse } from "../api/garden";
 import AdherenceSummary from "./AdherenceSummary";
 import DayPlant from "./DayPlant";
 import GardenDayCell from "./GardenDayCell";
@@ -130,6 +130,7 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
 
   return (
     <>
+      {/* 서버가 아직 안 보내거나 0일이면 숨김. 놓친 다음 날 '0일째'로 다그치지 않게 (REQ-NFR-018) */}
       {!!garden.streak && (
         <p className="mx-4 mb-2 text-lg font-bold">
           연속 기록 <span className="text-leaf">{garden.streak}일째</span>
@@ -140,6 +141,9 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
         <GardenMonthNav garden={garden} onChange={onChangeMonth} />
       </div>
       {box && <p className="mx-4 mt-2 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
+      {hasEditableInPrevMonth(garden) && (
+        <p className="mx-4 mt-2 break-keep text-ink-sub">지난달로 넘기면 고칠 수 있는 지난주 날이 있어요</p>
+      )}
       <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-2xl bg-white py-4 shadow-sm">
         <div aria-hidden="true" className="grid grid-cols-7 text-center text-ink-sub">
           {WEEKDAYS.map((w) => (
