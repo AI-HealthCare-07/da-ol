@@ -44,6 +44,7 @@ PHASE2_ROUTES = {
     ("GET", "/users/me/daily-routines"),
     ("PUT", "/users/me/daily-routines"),
     ("POST", "/users/me/daily-routines/preview"),
+    ("POST", "/auth/demo"),  # 데모 계정으로 둘러보기 (REQ-USER-014)
     ("GET", "/gardens/me"),
     ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
     ("GET", "/guides/{guide_id}/feedback"),
@@ -64,7 +65,7 @@ PHASE3_ROUTES = {
     ("GET", "/stats/me"),
 }
 
-PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh")}
+PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh"), ("POST", "/auth/demo")}
 
 
 def registered_routes() -> set[tuple[str, str]]:

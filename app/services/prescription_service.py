@@ -50,6 +50,7 @@ from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, 
 from app.models.users import User
 from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime, is_weekend, routine_day
 from app.services.daily_routine_service import load_routines
+from app.services.demo_limits import check_demo_llm_budget, check_demo_manual_limit
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
 from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
@@ -338,7 +339,7 @@ async def create_prescription(
     manual = source == PrescriptionSource.MANUAL.value
     now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
     # 0. 다른 행을 넣기 전에 회원 행을 먼저 잠금(외래 키 FOR KEY SHARE와의 교착 방지)
-    await User.filter(id=user_id).using_db(conn).select_for_update().get()
+    user = await User.filter(id=user_id).using_db(conn).select_for_update().get()
     body = _parse_input(data)
     routines = await load_routines(conn, user_id)  # 회원 일과로 계산(명세 4-10), 없으면 기본 일과
     today = routine_day(routines, now_kst)  # 오늘 = 회원 일과의 날짜 경계 기준(routine_today(), 4-10)
@@ -349,6 +350,9 @@ async def create_prescription(
     drugs_by_id = await _load_drugs(conn, body)
 
     if manual:
+        # 데모 회원 하루 3회·데모 전체 하루 AI 상한(USER-014). 회원 행을 잠근 뒤라 동시 요청도 하나씩 셈
+        await check_demo_manual_limit(conn, user, now_kst)
+        await check_demo_llm_budget(user, now_kst)
         for drug in body.drugs:
             if end_date_of(drug.dosage.cycle.start_date, drug.total_days) < today:
                 raise AppError(

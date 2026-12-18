@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import {
   getPrescriptionGuides,
@@ -37,6 +39,7 @@ export default function GuidePage() {
   const { prescriptionId: param } = useParams();
   const prescriptionId = Number(param);
   const navigate = useNavigate();
+  const { me, startKakao } = useAuth();
   const [data, setData] = useState<GuideResponse | null>(null);
   const [tab, setTab] = useState<Tab>("medication");
   const [pollRound, setPollRound] = useState(0); // [다시 시도]·[다시 만들기]가 받아들여지면 조회를 다시 시작
@@ -74,13 +77,13 @@ export default function GuidePage() {
   const regenLeft = data && tab === "medication" && "regen_left" in data.medication ? data.medication.regen_left : null;
 
   return (
-    <div className="px-5 pt-2">
+    <div className="px-4 pt-2">
       {!data ? (
-        <p className="py-10 text-center text-ink-sub">불러오는 중...</p>
+        <p className="py-6 text-center text-ink-sub">불러오는 중...</p>
       ) : (
         <>
           {data.used_default_profile === true && <ProfileBanner />}
-          <div className="mb-4 grid grid-cols-2 gap-2">
+          <div className="mb-6 grid grid-cols-2 gap-2">
             {([
               { value: "medication", label: "복약 가이드" },
               { value: "lifestyle", label: "생활습관 가이드" },
@@ -104,9 +107,17 @@ export default function GuidePage() {
             <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
           )}
           {feedbackGuideId !== null && <GuideFeedback key={feedbackGuideId} guideId={feedbackGuideId} />}
-          {regenLeft !== null && (
-            <GuideRegenerate prescriptionId={prescriptionId} regenLeft={regenLeft} onRegenerated={restartPolling} />
-          )}
+          {regenLeft !== null &&
+            (me?.is_demo ? (
+              // 데모 회원은 다시 만들기가 막혀 있어요(403 DEMO_NOT_ALLOWED, USER-014)
+              <DemoKakaoNotice
+                className="mt-6"
+                message="가이드 다시 만들기는 카카오로 시작하면 쓸 수 있어요"
+                onStart={startKakao}
+              />
+            ) : (
+              <GuideRegenerate prescriptionId={prescriptionId} regenLeft={regenLeft} onRegenerated={restartPolling} />
+            ))}
           <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
         </>
       )}

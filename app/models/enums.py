@@ -15,6 +15,7 @@ class UserStatus(StrEnum):
 class SignupType(StrEnum):
     GENERAL = "general"
     PARTNER = "partner"  # [3차] 초대 링크로 들어온 파트너 간단 가입
+    DEMO = "demo"  # [2차] 데모 계정으로 둘러보기(USER-014). 24시간 뒤 삭제, 원본 회원은 kakao_id = demo_template
 
 
 class ConsentType(StrEnum):

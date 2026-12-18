@@ -20,6 +20,10 @@ class LlmCallLog(models.Model):
     cache_read_tokens = fields.IntField(default=0, description="Prompt Caching 효과 확인")
     latency_ms = fields.IntField()
     success = fields.BooleanField()
+    is_demo = fields.BooleanField(
+        default=False,
+        description="[2차] 호출할 때 데모 회원이었는지(USER-014). 회원을 지워도 남아 데모 비용·하루 상한에 씀",
+    )
     created_at = fields.DatetimeField(auto_now_add=True, db_index=True)
 
     class Meta:

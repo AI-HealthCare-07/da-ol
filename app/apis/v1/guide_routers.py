@@ -4,14 +4,17 @@
 - 다른 회원의 처방은 `403`이 아닌 `404`로 응답합니다(AGENTS.md 5장).
 """
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
+from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.dependencies.security import get_request_user
 from app.models.users import User
 from app.services import guide_query
+from app.services.demo_limits import check_demo_llm_budget, ensure_not_demo
 from app.services.guide_query import GuideNotCompletedError, GuideNotFailedError, GuideRegenLimitError
 from app.services.prescription_query import PrescriptionNotFoundError
 
@@ -35,7 +38,8 @@ async def get_prescription_guides(
 async def retry_prescription_guides(
     prescription_id: int, background_tasks: BackgroundTasks, user: Annotated[User, Depends(get_request_user)]
 ) -> dict[str, Any]:
-    """7-2 실패한 가이드 다시 시도 (GUIDE-007, D-2)."""
+    """7-2 실패한 가이드 다시 시도 (GUIDE-007, D-2). 데모 전체 하루 AI 상한이면 429(USER-014)."""
+    await check_demo_llm_budget(user, datetime.now(config.TIMEZONE))
     try:
         return await guide_query.retry_guides(prescription_id, user_id=user.id, background_tasks=background_tasks)
     except PrescriptionNotFoundError:
@@ -50,7 +54,8 @@ async def retry_prescription_guides(
 async def regenerate_prescription_guides(
     prescription_id: int, background_tasks: BackgroundTasks, user: Annotated[User, Depends(get_request_user)]
 ) -> dict[str, Any]:
-    """7-2-1 다 만든 가이드 다시 만들기 (GUIDE-005 2차, D-2). 하루 3회, 넘으면 429."""
+    """7-2-1 다 만든 가이드 다시 만들기 (GUIDE-005 2차, D-2). 하루 3회, 넘으면 429. 데모 회원은 403(USER-014)."""
+    ensure_not_demo(user)
     try:
         return await guide_query.regenerate_guides(prescription_id, user_id=user.id, background_tasks=background_tasks)
     except PrescriptionNotFoundError:
