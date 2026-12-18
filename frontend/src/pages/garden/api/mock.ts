@@ -1,11 +1,19 @@
-import type { DayState, GardenResponse } from "./garden";
+import type { AdherenceWindow, DayState, GardenResponse } from "./garden";
 
-// VITE_USE_MOCK=true일 때 쓰는 내 화단 가짜 데이터. 하루 1회 약 기준으로 날짜 칸과 순응도 숫자가 서로 맞습니다.
-// 12/4~12/10: 꽃 6·빈 흙 1 → 7일 6/7, 12/1~12/10: 꽃 8·빈 흙 2 → 30일 8/10
-// 화단 앨범(MED-020): 가입한 달은 2026-09로 두고, 지난달은 날짜마다 정해진 무늬로 꽃·빈 흙을 채웁니다.
-const PAST: DayState[] = ["flower", "flower", "soil", "flower", "flower", "flower", "soil", "flower", "flower", "flower"];
-const TODAY = "2026-12-11";
-const THIS_MONTH = "2026-12";
+// VITE_USE_MOCK=true일 때 쓰는 내 화단 가짜 데이터. 날짜 칸을 누르면 홈 목업으로 가므로 오늘(11/20)과 11/14~11/19 기록을
+// 홈 목업(shared/api/mock.ts)과 같게 둡니다: 11/14·11/15 예정 없음, 11/16·11/18 다 못 먹음, 11/17·11/19 꽃.
+// 화단 앨범(MED-020): 가입한 달은 2026-09로 두고, 그 밖의 날은 날짜마다 정해진 무늬로 꽃·빈 흙을 채웁니다.
+const TODAY = "2026-11-20";
+const THIS_MONTH = TODAY.slice(0, 7);
+const SAME_AS_HOME: Record<string, DayState> = {
+  "2026-11-14": "empty",
+  "2026-11-15": "empty",
+  "2026-11-16": "soil",
+  "2026-11-17": "flower",
+  "2026-11-18": "soil",
+  "2026-11-19": "flower",
+};
+const TAKEN: Record<DayState, number> = { flower: 8, soil: 6, empty: 0 }; // 하루 8번 중 먹은 횟수
 const JOINED_MONTH = "2026-09";
 const JOINED_DAY = 15; // 가입한 날 앞은 예정이 없어 빈 칸
 
@@ -15,29 +23,36 @@ function shift(month: string, n: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
-function pastState(month: string, day: number): DayState {
-  if (month === JOINED_MONTH && day < JOINED_DAY) return "empty";
-  return (day * 7 + Number(month.slice(5))) % 5 === 0 ? "soil" : "flower";
+function stateOf(date: string): DayState {
+  if (date >= TODAY) return "empty";
+  const [, month, day] = date.split("-").map(Number);
+  if (date.startsWith(JOINED_MONTH) && day < JOINED_DAY) return "empty";
+  return SAME_AS_HOME[date] ?? ((day * 7 + month) % 5 === 0 ? "soil" : "flower");
+}
+
+function adherence(days: number): AdherenceWindow {
+  const [y, m, d] = TODAY.split("-").map(Number);
+  const states = Array.from({ length: days }, (_, i) => stateOf(new Date(Date.UTC(y, m - 1, d - 1 - i)).toISOString().slice(0, 10)));
+  const taken = states.reduce((sum, s) => sum + TAKEN[s], 0);
+  const scheduled = states.filter((s) => s !== "empty").length * 8;
+  return { percent: Math.round((taken / scheduled) * 100), taken_count: taken, scheduled_count: scheduled };
 }
 
 export function mockGetGarden(month: string = THIS_MONTH): Promise<GardenResponse> {
   // 범위 밖 달은 가장 가까운 달로 맞춤(실제 서버는 422)
   const view = month < JOINED_MONTH ? JOINED_MONTH : month > THIS_MONTH ? THIS_MONTH : month;
   const [y, m] = view.split("-").map(Number);
-  const length = new Date(y, m, 0).getDate();
-  const days = Array.from({ length }, (_, i) => ({
-    date: `${view}-${String(i + 1).padStart(2, "0")}`,
-    state: view === THIS_MONTH ? (PAST[i] ?? ("empty" as DayState)) : pastState(view, i + 1),
-  }));
+  const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+    const date = `${view}-${String(i + 1).padStart(2, "0")}`;
+    return { date, state: stateOf(date) };
+  });
   return Promise.resolve({
     month: view,
     today: TODAY,
     prev_month: view > JOINED_MONTH ? shift(view, -1) : null,
     next_month: view < THIS_MONTH ? shift(view, 1) : null,
+    streak: 1, // 11/18을 다 못 먹어서 11/19부터 1일
     days,
-    adherence: {
-      last_7_days: { percent: 86, taken_count: 6, scheduled_count: 7 },
-      last_30_days: { percent: 80, taken_count: 8, scheduled_count: 10 },
-    },
+    adherence: { last_7_days: adherence(7), last_30_days: adherence(30) },
   });
 }
