@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -77,6 +78,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--efforts", default="", help="모델=effort, 쉼표로 구분. 지정하지 않은 모델은 low")
     p.add_argument("--max-tokens", type=int, default=MEDICATION_MAX_TOKENS, help="호출 한 번의 최대 출력 토큰")
     p.add_argument("--timeout", type=float, help="호출 한 번의 시간 제한(초). 지정하지 않으면 LLM_TIMEOUT_SEC")
+    p.add_argument("--overwrite", action="store_true", help="같은 날 같은 조합의 결과를 지우고 다시 측정")
     return p.parse_args()
 
 
@@ -250,12 +252,25 @@ def report(rows: list[dict[str, Any]], title: str) -> str:
     return f"{header}\n{summary_table(rows)}\n\n{case_sections(rows)}\n"
 
 
+def start_run(run_dir: Path, overwrite: bool) -> Path:
+    """측정 중 결과를 저장할 임시 폴더를 생성합니다. 결과 폴더가 이미 있으면 `overwrite` 없이는 중단합니다."""
+    if run_dir.exists() and not overwrite:
+        raise SystemExit(f"이미 측정 결과가 있어요: {run_dir.name}. 지우고 다시 측정하려면 --overwrite를 붙이세요.")
+    tmp = run_dir.with_name(f"{run_dir.name}_tmp")
+    shutil.rmtree(tmp, ignore_errors=True)  # 이전 중단 실행의 임시 폴더 제거
+    tmp.mkdir(parents=True)
+    return tmp
+
+
+def finish_run(tmp: Path, run_dir: Path) -> None:
+    """전체 실행 완료 후 임시 폴더를 결과 폴더로 교체합니다. 중단 시 기존 결과는 유지됩니다."""
+    shutil.rmtree(run_dir, ignore_errors=True)
+    tmp.rename(run_dir)
+
+
 async def generate(
     cases: list[int], models: list[str], repeat: int, run_dir: Path, efforts: dict[str, str], max_tokens: int
 ) -> list[dict[str, Any]]:
-    run_dir.mkdir(parents=True, exist_ok=True)
-    for old in run_dir.glob("*.json"):  # 같은 날 재실행 시 이전 실행 JSON 제거
-        old.unlink()
     await Tortoise.init(config=TORTOISE_ORM)
     try:
         rows = []
@@ -300,7 +315,9 @@ async def main() -> None:
         # 같은 날 `effort` 조합별 실행 결과 덮어쓰기 방지용 폴더명에 조합 표기
         tag = "_".join(f"{m.removeprefix('claude-')}-{efforts[m]}" for m in models)
         run_dir = OUT_DIR / f"{date.today().isoformat()}_{MEDICATION_PROMPT.name}_{tag}"
-        rows = await generate(cases, models, args.repeat, run_dir, efforts, args.max_tokens)
+        tmp = start_run(run_dir, args.overwrite)
+        rows = await generate(cases, models, args.repeat, tmp, efforts, args.max_tokens)
+        finish_run(tmp, run_dir)
         out = OUT_DIR / f"{run_dir.name}.md"
         title = MEDICATION_PROMPT.name
     OUT_DIR.mkdir(parents=True, exist_ok=True)
