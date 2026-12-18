@@ -25,5 +25,5 @@ class DoseScheduleAdjusted(BaseModel):
     adjusted_time: str | None  # "08:00". 조정이 없으면 None
     dose_time: str  # 쓰는 시각 = adjusted_time ?? calculated_time
     warning: AdjustWarning | None
-    applies_from: date  # 새 시각이 적용되는 log_date(옛 시각이 안 지났으면 오늘, 지났으면 내일)
+    applies_from: date | None  # 새 시각이 처음 쓰이는 log_date(다시 만든 기록 기준). 남은 기록이 없으면 None
     visit_question_added: bool  # 경고가 있어 진료 준비 질문(time_adjusted)이 있음
