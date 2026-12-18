@@ -4,8 +4,11 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import type { Me } from "@/shared/api/types";
 import { dotDate } from "@/shared/lib/date";
 import { genderLabel } from "@/shared/lib/user";
+import type { MyProfile } from "../api/profile";
+import ProfileEditCard from "./ProfileEditCard";
+import WithdrawSection from "./WithdrawSection";
 
-// E-1 내 정보 (와이어프레임 E-1, REQ-USER-008: 조회만)
+// E-1 내 정보 (와이어프레임 E-1, REQ-USER-008·009·011)
 // 내 정보는 AuthProvider가 앱 시작 때 GET /users/me로 받아 둔 값을 씁니다.
 
 // 값이 null이면 그 줄을 숨깁니다(이메일은 카카오에서 받은 경우에만 있음)
@@ -17,8 +20,8 @@ const INFO_ROWS: { label: string; value: (me: Me) => string | null }[] = [
 ];
 
 type MyTab =
-  | { label: string; to: string }  // 누르면 이동하는 탭
-  | { label: string; phase: "2차" }  // 아직 없는 탭
+  | { label: string; to: string } // 누르면 이동하는 탭
+  | { label: string; phase: "2차" }; // 아직 없는 탭
 
 // 탭 순서는 요구사항 결정 4-4 기준
 const MY_TABS: MyTab[] = [
@@ -28,7 +31,7 @@ const MY_TABS: MyTab[] = [
   { label: "화면 설정", phase: "2차" },
 ];
 
-const TAB_BASE = "tap shrink-0 rounded-xl border-[1.5px] px-4 text-[16px]";
+const TAB_BASE = "tap shrink-0 rounded-xl border-[1.5px] px-4 text-base";
 
 function TabItem({ tab }: { tab: MyTab }) {
   if (!("to" in tab)) {
@@ -55,34 +58,29 @@ function TabItem({ tab }: { tab: MyTab }) {
 }
 
 export default function MyPage() {
-  const { me } = useAuth();
+  const { me, applyMe, signOut, startKakao } = useAuth();
 
   if (!me) return null;
 
+  const profile: MyProfile = me;
+
   return (
-    <div className="px-5 pt-2">
-      <nav className="mb-5 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
+    <div className="px-4 pt-2 pb-6">
+      <nav className="mb-6 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
         {MY_TABS.map((t) => (
           <TabItem key={t.label} tab={t} />
         ))}
       </nav>
 
-      <section className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm">
-        <div
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-leaf-soft text-2xl font-bold text-leaf"
-          aria-hidden
-        >
-          {Array.from(me.nickname)[0]}
-        </div>
-        <div>
-          <p className="text-xl font-bold">{me.nickname}</p>
-          <p className="mt-1 text-[16px] text-ink-sub">카카오 계정으로 로그인 중</p>
-        </div>
-      </section>
+      <ProfileEditCard
+        profile={profile}
+        onUpdated={applyMe}
+        onStartKakao={() => void startKakao()}
+      />
 
       {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
-      <section className="mt-4 rounded-2xl bg-white p-5 shadow-sm" aria-label="회원 정보">
-        <dl className="grid grid-cols-[88px_1fr] gap-y-3 text-lg">
+      <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm" aria-label="회원 정보">
+        <dl className="grid grid-cols-[88px_1fr] gap-y-2 text-lg">
           {INFO_ROWS.map(({ label, value }) => {
             const v = value(me);
             if (v === null) return null;
@@ -95,6 +93,12 @@ export default function MyPage() {
           })}
         </dl>
       </section>
+
+      <WithdrawSection
+        profile={profile}
+        onSignOut={signOut}
+        onStartKakao={() => void startKakao()}
+      />
     </div>
   );
 }
