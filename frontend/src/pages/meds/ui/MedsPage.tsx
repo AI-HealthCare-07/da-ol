@@ -115,6 +115,7 @@ export default function MedsPage() {
             </button>
             <Link
               to={`/meds/guides/${p.prescription_id}`}
+              replace={guideId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
               aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
               className="tap flex-none text-[15px] text-leaf underline"
             >

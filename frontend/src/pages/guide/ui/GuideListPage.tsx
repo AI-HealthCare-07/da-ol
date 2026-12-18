@@ -56,6 +56,7 @@ export default function GuideListPage() {
           <li key={g.prescription_id}>
             <Link
               to={`/guides/${g.prescription_id}`}
+              replace={openId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 목록으로 돌아감
               aria-current={open ? "page" : undefined}
               className={`tap flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm ${open ? "ring-2 ring-leaf" : ""}`}
             >
