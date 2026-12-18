@@ -43,7 +43,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-3 text-[17px] font-bold text-white">
           {register.label}
         </NavLink>
-        <nav aria-label="주요 메뉴" className="flex flex-col gap-1">
+        <nav aria-label="주요 메뉴" className="flex flex-col gap-2">
           {TABS.filter((t) => !t.center).map((t) => (
             <NavLink
               key={t.to}
@@ -67,7 +67,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
                 ‹
               </button>
               <h1 className="text-lg font-bold">{handle.title}</h1>
-              <span className="w-11" />
+              {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
+              <span className="w-12" />
             </>
           ) : (
             <>
@@ -97,8 +98,9 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         </Link>
       )}
 
+      {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 좌우 여백을 줄임 (docs/fe-code-convention.md 5장) */}
       {!sub && (
-        <nav className="app-bar z-10 flex items-center justify-around border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
           {TABS.map((t) => (
             <NavLink
               key={t.to}
@@ -106,8 +108,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               end={t.end}
               className={({ isActive }) =>
                 t.center
-                  ? "tap my-2 rounded-full bg-leaf px-4 py-2 text-[15px] font-bold text-white"
-                  : `tap flex items-center justify-center px-2 text-[15px] ${active(t, isActive) ? "font-bold text-leaf" : "text-ink-sub"}`
+                  ? "tap my-2 rounded-full bg-leaf px-3 py-2 text-[15px] font-bold text-white"
+                  : `tap flex items-center justify-center px-1 text-[15px] ${active(t, isActive) ? "font-bold text-leaf" : "text-ink-sub"}`
               }
             >
               {t.label}
