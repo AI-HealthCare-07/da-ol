@@ -894,6 +894,27 @@ def _raise_if_same_time(doses: list[DoseIn], slots: dict[int, SlotSchedule]) -> 
     raise PrescriptionValidationError({"timing": message})
 
 
+def _raise_if_adjusted_overlap(timed: list[DoseCondition], computed: dict[DayType, dict[int, SlotSchedule]]) -> None:
+    """일과 종류별 '쓰는 시각'(adjusted_time ?? calculated_time)이 겹치면 PrescriptionValidationError.
+
+    계산 시각끼리는 `_raise_if_same_time()`이 막으니, 여기서는 직접 바꾼 시각이 낀 겹침을 봅니다. 새 weekend 행이
+    이어받을 평일 조정 시각도 포함합니다. 안 막으면 같은 날·같은 시각 기록이 둘 생겨 500(#304 재경 리뷰 1).
+    """
+    for day_type, slots in computed.items():
+        seen: set[time] = set()
+        for condition in timed:
+            calculated = slots[condition.slot_no].calculated_time
+            if calculated is None:
+                continue
+            row = next((s for s in condition.schedules if s.day_type == day_type), None)
+            if row is None and day_type == DayType.WEEKEND:  # 새 weekend 행은 평일 조정 시각을 이어받음
+                row = next((s for s in condition.schedules if s.day_type == DayType.WEEKDAY), None)
+            at = (row.adjusted_time if row else None) or calculated
+            if at in seen:
+                raise PrescriptionValidationError({"timing": "직접 바꾼 복용 시각이 다른 회차와 겹쳐요"})
+            seen.add(at)
+
+
 async def _update_schedule_rows(
     conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
 ) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
@@ -913,6 +934,7 @@ async def _update_schedule_rows(
         # 같은 시각 회차가 둘이면 복용 기록이 겹침(intake_logs unique). 시간표를 고치기 전에 막음(#151 리뷰)
         _raise_if_same_time(doses, slots)
         computed[day_type] = slots
+    _raise_if_adjusted_overlap(timed, computed)
     # 일과 종류별 회차의 '쓰는 시각' = adjusted_time ?? calculated_time, 확인 필요면 None(명세 4-10)
     use_times: dict[DayType, dict[int, time | None]] = {day_type: {} for day_type, _ in day_routines}
     skipped: set[tuple[DayType, int]] = set()
