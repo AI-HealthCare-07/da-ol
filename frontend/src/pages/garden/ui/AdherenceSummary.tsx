@@ -12,11 +12,11 @@ export default function AdherenceSummary({ adherence }: { adherence: Adherence }
     { title: "최근 30일", rate: adherence.last_30_days },
   ];
   return (
-    <dl className="mx-5 flex gap-3">
+    <dl className="mx-4 flex gap-2">
       {items.map(({ title, rate }) => (
-        <div key={title} className="flex-1 rounded-2xl bg-white px-4 py-3">
+        <div key={title} className="flex-1 rounded-2xl bg-white px-4 py-4">
           <dt className="text-base text-ink-sub">{title} 복약</dt>
-          <dd className="mt-1 text-xl font-bold text-ink">{label(rate)}</dd>
+          <dd className="mt-2 text-xl font-bold text-ink">{label(rate)}</dd>
         </div>
       ))}
     </dl>
