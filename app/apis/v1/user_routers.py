@@ -10,6 +10,7 @@ from app.core.exceptions import AppError, ErrorCode
 from app.dependencies.security import get_logged_in_user, get_request_user
 from app.dtos.users import HealthProfileRequest, HealthProfileResponse, ProfileRequest, UserMeResponse
 from app.models.users import User
+from app.services.demo_limits import ensure_not_demo
 from app.services.file_store import FileStore, get_file_store
 from app.services.kakao_oauth import KakaoOAuthClient, get_kakao_client
 from app.services.user_service import UserService
@@ -72,6 +73,8 @@ async def update_me(
     remove_profile_image: Annotated[bool, Form()] = False,
 ) -> UserMeResponse:
     """내 정보 수정 (USER-009, E-1): 닉네임(2~10자, 중복 불가)·프로필 이미지(JPG/PNG, 5MB 이하). 구현: 재경"""
+    if profile_image is not None:
+        ensure_not_demo(user)  # 데모 회원은 프로필 사진을 올릴 수 없음(403, USER-014 12/17 팀장 결정)
     updated = await user_service.update_me(
         user.id,
         nickname=nickname,

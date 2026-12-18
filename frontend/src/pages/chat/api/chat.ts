@@ -38,6 +38,7 @@ export type ChatEvent =
   | { event: "emergency"; data: { type: "physical" | "self_harm"; call: "119" | "109"; text: string } }
   | { event: "out_of_scope"; data: { type: "diagnosis" | "prescription_change" | "unrelated"; text: string } }
   | { event: "delta"; data: { text: string } }
+  | { event: "correction"; data: { types: ("forbidden" | "unknown_drug")[]; text: string } }
   | { event: "sources"; data: { items: ChatSource[] } }
   | { event: "done"; data: { message_id: number; show_profile_link: boolean } }
   | { event: "error"; data: { code: string; message: string } }

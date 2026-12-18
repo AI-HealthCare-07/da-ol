@@ -5,6 +5,7 @@ from pathlib import Path
 
 from tortoise.contrib.test import TestCase
 
+from app.core import config
 from app.core.llm.prompts import (
     PARSE_DOCUMENT_V1,
     PromptMismatch,
@@ -47,10 +48,21 @@ class TestPrompts(TestCase):
         with self.assertRaises(PromptMismatch):
             await register_prompts("m", self.dir)
 
-    async def test_register_changed_model_fails(self):
+    async def test_register_changed_model_updates_row(self):
+        """본문이 같고 모델만 다르면 행의 모델만 수정합니다(배포 DB의 Haiku guide_medication_v2 행)."""
         await register_prompts("m", self.dir)
-        with self.assertRaises(PromptMismatch):
-            await register_prompts("m2", self.dir)
+        assert await register_prompts("m2", self.dir) == ["parse_document_v1(모델 변경)"]
+        row = await PromptVersion.get(kind=PromptKind.PARSE_DOCUMENT, version="v1")
+        assert (row.content, row.model) == ("본문 1", "m2")
+        assert await PromptVersion.all().count() == 1
+
+    async def test_register_uses_prompt_model(self):
+        """모델을 지정하지 않으면 프롬프트별 모델로 등록합니다(복약 가이드 v2만 Sonnet)."""
+        (self.dir / "guide_medication_v2.md").write_text("본문 2", encoding="utf-8")
+        await register_prompts(prompt_dir=self.dir)
+        medication = await PromptVersion.get(kind=PromptKind.GUIDE_MEDICATION, version="v2")
+        parse = await PromptVersion.get(kind=PromptKind.PARSE_DOCUMENT, version="v1")
+        assert (medication.model, parse.model) == (config.LLM_GUIDE_MEDICATION_MODEL, config.LLM_MODEL)
 
     async def test_get_id_missing_raises(self):
         with self.assertRaises(PromptNotRegistered):

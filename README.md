@@ -145,7 +145,8 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 
 | 이름 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `LLM_MODEL` | `claude-haiku-5-5` | 호출 모델(개발용) |
+| `LLM_MODEL` | `claude-haiku-5-5` | 처방 인식·생활습관 가이드·챗봇 호출 모델 |
+| `LLM_GUIDE_MEDICATION_MODEL` | `claude-sonnet-5-5` | 복약 가이드 호출 모델 |
 | `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
 | `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
 | `LLM_MAX_CONCURRENCY` | `10` | 프로세스 하나의 동시 호출 수. 지금 Claude 호출은 모두 워커 하나에서 나가서 곧 서버 전체 값 |
@@ -200,6 +201,22 @@ uv run python -m ai_worker.main
 # 정리 작업 (10분마다 3시간 지난 처방전 원본 삭제. compose에서는 cleanup 서비스)
 uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
+
+**데모 원본 회원 만들기** (로그인 화면 [로그인 없이 둘러보기]용, REQ-USER-014, ARCHITECTURE D12)
+
+둘러보기는 원본 회원(`kakao_id=demo_template`)의 처방 2건(공용 테스트 처방 Case 07·05)과 가이드를 복사해 데모 회원을 만듭니다. DB에 원본 회원이 없으면 둘러보기가 503이 되니, DB·공공데이터(`drugs`)·프롬프트 등록을 마치고 **워커와 Redis를 켠 뒤** 한 번 실행합니다.
+
+```bash
+uv run python -m app.jobs.demo_template            # 이미 있으면 가이드 상태만 확인하고 끝남
+uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 다시 만듦
+# 배포 서버: docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
+```
+
+- 둘러보기는 `.env`에 `DEMO_ENABLED=true`일 때만 열립니다(기본 false, 꺼져 있으면 `POST /auth/demo`가 404).
+- 가이드 4개가 다 만들어질 때까지 최대 3분 기다리고, 하나라도 실패하거나 시간이 넘으면 실패로 끝납니다. 이때는 워커 로그를 보고 `--reset`으로 다시 만듭니다.
+- 먼저 가이드 프롬프트(지금 버전)가 등록됐는지 봅니다. 프롬프트 파일 버전이 바뀌었으면 `scripts/llm/register_prompts.py`를 먼저 돌립니다. 워커가 30초 안에 가이드를 못 만들면 바로 멈추는데, 워커가 계속 재시작하면 이미지가 오래된 것이니 `docker compose up -d --build worker`로 다시 띄웁니다(12/15 로컬에서 `arq`가 없는 옛 이미지).
+- 약 7개 중 하나라도 공공데이터에서 찾지 못하면 아무것도 만들지 않고 못 찾은 약 이름을 알려 줍니다(시드의 `SEED_…` 약은 쓰지 않음).
+- 가이드 프롬프트나 모델을 바꾼 뒤에도 `--reset`으로 다시 만들어야 둘러보기에 새 가이드가 보입니다. 다른 회원·`drugs`·이미 만든 데모 회원은 그대로입니다.
 
 ### 6. 서버 배포 (AWS EC2)
 

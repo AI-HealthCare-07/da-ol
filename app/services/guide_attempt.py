@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from app.models.enums import AttemptType
-from app.models.guides import GuideAttempt
+from app.models.guides import Guide, GuideAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +40,14 @@ async def record_guide_attempt(
     result: Mapping[str, Any] | None = None,
     error: BaseException | None = None,
 ) -> None:
-    """이번 시도를 guide_attempts에 한 줄 남깁니다. result가 없으면 검증까지 못 간 시도(verify_passed=NULL)."""
+    """이번 시도를 guide_attempts에 한 줄 남깁니다. result가 없으면 검증까지 못 간 시도(verify_passed=NULL).
+
+    생성 도중 가이드가 지워졌으면(24시간 지난 데모 회원 정리, REQ-USER-014) 경고만 남기고 넘어갑니다.
+    """
     try:
+        if not await Guide.filter(id=guide_id).exists():
+            logger.warning("guide deleted, attempt skipped: guide_id=%s", guide_id)
+            return
         last = (
             await GuideAttempt.filter(guide_id=guide_id)
             .order_by("-attempt_no")
