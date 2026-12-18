@@ -27,14 +27,14 @@ export default function ProfilePrompt({ step, onStep, onContinue, isFemale }: Pr
   if (step === "ask") {
     return (
       <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => onStep(null)}>
-        <div className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
           <h2 className="text-xl font-bold">건강 프로필을 먼저 입력할까요?</h2>
           <p className="mt-2 text-ink-sub">기저질환·알레르기를 알려 주시면 가이드를 내 상황에 맞게 만들어드려요. 나중에 마이페이지에서 입력해도 돼요.</p>
-          <div className="mt-6 grid gap-3">
-            <button onClick={() => onStep("form")} className="tap rounded-xl bg-leaf py-3 text-lg font-bold text-white">
+          <div className="mt-6 grid gap-2">
+            <button onClick={() => onStep("form")} className="tap rounded-xl bg-leaf py-2 text-lg font-bold text-white">
               프로필 입력하기
             </button>
-            <button onClick={onContinue} className="tap rounded-xl bg-[#efe9de] py-3 text-lg font-bold">
+            <button onClick={onContinue} className="tap rounded-xl bg-[#efe9de] py-2 text-lg font-bold">
               건너뛰고 저장
             </button>
           </div>
@@ -46,13 +46,13 @@ export default function ProfilePrompt({ step, onStep, onContinue, isFemale }: Pr
   if (step === "form") {
     return (
       <div className="fixed inset-0 z-20 overflow-y-auto bg-cream [--app-side:0px] [--app-w:480px]">
-        <div className= "mx-auto max-w-[480px] px-5">
+        <div className= "mx-auto max-w-[480px] px-4">
           <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95">
-            <button className="tap -ml-2 text-xl" onClick={() => onStep("ask")} aria-label="뒤로 가기">
+            <button className="tap text-left text-xl" onClick={() => onStep("ask")} aria-label="뒤로 가기">
               ‹
             </button>
             <h1 className="text-lg font-bold">건강 프로필</h1>
-            <span className="w-11" />
+            <span className="w-12" />
           </header>
           <HealthProfileForm initial={null} isFemale={isFemale} submitLabel="저장하고 처방 등록" onSaved={onContinue} />
         </div>

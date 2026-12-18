@@ -109,10 +109,10 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     }
   };
 
-  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
   const chip = (on: boolean) =>
-    `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
-  const err = (msg?: string) => (msg ? <p className="mt-1.5 text-[15px] text-[#c0502a]">{msg}</p> : null);
+    `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
   const yesNo = (value: boolean | null, set: (v: boolean | null) => void, labels: [string, string]) => (
     <div className="grid grid-cols-2 gap-2">
       {([true, false] as const).map((v, i) => (
@@ -125,7 +125,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
   const weekChips = (value: number | null, set: (v: number | null) => void, label: string) => (
     <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
       {WEEK.map((n) => (
-        <button key={n} type="button" className={`${chip(value === n)} w-11 px-0`} aria-pressed={value === n} onClick={() => set(value === n ? null : n)}>
+        <button key={n} type="button" className={`${chip(value === n)} w-12 px-0`} aria-pressed={value === n} onClick={() => set(value === n ? null : n)}>
           {n}
         </button>
       ))}
@@ -136,7 +136,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     <div className="pb-32">
       <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>
 
-      <section className="mt-6 grid grid-cols-2 gap-3">
+      <section className="mt-6 grid grid-cols-2 gap-2">
         <label>
           <span className="mb-2 block font-bold">키 (cm)</span>
           <input className={field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
@@ -222,7 +222,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
         {err(serverErrors.exercise_per_week)}
       </section>
 
-      <div className="app-bar bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
           {saving ? "저장 중…" : submitLabel}
         </button>

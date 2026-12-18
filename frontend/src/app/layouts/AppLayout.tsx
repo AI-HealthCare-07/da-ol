@@ -37,10 +37,10 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       className={`min-h-screen bg-cream [--app-w:480px] lg:pl-[240px] lg:[--app-side:240px] ${handle.wide ? "lg:[--app-w:1120px]" : "lg:[--app-w:720px]"}`}
     >
       <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 border-r border-line bg-white px-4 py-6 lg:flex">
-        <Link to="/" className="mb-4 px-3 text-2xl font-bold text-leaf">
+        <Link to="/" className="tap mb-4 flex items-center px-4 text-2xl font-bold text-leaf">
           다올
         </Link>
-        <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-3 text-[17px] font-bold text-white">
+        <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-2 text-[17px] font-bold text-white">
           {register.label}
         </NavLink>
         <nav aria-label="주요 메뉴" className="flex flex-col gap-2">
@@ -50,7 +50,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               to={t.to}
               end={t.end}
               className={({ isActive }) =>
-                `tap flex items-center rounded-xl px-3 text-[17px] ${active(t, isActive) ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
+                `tap flex items-center rounded-xl px-4 text-[17px] ${active(t, isActive) ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
               }
             >
               {t.label}

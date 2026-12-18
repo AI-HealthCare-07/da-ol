@@ -2,8 +2,8 @@
 
 export default function CheckNotice() {
   return (
-    <p className="mt-1 text-[14px] text-sun-ink first:mt-0">
-      <strong className="mr-1.5 rounded-full bg-whitegold-light px-2 py-0.5">확인이 필요해요</strong>
+    <p className="mt-2 text-[14px] text-sun-ink first:mt-0">
+      <strong className="mr-2 rounded-full bg-whitegold-light px-2 leading-6">확인이 필요해요</strong>
       이 부분은 의사·약사에게 확인해 주세요
     </p>
   );

@@ -66,9 +66,9 @@ export default function MedsPage() {
   };
 
   return (
-    <div className="px-5 pt-2">
+    <div className="px-4 pt-2">
       {/* 탭: 복용 중 / 복용 종료 (처방 단위, 와이어프레임 C-1). 기준은 서버가 날짜로 계산(명세 5-0 '복용 중') */}
-      <div className="mb-4 grid grid-cols-2 gap-2">
+      <div className="mb-6 grid grid-cols-2 gap-2">
         {/* as const: value를 그냥 string이 아니라 "active" | "ended"로 고정해서 setTab(PrescriptionTab)에 바로 넣을 수 있게 */}
         {([
           { value: "active", label: "복용 중"},
@@ -87,11 +87,11 @@ export default function MedsPage() {
         </button>
       ))}
     </div>
-      {error && <p className="py-10 text-center text-ink-sub">{error}</p>}
-      {!error && !data && <p className="py-10 text-center text-ink-sub">불러오는 중...</p>}
+      {error && <p className="py-6 text-center text-ink-sub">{error}</p>}
+      {!error && !data && <p className="py-6 text-center text-ink-sub">불러오는 중...</p>}
       {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
       {data && data.items.length === 0 && (
-      <div className="py-16 text-center">
+      <div className="py-6 text-center">
         <p className="text-lg">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
         {tab === "active" && (
           <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white">
@@ -101,14 +101,14 @@ export default function MedsPage() {
       </div>
       )}
       {data?.items.map((p) => (
-        <section key={p.prescription_id} className={`mb-4 rounded-2xl bg-white p-4 shadow-sm ${guideId === String(p.prescription_id) ? "ring-2 ring-leaf" : ""}`}>
+        <section key={p.prescription_id} className={`mb-6 rounded-2xl bg-white p-4 shadow-sm ${guideId === String(p.prescription_id) ? "ring-2 ring-leaf" : ""}`}>
         {/* 처방 묶음 헤더: 누르면 펼쳐서 약마다 회차별 복용 시각을 보여 줌 (와이어프레임 C-1 처방 상세) */}
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => toggle(p.prescription_id)}
               aria-expanded={openId === p.prescription_id} // 화면 읽기 프로그램에 펼침·접힘을 알려 줌
-              className="flex items-center gap-1 text-left font-bold"
+              className="tap flex items-center gap-2 text-left font-bold"
             >
               {headerText(p)}
               <span aria-hidden className={`text-ink-sub transition-transform ${openId === p.prescription_id ? "rotate-180" : ""}`}>▾</span>
@@ -117,19 +117,19 @@ export default function MedsPage() {
               to={`/meds/guides/${p.prescription_id}`}
               replace={guideId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
               aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
-              className="tap flex-none text-[15px] text-leaf underline"
+              className="tap flex flex-none items-center text-[15px] text-leaf underline"
             >
               가이드 보기
             </Link>
           </div>
-        {p.needs_check_count > 0 && <p className="mt-1 text-[14px] text-sun-ink">복용 조건 확인 필요</p>}
+        {p.needs_check_count > 0 && <p className="mt-2 text-[14px] text-sun-ink">복용 조건 확인 필요</p>}
 
         {/* 약 카드: 누르면 C-2 약 상세 */}
         {p.items.map((it) => (
           <Link
             key={it.prescription_item_id}
             to={`/meds/items/${it.prescription_item_id}`}
-            className="mt-2 block rounded-xl bg-[#faf6ee] px-4 py-3"
+            className="mt-2 block rounded-xl bg-[#faf6ee] px-4 py-4"
           >
             <p className="font-bold">
               {it.drug_name}
@@ -142,7 +142,7 @@ export default function MedsPage() {
               {it.condition_summary} · {remainingLabel(it.start_date, it.remaining_days)}
             </p>
             {it.drowsiness_label && (
-              <p className="mt-1">
+              <p className="mt-2">
                 <DrowsinessBadge label={it.drowsiness_label} />
               </p>
             )}
@@ -150,7 +150,7 @@ export default function MedsPage() {
             주의: p(처방)·it(약 카드)·x(상세 속 약) 세 층이라 번호를 섞지 않기. 처방 번호와 비교하면 다른 약의 회차가 붙을 수 있음
             ?.와 ?? []: 상세를 아직 불러오는 중이면 아무것도 그리지 않음 */}
             {openId === p.prescription_id && (
-            <ul className="mt-1.5 text-[14px]">
+            <ul className="mt-2 text-[14px]">
               {(details[p.prescription_id]?.items.find((x) => x.prescription_item_id === it.prescription_item_id)?.doses ?? []).map((d) => (
               <li key={d.condition_id}>
                 {d.condition_label} · {d.dose_time ?? "시각 확인 필요"}

@@ -129,16 +129,16 @@ export default function ChatPage() {
     void ask({ content, is_recommended_question: false });
   };
 
-  if (error) return <p className="px-5 pt-6 text-[#c0502a]">{error}</p>;
-  if (sessionId === null) return <p className="px-5 pt-6 text-ink-sub">상담을 준비하고 있어요...</p>;
+  if (error) return <p className="px-4 pt-6 text-[#c0502a]">{error}</p>;
+  if (sessionId === null) return <p className="px-4 pt-6 text-ink-sub">상담을 준비하고 있어요...</p>;
 
   return (
     <>
-      <div className="px-5 pt-2 pb-36">
-        <p className="mb-4 rounded-xl bg-whitegold-light px-4 py-3 text-[15px] text-ink-sub">{DISCLAIMER}</p>
+      <div className="px-4 pt-2 pb-36">
+        <p className="mb-6 rounded-xl bg-whitegold-light px-4 py-4 text-[15px] text-ink-sub">{DISCLAIMER}</p>
         {messages.length === 0 && (
           <>
-            <p className="mb-3 text-ink-sub">복용 중인 약에 대해 궁금한 걸 물어보세요.</p>
+            <p className="mb-2 text-ink-sub">복용 중인 약에 대해 궁금한 걸 물어보세요.</p>
             {suggestions.map((s) => (
               <button
                 key={s.text}
@@ -155,7 +155,7 @@ export default function ChatPage() {
           m.role === "user" ? (
             <p
               key={m.id}
-              className="mb-3 ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-sm bg-leaf px-4 py-2 whitespace-pre-wrap text-white"
+              className="mb-2 ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-sm bg-leaf px-4 py-2 whitespace-pre-wrap text-white"
             >
               {m.text}
             </p>
@@ -168,7 +168,7 @@ export default function ChatPage() {
 
       <form
         onSubmit={onSubmit}
-        className="app-bar border-t border-line bg-cream px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]"
+        className="app-bar border-t border-line bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
       >
         <div className="flex gap-2">
           <textarea
@@ -178,7 +178,7 @@ export default function ChatPage() {
             rows={2}
             placeholder="궁금한 걸 물어보세요"
             aria-label="질문 입력"
-            className="flex-1 resize-none rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-[16px]"
+            className="flex-1 resize-none rounded-xl border-[1.5px] border-line bg-white px-4 py-2 text-[16px]"
           />
           <button
             type="submit"
@@ -188,7 +188,7 @@ export default function ChatPage() {
             전송
           </button>
         </div>
-        <p className="mt-1 text-right text-[14px] text-ink-sub">
+        <p className="mt-2 text-right text-[14px] text-ink-sub">
           {streaming ? "답변이 끝나면 보낼 수 있어요" : `${input.length}/${MAX_LENGTH}`}
         </p>
       </form>

@@ -423,7 +423,7 @@ export default function HomePage() {
       {!noSlots && (
       <>
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-4 mt-6 mb-2 text-lg font-bold lg:mt-1">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
+      <h3 className="mx-4 mt-6 mb-2 text-lg font-bold lg:mt-2">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
