@@ -33,7 +33,7 @@ const TAB_BASE = "tap shrink-0 rounded-xl border-[1.5px] px-4 text-[16px]";
 function TabItem({ tab }: { tab: MyTab }) {
   if (!("to" in tab)) {
     return (
-      <span className={`${TAB_BASE} flex items-center gap-1 border-line text-ink-sub opacity-60`}>
+      <span className={`${TAB_BASE} flex items-center gap-2 border-line text-ink-sub opacity-60`}>
         {tab.label}
         <span className="text-[13px]">({tab.phase})</span>
       </span>
@@ -60,14 +60,14 @@ export default function MyPage() {
   if (!me) return null;
 
   return (
-    <div className="px-5 pt-2">
-      <nav className="mb-5 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
+    <div className="px-4 pt-2">
+      <nav className="mb-6 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
         {MY_TABS.map((t) => (
           <TabItem key={t.label} tab={t} />
         ))}
       </nav>
 
-      <section className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm">
+      <section className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm">
         <div
           className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-leaf-soft text-2xl font-bold text-leaf"
           aria-hidden
@@ -76,13 +76,13 @@ export default function MyPage() {
         </div>
         <div>
           <p className="text-xl font-bold">{me.nickname}</p>
-          <p className="mt-1 text-[16px] text-ink-sub">카카오 계정으로 로그인 중</p>
+          <p className="mt-2 text-[16px] text-ink-sub">카카오 계정으로 로그인 중</p>
         </div>
       </section>
 
       {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
-      <section className="mt-4 rounded-2xl bg-white p-5 shadow-sm" aria-label="회원 정보">
-        <dl className="grid grid-cols-[88px_1fr] gap-y-3 text-lg">
+      <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm" aria-label="회원 정보">
+        <dl className="grid grid-cols-[88px_1fr] gap-y-2 text-lg">
           {INFO_ROWS.map(({ label, value }) => {
             const v = value(me);
             if (v === null) return null;
