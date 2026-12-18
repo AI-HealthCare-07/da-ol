@@ -211,6 +211,24 @@ class HomeTest(TestCase):
 
         assert result.is_today is True
 
+    async def test_weekday_after_late_weekend_starts_between_bedtime_and_wake(self):
+        """일 03:00에 자고 월 06:00에 일어나면 일→월 경계는 04:30. 월 06:40 홈은 월요일 아침 칸(#304 설아 리뷰)"""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(6, 0), breakfast_time=time(6, 30),
+            lunch_time=time(12, 0), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKEND, wake_time=time(11, 0), breakfast_time=time(11, 30),
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(3, 0),
+        )  # fmt: skip
+        await self.create([drug_line("다올정 10mg")])  # 11/14 ~ 11/23
+
+        monday = date(2026, 11, 23)
+        result = await self.home(None, now=datetime(2026, 11, 23, 6, 40, tzinfo=KST))
+
+        assert result.date == monday  # 주말 경계(월 07:00)로 보면 아직 일요일
+        assert result.slots[0].slot_label == "아침 식후"
+
     # ---- 지난 날짜 ----
     async def test_past_day(self):
         await self.create([drug_line("다올정 10mg")])
