@@ -14,11 +14,11 @@ import type {
 // 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서만 옮겼습니다.
 // 검증에 걸린 항목(d1-c1, d1-c2, d2-c2, d2-c3)은 공공데이터 원문으로 바뀌므로 가상 문장으로 대신합니다.
 // 백엔드 apply_fallbacks()(#189)는 한 약의 같은 칸에서 처음 걸린 항목만 원문 전체(여러 줄, 최대 3000자)로 바꾸고
-// 나머지 걸린 항목은 뺍니다(같은 원문 반복 방지, #189 리뷰). 그래서 d1-c2, d2-c3은 목록에 없습니다.
+// 나머지 걸린 항목은 뺍니다(같은 원문 반복 방지, #189 리뷰). 그래서 d1-c2, d2-c3은 목록에 없고, 남은 d1-c1·d2-c2는 원문 + '원문 그대로'로 보입니다.
 // 아래 항목은 화면 확인용으로 검증에 걸린 것으로 둔 가상 사례입니다(fixture에는 없음).
 // - d1-h2: 병원에 가야 할 증상은 원문이 없어 고정 문구로 바뀜 → 본문 없이 '확인이 필요해요'만 보임
-// - d2-s1: 부작용은 원문으로, 대처는 고정 문구로 바뀜
-// - l5: 금기 카드는 빠지지 않고 고정 문장 + check: fallback으로 옴
+// - d2-s1: 부작용은 원문으로, 대처는 고정 문구로 바뀜 → '원문 그대로'
+// - l5: 금기 카드는 빠지지 않고 고정 문장(lifestyle_guide.py FALLBACK_CONTRA_TEXT) + my_situation null + check: fallback으로 옴 → '확인이 필요해요'
 // 복약 가이드에서 걸리지 않은 항목은 출처가 모두 그 약의 공공데이터라 check: verified('출처 확인됨', VERI-006 2차, 명세 7-1)로 옵니다.
 // 생활습관 카드는 2차에 verified를 쓰지 않아 null입니다.
 
@@ -218,8 +218,8 @@ const GUIDE_COMPLETED: GuideResponse = {
           prescription_item_id: 502,
           drug_id: 1202,
           drug_name: "가상정2",
-          text: "이 약은 65세 이상 관련 주의가 필요해요. 의사·약사에게 꼭 알려 주세요.",
-          my_situation: "만 65세 이상이라고 입력하셔서 알려 드려요.",
+          text: "이 약은 65세 이상 관련 주의가 필요해요. 의사·약사에게 꼭 알려 주세요",
+          my_situation: null,
           source_text: ["1) 가상 '투여하지 말 것' 원문 줄이에요. 실제로는 공공데이터 원문이 들어가요."],
           is_contraindication: true,
           sources: [eDrugSource(2)],
