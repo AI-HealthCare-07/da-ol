@@ -22,6 +22,7 @@ from app.models.enums import (
     ChatMessageStatus,
     ChatMessageType,
     ChatRole,
+    ChatVerifyStatus,
     DoseConditionType,
     DrugDataSource,
     MealType,
@@ -139,6 +140,8 @@ class TestChatApis(TestCase):
         assert (answer.status, answer.message_type) == (ChatMessageStatus.COMPLETED, ChatMessageType.NORMAL)
         assert answer.content == "가상정은 아침 식후에 드세요."
         assert answer.check_result is not None and answer.prompt_version_id is not None  # type: ignore[attr-defined]
+        assert (answer.verify_status, answer.correction_note) == (ChatVerifyStatus.PASSED, None)
+        assert question.verify_status == ChatVerifyStatus.NOT_NEEDED
         assert question.counts_toward_quota is True
 
         content = fake.calls[0]["messages"][-1]["content"]
@@ -174,6 +177,7 @@ class TestChatApis(TestCase):
         assert [e for e, _ in parse_sse(response.text)] == ["meta", "emergency", "delta", "sources", "done"]
         answer, question = await self.rows()
         assert answer.message_type == ChatMessageType.EMERGENCY_PHYSICAL
+        assert answer.verify_status == ChatVerifyStatus.PASSED  # 119 안내 후 LLM 답변도 검사 (명세 7-6 비고)
         assert question.counts_toward_quota is False
 
     async def test_out_of_scope_skips_llm(self):
@@ -196,6 +200,65 @@ class TestChatApis(TestCase):
         answer, question = await self.rows()
         assert answer.status == ChatMessageStatus.FAILED
         assert question.counts_toward_quota is False
+
+    async def test_failed_check_sends_correction(self):
+        await self.add_drug()
+        self.use_llm(stream_response(["혈압이 괜찮아지면 ", "약을 끊으세요."]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "delta", "correction", "sources", "done"]
+        assert events[3][1] == {"types": ["forbidden"], "text": chat_service.CORRECTION_TEXT}
+        answer, _ = await self.rows()
+        assert answer.verify_status == ChatVerifyStatus.CORRECTED
+        assert answer.correction_note == chat_service.CORRECTION_TEXT
+
+    async def test_brand_name_in_answer_sends_correction(self):
+        await self.add_drug()
+        self.use_llm(stream_response(["머리가 아프면 타이레놀을 같이 드셔도 돼요."]))
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert events[2] == ("correction", {"types": ["unknown_drug"], "text": chat_service.CORRECTION_TEXT})
+
+    async def test_drug_names_failure_keeps_answer(self):
+        await self.add_drug()
+        self.use_llm(stream_response(["가상정은 아침 식후에 드세요."]))
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(side_effect=RuntimeError("db"))):
+            events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        answer, _ = await self.rows()
+        assert (answer.status, answer.verify_status) == (ChatMessageStatus.COMPLETED, ChatVerifyStatus.PASSED)
+
+    async def test_check_error_is_not_needed(self):
+        await self.add_drug()
+        self.use_llm(stream_response(["가상정은 아침 식후에 드세요."]))
+        with patch.object(chat_service, "check_full", return_value=None):
+            events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        answer, _ = await self.rows()
+        assert (answer.status, answer.check_result) == (ChatMessageStatus.COMPLETED, None)
+        assert answer.verify_status == ChatVerifyStatus.NOT_NEEDED
+
+    async def test_drug_in_earlier_question_passes(self):
+        await self.add_drug()
+        self.use_llm(
+            stream_response(["약사에게 물어보세요."]), stream_response(["타이레놀을 드시기 전에 약사에게 물어보세요."])
+        )
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            await self.ask("가상정이랑 타이레놀 같이 먹어도 돼요?")
+            events = parse_sse((await self.ask("그럼 얼마나 띄워서 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        answer, _ = await self.rows()
+        assert answer.verify_status == ChatVerifyStatus.PASSED
+
+    async def test_drug_in_earlier_answer_still_corrected(self):
+        await self.add_drug()
+        self.use_llm(
+            stream_response(["타이레놀과 같이 드셔도 돼요."]),
+            stream_response(["타이레놀을 드시기 전에 약사에게 물어보세요."]),
+        )
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            await self.ask("가상정은 언제 먹어요?")
+            events = parse_sse((await self.ask("그럼 얼마나 띄워서 먹어요?")).text)
+        assert ("correction", {"types": ["unknown_drug"], "text": chat_service.CORRECTION_TEXT}) in events
 
     async def test_search_failure_answers_with_drugs_only(self):
         drug = await self.add_drug()
