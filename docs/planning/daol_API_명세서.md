@@ -2497,7 +2497,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | `verify_passed` | `result["passed"]`. 검증까지 못 갔으면 `NULL` |
   | `failure_reasons` | `result["fail_reasons"]`에서 `{type, prescription_item_id, item_id, detail}`만. `unknown_drug`의 `detail`(LLM이 쓴 약 이름)은 `null`로 바꿉니다. 문장 원문과 약 이름은 저장하지 않습니다 |
   | `error_message` | 예외 종류 이름만(예: `LlmCallFailed`, `TimeoutError`, `VerifyError`). 메시지 본문은 넣지 않습니다 |
-  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음). 12/18 모델 칸 수정 전 `guide_medication_v2` 시도는 Haiku 호출(호출별 모델은 `llm_call_logs.model`) |
+  | `prompt_version_id` | 입력값. 사용 모델은 `prompt_versions.model`로 봅니다(칸을 따로 두지 않음). #313 재배포로 모델 칸을 고치기 전 `guide_medication_v2` 시도는 Haiku 호출(호출별 모델은 `llm_call_logs.model`) |
   | `verify_ms` | `result["duration_ms"]` |
 
 - 경로별로 남는 줄:
@@ -3717,4 +3717,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 유정 | 6-4 `check_full()`: 최근 대화의 회원 질문에 나온 약·질환 허용, 끊거나 바꾸지 말라는 안전 안내 ⓐ 제외(잊은 약 건너뛰기는 검사), #303 리뷰 |
 | 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
 | 2026-12-17 | 설아 | 5장 `GET /home` 비고: 빈 상태는 오늘을 볼 때만, 지난 날짜는 처방이 끝났어도 그날 약통을 보여 줌. 빈 상태에서도 이번 주 기록이 있으면 요일 줄을 보여 줌(처방이 끝난 뒤 지난 기록을 고치는 길, 응답 모양은 그대로, #309 리뷰) |
-| 2026-12-18 | 유정 | 7-7 `guide_attempts.prompt_version_id`: 복약 가이드 v2 모델을 Sonnet으로 바꾸며 등록 스크립트가 `prompt_versions.model`만 고치므로, 12/18 전 v2 시도는 Haiku 호출이고 호출별 모델은 `llm_call_logs.model`로 확인 |
+| 2026-12-18 | 유정 | 7-7 `guide_attempts.prompt_version_id`: 복약 가이드 v2 모델을 Sonnet으로 바꾸며 등록 스크립트가 `prompt_versions.model`만 고치므로, #313 재배포 전 v2 시도는 Haiku 호출이고 호출별 모델은 `llm_call_logs.model`로 확인 |

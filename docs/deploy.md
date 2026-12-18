@@ -107,6 +107,12 @@ sed -i 's/^APP_VERSION=.*/APP_VERSION=v1.0.1/' .env && docker compose pull fasta
 - 배포 스크립트가 끝에 안 쓰는 이미지를 지워서(`docker image prune -af`) 서버에는 예전 이미지가 없습니다. 그래서 `pull`로 Docker Hub에서 다시 받습니다. Docker Hub의 예전 태그는 지우지 않습니다.
 - 맥의 `envs/.prod.env`도 같은 값으로 되돌립니다. 안 그러면 다음 배포 때 스크립트가 서버 `.env`를 덮어씁니다.
 - **마이그레이션은 되돌아가지 않습니다.** 되돌릴 버전 뒤에 DB 칸·테이블을 바꾼 배포가 있었다면, 예전 코드가 새 DB와 맞지 않을 수 있으니 팀과 먼저 확인합니다.
+- **#313 이전 버전으로 되돌린 경우** 복약 가이드 모델 칸도 되돌립니다. 되돌리지 않으면 다음 `deployment.sh`가 프롬프트 등록(`register_prompts.py`)에서 멈춥니다. #313 이후 버전을 다시 배포하면 등록 스크립트가 Sonnet으로 맞춥니다.
+  ```bash
+  docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+  update prompt_versions set model = 'claude-haiku-5-5' where kind = 'guide_medication' and version = 'v2';
+  SQL
+  ```
 
 ## 5. 배포 뒤 확인
 
