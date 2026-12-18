@@ -1,10 +1,12 @@
 """복약 가이드 만들기 (app/services/medication_guide.py). DB·LLM 없이 가상 주의사항과 가짜 응답으로 확인합니다."""
 
+import asyncio
 import json
 from datetime import date
 
 import pytest
 
+from app.core.llm.client import LlmCallFailed
 from app.models.enums import DrugDataSource
 from app.services import medication_guide
 from app.services.medication_guide import (
@@ -17,6 +19,7 @@ from app.services.medication_guide import (
     build_drug_sources,
     build_user_content,
     has_llm_target,
+    split_for_calls,
     split_side_effects,
 )
 
@@ -325,3 +328,83 @@ async def test_writer_sends_given_effort_and_max_tokens():
     await MedicationWriter(client, effort="max", max_tokens=16000).write([drug(1)], user_id=None)
     assert client.calls[0]["effort"] == "max"
     assert client.calls[0]["max_tokens"] == 16000
+
+
+class AnsweringClient:
+    """보낸 약마다 주의할 점 하나를 답하는 가짜 클라이언트. broken에 든 약이 있는 호출은 약을 빼고 답합니다."""
+
+    def __init__(self, *, broken=()):
+        self.sent = []
+        self.running = self.most_running = 0
+        self.broken = set(broken)
+
+    async def complete(self, *, user_content, **kwargs):
+        numbers = [d["drug_no"] for d in json.loads(user_content.split("\n", 1)[1])]
+        self.sent.append(numbers)
+        self.running += 1
+        self.most_running = max(self.most_running, self.running)
+        await asyncio.sleep(0.01)
+        self.running -= 1
+        rows = [
+            {"drug_no": no, "cautions": [f"{no} 주의"], "side_effects": [], "see_doctor_if": []}
+            for no in numbers
+            if no not in self.broken
+        ]
+        return json.dumps({"drugs": rows}, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
+    ("count", "sizes"), [(1, [1]), (5, [5]), (6, [3, 3]), (8, [4, 4]), (10, [5, 5]), (11, [3, 4, 4]), (20, [5] * 4)]
+)
+def test_split_for_calls_sizes(count, sizes):
+    # 호출 제한(25초·4,096토큰)에 걸리지 않게 한 번에 최대 5개, 묶음 크기는 비슷하게
+    groups = split_for_calls([drug(n) for n in range(1, count + 1)])
+    assert [sum(d.has_public_data for d in group) for group in groups] == sizes
+
+
+async def test_writer_splits_many_drugs_and_keeps_order():
+    # 공공데이터 없는 약(d2)은 개수에서 빼고, 나눠 불러도 약 번호와 순서가 그대로
+    drugs = [drug(1), drug(2, public=False), *[drug(n) for n in range(3, 10)]]
+    client = AnsweringClient()
+
+    content = build_content(drugs, await MedicationWriter(client).write(drugs, user_id=None))
+
+    assert sorted(client.sent) == [["d1", "d3", "d4", "d5"], ["d6", "d7", "d8", "d9"]]
+    assert client.most_running == 2  # 차례로가 아니라 동시에 호출
+    assert [d["prescription_item_id"] for d in content["drugs"]] == list(range(501, 510))
+    assert [[c["text"] for c in d["cautions"]] for d in content["drugs"]] == [
+        [] if n == 2 else [f"d{n} 주의"] for n in range(1, 10)
+    ]
+
+
+async def test_writer_calls_once_up_to_limit():
+    drugs = [drug(n) for n in range(1, 6)]
+    client = AnsweringClient()
+    await MedicationWriter(client).write(drugs, user_id=None)
+    assert client.sent == [["d1", "d2", "d3", "d4", "d5"]]
+
+
+async def test_writer_rejects_when_one_group_misses_drug():
+    # 한 묶음이라도 약이 빠지면 형식 오류 (그 가이드는 failed, 7-7)
+    with pytest.raises(MedicationFormatError):
+        await MedicationWriter(AnsweringClient(broken=["d8"])).write([drug(n) for n in range(1, 9)], user_id=None)
+
+
+async def test_writer_stops_other_call_when_one_fails():
+    # 한 묶음이 실패하면 그 예외를 그대로 올리고, 끝나지 않은 다른 호출은 멈춤
+    stopped = []
+
+    class FailingClient:
+        async def complete(self, *, user_content, **kwargs):
+            if '"d1"' in user_content:
+                raise LlmCallFailed("api")
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                stopped.append(True)
+                raise
+
+    with pytest.raises(LlmCallFailed):
+        await MedicationWriter(FailingClient()).write([drug(n) for n in range(1, 9)], user_id=None)
+    await asyncio.sleep(0)
+    assert stopped == [True]

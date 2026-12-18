@@ -130,12 +130,13 @@ async def run_once(
         row["status"] = f"실패({e.kind})"
     except MedicationFormatError:
         row["status"] = "실패(형식)"
-    log = await LlmCallLog.filter(model=model, id__gt=before_id).order_by("-id").first()
-    if log is None:
+    logs = await LlmCallLog.filter(model=model, id__gt=before_id)  # 약이 6개 이상이면 나눠 불러서 여러 줄
+    if not logs:
         raise SystemExit(f"{model} case {case_no}: 호출 기록이 저장되지 않았어요")
-    row["input_tokens"], row["output_tokens"] = log.input_tokens, log.output_tokens
-    row["latency_ms"] = log.latency_ms
-    row["cost"] = call_cost(model, log.input_tokens, log.output_tokens)
+    row["input_tokens"] = sum(log.input_tokens for log in logs)
+    row["output_tokens"] = sum(log.output_tokens for log in logs)
+    row["latency_ms"] = max(log.latency_ms for log in logs)  # 동시에 부르므로 가장 오래 걸린 호출
+    row["cost"] = call_cost(model, row["input_tokens"], row["output_tokens"])
     return row
 
 
