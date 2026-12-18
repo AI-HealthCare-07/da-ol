@@ -1,9 +1,11 @@
 """PATCH /dose-schedules/{schedule_id} 요청·응답 (명세 4-10, REQ-MED-010). 담당: 민정"""
 
-from datetime import date, time
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+
+from app.dtos.daily_routine import OptionalHhMm
 
 AdjustWarning = Literal["after_meal_moved_before", "before_meal_moved_after", "order_changed"]
 
@@ -13,7 +15,7 @@ class DoseScheduleAdjustRequest(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    adjusted_time: time | None
+    adjusted_time: OptionalHhMm  # 생활 일과와 같은 "HH:MM"만(초·시간대·한 자리 시는 422, #310 재경 리뷰 3)
 
 
 class DoseScheduleAdjusted(BaseModel):

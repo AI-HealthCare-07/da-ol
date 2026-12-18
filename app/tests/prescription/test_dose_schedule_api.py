@@ -357,6 +357,17 @@ class TestPatchDoseScheduleApi(DoseScheduleTestBase):
         assert bad.status_code == 422 and "adjusted_time" in bad.json()["fields"]
         assert missing.status_code == 422 and "adjusted_time" in missing.json()["fields"]
 
+    async def test_422_time_must_be_hh_mm(self):
+        """생활 일과와 같은 "HH:MM"만 받음. 초·시간대·한 자리 시는 422이고 아무것도 안 바뀜(#310 재경 리뷰 3)."""
+        item_id = await self.create_today()
+        breakfast = await self.row(item_id, 1)
+
+        for value in ("08:45:30", "08:45:00Z", "08:45+09:00", "8:45"):
+            response = await self.patch(breakfast.id, {"adjusted_time": value})
+            assert response.status_code == 422, value
+            assert response.json()["fields"] == {"adjusted_time": "시각은 07:00처럼 입력해 주세요"}, value
+        assert (await DoseSchedule.get(id=breakfast.id)).adjusted_time is None
+
     async def test_422_same_time_fields(self):
         item_id = await self.create_today()
         breakfast = await self.row(item_id, 1)
