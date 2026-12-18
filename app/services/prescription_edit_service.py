@@ -17,6 +17,7 @@ from app.models.prescriptions import DoseCondition, Prescription, PrescriptionIt
 from app.models.users import User
 from app.services.daily_routine import Routines, dose_datetime, routine_day
 from app.services.daily_routine_service import load_routines
+from app.services.intake_service import judge_flower
 from app.services.prescription_query import (
     MAX_TOTAL_DAYS,
     PrescriptionItemNotFoundError,
@@ -197,3 +198,4 @@ async def _change_total_days(
     else:
         use_times, skipped = schedule_use_times(timed, routines)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
+    await judge_flower(conn, user_id, today)  # 오늘 기록이 생기거나 지워졌을 수 있음. 지난 날 꽃은 그대로(4-11)

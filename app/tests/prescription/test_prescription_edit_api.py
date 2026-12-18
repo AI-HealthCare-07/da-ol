@@ -311,6 +311,18 @@ class TestExtendTotalDays(TotalDaysTestBase):
         assert (await PrescriptionItem.get(id=item.id)).total_days == 7
         assert await self.logs(item.id) == []
 
+    async def test_rejudges_todays_flower(self):
+        """오늘 약을 다 먹어 꽃이 핀 뒤 끝난 약을 늘려 오늘 기록이 생기면 꽃이 짐(4-11, 오늘 = routine_day)."""
+        taking = await self.item(await self.create())  # 11/20~11/24
+        await IntakeLog.filter(prescription_item_id=taking.id, log_date=START).update(status=IntakeStatus.TAKEN)
+        await DailyFlower.create(user=self.user, log_date=START)
+        ended_rx = await self.create([line(THREE_MEALS, start=date(2026, 11, 10), total_days=5)])  # 11/14에 끝남
+        ended = await self.item(ended_rx)
+
+        await self.extend(ended_rx, ended.id, 15)  # 11/24까지 → 오늘 08:30부터 기록이 생김
+
+        assert not await DailyFlower.filter(user=self.user, log_date=START).exists()
+
     async def test_ended_drug_uses_current_routine(self):
         # 약이 끝난 뒤 일과를 바꾸면 그 약의 시간표는 다시 계산되지 않음(PUT은 복용 중인 약만) → 늘릴 때 다시 계산
         rx_id = await self.create([line(THREE_MEALS, start=date(2026, 11, 10), total_days=5)])
