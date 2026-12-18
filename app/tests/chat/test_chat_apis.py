@@ -372,8 +372,9 @@ class TestChatApis(TestCase):
         assert (await ChatMessage.get(id=stale.id)).status == ChatMessageStatus.FAILED
 
     async def test_empty_question_is_422(self):
-        response = await self.ask("")
-        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        for content in ("", " \n "):  # 공백만 보낸 질문 포함(명세 7-6)
+            response = await self.ask(content)
+            assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
     async def test_disconnect_closes_llm_and_marks_failed(self):
         # 회원 연결 종료: 첫 `delta` 이후 중단 → `Claude` 스트림 종료, 답변 `failed`, 사용량 제외

@@ -2,6 +2,7 @@
 
 - `create_session(user_id)`: `7-5` 신규 대화방 생성.
 - `start_message(...)`: `SSE` 송출 이전 단계. 대화방 조회(`404`)·응답 진행 중 확인(`409`) 후 마스킹된 질문과 `streaming` 답변 레코드를 저장합니다.
+  첫 질문이면 대화방 제목(앞 `20`자, `REQ-CHAT-003`)도 저장합니다.
 - `stream_answer(...)`: `7-6` 처리 순서 ②~⑧. `(이벤트명, data)`를 순차 반환하고, 라우터에서 `SSE` 형식으로 변환합니다.
 - 자해·자살 응급 및 범위 외 질문은 `LLM`을 호출하지 않습니다. 신체 응급은 안내 후 답변을 이어갑니다.
 - 응급·범위 외·실패 질문은 일일 사용량에서 제외합니다(`REQ-CHAT-006`).
@@ -63,6 +64,7 @@ HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, �
 CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
+TITLE_LENGTH = 20  # 대화방 제목 글자 수(첫 질문 앞 20자, CHAT-003)
 # 정정 안내 고정 문구(명세 7-6 correction, VERI-007). 걸린 종류와 관계없이 하나
 CORRECTION_TEXT = "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."
 
@@ -72,6 +74,11 @@ ERROR_EVENT = {"code": "EXTERNAL_API_ERROR", "message": "답변을 불러오지 
 
 # 최근 대화에 넣는 답변 유형(자해·자살 응급, 범위 밖 안내 제외)
 HISTORY_TYPES = (ChatMessageType.NORMAL, ChatMessageType.EMERGENCY_PHYSICAL)
+# 응급 이벤트 종류 → 답변 행 message_type(답변 행 생성 시 저장, 답변 실패에도 안내 카드 유지)
+EMERGENCY_TYPES = {
+    "physical": ChatMessageType.EMERGENCY_PHYSICAL,
+    "self_harm": ChatMessageType.EMERGENCY_SELF_HARM,
+}
 # 허가정보 주의사항 중 별도 칸으로 분리하는 문단 제목(앞 2,000자 자르기로 상호작용 누락 방지)
 INTERACTION_SECTION = re.compile(r"상호작용")
 # 성분명 끝의 염·수화물. 답변은 보통 "암로디핀"처럼 떼고 씀(암로디핀베실산염, 아토르바스타틴칼슘삼수화물)
@@ -101,11 +108,17 @@ class ChatTurn:
     user_message_id: int
     answer_id: int
     masked_content: str
+    emergency: dict[str, str] | None  # 7-6 emergency 이벤트 data(응급 아님: None)
 
 
 async def create_session(user_id: int) -> ChatSession:
     """7-5 새 대화방을 생성합니다."""
     return await ChatSession.create(user_id=user_id)
+
+
+def session_title(masked: str) -> str:
+    """마스킹된 질문의 줄바꿈·연속 공백을 한 칸으로 축소한 앞 `20`자를 대화방 제목으로 반환합니다(명세 `7-5` 비고)."""
+    return " ".join(masked.split())[:TITLE_LENGTH]
 
 
 async def start_message(
@@ -121,9 +134,11 @@ async def start_message(
     - 없는 대화방·다른 회원의 대화방이면 404 `NOT_FOUND`.
     - 60초 안에 생성된 `streaming` 답변이 있으면 409 `ANSWER_IN_PROGRESS`, 60초가 지난 행은 `failed`로 변경.
     - 같은 대화방에 동시에 질문이 들어와도 대화방 행 잠금으로 하나만 통과합니다.
+    - 응급 표현은 여기서 한 번만 판단해 답변 행 `message_type`에 저장하고 `ChatTurn`으로 전달합니다.
     """
     current = now or datetime.now(config.TIMEZONE)
     masked = mask_text(content, user.name)
+    emergency = detect_emergency(masked)
     async with in_transaction() as conn:
         session = (
             await ChatSession.filter(id=session_id, user_id=user.id, deleted_at__isnull=True)
@@ -148,11 +163,14 @@ async def start_message(
             session_id=session.id,
             role=ChatRole.ASSISTANT,
             status=ChatMessageStatus.STREAMING,
+            message_type=EMERGENCY_TYPES[emergency["type"]] if emergency else ChatMessageType.NORMAL,
             content="",
             using_db=conn,
         )
-        await session.save(using_db=conn, update_fields=["updated_at"])
-    return ChatTurn(session.id, question.id, answer.id, masked)
+        if session.title is None:  # 첫 질문만 제목으로 사용(`CHAT-003`)
+            session.title = session_title(masked)
+        await session.save(using_db=conn, update_fields=["updated_at", "title"])
+    return ChatTurn(session.id, question.id, answer.id, masked, emergency)
 
 
 async def stream_answer(
@@ -181,7 +199,7 @@ async def _events(
 
     # ② 응급 표현 (LLM 호출 전)
     message_type = ChatMessageType.NORMAL
-    emergency = detect_emergency(turn.masked_content)
+    emergency = turn.emergency  # start_message()에서 판단한 결과(답변 행 message_type과 동일)
     if emergency is not None:
         yield "emergency", emergency
         if emergency["type"] == "self_harm":
