@@ -109,7 +109,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 ## 6. 확인 명령 (설치·서버 실행은 README.md)
 
 - 처음이면 README 3장대로 의존성과 훅을 설치합니다. 백엔드 테스트에는 `uv sync --group app`이면 충분합니다(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
-- **훅이 검사를 강제합니다(`.pre-commit-config.yaml`).** 커밋하면 Ruff와 (`frontend/`가 바뀌면) `tsc`·ESLint, 푸시하면 백엔드 pytest가 돌고, 통과하지 못하면 막힙니다. 사람이 시키지 않는 한 `--no-verify`로 건너뛰지 않습니다.
+- **훅이 검사를 강제합니다(`.pre-commit-config.yaml`).** 커밋하면 이미 있는 마이그레이션 파일 고치기 막기, Ruff와 (`frontend/`가 바뀌면) `tsc`·ESLint, 푸시하면 백엔드 pytest가 돌고, 통과하지 못하면 막힙니다. 사람이 시키지 않는 한 `--no-verify`로 건너뛰지 않습니다.
 - 푸시와 `run_test.sh`는 DB 컨테이너가 꺼져 있으면 실패합니다. 먼저 `docker compose up -d db`를 실행합니다.
 
 ```bash
