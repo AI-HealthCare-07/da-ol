@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import aclosing
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import anthropic
@@ -15,8 +16,15 @@ from tortoise.contrib.test import TestCase
 from app.core import config
 from app.core.llm import client as client_mod
 from app.core.llm.client import LlmCallFailed, LlmClient, build_llm_client, get_llm_client
-from app.core.llm.prompts import CHAT_V1, PARSE_DOCUMENT_V1, load_prompt_text, register_prompts, reset_prompt_cache
-from app.models.enums import LlmPurpose, PromptKind
+from app.core.llm.prompts import (
+    CHAT_V1,
+    GUIDE_MEDICATION_V2,
+    PARSE_DOCUMENT_V1,
+    load_prompt_text,
+    register_prompts,
+    reset_prompt_cache,
+)
+from app.models.enums import LlmPurpose, PromptKind, SignupType
 from app.models.guides import PromptVersion
 from app.models.llm_logs import LlmCallLog
 from app.models.users import User
@@ -144,6 +152,37 @@ class TestLlmClient(TestCase):
         with patch.object(LlmCallLog, "create", side_effect=RuntimeError("db down")):
             assert await self.call(c) == "{}"
 
+    # ---- 데모 회원 여부 기록 (REQ-USER-014, 명세 7장 llm_call_logs.is_demo) ----
+    async def demo_user(self) -> User:
+        return await User.create(kakao_id="demo:llm", nickname="체험llm", signup_type=SignupType.DEMO)
+
+    async def test_demo_user_call_is_logged_as_demo(self):
+        demo = await self.demo_user()
+        c, _ = self.client([text_response("{}")])
+        await self.call(c, user_id=demo.id)
+        assert (await LlmCallLog.get()).is_demo is True
+
+    async def test_kakao_user_and_no_user_calls_are_not_demo(self):
+        c, _ = self.client([text_response("{}"), text_response("{}")])
+        await self.call(c)
+        await self.call(c, user_id=None)
+        assert [log.is_demo for log in await LlmCallLog.all()] == [False, False]
+
+    async def test_demo_user_deleted_during_call_stays_demo(self):
+        # 24시간 정리가 호출 도중 회원을 지워도 데모 비용으로 남아야 함
+        demo = await self.demo_user()
+        c, fake = self.client([text_response("{}")])
+        answer = fake.messages.create
+
+        async def delete_user_then_answer(**kwargs):
+            await User.filter(id=demo.id).delete()
+            return await answer(**kwargs)
+
+        fake.messages = SimpleNamespace(create=delete_user_then_answer)
+        assert await self.call(c, user_id=demo.id) == "{}"
+        log = await LlmCallLog.get()
+        assert (log.is_demo, log.user_id, log.success) == (True, None, True)
+
     async def test_concurrency_limit(self):
         c, fake = self.client([text_response("{}") for _ in range(3)], delay=0.05, max_concurrency=1)
         await asyncio.gather(*(self.call(c) for _ in range(3)))
@@ -173,6 +212,16 @@ class TestLlmClient(TestCase):
             await self.call(c)
         assert any("model" in line for line in logs.output)
 
+    async def test_model_follows_prompt(self):
+        """모델을 지정하지 않은 클라이언트는 프롬프트별 모델로 호출합니다(복약 가이드 v2만 Sonnet, 12/16 회의 안건 1)."""
+        fake = FakeAnthropic([text_response("{}"), text_response("{}")])
+        c = LlmClient(fake, model=None, max_concurrency=4)
+        await self.call(c)
+        await self.call(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
+        expected = [config.LLM_MODEL, config.LLM_GUIDE_MEDICATION_MODEL]
+        assert [req["model"] for req in fake.calls] == expected
+        assert [log.model for log in await LlmCallLog.all().order_by("id")] == expected
+
     async def collect(self, c: LlmClient, **kw) -> list[str]:
         args = dict(
             purpose=LlmPurpose.CHAT,
@@ -191,6 +240,24 @@ class TestLlmClient(TestCase):
         assert (log.success, log.purpose, log.output_tokens) == (True, LlmPurpose.CHAT, 12)
         assert log.prompt_version_id == (await PromptVersion.get(kind=PromptKind.CHAT, version="v1")).id
         assert fake.streams[0].closed is True
+
+    async def test_stream_model_follows_prompt(self):
+        """스트림도 프롬프트별 모델로 호출하고 기록합니다(#313 리뷰)."""
+        fake = FakeAnthropic([stream_response(["답"]), stream_response(["답"])])
+        c = LlmClient(fake, model=None, max_concurrency=4)
+        await self.collect(c)
+        await self.collect(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
+        expected = [config.LLM_MODEL, config.LLM_GUIDE_MEDICATION_MODEL]
+        assert [req["model"] for req in fake.calls] == expected
+        assert [log.model for log in await LlmCallLog.all().order_by("id")] == expected
+
+    async def test_stream_demo_user_is_logged_as_demo(self):
+        # 데모 챗봇 답변도 데모 전체 하루 상한에 들어가야 함(USER-014, 명세 7장)
+        demo = await self.demo_user()
+        c, _ = self.client([stream_response(["답"]), stream_response(["답"])])
+        await self.collect(c, user_id=demo.id)
+        await self.collect(c)
+        assert [log.is_demo for log in await LlmCallLog.all().order_by("id")] == [True, False]
 
     async def test_stream_request_shape(self):
         messages = [{"role": "user", "content": "이전 질문"}, {"role": "assistant", "content": "이전 답"}]
@@ -280,7 +347,7 @@ def test_build_without_key_raises(monkeypatch):
 def test_build_with_key_uses_settings(monkeypatch):
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test-key-not-real")
     c = build_llm_client()
-    assert c.model == config.LLM_MODEL
+    assert c.model is None  # 프롬프트별 모델(prompt_model)
 
 
 def test_build_with_model_uses_given_model(monkeypatch):

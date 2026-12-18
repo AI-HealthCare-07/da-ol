@@ -41,12 +41,16 @@ SPEC_ROUTES = {
 
 # 2차 API (명세 7-A 등)
 PHASE2_ROUTES = {
+    ("POST", "/auth/demo"),  # 데모 계정으로 둘러보기 (REQ-USER-014)
     ("GET", "/gardens/me"),
     ("POST", "/prescriptions/{prescription_id}/guides/regenerate"),
     ("GET", "/guides/{guide_id}/feedback"),
     ("PUT", "/guides/{guide_id}/feedback"),
     ("GET", "/chat/messages/{message_id}/feedback"),
     ("PUT", "/chat/messages/{message_id}/feedback"),
+    ("GET", "/chat/sessions"),
+    ("GET", "/chat/sessions/{session_id}/messages"),
+    ("DELETE", "/chat/sessions/{session_id}"),
     ("PATCH", "/users/me"),
     ("DELETE", "/users/me"),
     ("GET", "/users/me/profile-image"),
@@ -61,7 +65,7 @@ PHASE3_ROUTES = {
     ("GET", "/stats/me"),
 }
 
-PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh")}
+PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh"), ("POST", "/auth/demo")}
 
 
 def registered_routes() -> set[tuple[str, str]]:

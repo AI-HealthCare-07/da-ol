@@ -4,10 +4,14 @@ import json
 
 import httpx
 import pytest
+from tortoise.contrib.test import TestCase
 
 from app.core import config
 from app.core.llm import embedding
 from app.core.llm.embedding import EMBEDDING_DIM, EmbeddingFailed, embed_texts
+from app.models.enums import LlmPurpose, SignupType
+from app.models.llm_logs import LlmCallLog
+from app.models.users import User
 
 
 @pytest.fixture(autouse=True)
@@ -72,3 +76,35 @@ async def test_embed_texts_fails_on_broken_response(content):
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=content))
     with pytest.raises(EmbeddingFailed, match="응답 형식 오류"):
         await embed_texts(["a"], transport=transport)
+
+
+class EmbeddingDemoLogTest(TestCase):
+    """임베딩 기록에도 데모 회원 여부를 남김(USER-014, 명세 7장 `llm_call_logs.is_demo`)."""
+
+    async def _embed(self, user_id: int | None) -> None:
+        await embed_texts(["질문"], transport=fake_transport([]), log_call=True, user_id=user_id)
+
+    async def test_demo_user_embedding_is_logged_as_demo(self):
+        demo = await User.create(kakao_id="demo:embed", nickname="체험임베딩", signup_type=SignupType.DEMO)
+        await self._embed(demo.id)
+        log = await LlmCallLog.get()
+        assert (log.purpose, log.is_demo) == (LlmPurpose.EMBED, True)
+
+    async def test_kakao_user_and_no_user_embeddings_are_not_demo(self):
+        kakao = await User.create(kakao_id="kakao-embed", nickname="일반임베딩")
+        await self._embed(kakao.id)
+        await self._embed(None)
+        assert [log.is_demo for log in await LlmCallLog.all()] == [False, False]
+
+    async def test_log_is_kept_when_user_is_deleted_during_call(self):
+        # 24시간 정리가 호출 도중 회원을 지워도 데모 비용으로 남아야 함(LlmClient와 같음)
+        demo = await User.create(kakao_id="demo:embed-gone", nickname="체험삭제", signup_type=SignupType.DEMO)
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            await User.filter(id=demo.id).delete()
+            return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.0] * EMBEDDING_DIM}]})
+
+        await embed_texts(["질문"], transport=httpx.MockTransport(handler), log_call=True, user_id=demo.id)
+
+        log = await LlmCallLog.get()
+        assert (log.user_id, log.purpose, log.is_demo) == (None, LlmPurpose.EMBED, True)

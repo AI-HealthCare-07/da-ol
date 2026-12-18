@@ -67,6 +67,7 @@ export default function ChatPage() {
         text: "",
         emergency: null,
         outOfScope: null,
+        correction: null,
         sources: [],
         showProfileLink: false,
         errorMessage: "",
@@ -107,6 +108,9 @@ export default function ChatPage() {
         failText = "앞 질문의 답변이 아직 나오고 있어요. 잠시 후 다시 보내 주세요.";
       } else if (err instanceof ApiError && err.code === "VALIDATION_ERROR") {
         failText = "질문은 500자까지 입력할 수 있어요.";
+      } else if (err instanceof ApiError && (err.code === "RATE_LIMITED" || err.code === "DEMO_CLOSED")) {
+        // 하루 한도(일반 50회·데모 10회)·데모 전체 마감(USER-014): 서버 문구 그대로 (명세 7-6 에러)
+        failText = err.message;
       }
     }
     // done이나 error 없이 끝났으면(연결 끊김, 서버 오류 등) 실패로 봅니다

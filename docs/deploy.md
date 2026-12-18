@@ -75,6 +75,12 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    ```
 4. 맥에서 https로 다시 배포: `./scripts/deployment.sh` → https 질문에 **2**, 도메인 **daol.site** (스크립트가 `prod_https.conf`를 올리고 nginx를 reload함)
 5. 확인: `https://daol.site/api/docs`가 열리고, 서버에서 `docker compose ps`를 했을 때 `auto-certbot`이 Up인지 봅니다(48시간마다 갱신 검사).
+6. 둘러보기 원본 회원 만들기 (한 번만, REQ-USER-014). 공공데이터(`drugs`)가 들어 있고 worker·redis가 Up이어야 합니다.
+   ```bash
+   docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
+   ```
+   마지막 로그에 `demo template ready`가 나오면 성공입니다. 약을 못 찾았거나 가이드가 실패하면 README의 "데모 원본 회원 만들기"를 봅니다. 이 단계를 안 하면 로그인 화면의 [로그인 없이 둘러보기]가 "지금은 둘러보기를 쓸 수 없어요"(503)가 됩니다.
+   둘러보기를 열려면 서버 `.env`에 `DEMO_ENABLED=true`를 넣고 fastapi를 다시 띄웁니다. 끄려면 `false`로 바꾸면 `POST /auth/demo`가 404가 됩니다.
 
 > `scripts/certbot.sh`는 템플릿에서 온 스크립트입니다. 두 파일을 받는 주소가 바뀌어서 지금은 그대로 쓰면 실패하니, 위 순서를 따르세요.
 
@@ -89,6 +95,10 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    - FastAPI 버전을 물으면 **2번에서 넣은 `APP_VERSION`과 같은 값**을 입력합니다.
    - https 질문에 **2**, 도메인 **daol.site**
 4. 5장으로 확인합니다.
+5. 가이드 프롬프트나 모델을 바꾼 배포라면, 둘러보기 원본 회원도 다시 만듭니다. 그래야 둘러보기에 새 가이드가 보입니다(다른 회원·이미 만든 데모 회원은 그대로).
+   ```bash
+   docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template --reset
+   ```
 
 > ⚠️ **버전을 꼭 같이 바꾸세요.** 스크립트에 입력한 FastAPI 버전은 이미지 태그로만 쓰이고, 서버는 `.prod.env`의 `APP_VERSION` 태그로 이미지를 받습니다. `.prod.env`를 안 바꾸면 새 이미지를 올려도 서버는 예전 버전으로 뜹니다. 프론트는 스크립트가 `WEB_VERSION`을 그대로 써서 묻지 않습니다.
 
@@ -107,6 +117,12 @@ sed -i 's/^APP_VERSION=.*/APP_VERSION=v1.0.1/' .env && docker compose pull fasta
 - 배포 스크립트가 끝에 안 쓰는 이미지를 지워서(`docker image prune -af`) 서버에는 예전 이미지가 없습니다. 그래서 `pull`로 Docker Hub에서 다시 받습니다. Docker Hub의 예전 태그는 지우지 않습니다.
 - 맥의 `envs/.prod.env`도 같은 값으로 되돌립니다. 안 그러면 다음 배포 때 스크립트가 서버 `.env`를 덮어씁니다.
 - **마이그레이션은 되돌아가지 않습니다.** 되돌릴 버전 뒤에 DB 칸·테이블을 바꾼 배포가 있었다면, 예전 코드가 새 DB와 맞지 않을 수 있으니 팀과 먼저 확인합니다.
+- **#313 이전 버전으로 되돌린 경우** 복약 가이드 모델 칸도 되돌립니다. 되돌리지 않으면 다음 `deployment.sh`가 프롬프트 등록(`register_prompts.py`)에서 멈춥니다. #313 이후 버전을 다시 배포하면 등록 스크립트가 Sonnet으로 맞춥니다.
+  ```bash
+  docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+  update prompt_versions set model = 'claude-haiku-5-5' where kind = 'guide_medication' and version = 'v2';
+  SQL
+  ```
 
 ## 5. 배포 뒤 확인
 
@@ -128,14 +144,17 @@ docker compose exec -T fastapi uv run --no-sync aerich heads
 # 4) 프롬프트가 등록됐는지 (비어 있으면 처방 인식·가이드가 실패함)
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select kind, version, model, created_at from prompt_versions order by id;"'
 
-# 5) 최근 에러 로그 (아무것도 안 나오면 정상)
+# 6) 둘러보기 원본 회원과 가이드 (4줄이 모두 completed·completed_with_replacements면 정상, 행이 없으면 2장 6단계)
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select g.guide_type, g.status from guides g join users u on u.id = g.user_id where u.kakao_id = '\''demo_template'\'' order by g.id;"'
+
+# 7) 최근 에러 로그 (아무것도 안 나오면 정상)
 docker compose logs --since 72h fastapi worker cleanup 2>&1 | grep -iE "error|traceback|exception" | tail -30
 docker compose logs --tail 30 worker redis nginx certbot
 ```
 
 - `started`는 UTC라 한국 시간은 9시간을 더합니다.
 - 2)에서 `worker`의 `restart`만 높으면 redis부터 봅니다. worker는 Redis에 못 붙으면 계속 재시작합니다(`docker compose logs --tail 30 redis worker`).
-- 화면 확인: `https://daol.site`에서 카카오 로그인 → 홈이 뜨는지, `https://daol.site/api/docs`가 열리는지 봅니다.
+- 화면 확인: `https://daol.site`에서 카카오 로그인 → 홈이 뜨는지, `https://daol.site/api/docs`가 열리는지 봅니다. 로그아웃한 뒤 [로그인 없이 둘러보기] → 홈에 처방 2건(화원대학내과·구지속편한내과)이 보이는지도 봅니다.
 
 ## 6. 하지 말 것
 

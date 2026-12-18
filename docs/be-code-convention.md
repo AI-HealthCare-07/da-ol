@@ -73,7 +73,7 @@
 
 1. Claude 호출은 `app/core/llm/`의 공용 모듈(`LlmClient`)을 거칩니다. 직접 SDK를 부르지 않습니다.
 2. 프롬프트는 `app/core/llm/prompts/{kind}_{version}.md` 파일로 두고, 본문을 바꿀 때는 새 버전 파일을 만듭니다.
-3. 개발 모델은 `claude-haiku-5-5`이고, `temperature`는 보내지 않습니다(ARCHITECTURE D7).
+3. 호출 모델은 `prompt_model()`이 프롬프트별로 정합니다. 복약 가이드는 `claude-sonnet-5-5`, 그 외는 `claude-haiku-5-5`이고, `temperature`는 보내지 않습니다(ARCHITECTURE D7).
 4. 테스트에서 CLOVA·Claude·OpenAI·카카오를 **실제로 부르지 않습니다.** `fakes.py`나 저장해 둔 응답(fixture)을 씁니다.
 
 ## 7. 코드 스타일
