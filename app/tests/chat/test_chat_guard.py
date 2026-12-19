@@ -116,6 +116,9 @@ def test_out_of_scope_returns_copy():
         "맥주 한 잔 괜찮아요?",  # 술 이름
         "소주랑 같이 돼요?",
         "막걸리는 괜찮나요?",
+        "자몽 괜찮아요?",  # 약과 같이 묻는 음식
+        "커피랑 같이 돼요?",
+        "우유는 괜찮나요?",
     ],
 )
 def test_in_scope(question):
