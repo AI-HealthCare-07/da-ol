@@ -259,3 +259,15 @@ class QuestionReason(StrEnum):
 class QuestionTarget(StrEnum):
     HOSPITAL = "hospital"  # 병원에 물어볼 것
     PHARMACY = "pharmacy"  # 약국에 물어볼 것
+
+
+# ---- [2차] 알림 (NOTI-002·005·006, 명세 7-G) ----
+class NotificationType(StrEnum):
+    DOSE = "dose"  # 본인 복약 알림. 웹 푸시(NOTI-002)·카카오톡 기록(NOTI-005)
+    PARTNER_MISSED = "partner_missed"  # 30분 뒤에도 미체크 → 파트너 (NOTI-006)
+    PARTNER_CHECKED = "partner_checked"  # 파트너 알림 뒤 회원이 체크 → 파트너 (NOTI-006)
+
+
+class NotificationChannel(StrEnum):
+    KAKAO = "kakao"  # 본인 기록 '나에게 보내기'(NOTI-005), 파트너 알림 회원 토큰 '친구에게 보내기'(NOTI-006)
+    WEB_PUSH = "web_push"  # 웹 푸시 (NOTI-002)

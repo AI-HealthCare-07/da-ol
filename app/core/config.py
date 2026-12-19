@@ -68,6 +68,10 @@ class Config(BaseSettings):
     OPENAI_API_KEY: str = ""
     EMBEDDING_MODEL: str = "text-embedding-3-small"
 
+    # 웹 푸시 (명세 7-G, REQ-NOTI-002). 서버만 쓰는 비밀키와 연락처. 공개키는 프론트 VITE_VAPID_PUBLIC_KEY (만드는 법은 README)
+    VAPID_PRIVATE_KEY: str = ""  # 비어 있으면 워커가 복약 푸시 보내기를 건너뜀
+    VAPID_SUBJECT: str = ""  # 푸시 서버가 문제를 알릴 연락처. "mailto:..." 모양
+
     # 카카오 로그인 (명세 4-1). 값은 카카오 개발자 콘솔 [플랫폼 키] > REST API 키
     KAKAO_REST_API_KEY: str = ""
     KAKAO_CLIENT_SECRET: str = ""

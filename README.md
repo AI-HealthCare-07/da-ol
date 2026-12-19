@@ -153,6 +153,16 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 | `OCR_MAX_CONCURRENCY` | `5` | 워커 하나의 CLOVA 동시 호출 수. 넘으면 CLOVA가 호출 제한(code=0025)으로 거절 |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI 임베딩 모델(`OPENAI_API_KEY` 필요, 1536차원 고정) |
 
+웹 푸시 알림(REQ-NOTI-002)에는 VAPID 키 한 쌍이 필요합니다. 아래 명령이 출력한 줄을 서버는 `.env`·`envs/.prod.env`에, 공개키는 프론트(로컬 `frontend/.env.local`, 배포 `envs/.prod.env`의 `VITE_VAPID_PUBLIC_KEY`)에 넣습니다.
+`VAPID_SUBJECT`는 `mailto:`로 시작하는, 메일을 받아 볼 수 있는 연락처로 바꿉니다. 비밀키는 커밋하지 않습니다. 키가 비어 있으면 워커가 푸시 보내기만 건너뜁니다.
+
+- **로컬 개발**: 팀원이 각자 새로 만들어 씁니다. 키를 서로 공유할 필요가 없습니다.
+- **운영**: 한 쌍을 정해 `envs/.prod.env`에만 두고, 비밀키는 배포 담당에게만 1:1로 전달합니다. 배포 중에는 바꾸지 않습니다(바꾸면 모두 알림을 다시 켜야 함).
+
+```bash
+uv run python scripts/generate_vapid_keys.py
+```
+
 DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
 
 ```bash
