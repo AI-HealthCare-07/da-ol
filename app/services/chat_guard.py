@@ -3,7 +3,7 @@
 - `detect_emergency(question)`: 응급 표현 → `emergency` 이벤트 data. 자해·자살(109)을 신체 응급(119)보다 우선 판별합니다.
 - `detect_out_of_scope(question, drug_names)`: 답하지 않는 질문 → `out_of_scope` 이벤트 data.
   처방 변경 → 진단 → 무관 순서로 판별합니다.
-- 질문은 띄어쓰기를 모두 지운 뒤 비교합니다("숨이 안 쉬어져요" = "숨이안쉬어져요").
+- 질문은 띄어쓰기를 모두 지우고 NFKC·소문자로 맞춘 뒤 비교합니다("숨이 안 쉬어져요" = "숨이안쉬어져요", "ER" = "er").
 - 응급은 누락 방지를 우선합니다. "자살 생각은 없어요"처럼 부정문이어도 탐지합니다.
 - 무관(unrelated)은 건강 관련 단어·약 이름이 하나도 없을 때만 선택합니다. 애매하면 LLM 답변으로 위임합니다.
 - 코딩·프롬프트 공격 표현은 건강 용어가 혼재되어도 무관으로 차단합니다(LLM 토큰 우회 사용 방지).
@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 
 # 고정 문구 (REQ-CHAT-004)
@@ -100,7 +101,8 @@ _HEALTH_WORDS = re.compile(
 
 
 def _compact(text: str) -> str:
-    return re.sub(r"\s+", "", text or "")
+    # 약 이름 목록(mention_names())과 같은 NFKC·소문자 기준 (#305 리뷰)
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or "").lower())
 
 
 def detect_emergency(question: str) -> dict[str, str] | None:
