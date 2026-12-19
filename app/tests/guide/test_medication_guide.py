@@ -354,10 +354,10 @@ class AnsweringClient:
 
 
 @pytest.mark.parametrize(
-    ("count", "sizes"), [(1, [1]), (5, [5]), (6, [3, 3]), (8, [4, 4]), (10, [5, 5]), (11, [3, 4, 4]), (20, [5] * 4)]
+    ("count", "sizes"), [(1, [1]), (2, [2]), (3, [1, 2]), (4, [2, 2]), (5, [1, 2, 2]), (8, [2] * 4), (20, [2] * 10)]
 )
 def test_split_for_calls_sizes(count, sizes):
-    # 호출 제한(25초·4,096토큰)에 걸리지 않게 한 번에 최대 5개, 묶음 크기는 비슷하게
+    # 생각 토큰까지 max_tokens 안에 들어가게 한 번에 최대 2개, 묶음 크기는 비슷하게
     groups = split_for_calls([drug(n) for n in range(1, count + 1)])
     assert [sum(d.has_public_data for d in group) for group in groups] == sizes
 
@@ -369,8 +369,8 @@ async def test_writer_splits_many_drugs_and_keeps_order():
 
     content = build_content(drugs, await MedicationWriter(client).write(drugs, user_id=None))
 
-    assert sorted(client.sent) == [["d1", "d3", "d4", "d5"], ["d6", "d7", "d8", "d9"]]
-    assert client.most_running == 2  # 차례로가 아니라 동시에 호출
+    assert sorted(client.sent) == [["d1", "d3"], ["d4", "d5"], ["d6", "d7"], ["d8", "d9"]]
+    assert client.most_running == 4  # 차례로가 아니라 동시에 호출
     assert [d["prescription_item_id"] for d in content["drugs"]] == list(range(501, 510))
     assert [[c["text"] for c in d["cautions"]] for d in content["drugs"]] == [
         [] if n == 2 else [f"d{n} 주의"] for n in range(1, 10)
@@ -378,10 +378,10 @@ async def test_writer_splits_many_drugs_and_keeps_order():
 
 
 async def test_writer_calls_once_up_to_limit():
-    drugs = [drug(n) for n in range(1, 6)]
+    drugs = [drug(1), drug(2)]
     client = AnsweringClient()
     await MedicationWriter(client).write(drugs, user_id=None)
-    assert client.sent == [["d1", "d2", "d3", "d4", "d5"]]
+    assert client.sent == [["d1", "d2"]]
 
 
 async def test_writer_rejects_when_one_group_misses_drug():
@@ -405,6 +405,6 @@ async def test_writer_stops_other_call_when_one_fails():
                 raise
 
     with pytest.raises(LlmCallFailed):
-        await MedicationWriter(FailingClient()).write([drug(n) for n in range(1, 9)], user_id=None)
+        await MedicationWriter(FailingClient()).write([drug(n) for n in range(1, 5)], user_id=None)
     await asyncio.sleep(0)
     assert stopped == [True]

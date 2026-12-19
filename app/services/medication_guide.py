@@ -26,9 +26,9 @@ from app.services.lifestyle_rules import SECTION_TITLE
 
 MEDICATION_MAX_TOKENS = 4096
 
-# LLM 호출 한 번에 넣는 약 수. 넘으면 나눠서 동시에 부름. 약 8개를 한 번에 부르면 19.8~23.9초·최대 4,015토큰으로
-# 호출 제한(LLM_TIMEOUT_SEC 25초, 4,096토큰)에 거의 닿음 (12/18 측정, guide_medication_v2 Sonnet low 3번)
-MAX_DRUGS_PER_CALL = 5
+# LLM 호출 한 번에 넣는 약 수. 넘으면 나눠서 동시에 부름. Haiku high는 약 4개를 한 번에 부르면 52.7~66.6초이고
+# 3번 중 1번은 max_tokens 16,000에서 답이 잘림. 2개는 22.1~34.9초로 잘리지 않음 (12/19 측정, guide_medication_v2)
+MAX_DRUGS_PER_CALL = 2
 
 # 복약 가이드 프롬프트. 작성기(MedicationWriter)와 캐시 키(guide_service, NFR-013)가 함께 참조하므로 버전은 여기서만 올림
 MEDICATION_PROMPT = GUIDE_MEDICATION_V2
@@ -208,7 +208,7 @@ def has_llm_target(drugs: list[MedicationDrug]) -> bool:
 
 
 def split_for_calls(drugs: list[MedicationDrug]) -> list[list[MedicationDrug]]:
-    """LLM 호출 한 번에 약이 MAX_DRUGS_PER_CALL개를 넘지 않게, 개수가 비슷한 묶음으로 나눕니다(8개면 4개·4개).
+    """LLM 호출 한 번에 약이 MAX_DRUGS_PER_CALL개를 넘지 않게, 개수가 비슷한 묶음으로 나눕니다(5개면 1개·2개·2개).
 
     묶음마다 약 목록 길이는 그대로 두고 다른 묶음의 약만 LLM에 보내지 않게 표시합니다. 그래서 약 번호(d1, d2…)가 바뀌지 않습니다.
     """

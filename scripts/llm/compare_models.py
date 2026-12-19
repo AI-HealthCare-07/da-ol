@@ -134,7 +134,7 @@ async def run_once(
         row["status"] = f"실패({e.kind})"
     except MedicationFormatError:
         row["status"] = "실패(형식)"
-    logs = await LlmCallLog.filter(model=model, id__gt=before_id)  # 약이 6개 이상이면 나눠 불러서 여러 줄
+    logs = await LlmCallLog.filter(model=model, id__gt=before_id)  # 약이 3개 이상이면 나눠 불러서 여러 줄
     if not logs:
         raise SystemExit(f"{model} case {case_no}: 호출 기록이 저장되지 않았어요")
     row["input_tokens"] = sum(log.input_tokens for log in logs)
