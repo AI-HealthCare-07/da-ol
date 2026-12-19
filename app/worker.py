@@ -45,10 +45,10 @@ def setup_app_logging() -> None:
 
 
 async def restart_guide_timer(guide_id: int) -> None:
-    """'만드는 중'인 가이드의 updated_at을 지금으로 바꿔, 30초 제한(7-1)을 큐에서 꺼낸 때부터 다시 세게 합니다.
+    """'만드는 중'인 가이드의 updated_at을 지금으로 바꿔, 5분 제한(7-1)을 큐에서 꺼낸 때부터 다시 세게 합니다.
 
     큐에서 기다린 시간 때문에 시작하자마자 실패로 보이지 않게 하려는 것입니다(12/11 유정 리뷰).
-    이미 실패로 바뀐 가이드(큐에서 30초 넘게 기다림)는 건드리지 않고, run_guide_generation이 건너뜁니다.
+    이미 실패로 바뀐 가이드(큐에서 5분 넘게 기다림)는 건드리지 않고, run_guide_generation이 건너뜁니다.
     """
     await Guide.filter(id=guide_id, status=GuideStatus.GENERATING).update(updated_at=datetime.now(config.TIMEZONE))
 
@@ -59,7 +59,7 @@ async def generate_guide(
     """가이드 하나를 만듭니다(명세 7-7). '만드는 중'이 아닌 가이드는 run_guide_generation이 건너뛰어서 두 번 들어와도 안전합니다.
 
     예상 못 한 에러도 밖으로 던지지 않습니다. 던지면 arq가 에러 메시지와 스택을 그대로 로그에 남기는데,
-    거기에 처방 내용이 섞일 수 있어서 종류 이름만 남깁니다(be-code-convention 5장). 가이드는 30초 뒤 실패로 보입니다.
+    거기에 처방 내용이 섞일 수 있어서 종류 이름만 남깁니다(be-code-convention 5장). 가이드는 5분 뒤 실패로 보입니다.
     """
     try:
         await restart_guide_timer(guide_id)
@@ -92,7 +92,7 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    # 읽기는 90초 제한(JOB_TIMEOUT, 업로드 시각부터)을 스스로 지켜서, 워커 기본 제한(60초)이 먼저 끊지 않게 늘림
+    # 읽기는 90초 제한(JOB_TIMEOUT, 업로드 시각부터)을 스스로 지켜서, 워커 기본 제한(job_timeout)과 따로 정함
     functions = [generate_guide, func(read_scan, name=SCAN_JOB, timeout=JOB_TIMEOUT.total_seconds() + 30)]
     on_startup = startup
     on_shutdown = shutdown
@@ -100,4 +100,4 @@ class WorkerSettings:
     # 실패는 회원의 [다시 시도](7-2)로. 같은 가이드를 다시 돌려도 안전하지만 LLM을 두 번 부르지 않게.
     # 처방 읽기도 다시 돌리지 않음(CLOVA·LLM 두 번 방지). 워커 재시작으로 끊기면 90초 뒤 timeout으로 보임
     max_tries = 1
-    job_timeout = 60  # 가이드 자체 제한 30초(GUIDE_TIMEOUT)보다 넉넉히
+    job_timeout = 330  # 가이드 자체 제한 5분(GUIDE_TIMEOUT)보다 넉넉히

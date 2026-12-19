@@ -316,18 +316,19 @@ class RecordingClient:
         return "{}"
 
 
-async def test_writer_sends_default_effort_and_max_tokens():
+async def test_writer_sends_default_effort_max_tokens_and_timeout():
+    # Haiku high는 생각 토큰까지 들어가서 상한과 호출 제한을 같이 늘림 (12/19 측정)
     client = RecordingClient()
     await MedicationWriter(client).write([drug(1)], user_id=None)
-    assert client.calls[0]["effort"] == "low"
-    assert client.calls[0]["max_tokens"] == medication_guide.MEDICATION_MAX_TOKENS
+    call = client.calls[0]
+    assert (call["effort"], call["max_tokens"], call["timeout"]) == ("high", 16000, 60.0)
 
 
-async def test_writer_sends_given_effort_and_max_tokens():
+async def test_writer_sends_given_effort_max_tokens_and_timeout():
     client = RecordingClient()
-    await MedicationWriter(client, effort="max", max_tokens=16000).write([drug(1)], user_id=None)
-    assert client.calls[0]["effort"] == "max"
-    assert client.calls[0]["max_tokens"] == 16000
+    await MedicationWriter(client, effort="max", max_tokens=8000, timeout=120).write([drug(1)], user_id=None)
+    call = client.calls[0]
+    assert (call["effort"], call["max_tokens"], call["timeout"]) == ("max", 8000, 120)
 
 
 class AnsweringClient:

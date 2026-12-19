@@ -160,7 +160,7 @@ Enum guide_status {
   verifying [note: "'내용 확인 중'"]
   completed [note: '검증 통과']
   completed_with_replacements [note: '일부 항목을 기본 정보로 대체 (VERI-005)']
-  failed [note: "생성·검증 실패 또는 30초 초과 → 기본 약 정보 + [다시 시도] (GUIDE-007)"]
+  failed [note: "생성·검증 실패 또는 5분 초과 → 기본 약 정보 + [다시 시도] (GUIDE-007)"]
 }
 
 Enum attempt_type {
@@ -607,7 +607,7 @@ Table prompt_versions [headercolor: #3B82F6] {
   kind prompt_kind [not null]
   version varchar(20) [not null]
   content text [not null, note: '시스템 프롬프트 + 출력 항목 템플릿 (1차부터 고정, 6-6)']
-  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 복약 가이드는 Sonnet, 나머지는 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
+  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 지금은 모두 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
   temperature decimal(3,2) [not null, default: 0.1, note: '안 쓰는 칸. LLM 호출에 temperature를 보내지 않음 (ARCHITECTURE D7)']
   created_at timestamptz [not null, default: `now()`]
 
