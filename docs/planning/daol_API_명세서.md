@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 민정 | 공통 규칙 확정, 인증·회원·건강 프로필(명세), 복용 기록 / 공통 테이블 | 1, 4 |
 | 설아 | 홈·내 약·처방 조회, 내 정보·건강 프로필 구현(명세는 4장), 전체 리뷰 / 프론트 배포 | 5 |
-| 채민 | 처방 등록(OCR·구조화·약품 매칭), 복용 조건 확인, 가이드 검증(내부) | 6 |
+| 설아 | 처방 등록(OCR·구조화·약품 매칭), 복용 조건 확인, 가이드 검증(내부) (12/19 채민에게서) | 6 |
 | 유정 | 가이드·RAG, 챗봇 / 공공데이터 `drugs` 적재 | 7 |
 | 재경 | 꽃 함수, 백엔드 배포 | - |
 
@@ -196,17 +196,17 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 내 약 | GET | `/prescription-items/{prescription_item_id}` | 약 상세: 내 복용 정보 + 공공데이터(매칭 안 된 약은 `null`) | MED-002, OCR-005 | C-2 | 설아 | 리뷰 요청 |
 | 처방 | GET | `/prescriptions` | 처방 목록(복용 중 / 종료) | MED-002 | C-1 | 설아 | 리뷰 요청 |
 | 처방 | GET | `/prescriptions/{prescription_id}` | 처방 상세(약·복용 조건·시간표) | MED-002 | C-1 | 설아 | 리뷰 요청 |
-| 처방 등록 | POST | `/scans` | 처방전·약봉투 파일 업로드 → 읽기 시작(202) | OCR-001·002 | B-1 | 채민 | 리뷰 요청 |
-| 처방 등록 | GET | `/scans/{scan_id}` | 진행 상태 또는 인식 결과 | OCR-002·003·004 | B-1, B-2 | 채민 | 리뷰 요청 |
-| 처방 등록 | PATCH | `/scans/{scan_id}` | 인식 결과 수정·문서 종류 다시 고르기 | OCR-001·004 | B-2 | 채민 | 리뷰 요청 |
-| 처방 등록 | GET | `/scans/{scan_id}/pages/{page_no}/image` | 원본 페이지 이미지 | OCR-004 | B-2 | 채민 | 리뷰 요청 |
-| 처방 등록 | POST | `/scans/{scan_id}/confirm` | 확정 → `create_prescription()` 호출 → 원본 삭제 | OCR-004 | B-2 | 채민 | 리뷰 요청 |
-| 처방 등록 | DELETE | `/scans/{scan_id}` | 읽는 중 취소 → 작업 중단·원본 바로 삭제 | OCR-002, NFR-004 | B-1, B-2 | 채민 | 리뷰 요청 |
-| 약 정보 | GET | `/drugs?q=&limit=` | 약 검색(OCR 매칭 후보는 `limit=3`, 직접 입력 검색은 기본 10) | OCR-005, MED-001 | B-2, B-1(직접 입력) | 채민 | 리뷰 요청 |
-| 처방 등록 | PATCH | `/dose-conditions/{condition_id}` | '복용 조건 확인 필요' 항목을 회원이 고름 | MED-008 | B-2 | 채민 | 리뷰 요청 |
+| 처방 등록 | POST | `/scans` | 처방전·약봉투 파일 업로드 → 읽기 시작(202) | OCR-001·002 | B-1 | 설아 | 리뷰 요청 |
+| 처방 등록 | GET | `/scans/{scan_id}` | 진행 상태 또는 인식 결과 | OCR-002·003·004 | B-1, B-2 | 설아 | 리뷰 요청 |
+| 처방 등록 | PATCH | `/scans/{scan_id}` | 인식 결과 수정·문서 종류 다시 고르기 | OCR-001·004 | B-2 | 설아 | 리뷰 요청 |
+| 처방 등록 | GET | `/scans/{scan_id}/pages/{page_no}/image` | 원본 페이지 이미지 | OCR-004 | B-2 | 설아 | 리뷰 요청 |
+| 처방 등록 | POST | `/scans/{scan_id}/confirm` | 확정 → `create_prescription()` 호출 → 원본 삭제 | OCR-004 | B-2 | 설아 | 리뷰 요청 |
+| 처방 등록 | DELETE | `/scans/{scan_id}` | 읽는 중 취소 → 작업 중단·원본 바로 삭제 | OCR-002, NFR-004 | B-1, B-2 | 설아 | 리뷰 요청 |
+| 약 정보 | GET | `/drugs?q=&limit=` | 약 검색(OCR 매칭 후보는 `limit=3`, 직접 입력 검색은 기본 10) | OCR-005, MED-001 | B-2, B-1(직접 입력) | 설아 | 리뷰 요청 |
+| 처방 등록 | PATCH | `/dose-conditions/{condition_id}` | '복용 조건 확인 필요' 항목을 회원이 고름 | MED-008 | B-2 | 설아 | 리뷰 요청 |
 | 가이드 | GET | `/prescriptions/{prescription_id}/guides` | 복약·생활습관 가이드 보기(만드는 중이면 진행 상태) | GUIDE-001·002·004·006·007 | D-2, C-1 | 유정 | 리뷰 요청 |
 | 가이드 | POST | `/prescriptions/{prescription_id}/guides/retry` | 실패 화면의 [다시 시도] | GUIDE-007 | D-2 | 유정 | 리뷰 요청 |
-| 가이드 | POST | `/prescriptions/{prescription_id}/guides/regenerate` | 다 만든 가이드 [다시 만들기](2차, 7-2-1) | GUIDE-005 | D-2 | 채민 | 리뷰 요청 |
+| 가이드 | POST | `/prescriptions/{prescription_id}/guides/regenerate` | 다 만든 가이드 [다시 만들기](2차, 7-2-1) | GUIDE-005 | D-2 | 설아 | 리뷰 요청 |
 | 가이드 | GET | `/guides` | 내 가이드 목록 | GUIDE-004 | D-1 | 유정 | 리뷰 요청 |
 | 챗봇 | GET | `/chat/suggestions` | 추천 질문 3개 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions` | 채팅창을 열 때 새 대화 만들기 | CHAT-001 | F-1 | 유정 | 리뷰 요청 |
@@ -214,9 +214,9 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 챗봇 | GET | `/chat/sessions/{session_id}/messages` | 이전 대화 내용 보기(2차) | CHAT-003, VERI-007 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | DELETE | `/chat/sessions/{session_id}` | 대화 지우기(2차) | CHAT-003 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
-| 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
-| 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
-| 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 채민 | 리뷰 요청 |
+| 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 설아 | 리뷰 요청 |
+| 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 설아 | 리뷰 요청 |
+| 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `start_guide_generation()` | 처방 확정 후 가이드 생성 시작(비동기) | GUIDE-001·002 | - | 유정 | 리뷰 요청 |
 | 내부 | - | `get_confirmed_prescription()` | 확정 처방 + 회차별 복용 조건 조회 | OCR-004, MED-008 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `create_prescription()` | 처방 저장 → 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작(OCR 확정·직접 입력 공용) | OCR-004, MED-001·009 | - | 민정 | 리뷰 요청 |
@@ -233,7 +233,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 | 공통 테이블 | 민정 | `users`, `prescriptions`, `prescription_items`, `dose_conditions`처럼 여러 사람이 쓰는 테이블의 모델·마이그레이션을 먼저 올립니다. 나머지 테이블은 각자 자기 API가 쓰는 테이블을 만듭니다 |
 | 처방 저장 함수 | 민정 | `create_prescription()` 하나로 처방·약·복용 조건 저장, 기본 일과로 `dose_schedules` 계산, `intake_logs` 생성, `start_guide_generation()` 호출까지 한 번에 처리합니다. OCR 확정과 직접 입력이 모두 이 함수를 부르므로 저장 로직이 두 벌로 갈라지지 않습니다 |
 | 공공데이터 `drugs` 적재 | 유정 | RAG용 e약은요 데이터를 받을 때 `drugs` 테이블에도 함께 넣습니다. 같은 데이터를 두 번 받지 않도록 한 파이프라인으로 처리합니다 |
-| 개인정보 가리기 함수 | 채민 | `mask_text()`: OCR 결과·챗봇 질문을 저장하거나 LLM에 보내기 전에 이름·주민등록번호·환자번호·면허번호·연락처를 가립니다(NFR-004). OCR(6장)과 챗봇(7-6)이 같은 함수를 씁니다 |
+| 개인정보 가리기 함수 | 설아 | `mask_text()`: OCR 결과·챗봇 질문을 저장하거나 LLM에 보내기 전에 이름·주민등록번호·환자번호·면허번호·연락처를 가립니다(NFR-004). OCR(6장)과 챗봇(7-6)이 같은 함수를 씁니다 |
 | 백엔드 배포 | 재경 | EC2 + Docker Compose (NFR-007). 주소는 `https://daol.site` 하나입니다(11/23 도메인 구매): EC2에 Elastic IP를 붙이고, Nginx에 Let's Encrypt 인증서를 붙입니다(DNS A 레코드는 설아). Nginx가 프론트 빌드 파일을 내보내고 `/api/`만 FastAPI로 넘겨서 화면과 API가 같은 주소이므로 CORS credentials 설정은 하지 않습니다(4-1, ARCHITECTURE D2) |
 | 프론트 배포 | 설아 | EC2의 Nginx가 빌드 파일(`npm run build` → `dist`)을 내보냅니다(모든 주소 → `index.html`). API는 같은 주소의 상대 경로 `/api/v1/...`로 부릅니다(4-1). 로컬 개발은 개발 서버 프록시(`/api` → `localhost:8000`)로 같은 구조를 씁니다. 30MB 업로드·챗봇 SSE는 Nginx 설정(`client_max_body_size 30M`, SSE 버퍼링 끄기·대기 시간)으로 챙깁니다(ARCHITECTURE D2·6장, 11/27 회의 안건 1) |
 
@@ -1833,10 +1833,10 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
 
 ---
 
-<!-- 채민 START · 처방 등록·검증 -->
+<!-- 설아 START · 처방 등록·검증 -->
 ## 6. 처방 등록·검증 (AI A)
 
-담당: 채민 · 관련 화면: B-1, B-2, A-2(홈 끼니 고르기) · 관련 테이블: `medical_documents`, `document_pages`, `drugs`, `prescriptions`·`prescription_items`·`dose_conditions`(확정 시 생성), `dose_schedules`·`intake_logs`(복용 조건 수정 시 다시 계산) · 내부 함수: `verify_guide()`, `parse_dose_text()`, `mask_text()`, `check_full()`(6-4)
+담당: 설아 · 관련 화면: B-1, B-2, A-2(홈 끼니 고르기) · 관련 테이블: `medical_documents`, `document_pages`, `drugs`, `prescriptions`·`prescription_items`·`dose_conditions`(확정 시 생성), `dose_schedules`·`intake_logs`(복용 조건 수정 시 다시 계산) · 내부 함수: `verify_guide()`, `parse_dose_text()`, `mask_text()`, `check_full()`(6-4)
 
 > AI 파트 기획 문서 v5의 6-1(AI A), 4-3, 4-10, 11-2를 1-4 양식으로 옮겨 적습니다.
 
@@ -2584,7 +2584,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ### 6-6. [내부] check_evidence() (3차)
 
-- 관련 요구사항: REQ-VERI-003 (3차). 담당: 채민. `app/services/guide_evidence.py`
+- 관련 요구사항: REQ-VERI-003 (3차). 담당: 설아. `app/services/guide_evidence.py`
 - 호출하는 곳: 7-7 `run_guide_generation()`(유정)이 복약 가이드 상태가 `completed`·`completed_with_replacements`일 때 저장 직전에 한 번(`WrittenGuide.mark`). 생활습관 가이드는 부르지 않습니다.
 - 하는 일: 복약 가이드의 LLM 문장을 그 약의 공공데이터 원문 문장과 임베딩 유사도로 대조해, 같은 칸 원문 문장 중 최고 코사인 값이 `HIGH`(0.75) 이상이면 `check: "verified"`를 붙입니다. 그 밖의 문장은 표시하지 않고, **문장을 지우거나 바꾸지 않습니다.**
 
@@ -2606,7 +2606,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 개인정보: OpenAI로 보내는 것은 LLM이 쓴 가이드 문장과 공공데이터 원문뿐이고 회원 정보가 없어 마스킹 대상이 아닙니다. 임베딩 호출은 LLM 사용 기록(`llm_call_logs`)에 `purpose = embed`로 남깁니다(100개 묶음마다 한 줄, `user_id`는 7-7이 넘기는 그 가이드의 회원, 7-6 질문 임베딩과 같음).
 - `guide_attempts`·가이드 상태는 바꾸지 않습니다(표시만 정함).
 
-<!-- 채민 END -->
+<!-- 설아 END -->
 
 
 ---
@@ -3159,9 +3159,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ## 7-A. 내 화단 (2차)
 
-<!-- 채민 START -->
+<!-- 설아 START -->
 
-담당: 채민(날짜 칸·순응도, REQ-MED-006 / 지난달 화단 넘겨 보기, REQ-MED-020 3차) · 재경(연속 기록 칸 추가, REQ-MED-018·019 / 쉼표, REQ-MED-024 3차) · 관련 화면: A-3 · 관련 테이블: `intake_logs`, `daily_flowers`, `users`
+담당: 설아(날짜 칸·순응도, REQ-MED-006 / 지난달 화단 넘겨 보기, REQ-MED-020 3차) · 재경(연속 기록 칸 추가, REQ-MED-018·019 / 쉼표, REQ-MED-024 3차) · 관련 화면: A-3 · 관련 테이블: `intake_logs`, `daily_flowers`, `users`
 
 > 12/11 채민 제안, 재경 동의(#249 리뷰). 순응도를 보여 줄 복약 통계(MED-021)가 12/9 회의에서 3차로 내려가, 화단 위쪽에 7일·30일 순응도를 함께 보여 줍니다. 연속 기록(`streak`)·포인트(`point_balance`)는 각 담당이 이 응답에 칸을 더합니다.
 
@@ -3258,15 +3258,15 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 쉼표(`is_rest_day = true`)로 보호된 날은 연속 기록(`streak`)만 이어 주고, 꽃 개수(`bloomed`)나 포인트(MED-022)는 올라가지 않습니다.
   - 쉼표가 이미 적용된 날(`is_rest_day = true`)에 회원이 뒤늦게 약을 복용 완료 체크하더라도 `[내부] judge_flower()`는 쉼표 행을 지우거나 덮어쓰지 않고 그대로 유지합니다.
 
-<!-- 채민 END -->
+<!-- 설아 END -->
 
 ---
 
 ## 7-B. 만족도 평가 (2차)
 
-<!-- 채민 START -->
+<!-- 설아 START -->
 
-담당: 채민(REQ-GUIDE-008) · 관련 화면: D-2(가이드), F-1(챗봇 답변, 실제 챗봇 연결 뒤) · 관련 테이블: `feedbacks`(읽기·쓰기), `guides`·`chat_messages`·`chat_sessions`(읽기)
+담당: 설아(REQ-GUIDE-008) · 관련 화면: D-2(가이드), F-1(챗봇 답변, 실제 챗봇 연결 뒤) · 관련 테이블: `feedbacks`(읽기·쓰기), `guides`·`chat_messages`·`chat_sessions`(읽기)
 
 > 12/11 채민 제안, #260 리뷰에서 팀장 확인. 가이드·답변 하나에 회원 1명이 평가 1개를 남기고, 다시 누르면 같은 행을 덮어씁니다. '아쉬움' 사유에서 '기타'를 고르면 100자까지 짧은 글을 받습니다. 7-1(유정 섹션)은 고치지 않고, 화면이 평가를 따로 불러옵니다.
 
@@ -3350,15 +3350,15 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 구현: `app/services/feedback_service.py`, 응답 모양 `app/dtos/feedback.py`, 라우터 `app/apis/v1/feedback_routers.py`.
 
-<!-- 채민 END -->
+<!-- 설아 END -->
 
 ---
 
 ## 7-C. 알약 확인 (3차)
 
-<!-- 채민 START -->
+<!-- 설아 START -->
 
-담당: 채민(REQ-EXT-001) · 관련 화면: 알약 확인(새 화면, 설계만, 디자인 설아) → C-2 약 상세 · 관련 테이블: `drug_pill_features`(읽기, [3차]), `prescriptions`·`prescription_items`·`drugs`(읽기), `llm_call_logs`(쓰기)
+담당: 설아(REQ-EXT-001) · 관련 화면: 알약 확인(새 화면, 설계만, 디자인 설아) → C-2 약 상세 · 관련 테이블: `drug_pill_features`(읽기, [3차]), `prescriptions`·`prescription_items`·`drugs`(읽기), `llm_call_logs`(쓰기)
 
 > 12/14 채민 결정. 후보는 **회원이 지금 먹고 있는 처방 약 안에서만** 고릅니다(처방에 없는 약은 나오지 않음). Claude 비전이 사진에서 각인·모양·색을 글자로 뽑고, 서버가 식약처 낱알식별 정보(`drug_pill_features`)와 규칙으로 점수를 매깁니다. 요구사항의 '확률'은 모델이 낸 확률이 아니라 이 **일치 점수**(0~100)입니다.
 >
@@ -3455,15 +3455,15 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 비전 결과·사진은 로그·`llm_call_logs` 본문에 남기지 않고, 예상 못 한 에러도 종류 이름만 남깁니다(`run_scan_job`과 같음).
   - 점수 계산은 비전 없이 돌 수 있는 함수로 두고, 위 '각인 비교' 표의 줄마다 테스트를 둡니다(2자 각인 한 글자 차이, 사진만 각인 있음 포함).
 
-<!-- 채민 END -->
+<!-- 설아 END -->
 
 ---
 
 ## 7-D. 복약 통계 (3차)
 
-<!-- 채민 START -->
+<!-- 설아 START -->
 
-담당: 채민(REQ-MED-021, 12/14 재경에게서 넘겨받음) · 관련 화면: A-4 복약 통계(A-3 내 화단의 `통계` 버튼) · 관련 테이블: `intake_logs`, `daily_flowers`
+담당: 설아(REQ-MED-021, 12/14 재경 → 채민, 12/19 채민 → 설아) · 관련 화면: A-4 복약 통계(A-3 내 화단의 `통계` 버튼) · 관련 테이블: `intake_logs`, `daily_flowers`
 
 > 12/14 채민·재경 결정. 계산은 7-A 내 화단과 같은 규칙(필요시 약 제외, 어제까지, `percent` 올림·최대 99·예정 0건이면 `null`)이라 두 화면 숫자가 어긋나지 않습니다. 한 달 탭 최장 연속은 그달 안에서 셉니다(전체 최장 기록 MED-018과 다름, 재경 동의).
 
@@ -3535,7 +3535,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 화면 문구는 숫자·사실과 "기록이 없어요"만 씁니다(`most_missed_slot`은 "놓치기 쉬운 시간대: 점심"). 복용을 다그치거나 권하는 문장은 넣지 않습니다(REQ-NFR-018).
   - 구현: `app/services/stat_service.py`, 응답 모양 `app/dtos/stat.py`, 라우터 `app/apis/v1/stat_routers.py`
 
-<!-- 채민 END -->
+<!-- 설아 END -->
 ---
 
 ## 7-E. 진료 준비 질문 목록 (2차)
@@ -3894,3 +3894,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-18 | 설아 | 7-7 처리 순서 3: 복약 가이드는 LLM에 보낼 약이 6개 이상이면 최대 5개씩 나눠 동시에 호출(약 8개 한 번 호출이 최대 23.9초로 제한 25초에 거의 닿음) |
 | 2026-12-18 | 유정 | 6장 `verify_guide()` VERI-004 ⓑ: 생활습관 카드는 그 카드 `source_text`에 있는 약 이름 허용(#314 리뷰) |
 | 2026-12-18 | 유정 | 7-1 검증에 걸린 문장 표시를 원문 대체 '원문 그대로'와 고정 문구 대체 '확인이 필요해요'로 나눔: 관련 화면, 1차 실패 처리, `status` 표, `check` 비고(#319 리뷰, 와이어프레임 D-2와 같음) |
+| 2026-12-19 | 설아 | 채민 부트캠프 수료로 채민 담당을 설아로 넘김(12/19 팀장 결정): 맨 위 담당 표, 2장 API 목록 담당 칸, 3-1 개인정보 가리기 함수, 6장·7-A·7-B·7-C·7-D 담당 줄과 `START~END` 표시. 지난 결정·변경 이력의 이름은 그대로 둠 |
