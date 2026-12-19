@@ -214,6 +214,8 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 챗봇 | GET | `/chat/sessions/{session_id}/messages` | 이전 대화 내용 보기(2차) | CHAT-003, VERI-007 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | DELETE | `/chat/sessions/{session_id}` | 대화 지우기(2차) | CHAT-003 | F-1 | 유정 | 리뷰 요청 |
 | 챗봇 | POST | `/chat/sessions/{session_id}/messages` | 질문 보내기 → 답변(SSE) | CHAT-001·002·004·005, VERI-004 | F-1 | 유정 | 리뷰 요청 |
+| 알림 | POST | `/push-subscriptions` | 이 기기 웹 푸시 켜기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 작성 중 |
+| 알림 | DELETE | `/push-subscriptions?endpoint=` | 이 기기 웹 푸시 끄기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 작성 중 |
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 채민 | 리뷰 요청 |
 | 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 채민 | 리뷰 요청 |
@@ -3714,6 +3716,58 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+## 7-G. 알림 (2차)
+<!-- 설아 START · 알림 -->
+담당: 설아(REQ-NOTI-002·005·006) · 관련 테이블: `push_subscriptions`, `notifications`, `partner_links`, `intake_logs`, `daily_routines`
+
+- 기본 규칙
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`). 데모 회원(USER-014)도 쓸 수 있습니다.
+  - 본인 복약 알림은 웹 푸시(NOTI-002)로 보냅니다. 카카오톡 '나에게 보내기'(NOTI-005)는 알림이 울리지 않아 기록용입니다(12/19 직접 시험).
+  - 웹 푸시 키: 공개키는 프론트 빌드 환경변수 `VITE_VAPID_PUBLIC_KEY`로 넣고 API로 주지 않습니다. 서버는 `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`(연락처 `mailto:`)를 씁니다.
+  - 알림 허용은 알림 설정 탭의 '알림 켜기'를 누를 때만 묻습니다. 켜져 있는지는 브라우저(`pushManager.getSubscription()`)로 확인하므로 조회 API는 없습니다.
+  - 파트너 초대·연결 API(NOTI-006)는 '친구에게 보내기' 직접 시험 뒤 이 장에 더합니다.
+
+### [POST] /api/v1/push-subscriptions
+- 설명: 이 기기의 웹 푸시 구독을 저장합니다(NOTI-002 '알림 켜기').
+- Request Body: 브라우저 `PushSubscription.toJSON()` 모양 그대로
+  ```json
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/abc...",
+    "keys": { "p256dh": "BNc...", "auth": "tBH..." }
+  }
+  ```
+- Response Body (201, 새로 저장 / 200, 같은 `endpoint`가 이미 있음):
+  ```json
+  { "push_subscription_id": 3, "created_at": "2026-12-20T09:00:00+09:00" }
+  ```
+- 비고:
+  - 같은 `endpoint`가 있으면 새로 만들지 않고 키와 회원을 지금 회원으로 바꿉니다(같은 기기에서 다른 회원이 로그인해 켠 경우).
+  - 에러: `VALIDATION_ERROR`(422) `endpoint`가 `https://`로 시작하지 않거나 500자를 넘음, `keys` 칸 없음 → "알림을 켜지 못했어요. 다시 시도해 주세요"
+
+### [DELETE] /api/v1/push-subscriptions?endpoint=
+- 설명: 이 기기의 웹 푸시를 끕니다(알림 설정 탭 '알림 끄기', 로그아웃).
+- Query: `endpoint` (필수, URL 인코딩)
+- Response: 204
+- 비고: 내 구독만 지웁니다. 없거나 다른 회원의 구독이면 아무것도 지우지 않고 똑같이 204를 돌려줍니다(구독이 있는지 알려 주지 않음).
+
+### [내부] send_dose_pushes()
+- 설명: arq 워커가 1분마다 실행해 복용 시각이 된 회차에 웹 푸시를 보냅니다(NOTI-002).
+- 고르는 회차
+  - `intake_logs.scheduled_time`(4-10)이 지금(KST)부터 10분 전 사이이고, 날짜가 그 회원의 `routine_today()`인 회차. 워커가 10분 넘게 멈췄던 회차는 보내지 않습니다.
+  - 그 회차에 아직 체크하지 않은 약(`pending`)이 1개 이상. 필요시 약 기록은 `scheduled_time`이 NULL이라 빠집니다(MED-008).
+  - 그날 취침 시각(USER-013) 이후 회차는 뺍니다.
+  - 구독(`push_subscriptions`)이 없는 회원은 뺍니다.
+- 보내기
+  1. `notifications`에 (`user_id`, `subject_user_id` = 본인, `type = dose`, `channel = web_push`, `log_date`, `scheduled_time`) 행을 먼저 넣습니다. unique에 걸리면 이미 보낸 회차라 건너뜁니다(워커가 여러 번 돌아도 한 번만).
+  2. 그 회원의 모든 구독에 보냅니다. 내용: `title` "다올", `body` "19:30 약 드실 시간이에요 (2개)"(잠금 화면에 보이므로 약 이름 없음), `url` 홈 + 해당 회차 펼침(주소 모양은 프론트 구현 때 맞춤).
+  3. 하나라도 성공하면 `sent_at`을 적고, 모두 실패하면 `fail_reason`(`api_error`)을 적습니다. 404·410 응답을 받은 구독은 지웁니다.
+- 테스트에서는 실제 푸시 서버를 부르지 않고 가짜 보내기 함수를 씁니다(AGENTS.md 5장).
+- 구현: `app/jobs/`에 작업, `app/worker.py`의 cron에 등록. 보내기는 `pywebpush`.
+
+<!-- 설아 END -->
+
+---
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -3894,3 +3948,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-18 | 설아 | 7-7 처리 순서 3: 복약 가이드는 LLM에 보낼 약이 6개 이상이면 최대 5개씩 나눠 동시에 호출(약 8개 한 번 호출이 최대 23.9초로 제한 25초에 거의 닿음) |
 | 2026-12-18 | 유정 | 6장 `verify_guide()` VERI-004 ⓑ: 생활습관 카드는 그 카드 `source_text`에 있는 약 이름 허용(#314 리뷰) |
 | 2026-12-18 | 유정 | 7-1 검증에 걸린 문장 표시를 원문 대체 '원문 그대로'와 고정 문구 대체 '확인이 필요해요'로 나눔: 관련 화면, 1차 실패 처리, `status` 표, `check` 비고(#319 리뷰, 와이어프레임 D-2와 같음) |
+| 2026-12-19 | 설아 | 7-G 알림(2차) 새로 씀: 웹 푸시 구독 `POST·DELETE /push-subscriptions`, 발송 작업 `send_dose_pushes()`. 본인 복약 알림은 웹 푸시, 카카오톡 '나에게 보내기'는 기록용(12/19 직접 시험·팀장 결정). 3장 목록에 두 줄 추가 |
