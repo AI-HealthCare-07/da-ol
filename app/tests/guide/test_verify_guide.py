@@ -195,6 +195,30 @@ def test_source_text_is_not_checked() -> None:
     assert run(lifestyle(contra))["passed"] is True
 
 
+def test_drug_name_in_source_text_passes() -> None:
+    """그 카드 source_text에 있는 약 종류 이름은 통과 (#314 리뷰)."""
+    item = card(
+        topic="신장",
+        my_situation=None,
+        text="이뇨제·소염진통제를 함께 드시는 분은 의사·약사에게 꼭 알려 주세요.",
+        source_text=["3) 이뇨제, 소염진통제를 투여 중인 신장애 환자"],
+    )
+    assert run(lifestyle(item, topics=["신장", "공통"]))["passed"] is True
+
+
+def test_drug_name_not_in_own_source_text_fails() -> None:
+    """원문에 없는 약 이름은 계속 unknown_drug. 다른 카드 원문에만 있어도 같음 (#314 리뷰)."""
+    l1 = card("l1", source_text=["1) 이 약을 복용하는 동안 음주를 피할 것.", "2) 이뇨제와 병용 시 주의할 것."])
+    l2 = card("l2", text="이뇨제·소염진통제와 함께 드실 때는 술을 피하는 게 좋아요.")
+    result = run(lifestyle(l1, l2))
+
+    assert [(r["type"], r["item_id"], r["detail"]) for r in result["fail_reasons"]] == [
+        ("unknown_drug", "l2", "이뇨제"),
+        ("unknown_drug", "l2", "소염진통제"),
+    ]
+    assert result["item_checks"] == {"l2": "fallback"}
+
+
 def test_contraindication_card_with_ask_doctor_passes() -> None:
     contra = card(
         topic="신장",
