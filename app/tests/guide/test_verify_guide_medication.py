@@ -512,3 +512,48 @@ def test_v3_explanation_after_stopping_passes(text: str) -> None:
 )
 def test_v2_drug_name_in_disease_name(text: str, found: list[str]) -> None:
     assert find_unknown_drugs(text, allowed_drug_names(prescription()["drugs"])) == found
+
+
+# ── verify_rules_v6: 앞에 '약'이 없는 복용 금지 단정 (12/19 Haiku high 저장 문장) ──
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "임신 초기나 중기(1기, 2기)라면 꼭 필요한 경우가 아니면 드시지 마세요.",
+        "임신 1기와 2기에는 꼭 필요한 경우가 아니라면 드시지 마세요.",
+        "임신 3기에 해당하는 분은 드시지 마시고, 의사·약사와 상의해 주세요.",
+        "임신 3기인 분은 복용하지 마세요.",
+        "심한 간 질환, 심한 신장 질환이 있는 분은 드시지 마세요.",
+        "소화성 궤양이 있는 분은 절대 드시지 마세요.",
+        "술을 자주 드시는 분은 드시지 마세요.",
+        "임신 후기에는 드시지 마세요.",
+        "이 약을 수유 중에는 드시지 않도록 해야 해요.",
+        "수유 중인 분은 드시지 않는 것이 좋아요.",
+        "임신 중일 때는 사용하지 마세요.",
+        "임산부는 드시지 마세요.",
+        "환자분은 드시지 마세요.",
+    ],
+)
+def test_must_not_take_without_drug_word(text):
+    assert find_forbidden(text) == ["복용 중단 권유 표현"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "이 약을 드시는 동안 술을 많이 드시지 마세요.",
+        "술은 임신 중에는 드시지 마세요.",
+        "커피는 수유 중인 분은 드시지 않는 것이 좋아요.",
+        "임신 중에는 술을 드시지 마세요.",
+        "자몽이나 자몽주스와 함께 드시지 않도록 해요.",
+        "아세트아미노펜이 들어 있는 다른 약과 함께 드시지 마세요.",
+        "간 질환이 있는 분은 술을 드시지 마세요.",
+        "수유 중인 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+        "증상이 좋아지지 않으면 오래 드시지 말고 의사·약사와 상의해 주세요.",
+        "식사를 거르거나 불규칙하게 드시지 않도록 주의해 주세요.",
+        "아세트아미노펜 성분은 드시지 않도록 다른 약의 성분표를 확인해 주세요.",
+    ],
+)
+def test_must_not_take_keeps_food_and_safe_sentences(text):
+    assert find_forbidden(text) == []
