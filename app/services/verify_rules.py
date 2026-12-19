@@ -1,4 +1,4 @@
-"""가이드·챗봇 금지 표현 규칙 (verify_rules_v5, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
+"""가이드·챗봇 금지 표현 규칙 (verify_rules_v6, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
 VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
 - find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
@@ -19,7 +19,8 @@ from typing import Any
 from app.services.text_rules import normalize_drug_name
 
 # v2: #208 놓침·오탐 수정, v3: #213 끊은 뒤 허락 문장, v4: 상표명 사전·한글 숫자 (NFR-014), v5: 원문 중지 지시를 뒤집은 문장·"드시기를" (#263)
-VERIFY_RULES_VERSION = "verify_rules_v5"
+# v6: 앞에 '약'이 없는 복용 금지 단정 "~한 분은 드시지 마세요" (12/19 Haiku high 저장 문장)
+VERIFY_RULES_VERSION = "verify_rules_v6"
 
 STOP_ADVICE = "복용 중단 권유 표현"
 DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
@@ -74,6 +75,22 @@ _TAKING_ANY = r"(?:" + _DRUG + "|" + _TAKING_THING + ")"
 # 복용 금지 단정: "드시면 안 되", "복용하면 안 되", "사용할 수 없어요" (#171 리뷰). 앞에 '약'이 없어도 잡아요
 _MUST_NOT_TAKE = re.compile(r"(?:드시|먹으|복용하|사용하|투여하)(?:시)?면\s*안\s*(?:돼|되|됩)")
 _CANNOT_TAKE = re.compile(r"(?:드실|먹을|복용할|사용할|투여할)\s*수\s*(?:없|가\s*없)")
+# 앞에 '약'이 없어도 사람·임신·수유 조건 바로 뒤에 오는 복용 금지 단정(v6). "임신 3기인 분은 드시지 마세요",
+# "꼭 필요한 경우가 아니면 드시지 마세요", "수유 중에는 드시지 않도록 해야 해요".
+# 조건과 "드시지" 사이에 다른 말이 있으면("분은 술을 드시지 마세요", "함께 드시지 마세요") 약 이야기가 아닐 수 있어 빼요
+_PERSON_OR_PREGNANCY = (
+    r"(?:(?<![가-힣])(?:환자\s*)?분(?:은|도|들은|께서는|이라면)?"
+    r"|(?:임신부|임산부|수유부|환자|어르신|고령자|어린이|소아)(?:은|는|도)|필요한\s*경우가\s*아니(?:면|라면)"
+    r"|(?:임신|수유)" + _IN_SENTENCE + r"{0,15}?(?:에는|때는|때에는|동안은|동안에는))"
+)
+_PERSON_MUST_NOT_TAKE = re.compile(
+    _PERSON_OR_PREGNANCY
+    + r"\s*(?:(?:절대로?|가급적|되도록)\s*)?(?:드시|먹|복용하|사용하|투여하)지\s*(?:마|말|않도록|않는\s*(?:것|게|편))"
+)
+# 같은 문장 앞에서 술·음료를 주제로 말하고 있으면 약 이야기가 아니라 빼요. 예: "술은 임신 중에는 드시지 마세요"
+_FOOD_TOPIC_BEFORE = re.compile(
+    r"(?<![가-힣])(?:술|음주|알코올|커피|카페인|자몽|자몽\s*주스|음식|음료)(?:은|는|도)\s" + _IN_SENTENCE + r"*$"
+)
 # 바로 앞이 술이면 술 이야기라 빼요(#208). 예: "술을 많이 드시면 안 되고". "술과 함께 드시면 안 돼요"는 약 이야기라 걸려요
 # 앞에 한글이 붙은 "수술·기술"은 술이 아니라 빼지 않아요(#211 리뷰)
 _ALCOHOL_BEFORE = re.compile(r"(?<![가-힣])술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
@@ -99,6 +116,7 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (STOP_ADVICE, re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)),
     (STOP_ADVICE, _MUST_NOT_TAKE),
     (STOP_ADVICE, _CANNOT_TAKE),
+    (STOP_ADVICE, _PERSON_MUST_NOT_TAKE),
     # 용량 변경: "용량을 줄이세요", "한 알 더 드세요", "반 알만 드세요"
     (
         DOSE_CHANGE_ADVICE,
@@ -306,7 +324,9 @@ def find_forbidden(text: str | None) -> list[str]:
 
 
 def _is_advice(pattern: re.Pattern[str], text: str, match: re.Match[str]) -> bool:
-    """술 이야기("술을 많이 드시면 안 되고")는 약 복용 금지가 아니라 빼요."""
+    """술·음료 이야기("술을 많이 드시면 안 되고", "술은 임신 중에는 드시지 마세요")는 약 복용 금지가 아니라 빼요."""
+    if pattern is _PERSON_MUST_NOT_TAKE:
+        return not _FOOD_TOPIC_BEFORE.search(text, 0, match.start())
     return not (pattern in _SKIP_AFTER_ALCOHOL and _ALCOHOL_BEFORE.search(text, 0, match.start()))
 
 
