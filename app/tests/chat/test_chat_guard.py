@@ -129,7 +129,7 @@ def test_drug_name_only_is_not_unrelated():
 
 
 def test_drug_name_ignores_case():
-    # 약 이름 목록은 mention_names()가 NFKC·소문자로 넘김. 질문의 영문 대문자·전각 문자도 같은 약 (#305 리뷰)
+    # mention_names() 반환값은 NFKC·소문자. 질문의 영문 대문자·전각 문자도 같은 약으로 판단 (#305 리뷰)
     names = ["울트라셋er세미정"]
     assert detect_out_of_scope("울트라셋ER세미정이랑 타이레놀 같이 돼요?", names) is None
     assert detect_out_of_scope("울트라셋ＥＲ세미정이랑 타이레놀 같이 돼요?", names) is None
