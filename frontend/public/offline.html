@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fbf8f2" />
+    <title>다올</title>
+    <style>
+      /* 인터넷 없이 떠야 해서 다른 파일을 부르지 않습니다. 색은 src/app/styles/index.css와 같은 값 */
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        padding: 24px;
+        background: #fbf8f2;
+        color: #2b2b2b;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+      }
+      h1 { margin: 0; font-size: 22px; }
+      p { margin: 8px 0 24px; font-size: 16px; line-height: 1.6; color: #6b6b6b; }
+      button {
+        min-height: 48px;
+        padding: 0 24px;
+        border: 1.5px solid #6f9f5c;
+        border-radius: 12px;
+        background: #fff;
+        color: #6f9f5c;
+        font: inherit;
+        font-size: 18px;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>인터넷에 연결되어 있지 않아요</h1>
+    <p>연결을 확인한 뒤<br />다시 시도해 주세요</p>
+    <button type="button" onclick="location.reload()">다시 시도</button>
+  </body>
+</html>
