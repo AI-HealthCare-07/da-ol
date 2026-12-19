@@ -19,6 +19,7 @@ def names_of(ingredient: str) -> set[str]:
         ("다파글리플로진프로판디올수화물", "다파글리플로진"),  # 포시가
         ("올메사르탄메독소밀", "올메사르탄"),
         ("칸데사르탄실렉세틸", "칸데사르탄"),
+        ("에스시탈로프람옥살산염", "에스시탈로프람"),  # 렉사프로
     ],
 )
 def test_salt_suffix_removed(ingredient, name):
@@ -31,6 +32,7 @@ def test_salt_suffix_removed(ingredient, name):
         ("인산수소칼슘수화물", "인산수소칼슘", "인산수소"),  # 무기염 (#305 리뷰)
         ("수산화마그네슘", "수산화마그네슘", "수산화"),
         ("글루콘산칼슘", "글루콘산칼슘", "글루콘산"),
+        ("아세트산칼슘", "아세트산칼슘", "아세트산"),
     ],
 )
 def test_inorganic_salt_kept(ingredient, name, not_name):
