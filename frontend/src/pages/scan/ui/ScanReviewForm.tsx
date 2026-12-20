@@ -5,7 +5,7 @@ import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/pre
 import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { DOSE_TIMING_OPTIONS, DOSE_UNITS, doseAmountError, MEAL_OPTIONS, type DoseTiming } from "@/shared/api/prescriptions";
-import { todayKST } from "@/shared/lib/date";
+import { routineTodayKST } from "@/shared/lib/date";
 import {
   confirmScan,
   editScanDrugs,
@@ -72,7 +72,7 @@ function toDraft(d: ScanDrug): Draft {
     days: d.total_days.value == null ? "" : String(d.total_days.value),
     asNeeded: d.dosage.as_needed,
     doses: d.dosage.doses,
-    startDate: d.dosage.cycle.start_date || todayKST(),
+    startDate: d.dosage.cycle.start_date || routineTodayKST(),
     removed: false,
   };
 }

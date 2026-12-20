@@ -14,7 +14,7 @@ import {
   type DrugInput,
   type Meal,
 } from "@/shared/api/prescriptions";
-import { isValidDate, todayKST } from "@/shared/lib/date";
+import { isValidDate, routineTodayKST } from "@/shared/lib/date";
 import { extraIngredient } from "@/shared/lib/drug";
 
 // B-1-3 직접 입력 (REQ-MED-001 1차 축소 범위, 명세 4장 POST /prescriptions, 와이어프레임 B-1-3)
@@ -64,7 +64,7 @@ const newDrug = (): DraftDrug => ({
   asNeeded: false,
   times: null,
   doses: [],
-  startDate: todayKST(),
+  startDate: routineTodayKST(),
   totalDays: "",
 });
 
@@ -127,7 +127,7 @@ function toInput(d: DraftDrug): DrugInput {
 
 export default function ManualEntryPage() {
   const navigate = useNavigate();
-  const today = todayKST();
+  const today = routineTodayKST();
   const [drugs, setDrugs] = useState<DraftDrug[]>([newDrug()]);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
