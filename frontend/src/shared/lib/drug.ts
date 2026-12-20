@@ -15,7 +15,7 @@ export function extraIngredient(drugName: string, ingredient: string | null): st
 /**
  * 남은 기간 문구 (C-1 약 카드, C-2 내 복용 정보).
  * 시작 전인 약은 서버가 remaining_days에 총 일수를 보내서(명세 5-0) "7일 남음"으로 보이므로 시작일로 표시합니다.
- * 오늘은 서버 remaining_days와 같은 기준(routineTodayKST, 00:00~03:00은 어제)입니다.
+ * today는 서버 remaining_days와 같은 오늘(회원 일과 기준, 화면은 useRoutineToday() 값)이고, 넘기지 않으면 기본 일과(00:00~03:00은 어제)로 계산합니다.
  * 날짜는 "YYYY-MM-DD"라 문자열 비교로 앞뒤를 정합니다
  */
 export function remainingLabel(startDate: string, remainingDays: number, today = routineTodayKST()): string {

@@ -14,8 +14,9 @@ import {
   type DrugInput,
   type Meal,
 } from "@/shared/api/prescriptions";
-import { isValidDate, routineTodayKST } from "@/shared/lib/date";
+import { isValidDate } from "@/shared/lib/date";
 import { extraIngredient } from "@/shared/lib/drug";
+import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 
 // B-1-3 직접 입력 (REQ-MED-001 1차 축소 범위, 명세 4장 POST /prescriptions, 와이어프레임 B-1-3)
 // - 약 여러 개를 한 처방으로 한 번에 저장합니다. 병원명·메모는 2차.
@@ -56,7 +57,8 @@ function defaultDoses(times: number): DraftDose[] {
 }
 
 let nextKey = 1;
-const newDrug = (): DraftDrug => ({
+/** today: 시작일 기본값(회원 일과 기준 오늘) */
+const newDrug = (today: string): DraftDrug => ({
   key: nextKey++,
   drug: null,
   amount: "1",
@@ -64,7 +66,7 @@ const newDrug = (): DraftDrug => ({
   asNeeded: false,
   times: null,
   doses: [],
-  startDate: routineTodayKST(),
+  startDate: today,
   totalDays: "",
 });
 
@@ -127,8 +129,14 @@ function toInput(d: DraftDrug): DrugInput {
 
 export default function ManualEntryPage() {
   const navigate = useNavigate();
-  const today = routineTodayKST();
-  const [drugs, setDrugs] = useState<DraftDrug[]>([newDrug()]);
+  const today = useRoutineToday();
+  const [drugs, setDrugs] = useState<DraftDrug[]>(() => [newDrug(today)]);
+  // 회원 일과를 받아 오늘이 바뀌면(경계 근처), 기본값 그대로인 시작일도 따라 바꿈
+  const [defaultDay, setDefaultDay] = useState(today);
+  if (defaultDay !== today) {
+    setDefaultDay(today);
+    setDrugs((list) => list.map((d) => (d.startDate === defaultDay ? { ...d, startDate: today } : d)));
+  }
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
@@ -201,7 +209,7 @@ export default function ManualEntryPage() {
         <button
           type="button"
           onClick={() => {
-            const added = newDrug();
+            const added = newDrug(today);
             setDrugs((list) => [...list, added]);
             setScrollKey(added.key);
           }}
