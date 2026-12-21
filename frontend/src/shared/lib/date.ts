@@ -33,24 +33,28 @@ const shiftDay = (ymd: string, days: number) => new Date(kstMidnight(ymd) + KST_
 
 const isWeekend = (ymd: string) => [0, 6].includes(new Date(kstMidnight(ymd) + KST_OFFSET_MS).getUTCDay());
 
-/** 그날 경계를 0시부터 잰 분. 서버 _boundary_minutes()와 같은 계산(취침과 다음 기상의 가운데, 자정 뒤면 1440 이상) */
-function boundaryMinutes(routines: BoundaryRoutines, ymd: string): number {
-  const routine = isWeekend(ymd) && routines.weekend ? routines.weekend : routines.weekday;
-  const wake = minutesOf(routine.wake_time);
-  let bedtime = minutesOf(routine.sleep_time);
-  if (bedtime < wake) bedtime += DAY_MINUTES;
-  return Math.floor((bedtime + wake + DAY_MINUTES) / 2);
+const routineFor = (routines: BoundaryRoutines, ymd: string) =>
+  isWeekend(ymd) && routines.weekend ? routines.weekend : routines.weekday;
+
+/** `previous` 다음 날이 시작되는 시각을 `previous` 0시부터 잰 분. 서버 _day_start()와 같은 계산(명세 4-10):
+ *  `previous` 일과의 취침과 다음 날 일과의 기상 사이 가운데. 취침이 다음 기상보다 늦으면 기상 시각. */
+function nextDayStartMinutes(routines: BoundaryRoutines, previous: string): number {
+  const before = routineFor(routines, previous);
+  let bedtime = minutesOf(before.sleep_time);
+  if (bedtime < minutesOf(before.wake_time)) bedtime += DAY_MINUTES;
+  const wake = minutesOf(routineFor(routines, shiftDay(previous, 1)).wake_time) + DAY_MINUTES;
+  return bedtime >= wake ? wake : Math.floor((bedtime + wake) / 2);
 }
 
 /** 서버 routine_today()와 같은 '오늘' "YYYY-MM-DD"(app/services/daily_routine.py routine_day()를 옮김).
- *  어제 일과의 경계 전이면 어제입니다. 기본 일과면 00:00~03:00이 어제.
+ *  오늘이 시작되는 시각(어제 취침과 오늘 기상 사이 가운데) 전이면 어제입니다. 기본 일과면 00:00~03:00이 어제.
  *  처방 시작일 기본값·끝난 기간 검사·남은 기간 문구처럼 서버가 '오늘'로 판단하는 곳에 씁니다.
  *  회원 일과를 받기 전(routines = null)에는 기본 일과로 계산합니다. 서버 검사가 최종 기준입니다. */
 export function routineTodayKST(routines: BoundaryRoutines | null = null, now: Date = new Date()): string {
   const r = routines ?? DEFAULT_ROUTINES;
   const dayStart = (ymd: string) => {
     const previous = shiftDay(ymd, -1);
-    return kstMidnight(previous) + boundaryMinutes(r, previous) * 60_000;
+    return kstMidnight(previous) + nextDayStartMinutes(r, previous) * 60_000;
   };
   let day = shiftDay(now.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }), 1);
   while (dayStart(day) > now.getTime()) day = shiftDay(day, -1);

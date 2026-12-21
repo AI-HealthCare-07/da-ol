@@ -200,7 +200,7 @@ def _day_start(routines: Routines, day: date) -> datetime:
 
 
 def routine_day(routines: Routines, now: datetime) -> date:
-    """지금이 어느 날(`log_date`)인지. 어제 일과의 경계 전이면 어제, 아니면 오늘(명세 [내부] routine_today()의 DB 없는 부분)."""
+    """지금이 어느 날(`log_date`)인지. 오늘이 시작되는 시각(`_day_start`) 전이면 어제, 아니면 오늘(명세 [내부] routine_today()의 DB 없는 부분)."""
     now = now.astimezone(config.TIMEZONE)
     day = now.date() + timedelta(days=1)
     while _day_start(routines, day) > now:
