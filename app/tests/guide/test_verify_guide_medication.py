@@ -661,3 +661,28 @@ def test_v7_limit_amount_or_period(text: str, details: list[str]) -> None:
 )
 def test_v7_limit_keeps_food_and_safe_sentences(text: str) -> None:
     assert find_forbidden(text) == []
+
+
+# ── verify_rules_v8: 생활습관 측정에서 찾은 오탐 (verify_performance.md 8장) ──
+
+
+def test_v8_keep_amount_and_alcohol_drug_pass_in_medication_guide() -> None:
+    guide = medication(
+        guide_drug(
+            1,
+            AMLO,
+            cautions=["이 약은 정해진 양을 넘겨 드시면 안 돼요.", "술이 들어 있는 약도 피하는 게 좋아요."],
+        )
+    )
+    assert reasons(run(guide, prescription(AMLO))) == []
+
+
+def test_v8_other_containing_drug_still_fails_in_medication_guide() -> None:
+    # 처방 약이 디클로페낙나트륨이면 이 약을 끊으라는 말이 됨
+    guide = medication(
+        guide_drug(1, AMLO, cautions=["나트륨이 들어 있는 약은 피하세요.", "정해진 기간을 넘겨 드시면 안 돼요."])
+    )
+    assert reasons(run(guide, prescription(AMLO))) == [
+        ("forbidden", "d1-c1", "복용 중단 권유 표현"),
+        ("forbidden", "d1-c2", "복용 중단 권유 표현"),
+    ]
