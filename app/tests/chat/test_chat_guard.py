@@ -116,6 +116,9 @@ def test_out_of_scope_returns_copy():
         "맥주 한 잔 괜찮아요?",  # 술 이름
         "소주랑 같이 돼요?",
         "막걸리는 괜찮나요?",
+        "자몽 괜찮아요?",  # 약과 같이 묻는 음식
+        "커피랑 같이 돼요?",
+        "우유는 괜찮나요?",
     ],
 )
 def test_in_scope(question):
@@ -126,3 +129,11 @@ def test_drug_name_only_is_not_unrelated():
     # 건강 관련 단어 없이 약 이름만 있는 질문은 약 이름 목록에 해당 약이 있을 때만 범위 내로 판단
     assert detect_out_of_scope("가상캡슐 이랑 가상정 같이 돼?") == OUT_OF_SCOPE_EVENTS["unrelated"]
     assert detect_out_of_scope("가상캡슐 이랑 가상정 같이 돼?", ["가상정"]) is None
+
+
+def test_drug_name_ignores_case():
+    # mention_names() 반환값은 NFKC·소문자. 질문의 영문 대문자·전각 문자도 같은 약으로 판단 (#305 리뷰)
+    names = ["울트라셋er세미정"]
+    assert detect_out_of_scope("울트라셋ER세미정이랑 타이레놀 같이 돼요?", names) is None
+    assert detect_out_of_scope("울트라셋ＥＲ세미정이랑 타이레놀 같이 돼요?", names) is None
+    assert detect_out_of_scope("울트라셋ER세미정이랑 타이레놀 같이 돼요?") == OUT_OF_SCOPE_EVENTS["unrelated"]
