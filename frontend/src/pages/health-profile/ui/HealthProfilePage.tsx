@@ -1,18 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { DailyRoutineForm, HealthProfileForm } from "@/features/user";
+import { DailyRoutineForm, type DailyRoutineHandle, HealthProfileForm } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { getHealthProfile, type HealthProfile } from "@/shared/api/healthProfile";
 
 // E-2 건강 프로필 (REQ-USER-010, 명세 4장 GET·PUT /users/me/health-profile)
-// 생활 일과 섹션(2차, REQ-USER-013)은 프로필 칸 아래에 붙고 따로 저장합니다.
+// 생활 일과 섹션(2차, REQ-USER-013)은 프로필 칸 아래에 붙고, 아래 [저장] 하나로 일과 → 프로필 순서로 저장합니다.
 
 export default function HealthProfilePage() {
   const navigate = useNavigate();
   const { me } = useAuth();
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [error, setError] = useState("");
+  const routine = useRef<DailyRoutineHandle>(null);
+  const changedCount = useRef(0); // 일과 저장으로 바뀐 복용 시각 수(저장 안내에 씀)
 
   useEffect(() => {
     getHealthProfile()
@@ -28,13 +30,17 @@ export default function HealthProfilePage() {
       <HealthProfileForm
         initial={profile}
         isFemale={me?.gender === "female"}
-        submitLabel="프로필 저장" // 아래 생활 일과는 [일과 저장]으로 따로 저장해서 구분
+        beforeSave={async () => {
+          const r = (await routine.current?.saveIfChanged()) ?? { ok: true, changedCount: 0 };
+          changedCount.current = r.changedCount;
+          return r.ok;
+        }}
         onSaved={() => {
-          alert("저장했어요");
+          alert(changedCount.current > 0 ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요` : "저장했어요");
           void navigate(-1); // 들어온 곳(마이페이지 등)으로 돌아감. E-2 진입 경로가 여러 곳이라 고정 주소 대신 뒤로 가기
         }}
       >
-        <DailyRoutineForm />
+        <DailyRoutineForm ref={routine} />
       </HealthProfileForm>
     </div>
   );

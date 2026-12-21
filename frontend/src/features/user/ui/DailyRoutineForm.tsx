@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import {
   getDailyRoutines,
@@ -11,9 +11,11 @@ import {
 } from "@/shared/api/dailyRoutines";
 import RoutineChangePopup from "./RoutineChangePopup";
 
-// E-2 생활 일과 섹션 (REQ-USER-013, 명세 4-10 GET·PUT /users/me/daily-routines)
-// 건강 프로필과 API·저장 흐름(변경 전후 팝업)이 달라서 따로 저장합니다.
-// 입력 전이면 서버가 기본 일과를 돌려주므로 그 값을 칸에 채우고 안내를 보여 줍니다.
+// E-2 생활 일과 섹션 (REQ-USER-013·MED-011, 명세 4-10 GET·PUT /users/me/daily-routines)
+// 저장 버튼은 E-2 아래 [저장] 하나(와이어프레임). [저장]을 누르면 프로필보다 먼저 `saveIfChanged()`를 부릅니다:
+// 일과를 바꿨으면 미리 보기 → (바뀌는 회차가 있으면) 변경 전후 팝업 → 일과 저장. 팝업에서 취소하면 프로필도 저장하지 않게 false.
+// 일과를 먼저 처리하는 이유: 취소할 수 있는 건 일과뿐이라, 일과가 정해진 뒤 프로필을 저장해야 반쪽 저장이 생기지 않음.
+// 입력 전이면 서버가 기본 일과를 돌려주므로 그 값을 칸에 채우고 안내를 보여 줍니다(손대지 않으면 저장하지 않음).
 
 // meal: 끼니 칸이면 [먹지 않음]을 다시 끌 때 넣을 기본 시각(명세 4-10 기본 일과)
 const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
@@ -66,65 +68,86 @@ function RoutineFields({ title, value, onChange }: { title: string; value: Routi
   );
 }
 
-export default function DailyRoutineForm() {
+export interface DailyRoutineHandle {
+  /** 바꾼 게 없거나 저장했으면 true(바뀐 복용 시각 수 포함), 팝업 취소·검사 실패면 false */
+  saveIfChanged: () => Promise<{ ok: boolean; changedCount: number }>;
+}
+
+const same = (a: RoutinesInput | null, b: RoutinesInput) => JSON.stringify(a) === JSON.stringify(b);
+
+export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle> }) {
   const [weekday, setWeekday] = useState<Routine | null>(null);
   const [weekend, setWeekend] = useState<Routine | null>(null);
   const [usesDefault, setUsesDefault] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(""); // [저장]을 막은 이유(빈 칸 등)
   // 토글을 껐다 다시 켤 때 되살릴 주말 값. 저장 전에는 서버의 주말 행을 지우지 않음
   const lastWeekend = useRef<Routine | null>(null);
+  // 마지막으로 받거나 저장한 일과. 이것과 같으면 [저장] 때 일과는 건너뜀
+  const saved = useRef<RoutinesInput | null>(null);
 
-  const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState(""); // 저장 뒤 안내 한 줄
-  // 바뀌는 회차가 있으면 변경 전후 팝업. 미리 본 일과 그대로 저장하려고 같이 들고 있음
-  const [pending, setPending] = useState<{ routines: RoutinesInput; changes: RoutineChange[] } | null>(null);
+  const [applying, setApplying] = useState(false);
+  // 바뀌는 회차가 있으면 변경 전후 팝업. [적용]·[취소]가 saveIfChanged의 결과를 정함
+  const [pending, setPending] = useState<{
+    routines: RoutinesInput;
+    changes: RoutineChange[];
+    resolve: (r: { ok: boolean; changedCount: number }) => void;
+  } | null>(null);
 
   const apply = (r: DailyRoutines) => {
     setWeekday(r.routines.weekday);
     setWeekend(r.routines.weekend);
     setUsesDefault(r.uses_default_routine);
+    saved.current = { weekday: r.routines.weekday, weekend: r.routines.weekend };
   };
 
   // 비운 칸("")은 '먹지 않음'(null)과 달라서 저장하지 않음. 순서 검사는 서버가 함(422 → 칸 표시는 다음 단계)
   const filled = (r: Routine | null) => !r || Object.values(r).every((v) => v !== "");
-  const canSave = !!weekday && filled(weekday) && filled(weekend) && !saving;
 
   const commit = async (routines: RoutinesInput, useCalculated: number[]) => {
-    const saved = await saveDailyRoutines(routines, useCalculated);
-    apply(saved);
-    setDone(saved.changed_count > 0 ? `저장했어요. 복용 시각 ${saved.changed_count}개가 바뀌었어요` : "생활 일과를 저장했어요");
+    const r = await saveDailyRoutines(routines, useCalculated);
+    apply(r);
+    return r.changed_count;
   };
+
+  useImperativeHandle(ref, () => ({
+    saveIfChanged: async () => {
+      setNotice("");
+      if (!weekday) return { ok: true, changedCount: 0 }; // 못 불러왔으면 프로필만 저장
+      const routines = { weekday, weekend };
+      if (same(saved.current, routines)) return { ok: true, changedCount: 0 };
+      if (!filled(weekday) || !filled(weekend)) {
+        setNotice("생활 일과에 비어 있는 시각이 있어요. 시각을 넣거나 [먹지 않음]을 눌러 주세요");
+        return { ok: false, changedCount: 0 };
+      }
+      try {
+        const { changes } = await previewDailyRoutines(routines);
+        if (changes.length === 0) return { ok: true, changedCount: await commit(routines, []) };
+        return await new Promise((resolve) => setPending({ routines, changes, resolve }));
+      } catch (e) {
+        setNotice(e instanceof ApiError ? e.message : "생활 일과를 저장하지 못했어요. 다시 시도해 주세요");
+        return { ok: false, changedCount: 0 };
+      }
+    },
+  }));
 
   const applyPending = async (useCalculated: number[]) => {
     if (!pending) return;
-    setSaving(true);
+    setApplying(true);
     try {
-      await commit(pending.routines, useCalculated);
+      const changedCount = await commit(pending.routines, useCalculated);
+      pending.resolve({ ok: true, changedCount });
       setPending(null);
     } catch (e) {
-      alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+      alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요"); // 팝업은 둔 채 다시 [적용]할 수 있게
     } finally {
-      setSaving(false);
+      setApplying(false);
     }
   };
 
-  const save = async () => {
-    if (!weekday || !canSave) return;
-    const routines = { weekday, weekend };
-    setSaving(true);
-    setDone("");
-    try {
-      const { changes: found } = await previewDailyRoutines(routines);
-      if (found.length > 0) {
-        setPending({ routines, changes: found }); // 변경 전후 팝업에서 [적용]하면 저장
-        return;
-      }
-      await commit(routines, []); // 바뀌는 회차가 없으면 팝업 없이 바로 저장
-    } catch (e) {
-      alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
-    } finally {
-      setSaving(false);
-    }
+  const cancelPending = () => {
+    pending?.resolve({ ok: false, changedCount: 0 }); // 일과도 프로필도 저장하지 않음. 고친 칸은 그대로
+    setPending(null);
   };
 
   const toggleWeekend = () => {
@@ -156,7 +179,10 @@ export default function DailyRoutineForm() {
       {weekday && (
         <>
           {usesDefault && (
-            <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3">아직 기본 일과로 계산하고 있어요. 내 일과로 바꿔 주세요.</p>
+            <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3">
+              아직 기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 복용 시각을 계산하고 있어요. 내 일과로 바꿔
+              주세요.
+            </p>
           )}
           <button
             type="button"
@@ -177,25 +203,17 @@ export default function DailyRoutineForm() {
           </button>
           <RoutineFields title={weekend ? "평일 (월~금)" : "매일"} value={weekday} onChange={setWeekday} />
           {weekend && <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} />}
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={!canSave}
-            className="tap mt-6 w-full rounded-2xl border-[1.5px] border-leaf bg-white py-4 text-lg font-bold text-leaf disabled:border-line disabled:text-ink-sub"
-          >
-            {saving ? "확인하는 중…" : "일과 저장"}
-          </button>
-          {done && (
-            <p role="status" className="mt-2 text-center text-leaf">
-              {done}
+          {notice && (
+            <p role="alert" className="mt-3 text-[15px] text-[#c0502a]">
+              {notice}
             </p>
           )}
           {pending && (
             <RoutineChangePopup
               changes={pending.changes}
-              saving={saving}
+              saving={applying}
               onApply={(ids) => void applyPending(ids)}
-              onCancel={() => setPending(null)} // 저장하지 않음. 고친 칸은 그대로 둠
+              onCancel={cancelPending}
             />
           )}
         </>
