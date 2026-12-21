@@ -10,6 +10,15 @@ import { VerifiedLegend, VerifiedMark } from "./VerifiedMark";
 // D-2 복약 가이드 탭 (REQ-GUIDE-001, REQ-VERI-005·006, 명세 7-1 medication)
 // 약마다 먹는 법 / 주의할 점 / 부작용·대처 / 병원에 가야 할 증상. 용량·횟수·일수·시각은 확정 처방 값 그대로입니다.
 
+// 복약 가이드는 30~40초 걸려서 기다리는 동안 문구를 바꿔 보여 줍니다 (5주차 멘토링, 와이어프레임 D-2)
+const WAIT_MESSAGES = [
+  "식약처 자료를 살펴보고 있어요",
+  "주의할 점을 정리하고 있어요",
+  "부작용을 살펴보고 있어요",
+  "쉬운 말로 다듬고 있어요",
+];
+const WAIT_HINT = "보통 30~40초 걸려요\n다른 화면을 보고 와도 계속 만들어요";
+
 interface Props {
   guide: Guide;
   prescriptionId: number;
@@ -20,7 +29,7 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
   switch (guide.status) {
     case "generating":
     case "verifying":
-      return <GuideProgress status={guide.status} />;
+      return <GuideProgress status={guide.status} messages={WAIT_MESSAGES} hint={WAIT_HINT} />;
     case "completed":
     case "completed_with_replacements":
       return (
