@@ -285,10 +285,13 @@ async def _events(
     except Exception as e:
         logger.warning("chat drug_names load failed: %s", type(e).__name__)
         brand_names = None
+    # 근거로 넣은 복용 중이 아닌 약도 허용 약(근거의 제품명·성분명을 답변에 써도 정정 안 함, #345 리뷰)
+    verify_drugs = [{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs]
+    verify_drugs += [{"drug_name": d.item_name, "ingredient_name": d.ingredient_name} for d in asked_drugs]
     check = check_full(
         answer,
         question=asked,
-        current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
+        current_drugs=verify_drugs,
         user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
         drug_names=brand_names,
     )
