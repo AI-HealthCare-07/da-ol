@@ -22,11 +22,11 @@ export default function HealthProfilePage() {
       .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "불러오지 못했어요. 다시 시도해 주세요"));
   }, []);
 
-  if (error) return <p className="px-5 pt-6 text-[#c0502a]">{error}</p>;
-  if (!profile) return <p className="px-5 pt-6 text-ink-sub">불러오는 중…</p>;
+  if (error) return <p className="px-4 pt-6 text-[#c0502a]">{error}</p>;
+  if (!profile) return <p className="px-4 pt-6 text-ink-sub">불러오는 중…</p>;
 
   return (
-    <div className="px-5 pt-2">
+    <div className="px-4 pt-2">
       <HealthProfileForm
         initial={profile}
         isFemale={me?.gender === "female"}
