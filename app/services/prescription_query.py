@@ -429,7 +429,7 @@ def is_active_prescription(items: list[PrescriptionItemDetail], today: date) -> 
 def shown_guide_status(status: GuideStatus, updated_at: datetime) -> str:
     """화면에 내려줄 가이드 상태 (7-1과 같은 값).
 
-    만드는 중(generating·verifying)인데 30초가 넘게 안 바뀌었으면 failed로 내려줍니다(서버 재시작 등으로 멈춘 경우).
+    만드는 중(generating·verifying)인데 5분이 넘게 안 바뀌었으면 failed로 내려줍니다(서버 재시작 등으로 멈춘 경우).
     DB 값을 failed로 바꾸는 건 7-1 조회가 하고, 여기서는 내려주는 값만 바꿉니다.
     """
     return GuideStatus.FAILED.value if is_guide_timed_out(status, updated_at) else status.value

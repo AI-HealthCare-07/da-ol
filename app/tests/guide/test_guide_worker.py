@@ -12,7 +12,7 @@ from app.models.enums import AttemptType, GuideStatus, GuideType, PrescriptionSo
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
-from app.services.guide_service import is_guide_timed_out
+from app.services.guide_service import GUIDE_TIMEOUT, is_guide_timed_out
 from app.worker import WorkerSettings, generate_guide, restart_guide_timer, setup_app_logging
 
 
@@ -44,20 +44,20 @@ class GenerateGuideJobTest(TestCase):
 
         assert (await Guide.get(id=guide.id)).status == GuideStatus.COMPLETED
 
-    async def test_restart_timer_counts_30_seconds_from_pickup(self):
-        """큐에서 25초 기다렸어도 꺼낸 때부터 30초를 다시 셈 (12/11 유정 리뷰)."""
+    async def test_restart_timer_counts_timeout_from_pickup(self):
+        """큐에서 280초 기다렸어도 꺼낸 때부터 5분을 다시 셈 (12/11 유정 리뷰)."""
         guide = await self.make_guide(GuideType.MEDICATION, GuideStatus.GENERATING)
-        queued_at = datetime.now(config.TIMEZONE) - timedelta(seconds=25)
+        queued_at = datetime.now(config.TIMEZONE) - timedelta(seconds=280)
         await Guide.filter(id=guide.id).update(updated_at=queued_at)
 
         await restart_guide_timer(guide.id)
 
         updated = await Guide.get(id=guide.id)
         assert updated.updated_at > queued_at
-        assert not is_guide_timed_out(updated.status, updated.updated_at, now=queued_at + timedelta(seconds=40))
+        assert not is_guide_timed_out(updated.status, updated.updated_at, now=queued_at + timedelta(seconds=310))
 
     async def test_restart_timer_leaves_failed_guide(self):
-        """큐에서 30초 넘게 기다려 이미 실패로 바뀐 가이드는 그대로 둠 (회원은 [다시 시도])."""
+        """큐에서 5분 넘게 기다려 이미 실패로 바뀐 가이드는 그대로 둠 (회원은 [다시 시도])."""
         guide = await self.make_guide(GuideType.MEDICATION, GuideStatus.FAILED)
         old = datetime.now(config.TIMEZONE) - timedelta(minutes=5)
         await Guide.filter(id=guide.id).update(updated_at=old)
@@ -70,7 +70,7 @@ class GenerateGuideJobTest(TestCase):
 
 @pytest.mark.asyncio
 async def test_job_passes_use_cache() -> None:
-    """30초 타이머를 다시 시작하고, 큐에 넣을 때의 use_cache를 run_guide_generation에 그대로 넘김 (12/11 유정 리뷰)."""
+    """5분 타이머를 다시 시작하고, 큐에 넣을 때의 use_cache를 run_guide_generation에 그대로 넘김 (12/11 유정 리뷰)."""
     with (
         patch("app.worker.restart_guide_timer", new=AsyncMock()) as restart,
         patch("app.worker.run_guide_generation", new=AsyncMock()) as run,
@@ -108,9 +108,10 @@ async def test_job_error_logs_type_only(caplog: pytest.LogCaptureFixture) -> Non
 
 
 def test_worker_settings() -> None:
-    """한 번만 시도(같은 가이드를 다시 돌려도 안전하지만, 실패는 회원의 [다시 시도]로). 가이드 자체 제한 30초보다 넉넉히."""
+    """한 번만 시도(같은 가이드를 다시 돌려도 안전하지만, 실패는 회원의 [다시 시도]로). 가이드 자체 제한 5분보다 넉넉히."""
     assert WorkerSettings.max_tries == 1
-    assert WorkerSettings.job_timeout == 60
+    assert WorkerSettings.job_timeout == 330
+    assert WorkerSettings.job_timeout > GUIDE_TIMEOUT.total_seconds()
     assert WorkerSettings.on_startup is not None
     assert WorkerSettings.on_shutdown is not None
 

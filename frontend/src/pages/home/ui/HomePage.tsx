@@ -4,6 +4,7 @@ import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/featur
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
+import { pickSlotIndex } from "../lib/pickSlot";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
@@ -45,6 +46,9 @@ export default function HomePage() {
   // 오늘을 아직 모르면 date를 붙여 부르고, 응답이 is_today면 그때 지움(아래 loadHome)
   const selectDate = (ymd: string) => setParams(ymd === serverToday ? {} : { date: ymd }, { replace: true });
 
+  // 복약 푸시를 눌러 열었을 때의 주소 /?date=…&time=HH:MM의 time. 처음 불러온 뒤 그 칸을 펼치고 한 번만 씁니다 (REQ-NOTI-002)
+  const pushTime = useRef(params.get("time"));
+
   // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
   const requestSeq = useRef(0);
   // 오늘 응답을 받고 주소의 date만 지울 때, 주소가 바뀌어 같은 오늘을 한 번 더 부르지 않게
@@ -79,7 +83,18 @@ export default function HomePage() {
         setBloomAnim(false);
         setRotate("nearest");
         const first = h.slots.findIndex((s) => !slotDoneOf(s));
-        setCurrent(first < 0 ? h.slots.length : first);
+        // 푸시로 들어왔으면 알림이 가리킨 칸을, 맞는 칸이 없으면 첫 안 먹은 칸을 엶
+        const pushed = pickSlotIndex(h.slots, pushTime.current);
+        setCurrent(pushed ?? (first < 0 ? h.slots.length : first));
+        if (pushTime.current !== null) {
+          pushTime.current = null;
+          // date가 있을 때는 위에서(오늘이면) 주소를 이미 비웠고, 아니면 주소를 그대로 둡니다(새로고침해도 같은 칸이 열릴 뿐).
+          // date가 없을 때만 time을 지우는데, 주소가 바뀌면 loadHome이 다시 돌아 칸을 덮어쓰므로 한 번 건너뜀
+          if (!date) {
+            skipNextLoad.current = true;
+            setParams({}, { replace: true });
+          }
+        }
       })
       .catch((err) => {
         if (seq !== requestSeq.current) return;
