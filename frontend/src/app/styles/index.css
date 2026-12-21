@@ -27,3 +27,22 @@
   min-height: 48px;
   min-width: 48px;
 }
+
+/* 앱 화면 폭 (REQ-NFR-008). AppLayout이 --app-w(본문 폭)·--app-side(왼쪽 세로 탭 폭)를 정하고,
+   AppLayout 밖 화면은 기본값(모바일 480px, 세로 탭 없음)을 씁니다. */
+
+/* 화면 아래 고정 버튼 줄: 본문 폭·가운데에 맞춤 */
+@utility app-bar {
+  position: fixed;
+  bottom: 0;
+  left: calc(50% + var(--app-side, 0px) / 2);
+  width: calc(100% - var(--app-side, 0px));
+  max-width: var(--app-w, 480px);
+  translate: -50% 0;
+}
+
+/* 떠 있는 동그란 버튼(상담·맨 위로): 본문 오른쪽 끝에서 16px 안쪽 */
+@utility app-fab {
+  position: fixed;
+  right: max(16px, calc((100% - var(--app-side, 0px) - var(--app-w, 480px)) / 2 + 16px));
+}

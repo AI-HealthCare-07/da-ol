@@ -89,19 +89,19 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
       {error && <p className="mt-2 text-[15px] text-[#c0502a]">{error}</p>}
 
       {items && items.length > 0 && (
-        <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+        <ul className="mt-2 space-y-2">
           {items.map((d) => (
             <li key={d.drug_id}>
               <button
                 type="button"
-                className="tap w-full px-4 py-2.5 text-left"
+                className="tap w-full rounded-xl border border-line bg-white px-4 py-2 text-left"
                 onClick={() => onPick({ drug_id: d.drug_id, drug_name: d.item_name, ingredient_name: d.ingredient_name })}
               >
                 <span className="block font-bold">
                   {d.item_name}
                   {MATCH_BADGE[d.matched_by] && (
                     <span
-                      className={`ml-2 rounded-md px-1.5 py-0.5 align-middle text-[13px] font-normal ${MATCH_BADGE[d.matched_by]?.className}`}
+                      className={`ml-2 rounded-md px-2 leading-6 align-middle text-[13px] font-normal ${MATCH_BADGE[d.matched_by]?.className}`}
                     >
                       {MATCH_BADGE[d.matched_by]?.label}
                     </span>
@@ -129,10 +129,10 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
       {items && items.length === 0 && (
         <div className="mt-2 rounded-xl bg-white p-4">
           <p className="text-ink-sub">검색 결과가 없어요. 약 이름 그대로 저장할 수도 있어요.</p>
-          <p className="mt-1 text-[14px] text-ink-sub">먹는 약만 등록할 수 있어요. 연고·안약·주사는 검색되지 않아요.</p>
+          <p className="mt-2 text-[14px] text-ink-sub">먹는 약만 등록할 수 있어요. 연고·안약·주사는 검색되지 않아요.</p>
           <button
             type="button"
-            className="tap mt-3 w-full rounded-xl border-[1.5px] border-leaf font-bold text-leaf"
+            className="tap mt-2 w-full rounded-xl border-[1.5px] border-leaf font-bold text-leaf"
             onClick={() => onPick({ drug_id: null, drug_name: query, ingredient_name: null })}
           >
             '{query}' 이름 그대로 저장

@@ -68,13 +68,13 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
             role="dialog"
             aria-modal="true"
             aria-label="가이드 다시 만들기"
-            className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl"
+            className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-xl font-bold">가이드를 새로 만들까요?</h2>
             <p className="mt-2 text-ink-sub">복약·생활습관 가이드를 모두 새로 만들어요</p>
-            <p className="mt-1 text-ink-sub">오늘 {regenLeft}번 더 할 수 있어요</p>
-            <div className="mt-5 grid grid-cols-2 gap-2">
+            <p className="mt-2 text-ink-sub">오늘 {regenLeft}번 더 할 수 있어요</p>
+            <div className="mt-6 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 className="tap rounded-xl border-[1.5px] border-line bg-white text-lg font-bold"

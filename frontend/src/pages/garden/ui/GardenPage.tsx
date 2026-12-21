@@ -142,7 +142,12 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
       </div>
       {box && <p className="mx-4 mt-2 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
       {hasEditableInPrevMonth(garden) && (
-        <p className="mx-4 mt-2 break-keep text-ink-sub">지난달로 넘기면 고칠 수 있는 지난주 날이 있어요</p>
+        <p className="mx-4 mt-2 flex flex-wrap items-center gap-x-2 break-keep text-ink-sub">
+          지난달에도 고칠 수 있는 날이 있어요
+          <button type="button" onClick={() => garden.prev_month && onChangeMonth(garden.prev_month)} className="tap font-bold text-leaf underline underline-offset-4">
+            지난달 보기
+          </button>
+        </p>
       )}
       <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-2xl bg-white py-4 shadow-sm">
         <div aria-hidden="true" className="grid grid-cols-7 text-center text-ink-sub">
