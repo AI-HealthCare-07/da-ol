@@ -66,6 +66,8 @@ class PushSubscriptionsApiTest(TestCase):
             "keys": {"endpoint": ENDPOINT},  # keys 없음
             "keys.p256dh": {"endpoint": ENDPOINT, "keys": {"auth": "a-key"}},
             "keys.auth": {"endpoint": ENDPOINT, "keys": {"p256dh": "p-key"}},
+            "keys.p256dh ": subscription_body(p256dh=""),  # 빈 값
+            "keys.auth ": subscription_body(auth=""),
         }
 
         for field, body in bad_bodies.items():

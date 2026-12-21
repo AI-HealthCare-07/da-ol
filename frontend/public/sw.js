@@ -65,8 +65,12 @@ self.addEventListener("notificationclick", (event) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
       if (!open) return self.clients.openWindow(target);
-      await open.focus();
-      return open.navigate(target); // 열려 있던 앱을 그 회차 주소로 (다시 불러오며 홈이 해당 칸을 엶)
+      try {
+        await open.focus();
+        return await open.navigate(target); // 열려 있던 앱을 그 회차 주소로 (다시 불러오며 홈이 해당 칸을 엶)
+      } catch {
+        return self.clients.openWindow(target); // navigate를 지원하지 않는 브라우저는 새 창으로
+      }
     }),
   );
 });

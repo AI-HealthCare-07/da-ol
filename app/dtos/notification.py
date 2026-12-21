@@ -13,8 +13,8 @@ AUTH_MAX = 100
 
 
 class PushKeys(BaseModel):
-    p256dh: str = Field(max_length=P256DH_MAX)
-    auth: str = Field(max_length=AUTH_MAX)
+    p256dh: str = Field(min_length=1, max_length=P256DH_MAX)
+    auth: str = Field(min_length=1, max_length=AUTH_MAX)
 
 
 class PushSubscriptionRequest(BaseModel):
