@@ -21,6 +21,8 @@ const INFO_SECTIONS = [
   ["storage_method", "보관법"],
 ] as const;
 
+const DAY_TYPE_LABEL = { weekday: "평일", weekend: "주말" } as const; // 시각 수정 칸 이름 (주말 일과가 있을 때만 붙임)
+
 const HEADER_HEIGHT = 56; // 상단 헤더(h-14). 펼친 섹션 제목 줄이 이 아래에 붙음
 
 /**
@@ -56,13 +58,21 @@ export default function MedItemPage() {
   if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
   if (!item) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
 
-  // 시각을 바꿀 수 있는 회차: 시각이 정해졌고 시간표 행이 있는 회차. 끝난 약은 서버가 422라 버튼을 숨김(와이어프레임 C-2)
+  // 시각을 바꿀 수 있는 칸: 시각이 정해진 시간표 행마다 하나. 끝난 약은 서버가 422라 버튼을 숨김(와이어프레임 C-2)
+  // 주말 일과가 있으면 회차마다 평일·주말 행이 따로 있어서, 오늘이 무슨 요일이든 둘 다 고칠 수 있게 칸을 나눔(#341 리뷰 질문 1)
   const editable: EditableDose[] =
     item.end_date >= today
       ? item.doses.flatMap((d) =>
-          d.dose_time && d.schedule_id !== null
-            ? [{ scheduleId: d.schedule_id, label: `${d.dose_no}회차 · ${d.condition_label}`, time: d.dose_time, isAdjusted: d.is_adjusted }]
-            : [],
+          d.schedules.flatMap((s) =>
+            s.dose_time
+              ? [{
+                  scheduleId: s.schedule_id,
+                  label: `${d.dose_no}회차 · ${d.condition_label}${d.schedules.length > 1 ? ` · ${DAY_TYPE_LABEL[s.day_type]}` : ""}`,
+                  time: s.dose_time,
+                  isAdjusted: s.is_adjusted,
+                }]
+              : [],
+          ),
         )
       : [];
 

@@ -146,6 +146,15 @@ export interface DoseDetail {
   reason: DoseReason | null; // 오늘 일과 기준(주말 일과가 있으면 주말엔 주말 기준)
   schedule_id: number | null; // (2차) dose_time과 같은 시간표 행. 시각 수정(PATCH /dose-schedules)에 씀
   is_adjusted: boolean; // (2차) 회원이 직접 바꾼 시각이면 true
+  schedules: DoseScheduleRow[]; // (2차) 평일·주말 시간표 행 전부. 주말 일과가 없으면 평일 하나
+}
+
+// 회차의 시간표 행 하나(일과 종류마다). C-2는 행마다 시각 수정 칸을 둠(#341 리뷰 질문 1)
+export interface DoseScheduleRow {
+  schedule_id: number;
+  day_type: "weekday" | "weekend";
+  dose_time: string | null; // 확인 필요 행은 null
+  is_adjusted: boolean;
 }
 
 // 공공데이터 약 정보. 칸 이름은 drugs 컬럼 그대로. 비어 있는 칸은 null이고 화면은 그 섹션을 숨깁니다(명세 5장)
