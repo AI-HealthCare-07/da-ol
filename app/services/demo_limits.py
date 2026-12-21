@@ -9,6 +9,7 @@ from datetime import datetime
 from starlette import status
 from tortoise.backends.base.client import BaseDBAsyncClient
 
+from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.core.utils.kst import kst_day_start
 from app.models.enums import LlmPurpose, PrescriptionSource, SignupType
@@ -32,13 +33,20 @@ def is_demo_user(user: User) -> bool:
 
 
 def _has_daily_limit(user: User) -> bool:
-    """하루 한도를 받는 데모 회원인지 봅니다. 원본 회원은 뺍니다(한도가 차도 `--reset`으로 다시 만들 수 있게)."""
+    """하루 한도를 받는 데모 회원인지 봅니다. 원본 회원은 뺍니다(한도가 차도 `--reset`으로 다시 만들 수 있게).
+
+    데모데이 스위치(`DEMO_LIMITS_OFF`)가 켜져 있으면 아무도 받지 않습니다.
+    """
+    if config.DEMO_LIMITS_OFF:
+        return False
     return is_demo_user(user) and user.kakao_id != DEMO_TEMPLATE_KAKAO_ID
 
 
 def daily_chat_limit(user: User) -> int:
-    """챗봇 하루 질문 한도입니다. 데모 회원 10회, 일반 회원 50회(CHAT-006)."""
-    return DEMO_CHAT_QUESTIONS_PER_DAY if is_demo_user(user) else DAILY_CHAT_LIMIT
+    """챗봇 하루 질문 한도입니다. 데모 회원 10회, 일반 회원 50회(CHAT-006). 데모데이 스위치가 켜져 있으면 데모 회원도 50회."""
+    if is_demo_user(user) and not config.DEMO_LIMITS_OFF:
+        return DEMO_CHAT_QUESTIONS_PER_DAY
+    return DAILY_CHAT_LIMIT
 
 
 def ensure_not_demo(user: User) -> None:
