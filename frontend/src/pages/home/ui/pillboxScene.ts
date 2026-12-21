@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { flowerLook } from "@/entities/flower";
 
 // 홈 회전 약통 3D 장면 (시안 v16을 옮긴 것).
 // 화면에 그리는 일만 합니다. 어떤 칸을 먹었는지, 지금 어느 칸인지는 React(HomePage)가 정해서 알려 줍니다.
@@ -11,8 +12,7 @@ export interface PillBoxState {
   rotate: "advance" | "nearest"; // advance = 다음 칸으로 한 방향 회전, nearest = 가까운 쪽으로
   bloomed: boolean; // 그날 꽃이 피었는지 (서버 flower.bloomed)
   animateBloom: boolean; // 피어나는 애니메이션을 보일지. false면 핀 꽃을 바로 보여 줌 (방금 핀 just_bloomed일 때만 true)
-  petalColor: string; // 핀 꽃 종류의 꽃잎 색 (entities/flower, MED-023)
-  centerColor: string; // 꽃 가운데 색
+  flowerCode: string | null; // 핀 꽃 종류(flower_types.code). 모양·색은 entities/flower, null이면 기본 꽃 (MED-023)
 }
 
 export interface PillBoxScene {
@@ -199,22 +199,69 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   sprout.add(stem, leafL, leafR);
   sprout.traverse((o) => (o.castShadow = true));
   plant.add(sprout);
+  // 꽃송이: 꽃 종류의 모양(entities/flower)대로 만듭니다. 바뀔 때만 새로 만들고, 재질은 종류마다 하나씩 둡니다.
   const flower = new THREE.Group();
   flower.position.y = 0.42;
-  const centerMat = mat(0xffd36e);
-  flower.add(new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 20, 14)), centerMat));
-  const petalMat = mat(0xf9b4c4);
-  for (let i = 0; i < 6; i++) {
-    const p = new THREE.Mesh(leafGeo, petalMat);
-    const a = (i / 6) * Math.PI * 2;
-    p.scale.set(0.12, 0.06, 0.08);
-    p.position.set(Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14);
-    p.rotation.y = -a;
-    flower.add(p);
-  }
-  flower.rotation.x = 0.55;
   flower.scale.setScalar(0.001);
   plant.add(flower);
+  const petalMat = mat(0xf9b4c4);
+  const centerMat = mat(0xffd36e);
+  const centerGeo = track(new THREE.SphereGeometry(0.08, 20, 14));
+  let head: THREE.Group | null = null;
+  let headCode: string | null | undefined; // 처음엔 undefined라 첫 setState에서 한 번 만듦
+  let headTilt = 0.55; // 카메라 쪽으로 기울인 각도. 위로 벌어지는 튤립은 거의 세움
+
+  function buildHead(code: string | null) {
+    const look = flowerLook(code);
+    petalMat.color.set(look.petal);
+    centerMat.color.set(look.center);
+    const g = new THREE.Group();
+    if (look.shape === "cup") {
+      // 튤립: 길쭉한 꽃잎 6장(안 3·밖 3)이 위로 서서 컵 모양으로 오므림
+      for (let i = 0; i < 6; i++) {
+        const outer = i % 2 === 1;
+        const pivot = new THREE.Group();
+        pivot.rotation.y = (i / 6) * Math.PI * 2;
+        const p = new THREE.Mesh(leafGeo, petalMat);
+        p.scale.set(outer ? 0.11 : 0.09, outer ? 0.2 : 0.22, 0.055);
+        p.position.set(0, 0.15, outer ? 0.09 : 0.045);
+        p.rotation.x = outer ? 0.4 : 0.12; // 바깥 꽃잎은 위쪽이 벌어져 컵 입구가 보임
+        pivot.add(p);
+        g.add(pivot);
+      }
+      headTilt = 0.12;
+    } else {
+      // 데이지·해바라기(둥근 꽃잎), 포인세티아(뾰족한 꽃잎): 가운데 + 둘레 꽃잎을 납작하게 펼침
+      const pointed = look.shape === "pointed";
+      const n = look.petals;
+      const center = new THREE.Mesh(centerGeo, centerMat);
+      if (look.center !== look.petal && n >= 10) center.scale.setScalar(1.35); // 해바라기는 가운데가 큼
+      g.add(center);
+      const ring = n >= 10 ? 0.19 : 0.14;
+      for (let i = 0; i < n; i++) {
+        const p = new THREE.Mesh(leafGeo, petalMat);
+        const a = (i / n) * Math.PI * 2;
+        if (pointed) p.scale.set(0.17, 0.035, 0.055);
+        else if (n >= 10) p.scale.set(0.1, 0.04, 0.045);
+        else p.scale.set(0.12, 0.06, 0.08);
+        const r = pointed ? 0.17 : ring;
+        p.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+        p.rotation.y = -a;
+        g.add(p);
+      }
+      headTilt = 0.55;
+    }
+    g.traverse((o) => (o.castShadow = true));
+    return g;
+  }
+
+  function setFlower(code: string | null) {
+    if (code === headCode) return;
+    headCode = code;
+    if (head) flower.remove(head);
+    head = buildHead(code);
+    flower.add(head);
+  }
 
   // ---- 상태 ----
   let state: PillBoxState = {
@@ -223,8 +270,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     rotate: "nearest",
     bloomed: false,
     animateBloom: false,
-    petalColor: "#f9b4c4",
-    centerColor: "#ffd36e",
+    flowerCode: null,
   };
   let shown = 0; // 지금 창 아래에 있는 칸
   let rotTarget = 0;
@@ -247,8 +293,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       }
     }
     if (next.bloomed && !next.animateBloom) flower.scale.setScalar(FLOWER_FULL); // 이미 핀 꽃은 애니메이션 없이
-    petalMat.color.set(next.petalColor);
-    centerMat.color.set(next.centerColor);
+    setFlower(next.flowerCode);
     shown = next.current;
     state = next;
     moving = true; // 가만히 있던 중이면 다음 프레임부터 바로 매 프레임 그리기
@@ -304,8 +349,11 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     const fs = flower.scale.x + (flowerTarget - flower.scale.x) * ease(0.1);
     flower.scale.setScalar(fs);
     if (!near(fs, flowerTarget)) moving = true;
-    flower.rotation.y = t * 0.4;
-    sprout.rotation.z = Math.sin(t * 1.5) * 0.04;
+    // 줄기와 꽃이 같이 양옆으로 살랑임(돌지 않음). 꽃은 줄기 끝을 따라가고 조금 더 흔들림
+    const sway = Math.sin(t * 1.5) * 0.04;
+    sprout.rotation.z = sway;
+    flower.position.x = -Math.sin(sway) * 0.42;
+    flower.rotation.set(headTilt, 0, sway * 2.5);
     renderer.render(scene, camera);
   };
   const io = new IntersectionObserver(([e]) => {

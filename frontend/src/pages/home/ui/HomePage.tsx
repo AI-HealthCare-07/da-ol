@@ -8,7 +8,6 @@ import { pickSlotIndex } from "../lib/pickSlot";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
-import { flowerLook } from "@/entities/flower";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
@@ -394,8 +393,7 @@ export default function HomePage() {
         rotate={rotate}
         bloomed={home.flower.bloomed}
         animateBloom={bloomAnim}
-        petalColor={flowerLook(home.flower.flower_code).petal}
-        centerColor={flowerLook(home.flower.flower_code).center}
+        flowerCode={home.flower.flower_code}
         onPress={onPressBox}
         label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
       />
