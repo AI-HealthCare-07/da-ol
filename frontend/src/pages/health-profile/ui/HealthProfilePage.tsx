@@ -28,6 +28,7 @@ export default function HealthProfilePage() {
       <HealthProfileForm
         initial={profile}
         isFemale={me?.gender === "female"}
+        submitLabel="프로필 저장" // 아래 생활 일과는 [일과 저장]으로 따로 저장해서 구분
         onSaved={() => {
           alert("저장했어요");
           void navigate(-1); // 들어온 곳(마이페이지 등)으로 돌아감. E-2 진입 경로가 여러 곳이라 고정 주소 대신 뒤로 가기

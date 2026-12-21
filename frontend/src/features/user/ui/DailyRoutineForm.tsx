@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api/client";
-import { getDailyRoutines, type Routine } from "@/shared/api/dailyRoutines";
+import {
+  getDailyRoutines,
+  previewDailyRoutines,
+  saveDailyRoutines,
+  type DailyRoutines,
+  type Routine,
+  type RoutineChange,
+} from "@/shared/api/dailyRoutines";
 
 // E-2 생활 일과 섹션 (REQ-USER-013, 명세 4-10 GET·PUT /users/me/daily-routines)
 // 건강 프로필과 API·저장 흐름(변경 전후 팝업)이 달라서 따로 저장합니다.
@@ -65,6 +72,42 @@ export default function DailyRoutineForm() {
   // 토글을 껐다 다시 켤 때 되살릴 주말 값. 저장 전에는 서버의 주말 행을 지우지 않음
   const lastWeekend = useRef<Routine | null>(null);
 
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(""); // 저장 뒤 안내 한 줄
+  // 바뀌는 회차가 있으면 변경 전후 팝업에서 고른 뒤 저장(다음 단계). 지금은 목록만 들고 있음
+  const [changes, setChanges] = useState<RoutineChange[] | null>(null);
+
+  const apply = (r: DailyRoutines) => {
+    setWeekday(r.routines.weekday);
+    setWeekend(r.routines.weekend);
+    setUsesDefault(r.uses_default_routine);
+  };
+
+  // 비운 칸("")은 '먹지 않음'(null)과 달라서 저장하지 않음. 순서 검사는 서버가 함(422 → 칸 표시는 다음 단계)
+  const filled = (r: Routine | null) => !r || Object.values(r).every((v) => v !== "");
+  const canSave = !!weekday && filled(weekday) && filled(weekend) && !saving;
+
+  const save = async () => {
+    if (!weekday || !canSave) return;
+    const routines = { weekday, weekend };
+    setSaving(true);
+    setDone("");
+    try {
+      const { changes: found } = await previewDailyRoutines(routines);
+      if (found.length > 0) {
+        setChanges(found); // 변경 전후 팝업에서 [적용]하면 저장
+        return;
+      }
+      const saved = await saveDailyRoutines(routines); // 바뀌는 회차가 없으면 팝업 없이 바로 저장
+      apply(saved);
+      setDone("생활 일과를 저장했어요");
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const toggleWeekend = () => {
     if (!weekday) return;
     if (weekend) {
@@ -78,12 +121,7 @@ export default function DailyRoutineForm() {
   useEffect(() => {
     let alive = true;
     getDailyRoutines()
-      .then((r) => {
-        if (!alive) return;
-        setWeekday(r.routines.weekday);
-        setWeekend(r.routines.weekend);
-        setUsesDefault(r.uses_default_routine);
-      })
+      .then((r) => alive && apply(r))
       .catch((e: unknown) => alive && setError(e instanceof ApiError ? e.message : "생활 일과를 불러오지 못했어요"));
     return () => {
       alive = false;
@@ -120,6 +158,20 @@ export default function DailyRoutineForm() {
           </button>
           <RoutineFields title={weekend ? "평일 (월~금)" : "매일"} value={weekday} onChange={setWeekday} />
           {weekend && <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} />}
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={!canSave}
+            className="tap mt-6 w-full rounded-2xl border-[1.5px] border-leaf bg-white py-4 text-lg font-bold text-leaf disabled:border-line disabled:text-ink-sub"
+          >
+            {saving ? "확인하는 중…" : "일과 저장"}
+          </button>
+          {done && (
+            <p role="status" className="mt-2 text-center text-leaf">
+              {done}
+            </p>
+          )}
+          {changes && <p className="mt-2 text-center text-ink-sub">바뀌는 복용 시각 {changes.length}개 (팝업은 다음 단계)</p>}
         </>
       )}
     </section>
