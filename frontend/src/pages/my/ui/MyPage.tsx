@@ -66,6 +66,7 @@ export default function MyPage() {
 
   return (
     <div className="px-4 pt-2 pb-20">
+      {/* 맨 아래 [상담] 버튼에 가리지 않게 띄움 (fe-code-convention.md 5-3 예외) */}
       <nav className="mb-6 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
         {MY_TABS.map((t) => (
           <TabItem key={t.label} tab={t} />
