@@ -84,7 +84,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 
 ## 4. 기능 이름과 파일 위치
 
-- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더 이름을 이 목록에 맞춥니다. 프론트 `pages` 슬라이스는 화면 단위로 나누고, 기능과 1:1로 맞는 화면(`scan`, `guide`, `chat` 등)만 기능 이름을 씁니다.
+- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`, `notification`(알림). 백엔드 테스트 폴더 이름을 이 목록에 맞춥니다. 프론트 `pages` 슬라이스는 화면 단위로 나누고, 기능과 1:1로 맞는 화면(`scan`, `guide`, `chat` 등)만 기능 이름을 씁니다.
 - 공용 코드(`app/core/` 등)의 테스트는 `app/tests/core/`, 같은 기능의 가짜 객체는 그 폴더의 `fakes.py`에 둡니다.
 - 새 API: `app/apis/v1/`에 라우터 → `app/apis/v1/__init__.py`에 등록. 새 모델: `app/models/` → `app/core/db/databases.py`의 `TORTOISE_APP_MODELS`에 추가.
 
