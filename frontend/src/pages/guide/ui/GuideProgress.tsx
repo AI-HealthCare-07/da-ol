@@ -16,13 +16,13 @@ export default function GuideProgress({ status }: { status: InProgress["status"]
       <p className="mt-2 text-lg font-bold" aria-live="polite">
         {STEPS[current].text}…
       </p>
-      <ol className="mt-4 flex items-center justify-center gap-2 text-[14px]">
+      <ol className="mt-6 flex items-center justify-center gap-2 text-[14px]">
         {STEPS.map((s, i) => (
           <li key={s.status} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden className="text-ink-sub">→</span>}
             <span
               aria-current={i === current ? "step" : undefined}
-              className={`rounded-full px-3 py-1 ${
+              className={`rounded-full px-4 leading-7 ${
                 i === current ? "bg-whitegold-light font-bold text-sun-ink" : i < current ? "bg-leaf-soft text-leaf" : "text-ink-sub"
               }`}
             >

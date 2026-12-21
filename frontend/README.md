@@ -21,13 +21,14 @@ npm run dev                  # http://localhost:5173
 [Feature-Sliced Design](https://feature-sliced.design/) v2.1의 Pages First 방식을 따릅니다. 처음부터 잘게 나누지 않고, 화면(`pages`) 안에 두었다가 여러 화면에서 쓰게 되면 그때 아래 층으로 꺼냅니다.
 
 ```text
+public/                   # 그대로 배포되는 파일: manifest.json, 앱 아이콘, sw.js(서비스 워커), offline.html
 src/
 ├── main.tsx
 ├── app/                  # 앱 전체에 걸리는 것
 │   ├── router.tsx        # 화면 주소 (화면 번호는 와이어프레임 기준)
 │   ├── guards.tsx        # 화면 접근 규칙 (로그인·추가 정보 입력 여부)
 │   ├── providers/        # 로그인 상태(AuthProvider)
-│   ├── layouts/          # 헤더, 하단 탭, 챗봇 버튼
+│   ├── layouts/          # 헤더, 하단 탭(데스크톱은 왼쪽 세로 탭), 챗봇 버튼
 │   └── styles/           # 전역 CSS
 ├── pages/                # 화면 하나 = 슬라이스 하나
 │   ├── home/             # A-2 홈 (회전 약통 3D 포함)

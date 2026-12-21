@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 import { ChatPage } from "@/pages/chat";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
+import ListDetail from "@/app/layouts/ListDetail";
 import { GardenPage } from "@/pages/garden";
 import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
@@ -32,7 +33,7 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout />, // 헤더 + 하단 탭 + 챗봇 버튼
         children: [
-          { path: "/", element: <HomePage />, handle: { tab: "home" } }, // A-2
+          { path: "/", element: <HomePage />, handle: { tab: "home", wide: true } }, // A-2 (데스크톱은 약통·약 목록 두 칸)
           { path: "/garden", element: <GardenPage />, handle: { tab: "home" } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
           { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
@@ -47,7 +48,13 @@ export const router = createBrowserRouter([
           { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
           { path: "/meds/items/:itemId", element: <MedItemPage />, handle: { title: "약 상세" } },  // C-2
-          { path: "/guides/:prescriptionId", element: <GuidePage />, handle: { title: "가이드", hideChat: true } }, // D-2 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
+          // C-1 [가이드 보기] → D-2. 데스크톱은 왼쪽 내 약 목록 + 오른쪽 가이드 (세로 탭은 `내 약`에 표시)
+          {
+            path: "/meds/guides/:prescriptionId",
+            element: <ListDetail list={<MedsPage />} detail={<GuidePage />} />,
+            handle: { title: "가이드", hideChat: true, wide: true },
+          },
+          { path: "/guides/:prescriptionId", element: <ListDetail list={<GuideListPage />} detail={<GuidePage />} />, handle: { title: "가이드", hideChat: true, wide: true } }, // D-2. 데스크톱은 왼쪽 가이드 목록 + 오른쪽 가이드 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
           { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴

@@ -41,8 +41,8 @@ export default function StatsPage() {
   };
 
   return (
-    <div className="px-5 pt-2 pb-8">
-      <div className="mb-4 grid grid-cols-3 gap-2">
+    <div className="px-4 pt-2 pb-6">
+      <div className="mb-6 grid grid-cols-3 gap-2">
         {TABS.map((t) => (
           <button
             key={t.value}
@@ -59,14 +59,14 @@ export default function StatsPage() {
       </div>
 
       {error && (
-        <div className="py-10 text-center">
+        <div className="py-6 text-center">
           <p className="text-ink-sub">{error}</p>
-          <button type="button" onClick={again} className="tap mt-4 rounded-xl border-[1.5px] border-line bg-white px-5">
+          <button type="button" onClick={again} className="tap mt-6 rounded-xl border-[1.5px] border-line bg-white px-4">
             다시 시도
           </button>
         </div>
       )}
-      {!error && !data && <p className="py-10 text-center text-ink-sub">불러오는 중...</p>}
+      {!error && !data && <p className="py-6 text-center text-ink-sub">불러오는 중...</p>}
       {data?.week && <WeekTab week={data.week} />}
       {data?.month && <MonthTab month={data.month} />}
       {data?.year && <YearTab year={data.year} today={data.today} />}
