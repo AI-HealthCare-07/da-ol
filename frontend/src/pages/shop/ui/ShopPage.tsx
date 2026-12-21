@@ -123,6 +123,12 @@ export default function ShopPage() {
                 )
               ) : (
                 <>
+                  {/* 못 사는 이유는 버튼 위에. 버튼은 카드 맨 아래(mt-auto)라 줄마다 위치가 같음 */}
+                  {item.lock_reason ? (
+                    <p className="mb-1 text-[13px] text-ink-sub">{item.lock_reason}</p>
+                  ) : (
+                    item.points_short > 0 && <p className="mb-1 text-[13px] text-sun-ink">{item.points_short}P 부족해요</p>
+                  )}
                   <button
                     type="button"
                     className="tap w-full rounded-xl bg-leaf text-[15px] font-bold text-white disabled:bg-line disabled:text-ink-sub"
@@ -131,11 +137,6 @@ export default function ShopPage() {
                   >
                     사기
                   </button>
-                  {item.lock_reason ? (
-                    <p className="mt-1 text-[13px] text-ink-sub">{item.lock_reason}</p>
-                  ) : (
-                    item.points_short > 0 && <p className="mt-1 text-[13px] text-sun-ink">{item.points_short}P 부족해요</p>
-                  )}
                 </>
               )}
             </div>
