@@ -4,7 +4,7 @@
 화단 앨범(MED-020): month로 가입한 달 ~ 이번 달을 고름.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -18,10 +18,10 @@ from app.core import config
 from app.core.jwt.tokens import AccessToken
 from app.dtos.garden import AdherenceWindow
 from app.main import app
-from app.models.enums import IntakeStatus
+from app.models.enums import DayType, IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
-from app.models.users import User
+from app.models.users import DailyRoutine, User
 from app.services.garden_service import (
     GardenMonthOutOfRangeError,
     adherence_window,
@@ -134,6 +134,29 @@ class GardenTest(TestCase):
         result = await self.garden(datetime(2026, 12, 1, 10, 0, tzinfo=KST))
         assert set(self.states(result).values()) == {"empty"}
         assert result.adherence.last_7_days == AdherenceWindow(percent=100, taken_count=7, scheduled_count=7)
+
+    async def test_today_follows_default_routine_boundary(self):
+        """일과가 없으면 03:00 전은 어제가 오늘(routine_today(), 명세 4-10). 순응도 기간도 하루 앞당겨짐"""
+        await self.create_daily()
+        await self.take(date(2026, 11, 24), date(2026, 12, 9))  # 12/10은 pending
+        result = await self.garden(datetime(2026, 12, 11, 1, 30, tzinfo=KST))
+        assert result.today == date(2026, 12, 10)
+        assert self.states(result)[date(2026, 12, 10)] == "empty"  # 아직 안 끝난 오늘
+        assert result.adherence.last_7_days == AdherenceWindow(percent=100, taken_count=7, scheduled_count=7)
+
+    async def test_today_follows_saved_routine_boundary(self):
+        """01:00에 자고 09:00에 일어나는 회원은 경계가 05:00이라 04:00은 아직 어제"""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(9, 0), breakfast_time=time(10, 0),
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(1, 0),
+        )  # fmt: skip
+        result = await self.garden(datetime(2026, 12, 11, 4, 0, tzinfo=KST))
+        assert result.today == date(2026, 12, 10)
+
+    async def test_month_follows_routine_today(self):
+        """1/1 01:30은 아직 12/31이라 이번 달은 12월"""
+        result = await self.garden(datetime(2027, 1, 1, 1, 30, tzinfo=KST))
+        assert (result.month, result.today, result.next_month) == ("2026-12", date(2026, 12, 31), None)
 
     async def test_as_needed_only_day_is_empty(self):
         await self.create([as_needed_line("다올시럽", start=date(2026, 11, 24), total_days=20)])

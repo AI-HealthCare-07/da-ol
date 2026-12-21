@@ -28,6 +28,7 @@ from app.dtos.stat import (
 from app.models.enums import DoseConditionType, IntakeStatus, MealType
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
+from app.services.daily_routine_service import routine_today
 from app.services.garden_service import adherence_window, day_state, month_days
 
 SLOTS: tuple[TimeSlot, ...] = ("morning", "lunch", "dinner", "bedtime")
@@ -182,9 +183,11 @@ async def _year(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> Ye
 async def get_stats(
     conn: BaseDBAsyncClient | None, user_id: int, period: StatPeriod, *, now: datetime | None = None
 ) -> StatsResponse:
-    """고른 기간의 복약 통계. 조회만 하므로 conn은 None이어도 됩니다(API는 트랜잭션 없이 부름). now는 테스트용(KST)."""
-    now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now.date()
+    """고른 기간의 복약 통계. 조회만 하므로 conn은 None이어도 됩니다(API는 트랜잭션 없이 부름). now는 테스트용(KST).
+
+    오늘은 회원 일과의 날짜 경계 기준입니다(routine_today(), 명세 4-10). 내 화단과 같은 기준이라 일주일 순응도가 같습니다.
+    """
+    today = await routine_today(conn, user_id, now or datetime.now(tz=config.TIMEZONE))
     week = await _week(conn, user_id, today) if period == "week" else None
     month = await _month(conn, user_id, today) if period == "month" else None
     year = await _year(conn, user_id, today) if period == "year" else None
