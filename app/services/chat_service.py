@@ -9,7 +9,7 @@
 - 회원 연결 종료 또는 도중 실패 시 `LLM` 스트림을 종료하고, 미완료 답변 레코드를 `failed`로 갱신합니다.
   연결 종료 시 `Starlette`가 태스크를 취소하므로 정리 작업은 취소 보호 구간(`anyio.CancelScope(shield=True)`)에서 실행합니다.
 - 근거: 복용 중인 약물은 `drugs` 원문(칸별 앞 `2,000`자, 허가정보 약은 이상반응·상호작용 문단 분리), 생활 지침은 `search_chunks()` 청크 `5`개.
-  질문에 언급된 약물의 `drugs` 조회는 후속 작업입니다.
+  질문에 이름이 나온 복용 중이 아닌 약물은 상표명 사전(`load_drug_names()`) 줄기로 찾아 `drugs` 원문을 최대 `2`개 추가합니다.
 - `sources`: LLM에는 복용 중인 약을 모두 넣고, `sources`에는 질문·답변에 이름이 나온 약만 넣습니다(7-6 ⑧).
 """
 
@@ -19,7 +19,7 @@ import json
 import logging
 import re
 import unicodedata
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -28,6 +28,8 @@ from typing import Any
 import anyio
 from dateutil.relativedelta import relativedelta
 from fastapi import status
+from tortoise.expressions import Q
+from tortoise.functions import Length
 from tortoise.transactions import in_transaction
 
 from app.core import config
@@ -54,7 +56,7 @@ from app.services.chat_quota import exclude_message_from_quota
 from app.services.chat_verify import check_full
 from app.services.daily_routine import RoutineDay, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines
-from app.services.drug_names import drug_name_stems, load_drug_names
+from app.services.drug_names import MIN_STEM_LEN, drug_name_stems, load_drug_names
 from app.services.lifestyle_rules import SECTION_TITLE
 from app.services.medication_guide import SOURCE_LABELS, split_side_effects
 from app.services.prescription_query import (
@@ -74,6 +76,15 @@ logger = logging.getLogger(__name__)
 HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, 명세 7-5)
 CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
+ASKED_DRUG_LIMIT = 2  # 질문에 나온 복용 중이 아닌 약 최대 수(허가정보 약 1개당 근거 최대 6,000자, 토큰 비용)
+ASKED_DRUG_NOTE = "복용 중이 아닌 약"  # 약 정보 근거 제목 표시(LLM이 복용 중인 약과 구분)
+ASKED_WORD = re.compile(r"[가-힣a-z0-9\-]+")  # 질문 낱말(띄어쓰기·문장부호 기준)
+# 약 이름 뒤에 붙어도 약 이름으로 보는 조사("타이레놀이랑", "애드빌은")
+ASKED_JOSA = re.compile(
+    r"(이랑|랑|하고|과|와|이나|나|이|가|은|는|을|를|도|만|에|의|으로|로|요|이에요|예요|인데|이면|면|까지|처럼|보다)*"
+)
+# 약 이름 공통 앞부분과 같은 일상 낱말(실제 질문 점검에서 다른 약이 근거로 들어감)
+ASKED_STEM_EXCLUDED = frozenset({"어린이", "오메가", "비타민", "프로틴"})
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
 TITLE_LENGTH = 20  # 대화방 제목 글자 수(첫 질문 앞 20자, CHAT-003)
 # 시각만 빠지면 LLM이 복용법 요약의 그 끼니 회차를 안내 가능하여 회차 안내를 함께 포함(명세 7-6)
@@ -231,7 +242,8 @@ async def _events(
     today, day = await chat_day(user.id, datetime.now(config.TIMEZONE))
     drugs = await load_current_drugs(user.id, today, day)
     drug_names = [name for d in drugs for name in mention_names(d)]
-    out_of_scope = detect_out_of_scope(turn.masked_content, drug_names) if emergency is None else None
+    asked_stems = await find_asked_stems(turn.masked_content, drug_names)
+    out_of_scope = detect_out_of_scope(turn.masked_content, drug_names + asked_stems) if emergency is None else None
     if out_of_scope is not None:
         yield "out_of_scope", out_of_scope
         await _save_notice(turn, ChatMessageType.OUT_OF_SCOPE, out_of_scope["text"])
@@ -239,13 +251,15 @@ async def _events(
         return
 
     # ④ 근거 검색, 프롬프트 입력
+    asked_drugs = await load_asked_drugs(asked_stems)
     hits = await _search_guidelines(turn.masked_content, user.id)
     profile = await load_profile(user, today)
     show_profile_link = profile is None and not await _has_answer(turn)
     messages = await load_history(turn.session_id, before_id=turn.user_message_id)
     # 검사 허용 약·질환: 최근 10턴 대화의 회원 질문·현재 질문 내 언급 항목 한정(이전 답변 내용 제외, LLM이 먼저 언급한 약은 검증 유지)
     asked = "\n".join([m["content"] for m in messages if m["role"] == "user"] + [turn.masked_content])
-    messages.append({"role": "user", "content": build_user_content(turn.masked_content, drugs, hits, profile)})
+    content = build_user_content(turn.masked_content, drugs, hits, profile, asked_drugs)
+    messages.append({"role": "user", "content": content})
 
     # ⑤ LLM 답변
     parts: list[str] = []
@@ -271,15 +285,18 @@ async def _events(
     except Exception as e:
         logger.warning("chat drug_names load failed: %s", type(e).__name__)
         brand_names = None
+    # 근거로 넣은 복용 중이 아닌 약도 허용 약(근거의 제품명·성분명을 답변에 써도 정정 안 함, #345 리뷰)
+    verify_drugs = [{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs]
+    verify_drugs += [{"drug_name": d.item_name, "ingredient_name": d.ingredient_name} for d in asked_drugs]
     check = check_full(
         answer,
         question=asked,
-        current_drugs=[{"drug_name": d.name, "ingredient_name": d.ingredient_name} for d in drugs],
+        current_drugs=verify_drugs,
         user_conditions=[c["condition_code"] for c in profile["conditions"]] if profile else None,
         drug_names=brand_names,
     )
     verify_status = to_verify_status(check)
-    sources = build_sources(drugs, hits, mentioned_in=f"{turn.masked_content}\n{answer}")
+    sources = build_sources(drugs, hits, mentioned_in=f"{turn.masked_content}\n{answer}", asked_drugs=asked_drugs)
     # 답변이 아직 streaming일 때만 저장 (60초 경과로 failed 처리된 답변 덮어쓰기 방지)
     saved = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
         content=answer,
@@ -390,12 +407,21 @@ async def load_history(session_id: int, *, before_id: int) -> list[dict[str, str
 
 
 def build_user_content(
-    question: str, drugs: list[CurrentDrug], hits: list[RagHit], profile: dict[str, Any] | None
+    question: str,
+    drugs: list[CurrentDrug],
+    hits: list[RagHit],
+    profile: dict[str, Any] | None,
+    asked_drugs: Sequence[Drug] = (),
 ) -> str:
-    """마지막 회원 메시지. 칸 이름은 `chat_v1.md` 입력 칸과 같고, 내용이 없으면 '없음'."""
+    """마지막 회원 메시지. 칸 이름은 `chat_v1.md` 입력 칸과 같고, 내용이 없으면 '없음'.
+
+    질문에 나온 복용 중이 아닌 약(`asked_drugs`)은 [약 정보 근거]에만 넣고 제목 뒤에 '(복용 중이 아닌 약)'을 붙입니다.
+    """
+    evidence = [_drug_evidence(drug) for drug in _evidence_drugs(drugs)]
+    evidence += [_drug_evidence(drug, note=ASKED_DRUG_NOTE) for drug in asked_drugs]
     sections = {
         "복용 중인 약": "\n".join(_drug_line(d) for d in drugs),
-        "약 정보 근거": "\n\n".join(_drug_evidence(drug) for drug in _evidence_drugs(drugs)),
+        "약 정보 근거": "\n\n".join(evidence),
         "생활 지침 근거": "\n\n".join(f"{hit.title}\n{hit.content}" for hit in hits),
         "건강 프로필": json.dumps(profile, ensure_ascii=False) if profile else "",
         "질문": question,
@@ -403,11 +429,16 @@ def build_user_content(
     return "\n\n".join(f"[{name}]\n{text or '없음'}" for name, text in sections.items())
 
 
-def build_sources(drugs: list[CurrentDrug], hits: list[RagHit], *, mentioned_in: str) -> list[dict[str, Any]]:
-    """`sources` 항목: 근거로 넣은 약 중 `mentioned_in`(질문·답변)에 이름이 나온 약(drug_id) + 생활 지침 문서(rag_document_id, 중복 제외)."""
+def build_sources(
+    drugs: list[CurrentDrug], hits: list[RagHit], *, mentioned_in: str, asked_drugs: Sequence[Drug] = ()
+) -> list[dict[str, Any]]:
+    """`sources` 항목: 근거로 넣은 약 중 `mentioned_in`(질문·답변)에 이름이 나온 약(drug_id) + 생활 지침 문서(rag_document_id, 중복 제외).
+
+    질문에 나온 복용 중이 아닌 약(`asked_drugs`)은 복용 중인 약 뒤에 모두 넣습니다(명세 7-6 ⑧).
+    """
     items: list[dict[str, Any]] = [
         {"drug_id": drug.id, "name": f"{SOURCE_LABELS[drug.data_source]}: {drug.item_name}"}
-        for drug in _evidence_drugs(mentioned_drugs(drugs, mentioned_in))
+        for drug in [*_evidence_drugs(mentioned_drugs(drugs, mentioned_in)), *asked_drugs]
     ]
     documents: dict[int, str] = {}
     for hit in hits:
@@ -439,6 +470,59 @@ def mention_names(drug: CurrentDrug) -> set[str]:
     return names
 
 
+async def find_asked_stems(question: str, current_names: list[str]) -> list[str]:
+    """질문에 나온 복용 중이 아닌 약의 상표명 줄기(명세 7-6 ③④). 질문에 먼저 나온 순서입니다.
+
+    상표명 사전(`load_drug_names()`, VERI-007과 같은 사전)의 3글자 이상 줄기를 질문 낱말 맨 앞에서 가장 길게 찾습니다.
+    줄기 뒤에는 조사·영문·숫자만 허용("타이레놀이랑", "이지엔6"). 낱말 중간("스테로이드"의 "로이드")과
+    다른 낱말의 앞부분("프로그램"의 "프로그")은 제외합니다. 2글자 줄기는 보통 낱말과 겹침.
+    일상 낱말과 같은 줄기(`ASKED_STEM_EXCLUDED`)와 복용 중인 약 이름과 앞부분이 겹치는 줄기도 제외합니다.
+    사전 조회 실패 시 빈 목록(복용 중인 약 근거만으로 답변)을 반환합니다.
+    """
+    try:
+        names = await load_drug_names()
+    except Exception as e:
+        logger.warning("chat asked drug names load failed: %s", type(e).__name__)
+        return []
+    stems: list[str] = []
+    for word in ASKED_WORD.findall(unicodedata.normalize("NFKC", question).lower()):
+        stem = next(
+            (
+                word[:n]
+                for n in range(len(word), MIN_STEM_LEN - 1, -1)
+                if word[:n] in names and ASKED_JOSA.fullmatch(re.sub(r"^[a-z0-9\-]+", "", word[n:]))
+            ),
+            None,
+        )
+        if stem is None or stem in ASKED_STEM_EXCLUDED or stem in stems:
+            continue
+        if any(stem.startswith(name) or name.startswith(stem) for name in current_names):
+            continue
+        stems.append(stem)
+    return stems
+
+
+async def load_asked_drugs(stems: list[str]) -> list[Drug]:
+    """줄기마다 이름이 가장 짧은 먹는 약 `drugs` 1개(같은 상표 제품 중 대표), 최대 `ASKED_DRUG_LIMIT`개.
+
+    `is_oral`이 False인 약(주사·크림 등)은 제외하고, 모르는 값(NULL)은 포함합니다(처방 저장과 같은 기준).
+    이름에 '수출용'이 든 제품은 같은 줄기의 국내 제품이 없을 때만 고릅니다.
+    """
+    asked: dict[int, Drug] = {}
+    for stem in stems:
+        if len(asked) >= ASKED_DRUG_LIMIT:
+            break
+        oral = Drug.filter(Q(is_oral=True) | Q(is_oral__isnull=True), item_name_norm__startswith=stem)
+        drug: Drug | None = None
+        for query in (oral.exclude(item_name__contains="수출용"), oral):  # 국내 제품 먼저, 없으면 수출용 포함
+            drug = await query.annotate(name_length=Length("item_name_norm")).order_by("name_length", "id").first()
+            if drug is not None:
+                break
+        if drug is not None:
+            asked.setdefault(drug.id, drug)
+    return list(asked.values())
+
+
 def _drug_line(drug: CurrentDrug) -> str:
     parts = [drug.name]
     if drug.ingredient_name:
@@ -459,8 +543,11 @@ def _evidence_drugs(drugs: list[CurrentDrug]) -> list[Drug]:
     return list(unique.values())
 
 
-def _drug_evidence(drug: Drug) -> str:
-    """약 1개의 근거 원문. 허가정보 약은 약 상세(C-2)와 같은 규칙으로 이상반응을 부작용 칸으로 옮기고, 상호작용 문단을 별도 칸으로 나눕니다."""
+def _drug_evidence(drug: Drug, *, note: str | None = None) -> str:
+    """약 1개의 근거 원문. 허가정보 약은 약 상세(C-2)와 같은 규칙으로 이상반응을 부작용 칸으로 옮기고, 상호작용 문단을 별도 칸으로 나눕니다.
+
+    note가 있으면 제목 뒤 괄호에 붙입니다(예: '## 타이레놀정500밀리그람(아세트아미노펜) (복용 중이 아닌 약)').
+    """
     caution, side = split_side_effects(drug.data_source, drug.precautions, drug.side_effects)
     interaction, caution = _split_interaction(caution)
     sections = (
@@ -470,7 +557,7 @@ def _drug_evidence(drug: Drug) -> str:
         ("상호작용", interaction),
         ("부작용", side),
     )
-    lines = [f"## {drug.item_name}"]
+    lines = [f"## {drug.item_name}" + (f" ({note})" if note else "")]
     for label, text in sections:
         if text:
             lines.append(f"{label}: {text[:DRUG_TEXT_LIMIT]}")
