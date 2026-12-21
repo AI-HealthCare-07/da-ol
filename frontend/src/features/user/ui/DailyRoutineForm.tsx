@@ -257,7 +257,6 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
           {pending && (
             <RoutineChangePopup
               changes={pending.changes}
-              weekendRemoved={pending.routines.weekend === null}
               saving={applying}
               onApply={(ids) => void applyPending(ids)}
               onCancel={cancelPending}

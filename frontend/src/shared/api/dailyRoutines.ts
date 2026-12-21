@@ -40,6 +40,7 @@ export interface RoutineChange {
   after_status: "ok" | "needs_check";
   reason: "meal_unknown" | "meal_skipped" | "timing_unknown" | null;
   adjusted_time: string | null; // 직접 조정한 시각이 있으면 회원이 '조정 유지/새 계산' 중 고름
+  use_calculated_id: number | null; // 새 계산을 고르면 use_calculated에 넣을 id. 평일 행을 따르는 주말 회차는 평일 행 id
 }
 
 export const previewDailyRoutines = (routines: RoutinesInput) =>
