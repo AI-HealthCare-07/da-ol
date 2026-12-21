@@ -21,6 +21,7 @@ from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.models.enums import ConsentType, SignupType, UserStatus
 from app.models.users import HealthProfile, RefreshToken, User, UserConsent
+from app.services import point_service
 from app.services.demo_service import (
     DEMO_HEALTH_PROFILE,
     DEMO_PROFILE,
@@ -173,6 +174,7 @@ class AuthService:
                         await UserConsent.create(user=user, consent_type=consent_type, agreed=True, using_db=conn)
                     await HealthProfile.create(user=user, using_db=conn, **DEMO_HEALTH_PROFILE)
                     await copy_demo_prescriptions(conn, user.id, now)
+                    await point_service.grant_demo_points(conn, user.id, now)  # 상점을 둘러볼 수 있게 (7-H)
                 return user
             except IntegrityError:  # 동시에 같은 닉네임이 들어온 경우
                 continue

@@ -248,3 +248,9 @@ async def set_next_flower(conn: BaseDBAsyncClient | None, user_id: int, flower_t
     profile.next_flower_type_id = next_id  # type: ignore[attr-defined]
     await profile.save(using_db=conn, update_fields=["next_flower_type_id", "updated_at"])
     return next_id
+
+
+async def grant_demo_points(conn: BaseDBAsyncClient, user_id: int, now: datetime) -> None:
+    """둘러보기 시작 포인트 500P와 demo_grant 내역 (명세 7-H, USER-014). 새 데모 회원을 만든 트랜잭션에서 부름."""
+    today = await routine_today(conn, user_id, now)
+    await _add_points(conn, user_id, DEMO_POINTS, PointReason.DEMO_GRANT, today)
