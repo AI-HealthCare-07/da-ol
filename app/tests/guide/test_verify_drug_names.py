@@ -176,7 +176,7 @@ def test_verify_guide_uses_drug_names():
     with_names = verify_guide(guide, rx, guide_id=1, drug_names=NAMES)
     without = verify_guide(guide, rx, guide_id=1)
 
-    assert with_names["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v6"
+    assert with_names["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v7"
     assert [(r["type"], r["item_id"], r["detail"]) for r in with_names["fail_reasons"]] == [
         ("unknown_drug", "d1-c1", "타이레놀")
     ]
