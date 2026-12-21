@@ -2,6 +2,7 @@
 
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from tortoise.contrib.test import TestCase
 
@@ -57,12 +58,13 @@ class TestPrompts(TestCase):
         assert await PromptVersion.all().count() == 1
 
     async def test_register_uses_prompt_model(self):
-        """모델을 지정하지 않으면 프롬프트별 모델로 등록합니다(복약 가이드 v2만 Sonnet)."""
+        """모델을 지정하지 않으면 프롬프트별 모델로 등록합니다(복약 가이드 v2만 따로 정함)."""
         (self.dir / "guide_medication_v2.md").write_text("본문 2", encoding="utf-8")
-        await register_prompts(prompt_dir=self.dir)
+        with patch.object(config, "LLM_GUIDE_MEDICATION_MODEL", "guide-model"):
+            await register_prompts(prompt_dir=self.dir)
         medication = await PromptVersion.get(kind=PromptKind.GUIDE_MEDICATION, version="v2")
         parse = await PromptVersion.get(kind=PromptKind.PARSE_DOCUMENT, version="v1")
-        assert (medication.model, parse.model) == (config.LLM_GUIDE_MEDICATION_MODEL, config.LLM_MODEL)
+        assert (medication.model, parse.model) == ("guide-model", config.LLM_MODEL)
 
     async def test_get_id_missing_raises(self):
         with self.assertRaises(PromptNotRegistered):

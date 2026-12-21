@@ -37,6 +37,9 @@ class Config(BaseSettings):
 
     # 데모 계정으로 둘러보기 (REQ-USER-014). 꺼져 있으면 `POST /auth/demo`가 404
     DEMO_ENABLED: bool = False
+    # 데모데이(12/30)용 스위치. true면 데모 회원 한도(전체 하루 AI 300회, 1인 직접 입력 3회·챗봇 10회, IP당 5명)를 모두 풂.
+    # 챗봇은 일반 회원과 같은 하루 50회가 됨. 사진 업로드·가이드 다시 만들기 차단(403)은 그대로. 데모데이가 끝나면 false로 되돌림
+    DEMO_LIMITS_OFF: bool = False
 
     COOKIE_DOMAIN: str = "localhost"
 
@@ -54,11 +57,13 @@ class Config(BaseSettings):
     # 워커 프로세스 하나의 CLOVA 동시 호출 수. 개발·데모가 같은 키를 쓰고, 이 키는 동시 5건까지 성공, 넘으면 code=0025로 거절(측정 3-7)
     OCR_MAX_CONCURRENCY: int = Field(default=5, ge=1)  # 0이면 자리가 없어 모든 처방 읽기가 timeout
 
-    # Claude API (app/core/llm). 프롬프트별 호출 모델은 prompts.prompt_model() (12/16 회의 안건 1, 12/17 배포 모델 확정)
+    # Claude API (app/core/llm). 프롬프트별 호출 모델은 prompts.prompt_model() (복약 가이드는 12/19 결정)
     ANTHROPIC_API_KEY: str = ""
     LLM_MODEL: str = "claude-haiku-5-5"  # 처방 인식·생활습관 가이드·챗봇
-    LLM_GUIDE_MEDICATION_MODEL: str = "claude-sonnet-5-5"  # 복약 가이드 (effort low)
-    # 시도 한 번당 제한. 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
+    # 복약 가이드. 모델을 바꾸면 medication_guide.py의 MEDICATION_EFFORT(high)도 같이 봄(12/19 측정)
+    LLM_GUIDE_MEDICATION_MODEL: str = "claude-haiku-5-5"
+    # 시도 한 번당 제한. 복약 가이드만 medication_guide.py의 MEDICATION_CALL_TIMEOUT_SEC를 씀
+    # 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
     LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
     # 프로세스 하나의 동시 호출 수. Claude 호출은 모두 워커 프로세스 하나에서 나가서 곧 서버 전체 값(NFR-002 10건, 측정 3-7)
@@ -67,6 +72,10 @@ class Config(BaseSettings):
     # OpenAI 임베딩 (RAG 근거 조각·질문 벡터). 운영진 키는 text-embedding-3-small만 허용(NFR-006 비고)
     OPENAI_API_KEY: str = ""
     EMBEDDING_MODEL: str = "text-embedding-3-small"
+
+    # 웹 푸시 (명세 7-G, REQ-NOTI-002). 서버만 쓰는 비밀키와 연락처. 공개키는 프론트 VITE_VAPID_PUBLIC_KEY (만드는 법은 README)
+    VAPID_PRIVATE_KEY: str = ""  # 비어 있으면 워커가 복약 푸시 보내기를 건너뜀
+    VAPID_SUBJECT: str = ""  # 푸시 서버가 문제를 알릴 연락처. "mailto:..." 모양
 
     # 카카오 로그인 (명세 4-1). 값은 카카오 개발자 콘솔 [플랫폼 키] > REST API 키
     KAKAO_REST_API_KEY: str = ""

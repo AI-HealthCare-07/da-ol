@@ -109,7 +109,7 @@ class GuideAttemptModelTest(TestCase):
             self.guide.id,
             attempt_type=AttemptType.INITIAL,
             prompt_version_id=None,
-            error=TimeoutError("30초 넘음 — 본문은 저장 안 함"),
+            error=TimeoutError("5분 넘음 — 본문은 저장 안 함"),
         )
 
         row = await GuideAttempt.get(guide_id=self.guide.id)
