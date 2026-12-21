@@ -219,7 +219,7 @@ export default function ManualEntryPage() {
         </button>
       )}
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
         <button

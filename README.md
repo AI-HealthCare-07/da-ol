@@ -146,12 +146,22 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 | 이름 | 기본값 | 뜻 |
 | --- | --- | --- |
 | `LLM_MODEL` | `claude-haiku-5-5` | 처방 인식·생활습관 가이드·챗봇 호출 모델 |
-| `LLM_GUIDE_MEDICATION_MODEL` | `claude-sonnet-5-5` | 복약 가이드 호출 모델 |
-| `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초) |
+| `LLM_GUIDE_MEDICATION_MODEL` | `claude-haiku-5-5` | 복약 가이드 호출 모델 (effort high) |
+| `LLM_TIMEOUT_SEC` | `25.0` | 호출 한 번의 제한 시간(초). 복약 가이드만 60초(`medication_guide.py`) |
 | `LLM_SDK_MAX_RETRIES` | `1` | SDK 자동 재시도 횟수(429·5xx·연결 오류) |
 | `LLM_MAX_CONCURRENCY` | `10` | 프로세스 하나의 동시 호출 수. 지금 Claude 호출은 모두 워커 하나에서 나가서 곧 서버 전체 값 |
 | `OCR_MAX_CONCURRENCY` | `5` | 워커 하나의 CLOVA 동시 호출 수. 넘으면 CLOVA가 호출 제한(code=0025)으로 거절 |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI 임베딩 모델(`OPENAI_API_KEY` 필요, 1536차원 고정) |
+
+웹 푸시 알림(REQ-NOTI-002)에는 VAPID 키 한 쌍이 필요합니다. 아래 명령이 출력한 줄을 서버는 `.env`·`envs/.prod.env`에, 공개키는 프론트(로컬 `frontend/.env.local`, 배포 `envs/.prod.env`의 `VITE_VAPID_PUBLIC_KEY`)에 넣습니다.
+`VAPID_SUBJECT`는 `mailto:`로 시작하는, 메일을 받아 볼 수 있는 연락처로 바꿉니다. 비밀키는 커밋하지 않습니다. 키가 비어 있으면 워커가 푸시 보내기만 건너뜁니다.
+
+- **로컬 개발**: 팀원이 각자 새로 만들어 씁니다. 키를 서로 공유할 필요가 없습니다.
+- **운영**: 한 쌍을 정해 `envs/.prod.env`에만 두고, 비밀키는 배포 담당에게만 1:1로 전달합니다. 배포 중에는 바꾸지 않습니다(바꾸면 모두 알림을 다시 켜야 함).
+
+```bash
+uv run python scripts/generate_vapid_keys.py
+```
 
 DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
 
@@ -188,7 +198,7 @@ docker compose up -d --build
 # FastAPI 서버
 uv run uvicorn app.main:app --reload --no-access-log
 
-# 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 30초 뒤 실패로 보임, ARCHITECTURE D3)
+# 워커 + Redis (처방 읽기·가이드 생성은 워커가 함. 안 띄우면 처방 읽기는 90초, 가이드는 5분 뒤 실패로 보임, ARCHITECTURE D3)
 # 처방 읽기는 워커가 fastapi가 저장한 원본을 같은 볼륨(upload_volume)에서 읽어요. uvicorn을 호스트에서 띄우면 ./uploads에
 # 저장돼 워커가 못 찾고 ocr_failed(ocr_error)가 되니, 처방 등록을 시험할 땐 fastapi도 컨테이너로 띄워 주세요:
 #   docker compose up -d fastapi redis worker
@@ -214,7 +224,7 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
 
 - 둘러보기는 `.env`에 `DEMO_ENABLED=true`일 때만 열립니다(기본 false, 꺼져 있으면 `POST /auth/demo`가 404).
 - 가이드 4개가 다 만들어질 때까지 최대 3분 기다리고, 하나라도 실패하거나 시간이 넘으면 실패로 끝납니다. 이때는 워커 로그를 보고 `--reset`으로 다시 만듭니다.
-- 먼저 가이드 프롬프트(지금 버전)가 등록됐는지 봅니다. 프롬프트 파일 버전이 바뀌었으면 `scripts/llm/register_prompts.py`를 먼저 돌립니다. 워커가 30초 안에 가이드를 못 만들면 바로 멈추는데, 워커가 계속 재시작하면 이미지가 오래된 것이니 `docker compose up -d --build worker`로 다시 띄웁니다(12/15 로컬에서 `arq`가 없는 옛 이미지).
+- 먼저 가이드 프롬프트(지금 버전)가 등록됐는지 봅니다. 프롬프트 파일 버전이 바뀌었으면 `scripts/llm/register_prompts.py`를 먼저 돌립니다. 워커가 5분 안에 가이드를 못 만들면 바로 멈추는데, 워커가 계속 재시작하면 이미지가 오래된 것이니 `docker compose up -d --build worker`로 다시 띄웁니다(12/15 로컬에서 `arq`가 없는 옛 이미지).
 - 약 7개 중 하나라도 공공데이터에서 찾지 못하면 아무것도 만들지 않고 못 찾은 약 이름을 알려 줍니다(시드의 `SEED_…` 약은 쓰지 않음).
 - 가이드 프롬프트나 모델을 바꾼 뒤에도 `--reset`으로 다시 만들어야 둘러보기에 새 가이드가 보입니다. 다른 회원·`drugs`·이미 만든 데모 회원은 그대로입니다.
 

@@ -327,9 +327,9 @@ class HomeTest(TestCase):
         await Guide.filter(prescription_id=created.prescription_id).update(status=GuideStatus.COMPLETED)
         assert (await self.home()).generating_guides == []
 
-        # 만드는 중인데 30초 넘게 안 바뀜 → 7-1처럼 실패로 보고 안내에서 뺌
+        # 만드는 중인데 5분 넘게 안 바뀜 → 7-1처럼 실패로 보고 안내에서 뺌
         await Guide.filter(prescription_id=created.prescription_id).update(
-            status=GuideStatus.GENERATING, updated_at=NOW - timedelta(seconds=31)
+            status=GuideStatus.GENERATING, updated_at=NOW - timedelta(seconds=301)
         )
         assert (await self.home()).generating_guides == []
 
@@ -337,7 +337,7 @@ class HomeTest(TestCase):
         created = await self.create([drug_line("다올정 10mg")])
         # 복약 가이드만 31초 전으로 (생활습관 가이드는 방금 만든 그대로)
         await Guide.filter(prescription_id=created.prescription_id, guide_type=GuideType.MEDICATION).update(
-            updated_at=NOW - timedelta(seconds=31)
+            updated_at=NOW - timedelta(seconds=301)
         )
 
         result = await self.home()

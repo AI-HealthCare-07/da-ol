@@ -49,7 +49,7 @@ from app.services.text_rules import normalize_drug_name
 logger = logging.getLogger(__name__)
 
 DEMO_TEMPLATE_NICKNAME = "데모원본"
-WAIT_TIMEOUT_SECONDS = 180  # 가이드 하나 30초 제한(7-1) × 4개를 워커가 나눠 처리해도 넉넉하게
+WAIT_TIMEOUT_SECONDS = 600  # 가이드 하나 5분 제한(7-1). 큐에서 5분 가까이 기다렸다가 다시 세도 넉넉하게
 WAIT_INTERVAL_SECONDS = 2
 DONE_STATUSES = (GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS)  # 7-2-1 '다 만든 상태'와 같음
 RESET_HINT = "`uv run python -m app.jobs.demo_template --reset`으로 다시 만들어 주세요"
@@ -195,9 +195,9 @@ async def wait_for_template_guides(
         statuses = [status for status, _ in guides]
         if any(status == GuideStatus.FAILED for status in statuses):
             raise DemoTemplateError(f"원본 회원 가이드 만들기에 실패했어요. 워커 로그를 보고 {RESET_HINT}")
-        # 워커가 30초 안에 끝내지 못한 가이드(화면에서는 실패로 보임, 7-1). 워커가 꺼져 있으면 여기서 바로 멈춥니다
+        # 워커가 5분 안에 끝내지 못한 가이드(화면에서는 실패로 보임, 7-1). 워커가 꺼져 있으면 5분 뒤 여기서 멈춥니다
         if any(is_guide_timed_out(status, updated_at) for status, updated_at in guides):
-            raise DemoTemplateError(f"워커가 30초 안에 가이드를 만들지 못했어요. {WORKER_HINT} {RESET_HINT}")
+            raise DemoTemplateError(f"워커가 5분 안에 가이드를 만들지 못했어요. {WORKER_HINT} {RESET_HINT}")
         if statuses and all(status in DONE_STATUSES for status in statuses):
             return
         if monotonic() >= deadline:

@@ -66,11 +66,11 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
 
   if (saved.rating && !editing) {
     return (
-      <section className="mt-6 rounded-2xl bg-white p-5 text-center shadow-sm">
+      <section className="mt-6 rounded-2xl bg-white p-4 text-center shadow-sm">
         <p className="text-lg font-bold">의견 고마워요</p>
-        <p className="mt-1 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
-        <p className="mt-3 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
-        <button type="button" className="tap mt-3 text-[15px] font-bold text-leaf underline" onClick={startEdit}>
+        <p className="mt-2 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
+        <p className="mt-2 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
+        <button type="button" className="tap mt-2 text-[15px] font-bold text-leaf underline" onClick={startEdit}>
           바꾸기
         </button>
       </section>
@@ -81,9 +81,9 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
     `tap rounded-xl border-[1.5px] ${selected ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
 
   return (
-    <section className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
       <p className="text-center text-lg font-bold">이 가이드가 도움이 되었나요?</p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="mt-6 grid grid-cols-2 gap-2">
         <button
           type="button"
           className={choice(false)}
@@ -98,7 +98,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
       </div>
 
       {notHelpful && (
-        <div className="mt-4 space-y-3">
+        <div className="mt-6 space-y-2">
           <p className="text-[15px] text-ink-sub">어떤 점이 아쉬웠나요? (고르지 않아도 돼요)</p>
           <div className="grid grid-cols-2 gap-2">
             {REASONS.map((r) => (
@@ -122,7 +122,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
                 rows={3}
                 placeholder="아쉬운 점을 적어 주세요"
                 onChange={(e) => setText(e.target.value)}
-                className="w-full rounded-xl border-[1.5px] border-line p-3 text-[16px]"
+                className="w-full rounded-xl border-[1.5px] border-line p-4 text-[16px]"
               />
               <span className="block text-right text-[13px] text-ink-sub">
                 {text.length}/{REASON_TEXT_MAX}
@@ -131,7 +131,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
           )}
           <button
             type="button"
-            className="tap w-full rounded-xl bg-leaf py-3.5 text-lg font-bold text-white"
+            className="tap w-full rounded-xl bg-leaf py-4 text-lg font-bold text-white"
             disabled={sending}
             onClick={() =>
               void send({
@@ -147,7 +147,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
       )}
 
       {editing && (
-        <button type="button" className="tap mt-3 w-full text-[15px] text-ink-sub" onClick={() => setEditing(false)}>
+        <button type="button" className="tap mt-2 w-full text-[15px] text-ink-sub" onClick={() => setEditing(false)}>
           그대로 두기
         </button>
       )}

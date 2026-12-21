@@ -4,6 +4,7 @@ import { getMe, logout as logoutApi } from "@/shared/api/auth";
 import type { Me } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 import { goKakaoLogin } from "@/shared/lib/kakao";
+import { removeDeviceSubscription } from "@/shared/lib/webPush";
 
 type Status = "loading" | "guest" | "signed-in";
 
@@ -122,6 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     rememberDemo(false);
+    await removeDeviceSubscription(); // 로그아웃 API 전에: 아직 토큰이 있어야 서버의 이 기기 구독을 지울 수 있음 (REQ-NOTI-002)
     if (!USE_MOCK) {
       try {
         await logoutApi();

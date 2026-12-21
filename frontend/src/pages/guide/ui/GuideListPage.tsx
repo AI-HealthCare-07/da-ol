@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
 
@@ -23,6 +23,7 @@ function cardTitle(g: GuideListItem): string {
 }
 
 export default function GuideListPage() {
+  const { prescriptionId: openId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 열린 처방 (목록만 볼 때는 없음)
   const [data, setData] = useState<GuideListResponse | null>(null);
   const [error, setError] = useState("");
 
@@ -32,12 +33,12 @@ export default function GuideListPage() {
       .catch(() => setError("가이드 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
   }, []);
 
-  if (error) return <p className="px-5 py-10 text-center text-ink-sub">{error}</p>;
-  if (!data) return <p className="px-5 py-10 text-center text-ink-sub">불러오는 중...</p>;
+  if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
+  if (!data) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
 
   if (data.items.length === 0) {
     return (
-      <div className="px-6 py-16 text-center">
+      <div className="px-4 py-6 text-center">
         <p className="text-lg">처방을 등록하면 가이드가 만들어져요</p>
         <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white">
           처방 등록하기
@@ -47,17 +48,23 @@ export default function GuideListPage() {
   }
 
   return (
-    <ul className="space-y-3 px-5 pt-2">
+    <ul className="space-y-2 px-4 pt-2">
       {data.items.map((g) => {
         const badge = STATUS_BADGE[g.status];
+        const open = openId === String(g.prescription_id);
         return (
           <li key={g.prescription_id}>
-            <Link to={`/guides/${g.prescription_id}`} className="tap flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
+            <Link
+              to={`/guides/${g.prescription_id}`}
+              replace={openId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 목록으로 돌아감
+              aria-current={open ? "page" : undefined}
+              className={`tap flex items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-sm ${open ? "ring-2 ring-leaf" : ""}`}
+            >
               <div>
                 <p className="font-bold">{cardTitle(g)}</p>
-                <p className="mt-0.5 text-[15px] text-ink-sub">약 {g.drug_count}개</p>
+                <p className="mt-2 text-[15px] text-ink-sub">약 {g.drug_count}개</p>
               </div>
-              <span className={`flex-none rounded-full px-3 py-1 text-[14px] font-bold ${badge.tone}`}>{badge.label}</span>
+              <span className={`flex-none rounded-full px-4 leading-7 text-[14px] font-bold ${badge.tone}`}>{badge.label}</span>
             </Link>
           </li>
         );
