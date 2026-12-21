@@ -5,6 +5,7 @@
 """
 
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from httpx import ASGITransport, AsyncClient
 from starlette import status
@@ -139,7 +140,15 @@ class TestPrescriptionList(TestCase):
             return await client.get(URL, params=params, headers={"Authorization": f"Bearer {token}"})
 
     async def test_api_shape(self):
-        response = await self.get({})  # 기본 tab=active, page=1, size=20
+        """공용 처방 기간이 고정이라, 서버가 보는 '지금'을 TODAY 낮 12시로 고정해 실행 날짜와 무관하게 합니다."""
+
+        class AtNoon(datetime):
+            @classmethod
+            def now(cls, tz=None):  # type: ignore[override]
+                return datetime(TODAY.year, TODAY.month, TODAY.day, 12, 0, tzinfo=config.TIMEZONE).astimezone(tz)
+
+        with patch("app.services.prescription_query.datetime", AtNoon):
+            response = await self.get({})  # 기본 tab=active, page=1, size=20
 
         assert response.status_code == status.HTTP_200_OK
         data = response.json()

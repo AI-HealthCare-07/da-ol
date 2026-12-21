@@ -12,7 +12,6 @@ from tortoise.transactions import in_transaction
 
 from app.core import config
 from app.core.jwt.tokens import AccessToken
-from app.dtos.users import kst_today
 from app.main import app
 from app.models.enums import IntakeStatus
 from app.models.garden import DailyFlower
@@ -20,6 +19,7 @@ from app.models.intake import IntakeLog
 from app.models.users import User
 from app.services import intake_service
 from app.services.prescription_service import create_prescription
+from app.tests.clock import default_routine_today
 
 URL = "/api/v1/intakes"
 
@@ -28,7 +28,7 @@ class TestGetDailyIntakesApi(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.user = await User.create(kakao_id="4001", nickname="복용API", is_profile_completed=True)
-        self.today = kst_today()
+        self.today = default_routine_today()
 
     async def call(self, params: dict[str, Any] | None = None):
         token = AccessToken.for_user(self.user)
@@ -115,7 +115,7 @@ class TestPatchIntakeApi(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.user = await User.create(kakao_id="4101", nickname="체크API", is_profile_completed=True)
-        self.today = kst_today()
+        self.today = default_routine_today()
 
     # 처방 만들기는 위 GET 테스트(35~51줄) 것을 그대로 빌려 씀
     create_rx = TestGetDailyIntakesApi.create_rx
@@ -315,7 +315,7 @@ class TestPatchIntakeConcurrency(TruncationTestCase):
     async def test_last_two_checks_at_once_bloom(self):
         """마지막 두 칸을 동시에 체크해도 서로의 taken을 보고 꽃이 핀다(회원 행 잠금)."""
         self.user = await User.create(kakao_id="4199", nickname="동시체크", is_profile_completed=True)
-        self.today = kst_today()
+        self.today = default_routine_today()
         await self.create_rx([
             {"dose_no": 1, "meal": "breakfast", "timing": "after_meal", "offset_min": 30},
             {"dose_no": 2, "meal": None, "timing": "bedtime", "offset_min": None},
