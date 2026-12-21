@@ -102,7 +102,7 @@ export default function MedItemPage() {
         <div className="flex items-center justify-between">
           <h3 className="font-bold">내 복용 정보</h3>
           {editable.length > 0 && !editing && (
-            <button type="button" className="tap rounded-xl border-[1.5px] border-line px-3 text-[15px]" onClick={() => setEditing(true)}>
+            <button type="button" className="tap rounded-xl border-[1.5px] border-line px-4 text-[15px]" onClick={() => setEditing(true)}>
               복용 시각 수정
             </button>
           )}
@@ -122,7 +122,7 @@ export default function MedItemPage() {
                 <span>{d.dose_no}회차 · {d.condition_label}</span>
                 <span className={d.dose_time ? "" : "text-sun-ink"}>
                   {d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}
-                  {d.is_adjusted && <span className="ml-1 text-[13px] text-ink-sub">(직접 바꿈)</span>}
+                  {d.is_adjusted && <span className="ml-2 text-[13px] text-ink-sub">(직접 바꿈)</span>}
                 </span>
               </div>
               {/* 확인 필요 회차마다 고르기 칩. 저장할 때마다 약 상세를 다시 불러옴(명세 5장 C-2 비고, 6장) */}

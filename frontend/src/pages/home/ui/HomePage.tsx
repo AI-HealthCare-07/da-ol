@@ -480,7 +480,7 @@ export default function HomePage() {
                 {canEditTime && (
                   <button
                     type="button"
-                    className="tap flex-none rounded-xl border-[1.5px] border-line px-3 text-[14px]"
+                    className="tap flex-none rounded-xl border-[1.5px] border-line px-4 text-[14px]"
                     onClick={() =>
                       setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
                     }

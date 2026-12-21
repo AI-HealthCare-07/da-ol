@@ -72,9 +72,9 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
   };
 
   return (
-    <div className="rounded-xl bg-cream p-3">
+    <div className="rounded-xl bg-cream p-4">
       <p className="text-[15px] font-bold text-sun-ink">{PHARMACIST_NOTICE}</p>
-      <ul className="mt-3 space-y-4">
+      <ul className="mt-4 space-y-4">
         {doses.map((d) => {
           const r = row(d);
           const changed = /^\d{2}:\d{2}$/.test(r.value) && r.value !== d.time;
@@ -82,7 +82,7 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
             <li key={d.scheduleId}>
               <p className="text-[15px]">
                 {d.label}
-                {d.isAdjusted && <span className="ml-2 rounded-md bg-leaf-soft px-2 py-0.5 text-[13px] text-leaf">직접 바꾼 시각</span>}
+                {d.isAdjusted && <span className="ml-2 rounded-md bg-leaf-soft px-2 leading-6 text-[13px] text-leaf">직접 바꾼 시각</span>}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
@@ -104,7 +104,7 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
               </div>
               {r.error && <p className="mt-2 text-[15px] text-[#c0502a]">{r.error}</p>}
               {r.result && (
-                <div className="mt-2 space-y-1 text-[15px]">
+                <div className="mt-2 space-y-2 text-[15px]">
                   {resultLines(r.result, today).map((line) => (
                     <p key={line} className="text-ink-sub">{line}</p>
                   ))}
