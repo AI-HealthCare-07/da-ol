@@ -72,7 +72,7 @@ function RoutineFields({
               ) : (
                 <span />
               )}
-              {err && <p className="col-span-3 -mt-1 text-[15px] text-[#c0502a]">{err}</p>}
+              {err && <p className="col-span-3 text-[15px] text-[#c0502a]">{err}</p>}
             </div>
           );
         })}
@@ -210,9 +210,9 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   }, []);
 
   return (
-    <section className="mt-10 border-t border-line pt-6">
+    <section className="mt-6 border-t border-line pt-6">
       <h2 className="text-lg font-bold">생활 일과</h2>
-      <p className="mt-1 text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
+      <p className="mt-2 text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
       {error && <p className="mt-4 text-[#c0502a]">{error}</p>}
       {!error && !weekday && <p className="mt-4 text-ink-sub">불러오는 중…</p>}
       {weekday && (

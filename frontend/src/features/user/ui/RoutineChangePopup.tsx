@@ -91,12 +91,12 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-1 text-lg">
+                  <p className="mt-2 text-lg">
                     {c.before_time ?? "시각 확인 필요"} → <b>{needsCheck ? "시각 확인 필요" : c.after_time}</b>
                   </p>
                 )}
                 {needsCheck && (
-                  <p className="mt-1 text-[15px] text-sun-ink">
+                  <p className="mt-2 text-[15px] text-sun-ink">
                     {c.reason === "meal_skipped" ? "드시지 않는 끼니라 복용 시간을 정하지 못해요. " : ""}
                     약사·의사에게 복용 시간을 확인해 주세요
                   </p>
@@ -106,7 +106,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
           })}
         </ul>
 
-        <div className="mt-5 grid grid-cols-2 gap-2">
+        <div className="mt-6 grid grid-cols-2 gap-2">
           <button
             type="button"
             className="tap rounded-xl border-[1.5px] border-line bg-white text-lg font-bold"
