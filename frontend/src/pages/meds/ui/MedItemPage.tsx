@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
@@ -40,6 +40,7 @@ export default function MedItemPage() {
   const [item, setItem] = useState<PrescriptionItemDetail | null>(null);
   const [error, setError] = useState("");
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
+  const [editing, setEditing] = useState(false); // [복용 시각 수정]을 눌러 시각 수정 칸을 연 상태 (REQ-MED-010)
 
   // [itemId]: 같은 화면에서 다른 약으로 이동하면(주소 번호가 바뀌면) 다시 불러옵니다.
   // 비워 두면 처음 한 번만 불러와서 이전 약 정보가 계속 보입니다.
@@ -53,6 +54,16 @@ export default function MedItemPage() {
 
   if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
   if (!item) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
+
+  // 시각을 바꿀 수 있는 회차: 시각이 정해졌고 시간표 행이 있는 회차. 끝난 약은 서버가 422라 버튼을 숨김(와이어프레임 C-2)
+  const editable: EditableDose[] =
+    item.end_date >= today
+      ? item.doses.flatMap((d) =>
+          d.dose_time && d.schedule_id !== null
+            ? [{ scheduleId: d.schedule_id, label: `${d.dose_no}회차 · ${d.condition_label}`, time: d.dose_time, isAdjusted: d.is_adjusted }]
+            : [],
+        )
+      : [];
 
   return (
     <div className="px-4 pt-2 pb-6">
@@ -87,7 +98,14 @@ export default function MedItemPage() {
 
       {/* 2. 내 복용 정보 */}
       <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
-        <h3 className="font-bold">내 복용 정보</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold">내 복용 정보</h3>
+          {editable.length > 0 && !editing && (
+            <button type="button" className="tap rounded-xl border-[1.5px] border-line px-3 text-[15px]" onClick={() => setEditing(true)}>
+              복용 시각 수정
+            </button>
+          )}
+        </div>
         <p className="mt-2">
           {item.dose_per_time.text} · {item.condition_summary}
         </p>
@@ -100,7 +118,10 @@ export default function MedItemPage() {
             <li key={d.condition_id} className="text-[15px]">
               <div className="flex justify-between">
                 <span>{d.dose_no}회차 · {d.condition_label}</span>
-                <span className={d.dose_time ? "" : "text-sun-ink"}>{d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}</span>
+                <span className={d.dose_time ? "" : "text-sun-ink"}>
+                  {d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}
+                  {d.is_adjusted && <span className="ml-1 text-[13px] text-ink-sub">(직접 바꿈)</span>}
+                </span>
               </div>
               {/* 확인 필요 회차마다 고르기 칩. 저장할 때마다 약 상세를 다시 불러옴(명세 5장 C-2 비고, 6장) */}
               {d.reason && (
@@ -111,6 +132,12 @@ export default function MedItemPage() {
             </li>
           ))}
         </ul>
+        {/* 시각 수정 (REQ-MED-010). 저장할 때마다 약 상세를 다시 불러와 시각·직접 바꿈 표시를 서버 값으로 맞춤 */}
+        {editing && editable.length > 0 && (
+          <div className="mt-4">
+            <DoseTimeEditor doses={editable} today={today} onSaved={load} onClose={() => setEditing(false)} />
+          </div>
+        )}
       </section>
 
       {/* 3. 약 정보 (접기·펼치기) */}
