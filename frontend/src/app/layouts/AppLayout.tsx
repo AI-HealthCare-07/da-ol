@@ -5,17 +5,19 @@ interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my";
   title?: string;
   hideChat?: boolean;
+  wide?: boolean; // 데스크톱 본문을 1120px로 넓힘 (두 칸 화면)
 }
 
 const TABS = [
-  { to: "/", label: "홈", end: true },
+  { to: "/", label: "홈", end: true, tab: "home" }, // tab: 주소가 달라도 이 탭으로 표시할 화면 (내 화단 /garden은 홈)
   { to: "/meds", label: "내 약" },
   { to: "/register", label: "+ 처방 등록", center: true },
   { to: "/guides", label: "가이드" },
   { to: "/my", label: "마이페이지" },
 ];
 
-// 360px 모바일 기준, 넓은 화면에서는 가운데에 폭을 제한합니다 (홈 PC 배치는 나중에 따로).
+// 360px 모바일 기준. 1024px(lg) 이상은 하단 탭 대신 왼쪽 세로 탭, 본문은 남은 영역 가운데 최대 720px(두 칸 화면은 1120px) (REQ-NFR-008).
+// 본문 폭·세로 탭 폭은 CSS 변수(--app-w, --app-side)로 정해, 화면 아래 고정 줄(app-bar)·떠 있는 버튼(app-fab)이 같이 맞춰집니다.
 export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const matches = useMatches();
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
@@ -27,55 +29,88 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
     navigate("/login", { replace: true });
   };
 
+  const register = TABS.find((t) => t.center)!;
+  const active = (t: (typeof TABS)[number], isActive: boolean) => isActive || (!!t.tab && t.tab === handle.tab);
+
   return (
-    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col bg-cream">
-      <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95 px-4 backdrop-blur">
-        {sub ? (
-          <>
-            <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
-              ‹
+    <div
+      className={`min-h-screen bg-cream [--app-w:480px] lg:pl-[240px] lg:[--app-side:240px] ${handle.wide ? "lg:[--app-w:1120px]" : "lg:[--app-w:720px]"}`}
+    >
+      <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 border-r border-line bg-white px-4 py-6 lg:flex">
+        <Link to="/" className="tap mb-4 flex items-center px-4 text-2xl font-bold text-leaf">
+          다올
+        </Link>
+        <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-2 text-[17px] font-bold text-white">
+          {register.label}
+        </NavLink>
+        <nav aria-label="주요 메뉴" className="flex flex-col gap-2">
+          {TABS.filter((t) => !t.center).map((t) => (
+            <NavLink
+              key={t.to}
+              to={t.to}
+              end={t.end}
+              className={({ isActive }) =>
+                `tap flex items-center rounded-xl px-4 text-[17px] ${active(t, isActive) ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
+              }
+            >
+              {t.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="mx-auto flex min-h-screen max-w-(--app-w) flex-col">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95 px-4 backdrop-blur">
+          {sub ? (
+            <>
+              <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
+                ‹
+              </button>
+              <h1 className="text-lg font-bold">{handle.title}</h1>
+              {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
+              <span className="w-12" />
+            </>
+          ) : (
+            <>
+              {/* 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
+              <Link to="/" className="tap flex items-center text-lg font-bold text-leaf lg:invisible">
+                다올
+              </Link>
+              <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
+                로그아웃
+              </button>
+            </>
+          )}
+        </header>
+
+        {me?.is_demo && (
+          // 데모 안내 띠 (2차 REQ-USER-014, 와이어프레임 공통)
+          <div role="status" className="flex items-center justify-between gap-2 bg-whitegold-light px-4 py-2 text-[15px]">
+            <span className="text-ink">둘러보는 중이에요 · 24시간 뒤 사라져요</span>
+            <button type="button" className="tap shrink-0 font-bold text-sun-ink underline underline-offset-4" onClick={startKakao}>
+              카카오로 시작하기
             </button>
-            <h1 className="text-lg font-bold">{handle.title}</h1>
-            <span className="w-12" />
-          </>
-        ) : (
-          <>
-            <Link to="/" className="tap flex items-center text-lg font-bold text-leaf">
-              다올
-            </Link>
-            <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
-              로그아웃
-            </button>
-          </>
+          </div>
         )}
-      </header>
 
-      {me?.is_demo && (
-        // 데모 안내 띠 (2차 REQ-USER-014, 와이어프레임 공통)
-        <div role="status" className="flex items-center justify-between gap-2 bg-whitegold-light px-4 py-2 text-[15px]">
-          <span className="text-ink">둘러보는 중이에요 · 24시간 뒤 사라져요</span>
-          <button type="button" className="tap shrink-0 font-bold text-sun-ink underline underline-offset-4" onClick={startKakao}>
-            카카오로 시작하기
-          </button>
-        </div>
-      )}
-
-      <main className={`flex-1 ${sub ? "pb-6" : "pb-24"}`}>
-        <Outlet />
-      </main>
+        <main className={`flex-1 ${sub ? "pb-6" : "pb-24 lg:pb-6"}`}>
+          <Outlet />
+        </main>
+      </div>
 
       {!handle.hideChat && (
         <Link
           to="/chat"
-          className={`fixed right-[max(16px,calc(50%-224px))] ${sub ? "bottom-6" : "bottom-24"} flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
+          className={`app-fab ${sub ? "bottom-6" : "bottom-24 lg:bottom-6"} flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
           aria-label="AI 복약 상담"
         >
           상담
         </Link>
       )}
 
+      {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 탭 안쪽 좌우 여백을 없앰 (docs/fe-code-convention.md 5장) */}
       {!sub && (
-        <nav className="fixed bottom-0 left-1/2 z-10 flex w-full max-w-[480px] -translate-x-1/2 items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)]">
+        <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
           {TABS.map((t) => (
             <NavLink
               key={t.to}
@@ -84,7 +119,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               className={({ isActive }) =>
                 t.center
                   ? "tap my-2 flex items-center rounded-full bg-leaf px-2 py-2 text-[15px] font-bold text-white"
-                  : `tap flex items-center justify-center text-[15px] ${isActive ? "font-bold text-leaf" : "text-ink-sub"}`
+                  : `tap flex items-center justify-center text-[15px] ${active(t, isActive) ? "font-bold text-leaf" : "text-ink-sub"}`
               }
             >
               {t.label}

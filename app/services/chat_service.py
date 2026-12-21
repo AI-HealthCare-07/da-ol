@@ -38,18 +38,29 @@ from app.core.llm.prompts import CHAT_V1, get_prompt_version_id
 from app.dtos.users import HealthProfileResponse
 from app.models.chats import ChatMessage, ChatSession
 from app.models.drugs import Drug
-from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole, ChatVerifyStatus, LlmPurpose, ScheduleStatus
+from app.models.enums import (
+    ChatMessageStatus,
+    ChatMessageType,
+    ChatRole,
+    ChatVerifyStatus,
+    DayType,
+    LlmPurpose,
+    ScheduleStatus,
+)
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import HealthProfile, User, UserCondition
 from app.services.chat_guard import detect_emergency, detect_out_of_scope
 from app.services.chat_quota import exclude_message_from_quota
 from app.services.chat_verify import check_full
+from app.services.daily_routine import RoutineDay, routine_day, routine_of_day
+from app.services.daily_routine_service import load_routines
 from app.services.drug_names import drug_name_stems, load_drug_names
 from app.services.lifestyle_rules import SECTION_TITLE
 from app.services.medication_guide import SOURCE_LABELS, split_side_effects
 from app.services.prescription_query import (
     ConditionParts,
     display_drug_name,
+    dose_reason,
     earliest_ongoing_start,
     format_condition_summary,
     item_end_date,
@@ -65,6 +76,9 @@ CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
 TITLE_LENGTH = 20  # 대화방 제목 글자 수(첫 질문 앞 20자, CHAT-003)
+# 시각만 빠지면 LLM이 복용법 요약의 그 끼니 회차를 안내 가능하여 회차 안내를 함께 포함(명세 7-6)
+# 약 중단 안내로 읽히지 않게 홈 `meal_skipped` 안내와 같은 약사·의사 확인 포함(명세 4-10, #334 리뷰)
+MEAL_SKIPPED_NOTE = "오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)"
 # 정정 안내 고정 문구(명세 7-6 correction, VERI-007). 걸린 종류와 관계없이 하나
 CORRECTION_TEXT = "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."
 
@@ -102,6 +116,7 @@ class CurrentDrug:
     summary: str
     dose_times: list[str]
     drug: Drug | None
+    meal_skipped: tuple[str, ...] = ()  # 그날 먹지 않는 끼니라 시각이 없는 회차 안내(명세 4-10 meal_skipped)
 
 
 @dataclass(frozen=True)
@@ -213,8 +228,8 @@ async def _events(
         message_type = ChatMessageType.EMERGENCY_PHYSICAL
 
     # ③ 범위 확인 (신체 응급은 안내 후 답변을 이어 가므로 제외)
-    today = datetime.now(config.TIMEZONE).date()
-    drugs = await load_current_drugs(user.id, today)
+    today, day = await chat_day(user.id, datetime.now(config.TIMEZONE))
+    drugs = await load_current_drugs(user.id, today, day)
     drug_names = [name for d in drugs for name in mention_names(d)]
     out_of_scope = detect_out_of_scope(turn.masked_content, drug_names) if emergency is None else None
     if out_of_scope is not None:
@@ -293,8 +308,18 @@ def to_verify_status(check: dict[str, Any] | None) -> ChatVerifyStatus:
     return ChatVerifyStatus.PASSED if check["passed"] else ChatVerifyStatus.CORRECTED
 
 
-async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
-    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 행 순서로 반환합니다."""
+async def chat_day(user_id: int, now: datetime) -> tuple[date, RoutineDay]:
+    """챗봇의 오늘과 그날 일과(시간표 행 종류)를 반환합니다.
+
+    오늘은 회원 일과의 날짜 경계 기준(`routine_today()`, 명세 4-10)입니다. 사용량 상한(KST 0시, `chat_quota.py`)에는 쓰지 않습니다.
+    """
+    routines = await load_routines(None, user_id)
+    today = routine_day(routines, now)
+    return today, routine_of_day(routines, today)
+
+
+async def load_current_drugs(user_id: int, today: date, day: RoutineDay) -> list[CurrentDrug]:
+    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 행 순서로 반환합니다. 복용 시각은 `day` 일과 종류의 시간표 행 기준입니다."""
     items = await (
         PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
         .prefetch_related("drug", "conditions__schedules")
@@ -311,19 +336,22 @@ async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
                 name=display_drug_name(item),
                 ingredient_name=item.drug.ingredient_name if item.drug else None,
                 summary=format_condition_summary(item.times_per_day, parts),
-                dose_times=[t for t in (_dose_time(c) for c in conditions) if t],
+                dose_times=[t for t in (_dose_time(c, day.day_type) for c in conditions) if t],
                 drug=item.drug,
+                meal_skipped=tuple(
+                    f"{c.slot_no}회차 {MEAL_SKIPPED_NOTE}" for c in conditions if dose_reason(c, day) == "meal_skipped"
+                ),
             )
         )
     return drugs
 
 
-def _dose_time(condition: DoseCondition) -> str | None:
-    """회차의 복용 시각(HH:MM). 시간표가 확정(ok)이 아니면 None."""
-    schedule = schedule_for(condition)
+def _dose_time(condition: DoseCondition, day_type: DayType) -> str | None:
+    """회차의 쓰는 시각(HH:MM) = adjusted_time ?? calculated_time(명세 4-10). 시간표가 확정(ok)이 아니면 None."""
+    schedule = schedule_for(condition, day_type)
     if schedule is None or schedule.status != ScheduleStatus.OK or schedule.calculated_time is None:
         return None
-    return schedule.calculated_time.strftime("%H:%M")
+    return (schedule.adjusted_time or schedule.calculated_time).strftime("%H:%M")
 
 
 async def load_profile(user: User, today: date) -> dict[str, Any] | None:
@@ -417,7 +445,8 @@ def _drug_line(drug: CurrentDrug) -> str:
         parts.append(f"성분명 {drug.ingredient_name}")
     parts.append(drug.summary)
     if drug.dose_times:
-        parts.append(f"복용 시각 {', '.join(drug.dose_times)}")
+        parts.append(f"오늘 복용 시각 {', '.join(drug.dose_times)}")
+    parts.extend(drug.meal_skipped)
     return "- " + " / ".join(parts)
 
 

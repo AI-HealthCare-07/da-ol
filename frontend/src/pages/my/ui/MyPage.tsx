@@ -65,7 +65,7 @@ export default function MyPage() {
   const profile: MyProfile = me;
 
   return (
-    <div className="px-4 pt-2 pb-6">
+    <div className="px-4 pt-2 pb-20">
       <nav className="mb-6 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
         {MY_TABS.map((t) => (
           <TabItem key={t.label} tab={t} />
