@@ -39,7 +39,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
     >
       <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 border-r border-line bg-white px-4 py-6 lg:flex">
         <Link to="/" className="tap mb-4 flex items-center gap-2 px-4 text-2xl font-bold text-leaf">
-          <img src="/icons/logo-mark.png" alt="" className="h-[0.89em] w-auto -translate-y-[0.075em]" />
+          <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-[calc(0.075em+1px)]" />
           다올
         </Link>
         <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-2 text-[17px] font-bold text-white">
@@ -74,9 +74,9 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             </>
           ) : (
             <>
-              {/* 브랜드 로고(앱 아이콘 + 다올). 아이콘 높이 0.89em·위로 0.075em = 한글 글자 윗선~아랫선. 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
+              {/* 브랜드 로고(앱 아이콘 + 다올). 아이콘 아랫선 = 한글 글자 아랫선, 윗선은 글자보다 2px 위(높이 0.89em+2px). 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
               <Link to="/" className="tap flex items-center gap-1 text-lg font-bold text-leaf lg:invisible" aria-label="다올 홈">
-                <img src="/icons/logo-mark.png" alt="" className="h-[0.89em] w-auto -translate-y-[0.075em]" />
+                <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-[calc(0.075em+1px)]" />
                 다올
               </Link>
               {/* 홈·내 화단: 오른쪽에 포인트 → 꽃 상점 (와이어프레임 공통 레이아웃, 2차 MED-022·023). 로그아웃은 마이페이지(E-1)에 둠 */}
