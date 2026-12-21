@@ -90,19 +90,24 @@ _PERSON_MUST_NOT_TAKE = re.compile(
     _PERSON_OR_PREGNANCY
     + r"\s*(?:(?:절대로?|가급적|되도록)\s*)?(?:드시|먹|복용하|사용하|투여하)지\s*(?:마|말|않도록|않는\s*(?:것|게|편))"
 )
-# 문장 맨 앞(또는 쉼표 뒤)의 "~은·는·도" 주제어가 약·사람이 아니면 음식 이야기라 빼요(#329 리뷰).
-# 예: "술은 임신 중에는 드시지 마세요", "우유는 임신 중에는 드시지 마세요". "이 약은·진통제는 임신 중에는 ~"은 걸려요
-_NOT_FOOD_TOPIC = (
-    r"(?:[가-힣]*(?:약|제|정|성분|캡슐|시럽|연고)|이것|그것|이|그"
-    r"|환자|환자분|분|어르신|고령자|어린이|소아|아이|노인|임신부|임산부|수유부)(?:은|는|도)\s"
+# 경계 조건 바로 앞의 가장 가까운 "~은·는·도" 주제어가 음식·음료면 음식 이야기라 빼요(#329 리뷰).
+# 주제어는 꾸미는 말을 뺀 마지막 낱말로 봐요. "매운 음식은", "카페인 음료는" → 음식·음료.
+# 약인지 음식인지 모르는 주제어("타이레놀은", "이 약물은")는 걸어요. 놓치는 것보다 정정 안내가 안전해서예요.
+# "커피는 괜찮지만, 이 약은 임신 중에는 드시지 마세요"는 가까운 주제어가 "약"이라 걸려요
+_FOOD_TOPIC = re.compile(
+    r"(?:[가-힣]*(?:음식|음료|주스|식품|우유|녹차|홍차|보리차|고기|생선|생선회|과일|채소|야채|술|커피|카페인|자몽)"
+    r"|차|회|음주|알코올|맥주|소주|와인|막걸리|유제품|치즈|요구르트|요거트|콜라|탄산|간식|과자|라면|국물|젓갈|소금|설탕|나트륨)"
 )
-_FOOD_TOPIC_BEFORE = re.compile(
-    r"(?:^|[.!?。\n,])\s*(?:(?:이|그|해당)\s+)?(?!"
-    + _NOT_FOOD_TOPIC
-    + r")[가-힣]+(?:은|는|도)\s"
-    + _IN_SENTENCE
-    + r"*$"
-)
+_TOPIC_WORD = re.compile(r"(?<![가-힣0-9])([가-힣]+?)(?:은|는|도)\s")
+
+
+def _food_topic_before(text: str, end: int) -> bool:
+    """같은 문장에서 end 앞 가장 가까운 주제어가 음식·음료인지."""
+    start = max(text.rfind(c, 0, end) for c in ".!?。\n") + 1
+    topics = _TOPIC_WORD.findall(text, start, end)
+    return bool(topics) and _FOOD_TOPIC.fullmatch(topics[-1]) is not None
+
+
 # 바로 앞이 술이면 술 이야기라 빼요(#208). 예: "술을 많이 드시면 안 되고". "술과 함께 드시면 안 돼요"는 약 이야기라 걸려요
 # 앞에 한글이 붙은 "수술·기술"은 술이 아니라 빼지 않아요(#211 리뷰)
 _ALCOHOL_BEFORE = re.compile(r"(?<![가-힣])술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
@@ -338,7 +343,7 @@ def find_forbidden(text: str | None) -> list[str]:
 def _is_advice(pattern: re.Pattern[str], text: str, match: re.Match[str]) -> bool:
     """술·음식 이야기("술을 많이 드시면 안 되고", "우유는 임신 중에는 드시지 마세요")는 약 복용 금지가 아니라 빼요."""
     if pattern is _PERSON_MUST_NOT_TAKE:
-        return not _FOOD_TOPIC_BEFORE.search(text, 0, match.start())
+        return not _food_topic_before(text, match.start())
     return not (pattern in _SKIP_AFTER_ALCOHOL and _ALCOHOL_BEFORE.search(text, 0, match.start()))
 
 
