@@ -2,7 +2,7 @@
 
 import json
 from contextlib import aclosing
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import AsyncMock, patch
 
 from httpx import ASGITransport, AsyncClient
@@ -23,6 +23,7 @@ from app.models.enums import (
     ChatMessageType,
     ChatRole,
     ChatVerifyStatus,
+    DayType,
     DoseConditionType,
     DrugDataSource,
     MealType,
@@ -31,10 +32,11 @@ from app.models.enums import (
     TimeBasis,
 )
 from app.models.guides import PromptVersion
-from app.models.prescriptions import DoseCondition, Prescription, PrescriptionItem
+from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import HealthProfile, User
 from app.services import chat_service
 from app.services.chat_service import CurrentDrug, build_user_content
+from app.services.daily_routine import DEFAULT_ROUTINE, RoutineDay
 from app.services.rag_search import RagHit
 from app.tests.clock import default_routine_today
 from app.tests.core.fakes import FakeAnthropic, stream_response
@@ -152,6 +154,19 @@ class TestChatApis(TestCase):
         assert "[건강 프로필]\n없음" in content
         assert content.endswith("[질문]\n가상정은 언제 먹어요?")
         assert fake.calls[0]["max_tokens"] == chat_service.CHAT_MAX_TOKENS
+
+    async def test_prompt_dose_time_follows_chat_day(self):
+        # 질문 처리가 chat_day()의 일과 종류 행으로 복용 시각을 넣는지 (명세 7-6, 4-10 '시간표 행')
+        await self.add_drug()
+        condition = await DoseCondition.get(prescription_item__prescription__user_id=self.user.id)
+        await DoseSchedule.create(dose_condition=condition, day_type=DayType.WEEKDAY, calculated_time=time(8, 30))
+        await DoseSchedule.create(dose_condition=condition, day_type=DayType.WEEKEND, calculated_time=time(10, 30))
+        fake = self.use_llm(stream_response(["답"]))
+        weekend = (default_routine_today(), RoutineDay(DayType.WEEKEND, DEFAULT_ROUTINE))
+        with patch.object(chat_service, "chat_day", new=AsyncMock(return_value=weekend)):
+            await self.ask("가상정은 언제 먹어요?")
+
+        assert "1일 1회 아침 식후 30분 / 복용 시각 10:30" in fake.calls[0]["messages"][-1]["content"]
 
     async def test_meta_masks_name_and_phone(self):
         self.use_llm(stream_response(["답"]))
