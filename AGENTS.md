@@ -84,7 +84,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 
 ## 4. 기능 이름과 파일 위치
 
-- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더 이름을 이 목록에 맞춥니다. 프론트 `pages` 슬라이스는 화면 단위로 나누고, 기능과 1:1로 맞는 화면(`scan`, `guide`, `chat` 등)만 기능 이름을 씁니다.
+- 기능 이름: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`, `notification`(알림). 백엔드 테스트 폴더 이름을 이 목록에 맞춥니다. 프론트 `pages` 슬라이스는 화면 단위로 나누고, 기능과 1:1로 맞는 화면(`scan`, `guide`, `chat` 등)만 기능 이름을 씁니다.
 - 공용 코드(`app/core/` 등)의 테스트는 `app/tests/core/`, 같은 기능의 가짜 객체는 그 폴더의 `fakes.py`에 둡니다.
 - 새 API: `app/apis/v1/`에 라우터 → `app/apis/v1/__init__.py`에 등록. 새 모델: `app/models/` → `app/core/db/databases.py`의 `TORTOISE_APP_MODELS`에 추가.
 
@@ -99,7 +99,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 - 패키지는 `uv add --group app`(AI 워커는 `ai`, 개발 도구는 `dev`)으로 추가합니다. pip를 직접 쓰지 않습니다(`uv.lock`이 안 바뀌면 CI의 `uv sync --frozen`이 실패).
 - 테스트에서 CLOVA·Claude·OpenAI·카카오를 **실제로 부르지 않습니다.** 가짜 객체(`fakes.py`)나 저장해 둔 응답(fixture)을 씁니다.
 - 새 API는 `Depends(get_request_user)`를 씁니다(추가 정보 입력 전이면 403 `PROFILE_REQUIRED`). 예외 API(`/auth/*`, `GET /users/me`, `POST /users/me/profile`)만 `get_logged_in_user`를 씁니다. API 테스트에서 회원을 만들 때는 `User.create(..., is_profile_completed=True)`로 만들고, 입력 전 흐름을 볼 때만 뺍니다.
-- LLM은 처방 인식·생활습관 가이드·챗봇에 `claude-haiku-5-5`, 복약 가이드에 `claude-sonnet-5-5`를 사용합니다(12/17 배포 모델 확정, `app/core/llm/prompts.py`의 `prompt_model()`). 키 이름은 `ANTHROPIC_API_KEY`·`OPENAI_API_KEY`입니다.
+- LLM은 모두 `claude-haiku-5-5`를 사용합니다. 복약 가이드만 effort `high`, 나머지는 `low`입니다(12/19 결정, `docs/guide_model_comparison.md` 4-4). 키 이름은 `ANTHROPIC_API_KEY`·`OPENAI_API_KEY`입니다.
 
 ### 프론트
 - 한 화면에서만 쓰는 코드는 `pages/화면이름/` 안에 두고, 나머지 폴더·가져오기 규칙은 `frontend/README.md`를 따릅니다.

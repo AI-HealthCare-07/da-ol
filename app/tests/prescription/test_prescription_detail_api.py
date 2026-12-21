@@ -187,12 +187,12 @@ class TestPrescriptionDetail(TestCase):
         assert data["guide"] == {"medication_status": "completed", "lifestyle_status": "generating"}
 
     async def test_stuck_guide_is_shown_as_failed(self):
-        """만드는 중으로 30초 넘게 멈춘 가이드는 failed로 내려줍니다(7-1과 같음). DB 값은 그대로."""
+        """만드는 중으로 5분 넘게 멈춘 가이드는 failed로 내려줍니다(7-1과 같음). DB 값은 그대로."""
         rx = await create_seed_prescription(self.user, 1)
         guide = await Guide.create(
             user=self.user, prescription=rx, guide_type=GuideType.MEDICATION, status=GuideStatus.GENERATING
         )
-        await Guide.filter(id=guide.id).update(updated_at=datetime.now(config.TIMEZONE) - timedelta(seconds=31))
+        await Guide.filter(id=guide.id).update(updated_at=datetime.now(config.TIMEZONE) - timedelta(seconds=301))
 
         data = (await self.get(rx.id)).json()
 

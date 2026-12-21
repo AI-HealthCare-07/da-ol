@@ -172,6 +172,24 @@ class StatsTest(TestCase):
             garden = await get_garden(conn, self.user.id, joined_at=self.user.created_at, now=NOW)
         assert week.adherence == garden.adherence.last_7_days  # 내 화단 '최근 7일'과 같은 숫자
 
+    async def test_week_follows_routine_today(self):
+        """일과가 없으면 01:30은 아직 12/10. 일주일도 하루 앞당겨지고 내 화단 '최근 7일'과 같음"""
+        at = datetime(2026, 12, 11, 1, 30, tzinfo=KST)
+        await self.create([bedtime_line("다올캡슐", **START)])
+        await self.take(*[date(2026, 12, d) for d in range(3, 10)])  # 12/10은 pending(오늘)
+        result = await self.stats("week", at)
+        assert result.today == date(2026, 12, 10)
+        assert (result.week.start, result.week.end) == (date(2026, 12, 3), date(2026, 12, 9))
+        assert result.week.adherence == AdherenceWindow(percent=100, taken_count=7, scheduled_count=7)
+        async with in_transaction() as conn:
+            garden = await get_garden(conn, self.user.id, joined_at=self.user.created_at, now=at)
+        assert result.week.adherence == garden.adherence.last_7_days
+
+    async def test_year_follows_routine_today(self):
+        """1/1 01:30은 아직 12/31이라 1년 탭은 2026년"""
+        result = await self.stats("year", datetime(2027, 1, 1, 1, 30, tzinfo=KST))
+        assert (result.today, result.year.year) == (date(2026, 12, 31), 2026)
+
     async def test_week_crosses_month(self):
         """12/3 조회 → 11/26 ~ 12/2. 지난달 날짜도 같은 일주일로 셈 (#274 리뷰)"""
         await self.create([bedtime_line("다올캡슐", **START)])

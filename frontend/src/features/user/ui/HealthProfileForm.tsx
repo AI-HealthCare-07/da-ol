@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import {
   saveHealthProfile,
@@ -27,6 +27,8 @@ interface Props {
   isFemale: boolean; // 임신·수유 칸은 여성 회원만 (서버도 막음)
   submitLabel?: string;
   onSaved: (saved: HealthProfile) => void;
+  children?: ReactNode; // 마지막 칸 아래에 붙일 섹션(E-2 생활 일과)
+  beforeSave?: () => Promise<boolean>; // 프로필 저장 전에 먼저 할 일(E-2 생활 일과). false면 프로필도 저장하지 않음
 }
 
 const numText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
@@ -42,7 +44,7 @@ function parseMeasure(text: string, min: number, max: number): { value: number |
   return { value: n, error: "" };
 }
 
-export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved }: Props) {
+export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved, children, beforeSave }: Props) {
   const [height, setHeight] = useState(numText(initial?.height_cm));
   const [weight, setWeight] = useState(numText(initial?.weight_kg));
   const [codes, setCodes] = useState<Set<string>>(
@@ -100,6 +102,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     setSaving(true);
     setServerErrors({});
     try {
+      if (beforeSave && !(await beforeSave())) return; // 생활 일과 팝업 취소 등 → 프로필도 저장하지 않음
       onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보냄 (빈 칸은 null)
     } catch (e) {
       if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
@@ -221,6 +224,8 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
         {weekChips(exercise, setExercise, "운동 횟수")}
         {err(serverErrors.exercise_per_week)}
       </section>
+
+      {children}
 
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">

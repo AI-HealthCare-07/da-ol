@@ -221,7 +221,19 @@ def _to_change(planned: PlannedRow) -> RoutineChange:
         after_status=planned.new_status.value,  # type: ignore[arg-type]
         reason=planned.slot.reason,
         adjusted_time=_hh_mm(planned.adjusted_time),
+        use_calculated_id=_use_calculated_id(planned),
     )
+
+
+def _use_calculated_id(planned: PlannedRow) -> int | None:
+    """새 계산을 고를 때 use_calculated에 넣을 id(plan_rows()의 kept()가 보는 행).
+
+    새 weekend 행과 지워질 weekend 행은 평일 행의 조정값을 따르므로 같은 회차 평일 행 id입니다.
+    """
+    if planned.day_type == DayType.WEEKEND and (planned.row is None or planned.removed):
+        weekday = next((s for s in planned.condition.schedules if s.day_type == DayType.WEEKDAY), None)
+        return weekday.id if weekday else None
+    return planned.row.id if planned.row else None
 
 
 async def preview_daily_routines(

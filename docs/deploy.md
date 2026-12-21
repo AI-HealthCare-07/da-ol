@@ -150,9 +150,33 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
 # 7) 최근 에러 로그 (아무것도 안 나오면 정상)
 docker compose logs --since 72h fastapi worker cleanup 2>&1 | grep -iE "error|traceback|exception" | tail -30
 docker compose logs --tail 30 worker redis nginx certbot
+
+# 8) S3 연결 (세 줄 모두 "S3 OK"면 정상, EC2 IAM 역할로 붙음)
+for c in fastapi worker cleanup; do
+  echo "== $c"
+  docker compose exec -T $c uv run --no-sync python -c "
+import os, boto3
+s3 = boto3.client('s3', region_name=os.environ['AWS_REGION'])
+s3.head_bucket(Bucket=os.environ['AWS_S3_BUCKET'])
+print('S3 OK')
+"
+done
+
+# 9) 밖으로 열린 포트 (80·443은 0.0.0.0·[::], 8000은 127.0.0.1만 나오고 5432·6379는 안 나오면 정상)
+sudo ss -tlnp | grep -E ':(80|443|8000|5432|6379) '
+
+# 10) .env 권한 (-rw------- ubuntu ubuntu면 정상, 아니면 chmod 600 ~/project/.env)
+ls -l ~/project/.env
+
+# 11) 도커 로그 크기 제한 (7개 모두 map[max-file:3 max-size:10m]이면 정상, map[]이면 제한 없음)
+docker compose ps -q | xargs docker inspect --format '{{.Name}} {{.HostConfig.LogConfig}}'
 ```
 
 - `started`는 UTC라 한국 시간은 9시간을 더합니다.
+- 8)에서 `NoCredentialsError`가 나면 EC2에 IAM 역할이 붙어 있는지, 메타데이터 옵션의 IMDSv2 홉 제한이 2인지 봅니다(ARCHITECTURE D4). `403`이면 역할에 `s3:ListBucket` 권한이 없는 것입니다.
+- 9)는 서버 안에서 본 것이고, 밖에서 보려면 AWS 콘솔 → 인스턴스 → 보안 탭의 인바운드 규칙이 22(팀원 IP)·80·443뿐인지 봅니다(1-1).
+- 10)은 12/21 점검 때 644(다른 계정도 읽기 가능)여서 600으로 바꿨습니다. 이미 있는 파일에 `scp`로 덮어쓰면 권한이 유지됩니다.
+- 11)의 제한은 compose의 `x-logging`으로 겁니다(12/21 점검 때 제한이 없어서 추가). 적용하는 배포에서는 설정이 바뀌어 컨테이너가 모두 다시 만들어지고 예전 로그도 같이 지워지니, 남길 로그가 있으면 배포 전에 저장해 둡니다.
 - 2)에서 `worker`의 `restart`만 높으면 redis부터 봅니다. worker는 Redis에 못 붙으면 계속 재시작합니다(`docker compose logs --tail 30 redis worker`).
 - 화면 확인: `https://daol.site`에서 카카오 로그인 → 홈이 뜨는지, `https://daol.site/api/docs`가 열리는지 봅니다. 로그아웃한 뒤 [로그인 없이 둘러보기] → 홈에 처방 2건(화원대학내과·구지속편한내과)이 보이는지도 봅니다.
 
