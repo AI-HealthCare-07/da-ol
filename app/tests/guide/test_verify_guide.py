@@ -147,6 +147,10 @@ def test_stop_after_gi_form_not_forbidding_passes() -> None:
         "이 약은 정해진 양을 넘겨 드시면 안 되고, 간이 상할 수 있어요.",
         "처방받은 용량을 초과해 드시면 안 돼요.",
         "처방된 양을 넘어 복용하면 안 됩니다.",
+        # #347 리뷰: "~서·~하여" 꼴, "드실 수 없어요"
+        "정해진 양을 넘겨서 드시면 안 돼요.",
+        "처방된 용량을 초과하여 드시면 안 됩니다.",
+        "정해진 양을 넘겨 드실 수 없어요.",
     ],
 )
 def test_keep_prescribed_amount_passes(text: str) -> None:
@@ -161,6 +165,9 @@ def test_keep_prescribed_amount_passes(text: str) -> None:
         "정해진 양을 넘겨 드셨다면 오늘은 더 드시면 안 돼요.",
         "이 약을 드시면 안 돼요.",
         "정해진 양을 넘겨 드시면 안 되고, 이 약을 드시면 안 돼요.",
+        "정해진 기간을 넘겨서 드시면 안 돼요.",
+        "정해진 양을 넘겨서 드셨다면 오늘은 더 드실 수 없어요.",
+        "이 약은 드실 수 없어요.",
     ],
 )
 def test_must_not_take_near_amount_still_fails(text: str) -> None:

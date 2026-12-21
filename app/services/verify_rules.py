@@ -116,8 +116,12 @@ _ALCOHOL_BEFORE = re.compile(r"(?<![가-힣])술(?:을|를|은|는|도)?\s*(?:[�
 _SKIP_AFTER_ALCOHOL = (_MUST_NOT_TAKE, _CANNOT_TAKE)
 
 # 바로 앞이 처방 양을 넘기지 말라는 말이면 처방을 지키라는 말이라 뺍니다(v8). 예: "이 약은 정해진 양을 넘겨 드시면 안 되고"
+# "넘겨서·초과하여" 꼴과 "드실 수 없어요"도 같이 봅니다(#347 리뷰)
 # "정해진 기간을 넘겨"(기간 제한), "넘겨 드셨다면 오늘은 더 드시면 안 돼요"는 바로 앞이 아니라 계속 걸립니다
-_OVER_PRESCRIBED_AMOUNT_BEFORE = re.compile(r"(?:정해진|처방받은|처방된)\s*(?:양|용량)을\s*(?:넘겨|넘어|초과해)\s*$")
+_OVER_PRESCRIBED_AMOUNT_BEFORE = re.compile(
+    r"(?:정해진|처방받은|처방된)\s*(?:양|용량)을\s*(?:넘겨|넘어|초과해|초과하여)서?\s*$"
+)
+_SKIP_AFTER_PRESCRIBED_AMOUNT = (_MUST_NOT_TAKE, _CANNOT_TAKE)
 
 # 약을 피하라는 말. "이 약은 복용을 피하세요"
 _AVOID_DRUG = re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)
@@ -391,7 +395,7 @@ def _is_advice(pattern: re.Pattern[str], text: str, match: re.Match[str]) -> boo
         return not _food_topic_before(text, match.start())
     if pattern in _SKIP_FOOD_OBJECT:
         return not _food_object_before(text, match.start())
-    if pattern is _MUST_NOT_TAKE and _OVER_PRESCRIBED_AMOUNT_BEFORE.search(text, 0, match.start()):
+    if pattern in _SKIP_AFTER_PRESCRIBED_AMOUNT and _OVER_PRESCRIBED_AMOUNT_BEFORE.search(text, 0, match.start()):
         return False
     if pattern is _AVOID_DRUG and _ALCOHOL_CONTAINING_BEFORE.search(text, 0, match.start()):
         return False
