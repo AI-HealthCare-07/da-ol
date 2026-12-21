@@ -28,7 +28,7 @@ const MY_TABS: MyTab[] = [
   { label: "내 정보", to: "/my" },
   { label: "건강 프로필", to: "/my/health" },
   { label: "알림 설정", to: "/my/notifications" },
-  { label: "화면 설정", phase: "2차" },
+  { label: "화면 설정", to: "/my/display" },
 ];
 
 const TAB_BASE = "tap shrink-0 rounded-xl border-[1.5px] px-4 text-base";

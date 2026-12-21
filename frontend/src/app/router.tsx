@@ -11,7 +11,7 @@ import { KakaoCallbackPage, LoginPage } from "@/pages/login";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
 import { MedItemPage, MedsPage } from "@/pages/meds";
-import { MyPage, NotificationSettingsPage } from "@/pages/my";
+import { DisplaySettingsPage, MyPage, NotificationSettingsPage } from "@/pages/my";
 import { ScanPage, ScanUploadPage } from "@/pages/scan";
 import { StatsPage } from "@/pages/stats";
 import Placeholder from "@/shared/ui/Placeholder";
@@ -57,6 +57,7 @@ export const router = createBrowserRouter([
           { path: "/guides/:prescriptionId", element: <ListDetail list={<GuideListPage />} detail={<GuidePage />} />, handle: { title: "가이드", hideChat: true, wide: true } }, // D-2. 데스크톱은 왼쪽 가이드 목록 + 오른쪽 가이드 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
           { path: "/my/notifications", element: <NotificationSettingsPage />, handle: { title: "알림 설정", hideChat: true } }, // E-3 (2차, REQ-NOTI-002)
+          { path: "/my/display", element: <DisplaySettingsPage />, handle: { title: "화면 설정", hideChat: true } }, // E-4 (2차, REQ-NFR-009)
           { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
         ],

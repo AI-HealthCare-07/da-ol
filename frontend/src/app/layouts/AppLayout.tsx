@@ -108,9 +108,10 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         </Link>
       )}
 
-      {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 탭 안쪽 좌우 여백을 없앰 (docs/fe-code-convention.md 5장) */}
+      {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 탭 안쪽 좌우 여백을 없앰 (docs/fe-code-convention.md 5장)
+          글자 크게 보기에서도 360px에 다섯 탭이 한 줄로 들어가게 글자 크기는 그대로 둠(data-keep-text-size, REQ-NFR-009) */}
       {!sub && (
-        <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <nav data-keep-text-size className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
           {TABS.map((t) => (
             <NavLink
               key={t.to}
