@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
+import CoinIcon from "@/shared/ui/CoinIcon";
 
 interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my";
@@ -89,9 +90,10 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
                 {isHome && (
                   <Link
                     to="/points"
-                    className="tap flex items-center rounded-full bg-white px-3 text-[15px] font-bold text-ink"
+                    className="tap flex items-center gap-1 text-[15px] font-bold text-ink"
                     aria-label={points === null ? "포인트 내역" : `포인트 ${points}P, 내역 보기`}
                   >
+                    <CoinIcon />
                     {points === null ? "포인트" : `${points}P`}
                   </Link>
                 )}
