@@ -29,6 +29,7 @@ from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
+from app.services import point_service
 from app.services.daily_routine import RoutineDay, dose_datetime, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines, routine_today
 from app.services.prescription_query import (
@@ -249,6 +250,8 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date, *,
 
     - 대상 기록(is_as_needed=False) 0건이거나 미복용이 있으면 행 삭제 후 bloomed=False.
     - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
+    - 꽃 포인트(명세 7-H): 새로 필 때 '다음에 키울 꽃'을 적고 오늘(`today`) 꽃이면 5P, 질 때 받은 만큼 뺌.
+      `today`는 부르는 쪽의 오늘(회원 일과 기준, 4-10)이고 함수 안에서 시계를 읽지 않습니다.
     - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
     - 부르는 쪽이 회원 행을 잠근 뒤 부릅니다.
     """
@@ -257,14 +260,23 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date, *,
         .using_db(conn)
         .values_list("status", flat=True)
     )
+    flower = await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).first()
     if not statuses or any(status != IntakeStatus.TAKEN for status in statuses):
-        await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).delete()
+        if flower is not None:
+            await point_service.flower_wilted(conn, user_id, flower)
+            await flower.delete(using_db=conn)
         return FlowerJudged(bloomed=False, just_bloomed=False)
 
-    exists = await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).exists()
-    if not exists:
-        await DailyFlower.create(user_id=user_id, log_date=log_date, using_db=conn)
-    return FlowerJudged(bloomed=True, just_bloomed=not exists)
+    if flower is not None:
+        return FlowerJudged(bloomed=True, just_bloomed=False)
+    flower = await DailyFlower.create(
+        user_id=user_id,
+        log_date=log_date,
+        flower_type_id=await point_service.next_flower_type_id(conn, user_id),
+        using_db=conn,
+    )
+    await point_service.flower_bloomed(conn, user_id, flower, today=today)
+    return FlowerJudged(bloomed=True, just_bloomed=True)
 
 
 async def update_intake(
