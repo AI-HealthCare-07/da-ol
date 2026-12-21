@@ -157,6 +157,9 @@ async def web_push_send(target: PushTarget, payload: str) -> None:
         raise
 
 
+SUBJECT_PREFIXES = ("mailto:", "https://")
+
+
 async def run_dose_pushes() -> None:
     """워커가 1분마다 부르는 작업. VAPID 키가 없으면 이력도 남기지 않고 건너뜁니다(키를 넣은 뒤 10분 안의 회차는 보낼 수 있게).
 
@@ -165,6 +168,10 @@ async def run_dose_pushes() -> None:
     """
     if not config.VAPID_PRIVATE_KEY or not config.VAPID_SUBJECT:
         logger.warning("dose push skipped: VAPID keys are not set")
+        return
+    if not config.VAPID_SUBJECT.startswith(SUBJECT_PREFIXES) or config.VAPID_SUBJECT in SUBJECT_PREFIXES:
+        # 값은 로그에 남기지 않습니다(이메일). 형식이 틀리면 서명 단계에서 VapidException이 나 모든 발송이 실패합니다.
+        logger.warning("dose push skipped: VAPID_SUBJECT must start with mailto: or https://")
         return
     try:
         await send_dose_pushes(datetime.now(config.TIMEZONE), web_push_send)

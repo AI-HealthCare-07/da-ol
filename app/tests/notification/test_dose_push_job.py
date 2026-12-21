@@ -1,5 +1,6 @@
 """워커가 1분마다 부르는 작업 (명세 7-G [내부] send_dose_pushes, app/worker.py cron). DB·푸시 서버 없이 확인합니다."""
 
+import logging
 from datetime import datetime
 from unittest.mock import patch
 
@@ -49,6 +50,39 @@ async def test_skips_everything_without_vapid_keys() -> None:
             await run_dose_pushes()
 
         assert recorder.calls == []
+
+
+async def test_skips_when_subject_has_no_mailto_or_https_prefix(caplog) -> None:
+    # 연락처 형식이 틀리면 푸시 서버로 가기 전 서명 단계에서 VapidException이 나 모두 api_error가 됨(12/21 폰 시험)
+    for bad in ("you@example.com", "mailto:", "http://example.com", " mailto:a@b.com"):
+        recorder = Recorder()
+        key, subject = keys(subject=bad)
+
+        with key, subject, patch.object(dose_push, "send_dose_pushes", recorder), caplog.at_level(logging.WARNING):
+            await run_dose_pushes()
+
+        assert recorder.calls == [], bad
+
+
+async def test_sends_when_subject_is_mailto_or_https() -> None:
+    for good in ("mailto:test@example.com", "https://daol.site"):
+        recorder = Recorder()
+        key, subject = keys(subject=good)
+
+        with key, subject, patch.object(dose_push, "send_dose_pushes", recorder):
+            await run_dose_pushes()
+
+        assert len(recorder.calls) == 1, good
+
+
+async def test_bad_subject_warning_does_not_log_the_value(caplog) -> None:
+    key, subject = keys(subject="secret-person@example.com")
+
+    with key, subject, patch.object(dose_push, "send_dose_pushes", Recorder()), caplog.at_level(logging.WARNING):
+        await run_dose_pushes()
+
+    assert "VAPID_SUBJECT" in caplog.text
+    assert "secret-person" not in caplog.text
 
 
 async def test_unexpected_error_does_not_escape_the_job() -> None:
