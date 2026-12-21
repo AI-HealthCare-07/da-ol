@@ -257,16 +257,17 @@ def test_dose_datetime_uses_only_its_own_routine() -> None:
     assert dose_datetime(routines, FRIDAY, time(5, 0)) == kst(FRIDAY, 5, 0)
 
 
-def test_bedtime_later_than_next_wake_starts_day_at_wake() -> None:
-    """일 취침 06:00이 월 기상 05:30보다 늦으면 가운데(05:45)가 기상 뒤라, 월요일은 기상 05:30부터(그날 첫 회차를 기상부터 체크)."""
+def test_bedtime_later_than_next_wake_starts_day_at_bedtime() -> None:
+    """일 취침 06:00이 월 기상 05:30보다 늦으면 월요일은 취침 06:00부터. 일 취침 회차(월 06:00)가 시각 전에 놓침이 되지 않게(#335 설아 리뷰)."""
     weekend = Routine(wake=time(12, 0), breakfast=None, lunch=time(13, 0), dinner=time(19, 0), bedtime=time(6, 0))
     weekday = Routine(
         wake=time(5, 30), breakfast=time(6, 0), lunch=time(12, 0), dinner=time(18, 30), bedtime=time(23, 0)
     )
     routines = Routines(weekday=weekday, weekend=weekend)
 
-    assert routine_day(routines, kst(MONDAY, 5, 29)) == SUNDAY
-    assert routine_day(routines, kst(MONDAY, 5, 30)) == MONDAY
+    assert routine_day(routines, kst(MONDAY, 5, 59)) == SUNDAY
+    assert routine_day(routines, kst(MONDAY, 6, 0)) == MONDAY
+    assert dose_datetime(routines, SUNDAY, time(6, 0)) == kst(MONDAY, 6, 0)
 
 
 def test_first_weekend_day_uses_its_own_boundary() -> None:

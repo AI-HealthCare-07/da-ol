@@ -37,13 +37,13 @@ const routineFor = (routines: BoundaryRoutines, ymd: string) =>
   isWeekend(ymd) && routines.weekend ? routines.weekend : routines.weekday;
 
 /** `previous` 다음 날이 시작되는 시각을 `previous` 0시부터 잰 분. 서버 _day_start()와 같은 계산(명세 4-10):
- *  `previous` 일과의 취침과 다음 날 일과의 기상 사이 가운데. 취침이 다음 기상보다 늦으면 기상 시각. */
+ *  `previous` 일과의 취침과 다음 날 일과의 기상 사이 가운데. 취침이 다음 기상보다 늦으면 취침 시각(앞 날 취침 회차가 시각 전에 놓침이 되지 않게). */
 function nextDayStartMinutes(routines: BoundaryRoutines, previous: string): number {
   const before = routineFor(routines, previous);
   let bedtime = minutesOf(before.sleep_time);
   if (bedtime < minutesOf(before.wake_time)) bedtime += DAY_MINUTES;
   const wake = minutesOf(routineFor(routines, shiftDay(previous, 1)).wake_time) + DAY_MINUTES;
-  return bedtime >= wake ? wake : Math.floor((bedtime + wake) / 2);
+  return bedtime >= wake ? bedtime : Math.floor((bedtime + wake) / 2);
 }
 
 /** 서버 routine_today()와 같은 '오늘' "YYYY-MM-DD"(app/services/daily_routine.py routine_day()를 옮김).

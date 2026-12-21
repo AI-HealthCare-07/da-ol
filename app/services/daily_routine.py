@@ -187,7 +187,8 @@ def _day_start(routines: Routines, day: date) -> datetime:
     """`day` 하루가 시작되는 일시 = 전날 일과의 취침과 `day` 일과의 기상 사이 가운데(명세 4-10).
 
     평일↔주말이 바뀌는 날 전날 일과만 보면, 주말에 늦게 자는 회원은 월요일 아침 칸이 아직 일요일로 잡힘(#304 설아 리뷰).
-    전날 취침이 다음 날 기상보다 늦으면 가운데가 기상 뒤가 되므로 기상 시각부터 그날로 봅니다.
+    전날 취침이 다음 날 기상보다 늦으면 취침 시각까지 앞 날로 봅니다(앞 날 취침 회차가 시각 전에 missed가 되지 않게, #335 설아 리뷰).
+    계산을 바꾸면 `frontend/src/shared/lib/date.ts`의 `nextDayStartMinutes()`도 같이 바꿀 것.
     """
     previous = day - timedelta(days=1)
     before = routine_for(routines, previous)
@@ -195,7 +196,7 @@ def _day_start(routines: Routines, day: date) -> datetime:
     if bedtime < _minutes(before.wake):
         bedtime += DAY_MINUTES
     wake = _minutes(routine_for(routines, day).wake) + DAY_MINUTES
-    boundary = wake if bedtime >= wake else (bedtime + wake) // 2
+    boundary = bedtime if bedtime >= wake else (bedtime + wake) // 2
     return datetime.combine(previous, time(0, 0), tzinfo=config.TIMEZONE) + timedelta(minutes=boundary)
 
 
