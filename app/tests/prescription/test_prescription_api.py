@@ -8,13 +8,13 @@ from starlette import status
 from tortoise.contrib.test import TestCase
 
 from app.core.jwt.tokens import AccessToken
-from app.dtos.users import kst_today
 from app.main import app
 from app.models.drugs import Drug
 from app.models.enums import DayType, DrugDataSource, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import DailyRoutine, User
+from app.tests.clock import default_routine_today
 
 URL = "/api/v1/prescriptions"
 
@@ -49,7 +49,7 @@ class TestCreateManualPrescription(TestCase):
             item_seq="300000001", item_name="다올정 10밀리그램", item_name_norm="다올정10밀리그램", is_oral=True,
             data_fetched_at=date(2026, 11, 1), data_source=DrugDataSource.EASY_DRUG,
         )  # fmt: skip
-        self.today = kst_today()
+        self.today = default_routine_today()
 
     async def post(self, body: dict[str, Any]):
         token = AccessToken.for_user(self.user)

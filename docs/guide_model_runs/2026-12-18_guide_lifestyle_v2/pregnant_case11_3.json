@@ -1,0 +1,93 @@
+{
+  "profile": "pregnant",
+  "case": 11,
+  "run": 3,
+  "topics": [
+    "임신·수유",
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1121,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "임신·수유",
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "임신·수유",
+        "prescription_item_id": 1,
+        "drug_id": 2295,
+        "drug_name": "세토펜정325밀리그램(아세트아미노펜)",
+        "text": "임신 중이거나 수유 중이신 분은 이 약을 드시기 전에 의사나 약사와 꼭 상의해 주세요.",
+        "my_situation": "임신이나 수유 중이라고 입력하셔서 알려 드려요.",
+        "source_text": [
+          "이 약을 복용하기 전에 간장애 또는 경험자, 신장장애 또는 경험자, 소화성궤양 경험자, 혈액이상 또는 경험자, 출혈경향이 있는 환자, 심장기능이상이 있는 환자, 기관지천식, 고령자, 임부 또는 수유부는 의사 또는 약사와 상의하십시오."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 2295,
+            "name": "의약품개요정보(e약은요): 세토펜정325밀리그램(아세트아미노펜)"
+          }
+        ],
+        "check": null
+      },
+      {
+        "item_id": "l2",
+        "topic": "임신·수유",
+        "prescription_item_id": 2,
+        "drug_id": 752,
+        "drug_name": "베아제정",
+        "text": "임신 중이거나 임신했을 가능성이 있는 분은 이 약을 드시기 전에 의사나 약사와 상의해 주세요.",
+        "my_situation": "임신이나 수유 중이라고 입력하셔서 알려 드려요.",
+        "source_text": [
+          "이 약을 복용하기 전에 알레르기 체질, 임부 또는 임신하고 있을 가능성이 있는 여성은 의사 또는 약사와 상의하십시오."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 752,
+            "name": "의약품개요정보(e약은요): 베아제정"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 2295,
+        "name": "의약품개요정보(e약은요): 세토펜정325밀리그램(아세트아미노펜)",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 752,
+        "name": "의약품개요정보(e약은요): 베아제정",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 2295,
+        "drug_name": "세토펜정325밀리그램(아세트아미노펜)",
+        "drug_name_raw": "세토펜정 325mg",
+        "ingredient_name": "아세트아미노펜",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 752,
+        "drug_name": "베아제정",
+        "drug_name_raw": "베아제정",
+        "ingredient_name": "리파제, 판크레아틴장용과립, 시메티콘, 우르소데옥시콜산, 판셀라제, 판프로신, 디아스타제·프로테아제·셀룰라제",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}

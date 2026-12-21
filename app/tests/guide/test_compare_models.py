@@ -9,10 +9,12 @@ from scripts.llm.compare_models import (
     call_cost,
     case_sections,
     check_row,
+    finish_run,
     parse_efforts,
     replay,
     report,
     save_run,
+    start_run,
     summary_table,
 )
 
@@ -125,3 +127,30 @@ def test_report_header_shows_effort_and_max_tokens():
     assert "effort: claude-haiku-5-5=max, claude-sonnet-5-5=medium · max_tokens: 16000" in report(rows, "t")
     # effort가 없는 예전 기록은 low·4096으로 표시
     assert "effort: claude-haiku-5-5=low · max_tokens: 4096" in report([row("claude-haiku-5-5", "통과", [])], "t")
+
+
+def test_start_run_stops_when_result_exists(tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "old.json").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        start_run(run_dir, overwrite=False)
+    assert (run_dir / "old.json").exists()
+
+
+def test_finish_run_replaces_result_only_after_run(tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "old.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "run_tmp").mkdir()
+    (tmp_path / "run_tmp" / "stale.json").write_text("{}", encoding="utf-8")  # 이전 중단 실행의 잔여 파일
+
+    tmp = start_run(run_dir, overwrite=True)
+    assert list(tmp.iterdir()) == []
+    assert (run_dir / "old.json").exists()  # 측정 중 기존 결과 유지
+    (tmp / "new.json").write_text("{}", encoding="utf-8")
+    finish_run(tmp, run_dir)
+
+    assert [p.name for p in run_dir.iterdir()] == ["new.json"]
+    assert not tmp.exists()
