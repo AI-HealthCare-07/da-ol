@@ -9,13 +9,13 @@ export default function MonthTab({ month }: { month: MonthStats }) {
     { title: "이번 달 최장 연속", value: `${month.longest_flower_run}일` }, // 전체 기간 최장 기록(MED-018)과 다른 숫자
   ];
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <p className="text-ink-sub">{Number(month.month.slice(5))}월</p>
-      <dl className="grid grid-cols-1 gap-3">
+      <dl className="grid grid-cols-1 gap-2">
         {cards.map((c) => (
           <div key={c.title} className="rounded-2xl bg-white px-4 py-4 shadow-sm">
             <dt className="text-base text-ink-sub">{c.title}</dt>
-            <dd className="mt-1 text-2xl font-bold text-ink">{c.value}</dd>
+            <dd className="mt-2 text-2xl font-bold text-ink">{c.value}</dd>
           </div>
         ))}
       </dl>
