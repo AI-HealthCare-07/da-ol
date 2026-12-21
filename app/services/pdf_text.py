@@ -1,6 +1,6 @@
 """
 전자 PDF 바로 읽기 (REQ-OCR-002 2차) — 담당: AI A 채민
-설계: docs/superpowers/specs/2026-12-14-ocr-002-text-pdf-design.md
+설계: PR #268 본문, API 명세서 6장 `POST /scans` 비고
 
 글자가 들어 있는 PDF 페이지는 CLOVA OCR 없이 PDF 글자를 줄·단어로 묶어 돌려줍니다.
 scan_service를 가져오지 않습니다(순환 방지). OcrLine은 scan_service가 만듭니다.
