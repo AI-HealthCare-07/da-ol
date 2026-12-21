@@ -9,6 +9,7 @@ import AdherenceSummary from "./AdherenceSummary";
 import DayPlant from "./DayPlant";
 import GardenDayCell from "./GardenDayCell";
 import GardenMonthNav from "./GardenMonthNav";
+import NextFlowerRow from "./NextFlowerRow";
 
 // A-3 내 화단 (REQ-MED-019, 명세 7-A GET /gardens/me): 달력 칸마다 그날 꽃·빈 흙, 위쪽에 연속 기록·순응도
 // 홈 요일 줄에 없는 지난주 날짜 칸을 누르면 그날 약통(홈)으로 이동합니다(GardenDayCell).
@@ -144,6 +145,7 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
         </p>
       )}
       <AdherenceSummary adherence={garden.adherence} />
+      <NextFlowerRow />
       <div className="mt-6">
         <GardenMonthNav garden={garden} onChange={onChangeMonth} />
       </div>

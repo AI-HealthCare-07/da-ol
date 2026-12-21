@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
 import CoinIcon from "@/shared/ui/CoinIcon";
+import { FlowerIcon } from "@/entities/flower";
 
 interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my";
@@ -79,7 +80,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             <>
               {isHome ? (
                 /* 데스크톱은 세로 탭에 `꽃 상점`이 있어 자리만 남김 */
-                <Link to="/shop" className="tap flex items-center text-[15px] font-bold text-leaf lg:invisible">
+                <Link to="/shop" className="tap flex items-center gap-1 text-[15px] font-bold text-leaf lg:invisible">
+                  <FlowerIcon code="tulip" />
                   상점
                 </Link>
               ) : (
