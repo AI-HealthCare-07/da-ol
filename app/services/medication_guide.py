@@ -2,7 +2,7 @@
 
 - build_drug_sources(drug): 약의 공공데이터에서 LLM에 보낼 주의사항·부작용·병원 갈 증상 원문을 고릅니다.
 - split_side_effects(...): 약 상세(C-2)에 보여 줄 주의사항·부작용 원문을 나눕니다. 문단 나누기 규칙은 build_drug_sources()와 같고 자르지 않습니다.
-- MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v2와 함께 보내 설명 칸을 받습니다.
+- MedicationWriter.write(drugs): 약 목록을 프롬프트 guide_medication_v2와 함께 보내 설명 칸을 받습니다. 약이 많으면 나눠서 동시에 부릅니다.
 - build_content(drugs, llm_text): LLM 응답(JSON 글자)을 7-1 medication.content 모양으로 만듭니다. 모양이 틀리면 MedicationFormatError.
 - apply_fallbacks(content, drugs, item_checks): verify_guide()가 틀렸다고 표시한 문장을 7-1 비고 표대로 바꿉니다.
 
@@ -12,9 +12,10 @@ how_to_take(용량·횟수·복용 시각·easy_text)는 저장하지 않고 7-1
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -24,6 +25,10 @@ from app.models.enums import DrugDataSource, LlmPurpose
 from app.services.lifestyle_rules import SECTION_TITLE
 
 MEDICATION_MAX_TOKENS = 4096
+
+# LLM 호출 한 번에 넣는 약 수. 넘으면 나눠서 동시에 부름. 약 8개를 한 번에 부르면 19.8~23.9초·최대 4,015토큰으로
+# 호출 제한(LLM_TIMEOUT_SEC 25초, 4,096토큰)에 거의 닿음 (12/18 측정, guide_medication_v2 Sonnet low 3번)
+MAX_DRUGS_PER_CALL = 5
 
 # 복약 가이드 프롬프트. 작성기(MedicationWriter)와 캐시 키(guide_service, NFR-013)가 함께 참조하므로 버전은 여기서만 올림
 MEDICATION_PROMPT = GUIDE_MEDICATION_V2
@@ -202,6 +207,22 @@ def has_llm_target(drugs: list[MedicationDrug]) -> bool:
     return any(drug.has_public_data for drug in drugs)
 
 
+def split_for_calls(drugs: list[MedicationDrug]) -> list[list[MedicationDrug]]:
+    """LLM 호출 한 번에 약이 MAX_DRUGS_PER_CALL개를 넘지 않게, 개수가 비슷한 묶음으로 나눕니다(8개면 4개·4개).
+
+    묶음마다 약 목록 길이는 그대로 두고 다른 묶음의 약만 LLM에 보내지 않게 표시합니다. 그래서 약 번호(d1, d2…)가 바뀌지 않습니다.
+    """
+    targets = [index for index, drug in enumerate(drugs) if drug.has_public_data]
+    count = -(-len(targets) // MAX_DRUGS_PER_CALL)
+    if count <= 1:
+        return [drugs]
+    groups = []
+    for n in range(count):
+        mine = set(targets[len(targets) * n // count : len(targets) * (n + 1) // count])
+        groups.append([d if i in mine else replace(d, has_public_data=False) for i, d in enumerate(drugs)])
+    return groups
+
+
 def medication_schema() -> dict:
     """structured outputs 모양: {"drugs": [{"drug_no", "cautions", "side_effects", "see_doctor_if"}]}"""
     side_effect = {
@@ -331,9 +352,25 @@ class MedicationWriter:
         self._max_tokens = max_tokens
 
     async def write(self, drugs: list[MedicationDrug], *, user_id: int | None) -> str | None:
-        """공공데이터가 있는 약이 없으면 LLM을 부르지 않고 None을 돌려줍니다."""
+        """공공데이터가 있는 약이 없으면 LLM을 부르지 않고 None을 돌려줍니다.
+
+        약이 많으면 split_for_calls() 묶음마다 동시에 부르고 응답을 하나로 합칩니다. 하나라도 실패하면 전체를 실패로 봅니다.
+        """
         if not has_llm_target(drugs):
             return None
+        groups = split_for_calls(drugs)
+        if len(groups) == 1:
+            return await self._call(drugs, user_id=user_id)
+        tasks = [asyncio.create_task(self._call(group, user_id=user_id)) for group in groups]
+        try:
+            texts = await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:  # 한 묶음이 실패하면 나머지 호출도 멈춤 (이미 끝난 호출에는 영향 없음)
+                task.cancel()
+        rows = [row for group, text in zip(groups, texts, strict=True) for row in _read_llm_text(group, text).values()]
+        return json.dumps({"drugs": rows}, ensure_ascii=False)
+
+    async def _call(self, drugs: list[MedicationDrug], *, user_id: int | None) -> str:
         return await self._client.complete(
             purpose=LlmPurpose.GUIDE,
             prompt=MEDICATION_PROMPT,

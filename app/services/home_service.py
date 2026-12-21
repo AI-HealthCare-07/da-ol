@@ -4,7 +4,7 @@
 slot_label·slot_status, next_dose, week, has_active_prescription, generating_guides.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.expressions import Q
@@ -18,6 +18,8 @@ from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
+from app.services.daily_routine import Routines, dose_datetime, routine_day
+from app.services.daily_routine_service import load_routines
 from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
 from app.services.intake_service import get_daily_intakes
 from app.services.prescription_query import earliest_ongoing_start
@@ -34,26 +36,31 @@ TIMING_LABELS: dict[str, str] = {
     DoseConditionType.BEFORE_MEAL.value: "식전",
     DoseConditionType.AFTER_MEAL.value: "식후",
 }
+MINUTES_PER_DAY = 24 * 60
 GROUP_MINUTES = 30  # 같은 끼니·식전/식후 회차를 한 칸으로 묶는 간격 (REQ-MED-009 묶음 규칙)
 
 
 async def get_home(
-    conn: BaseDBAsyncClient, user_id: int, log_date: date, *, now: datetime | None = None
+    conn: BaseDBAsyncClient, user_id: int, log_date: date | None, *, now: datetime | None = None
 ) -> HomeResponse:
     """홈 화면 값을 한 번에 만듭니다.
 
     - 조회 범위 밖이면 get_daily_intakes()의 IntakeDateOutOfRangeError가 그대로 올라갑니다(API가 422로).
     - get_daily_intakes()가 지난 날짜 pending → missed를 바꾸므로 커밋은 부른 API가 합니다.
     - now를 넣으면 그 시각(KST) 기준으로 오늘·지금을 정합니다(테스트용).
+    - 오늘은 회원 일과의 날짜 경계로 정합니다(routine_today(), 명세 4-10). log_date가 None이면 오늘.
     """
     now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now.date()
+    routines = await load_routines(conn, user_id)
+    today = routine_day(routines, now)
+    log_date = log_date or today
     daily = await get_daily_intakes(conn, user_id, log_date, now=now)  # 먼저 불러야 week의 missed도 맞음
 
     is_today = log_date == today
     kinds = await _slot_kinds(conn, user_id, log_date)
-    now_hm = now.strftime("%H:%M")
-    slots = [_home_slot(group, is_today=is_today, now_hm=now_hm) for group in group_slots(daily.slots, kinds)]
+    slots = [
+        _home_slot(group, routines, log_date, is_today=is_today, now=now) for group in group_slots(daily.slots, kinds)
+    ]
 
     return HomeResponse(
         date=log_date,
@@ -64,7 +71,7 @@ async def get_home(
         week=await _week(conn, user_id, today),
         day_summary=daily.day_summary,
         flower=daily.flower,
-        next_dose=_next_dose(slots, now.strftime("%H:%M")) if is_today else None,
+        next_dose=_next_dose(slots) if is_today else None,
         slots=slots,
         as_needed_items=daily.as_needed_items,
         schedule_check_items=daily.schedule_check_items,
@@ -106,9 +113,11 @@ def group_slots(slots: list[IntakeSlot], kinds: dict[int, str | None]) -> list[S
     - 식전 약과 식후 약은 30분 이내여도 묶지 않습니다(식전 약은 효과 때문에 식전으로 처방됨). 30분을 넘으면 따로 칸.
     - 끼니나 조건을 모르는 회차(kind None)는 묶지 않고 원래 시각 칸에 둡니다.
     - 병용 주의(REQ-MED-007)는 2차라 아직 보지 않습니다.
+    - 칸 순서는 get_daily_intakes()가 준 복용 일시 순 그대로입니다. 자정 넘은 01:00은 그날 마지막 칸이라 시각 글자로
+      다시 정렬하지 않고, 30분 차이도 자정을 넘겨 셉니다(#304 설아 리뷰 4).
     """
     groups: list[SlotGroup] = []
-    for slot in sorted(slots, key=lambda s: s.scheduled_time):
+    for slot in slots:
         for item in slot.items:
             kind = kinds.get(item.intake_id)
             target = next(
@@ -119,7 +128,7 @@ def group_slots(slots: list[IntakeSlot], kinds: dict[int, str | None]) -> list[S
                     and (
                         g.first == slot.scheduled_time
                         if kind is None
-                        else _minutes(slot.scheduled_time) - _minutes(g.first) <= GROUP_MINUTES
+                        else (_minutes(slot.scheduled_time) - _minutes(g.first)) % MINUTES_PER_DAY <= GROUP_MINUTES
                     )
                 ),
                 None,
@@ -129,14 +138,17 @@ def group_slots(slots: list[IntakeSlot], kinds: dict[int, str | None]) -> list[S
                 groups.append(target)
             target.last = slot.scheduled_time
             target.items.append(item)
-    return sorted(groups, key=lambda g: g.first)
+    return groups
 
 
-def slot_status(statuses: list[str], scheduled_time: str, *, is_today: bool, now_hm: str) -> SlotStatus:
-    """done 모두 taken / due 오늘이고 복용 시각 전 / late 오늘 시각이 지났거나 지난 날짜."""
+def slot_status(statuses: list[str], dose_at: datetime, *, is_today: bool, now: datetime) -> SlotStatus:
+    """done 모두 taken / due 오늘이고 복용 일시 전 / late 오늘 시각이 지났거나 지난 날짜.
+
+    dose_at은 dose_datetime()으로 구한 복용 일시입니다(자정 넘은 회차는 다음 날짜, #304 설아 리뷰 4).
+    """
     if statuses and all(s == IntakeStatus.TAKEN.value for s in statuses):
         return "done"
-    if is_today and scheduled_time > now_hm:
+    if is_today and dose_at > now:
         return "due"
     return "late"
 
@@ -168,16 +180,17 @@ def _value(v: object) -> str | None:
     return str(getattr(v, "value", v))
 
 
-def _home_slot(group: SlotGroup, *, is_today: bool, now_hm: str) -> HomeSlot:
+def _home_slot(group: SlotGroup, routines: Routines, log_date: date, *, is_today: bool, now: datetime) -> HomeSlot:
+    last_at = dose_datetime(routines, log_date, time.fromisoformat(group.last))
     return HomeSlot(
         scheduled_time=group.first,
         items=group.items,
         slot_label=slot_label([group.kind]),
-        slot_status=slot_status([i.status for i in group.items], group.last, is_today=is_today, now_hm=now_hm),
+        slot_status=slot_status([i.status for i in group.items], last_at, is_today=is_today, now=now),
     )
 
 
-def _next_dose(slots: list[HomeSlot], now_hm: str) -> NextDose | None:
+def _next_dose(slots: list[HomeSlot]) -> NextDose | None:
     for slot in slots:  # 이미 시각 순
         if slot.slot_status == "due":  # 오늘이고 칸의 마지막 회차 전, 다 먹지 않음
             return NextDose(scheduled_time=slot.scheduled_time, slot_label=slot.slot_label)

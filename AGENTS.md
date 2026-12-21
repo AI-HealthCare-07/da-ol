@@ -99,7 +99,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 - 패키지는 `uv add --group app`(AI 워커는 `ai`, 개발 도구는 `dev`)으로 추가합니다. pip를 직접 쓰지 않습니다(`uv.lock`이 안 바뀌면 CI의 `uv sync --frozen`이 실패).
 - 테스트에서 CLOVA·Claude·OpenAI·카카오를 **실제로 부르지 않습니다.** 가짜 객체(`fakes.py`)나 저장해 둔 응답(fixture)을 씁니다.
 - 새 API는 `Depends(get_request_user)`를 씁니다(추가 정보 입력 전이면 403 `PROFILE_REQUIRED`). 예외 API(`/auth/*`, `GET /users/me`, `POST /users/me/profile`)만 `get_logged_in_user`를 씁니다. API 테스트에서 회원을 만들 때는 `User.create(..., is_profile_completed=True)`로 만들고, 입력 전 흐름을 볼 때만 뺍니다.
-- LLM은 개발 중 `claude-haiku-5-5`를 씁니다(배포 모델은 고도화 주간에 결정). 키 이름은 `ANTHROPIC_API_KEY`·`OPENAI_API_KEY`입니다.
+- LLM은 처방 인식·생활습관 가이드·챗봇에 `claude-haiku-5-5`, 복약 가이드에 `claude-sonnet-5-5`를 사용합니다(12/17 배포 모델 확정, `app/core/llm/prompts.py`의 `prompt_model()`). 키 이름은 `ANTHROPIC_API_KEY`·`OPENAI_API_KEY`입니다.
 
 ### 프론트
 - 한 화면에서만 쓰는 코드는 `pages/화면이름/` 안에 두고, 나머지 폴더·가져오기 규칙은 `frontend/README.md`를 따릅니다.
@@ -109,7 +109,7 @@ Claude Code는 루트의 CLAUDE.md(@AGENTS.md)를 거쳐 이 파일을 읽습니
 ## 6. 확인 명령 (설치·서버 실행은 README.md)
 
 - 처음이면 README 3장대로 의존성과 훅을 설치합니다. 백엔드 테스트에는 `uv sync --group app`이면 충분합니다(`dev` 묶음은 기본 포함, `--all-groups`는 ai 묶음까지 받아서 무거움).
-- **훅이 검사를 강제합니다(`.pre-commit-config.yaml`).** 커밋하면 Ruff와 (`frontend/`가 바뀌면) `tsc`·ESLint, 푸시하면 백엔드 pytest가 돌고, 통과하지 못하면 막힙니다. 사람이 시키지 않는 한 `--no-verify`로 건너뛰지 않습니다.
+- **훅이 검사를 강제합니다(`.pre-commit-config.yaml`).** 커밋하면 이미 있는 마이그레이션 파일 고치기 막기, Ruff와 (`frontend/`가 바뀌면) `tsc`·ESLint, 푸시하면 백엔드 pytest가 돌고, 통과하지 못하면 막힙니다. 사람이 시키지 않는 한 `--no-verify`로 건너뛰지 않습니다.
 - 푸시와 `run_test.sh`는 DB 컨테이너가 꺼져 있으면 실패합니다. 먼저 `docker compose up -d db`를 실행합니다.
 
 ```bash

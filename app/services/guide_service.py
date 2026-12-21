@@ -21,7 +21,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 
 from app.core import config
 from app.core.llm.client import get_llm_client
-from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id
+from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id, prompt_model
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
@@ -167,7 +167,7 @@ async def _write_medication(
     prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
     # 캐시 키는 적중 여부와 상관없이 저장 (다음 가이드가 이 행을 찾을 수 있게, NFR-013)
-    input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=config.LLM_MODEL)
+    input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=prompt_model(MEDICATION_PROMPT))
     # 캐시 키에 프롬프트 버전이 들어 있어, 캐시를 다시 쓴 가이드도 같은 버전으로 저장 (#260 리뷰)
     await Guide.filter(id=guide.id).update(
         input_hash=input_hash, prompt_version_id=await _prompt_version_id(MEDICATION_PROMPT)

@@ -1,0 +1,100 @@
+{
+  "profile": "default",
+  "case": 4,
+  "run": 2,
+  "topics": [
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1907,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "공통",
+        "prescription_item_id": 1,
+        "drug_id": 14256,
+        "drug_name": "코대원포르테시럽",
+        "text": "이 약을 드시는 동안 졸음이 올 수 있어서, 자동차 운전이나 기계를 다루는 일은 피하는 게 좋아요. 술을 드시거나 잠을 부르는 다른 약을 함께 드시면 졸음이 더 심해질 수 있어요.",
+        "my_situation": null,
+        "source_text": [
+          "1) 복용하는 동안 졸음이 오는 경우가 있으므로 자동차 운전 또는 기계류의 운전 조작을 피한다.",
+          "2) 알코올, 중추신경억제제 병용시 졸음을 유발할 수 있다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 14256,
+            "name": "의약품 제품 허가정보: 코대원포르테시럽"
+          }
+        ],
+        "check": null
+      },
+      {
+        "item_id": "l2",
+        "topic": "공통",
+        "prescription_item_id": 2,
+        "drug_id": 9039,
+        "drug_name": "펠루비정(펠루비프로펜)",
+        "text": "이 약을 드시는 동안 졸리거나 어지럽거나 눈이 잘 안 보일 수 있어요. 이런 증상이 있을 때는 운전이나 기계를 다루는 일을 피하는 게 좋아요.",
+        "my_situation": null,
+        "source_text": [
+          "(18) 졸음, 어지러움 또는 시각장애를 포함한 기타 중추신경장애를 경험한 환자들은 운전이나 기계를 다루는 일을 피한다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 9039,
+            "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 14256,
+        "name": "의약품 제품 허가정보: 코대원포르테시럽",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 9039,
+        "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 14256,
+        "drug_name": "코대원포르테시럽",
+        "drug_name_raw": "코대원포르테시럽",
+        "ingredient_name": "염화암모늄, dl-메틸에페드린염산염, 클로르페니라민말레산염, 디히드로코데인타르타르산염, DL-메틸에페드린염산염",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 9039,
+        "drug_name": "펠루비정(펠루비프로펜)",
+        "drug_name_raw": "펠루비정",
+        "ingredient_name": "펠루비프로펜",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_id": 1371,
+        "drug_name": "무코스타정(레바미피드)",
+        "drug_name_raw": "무코스타정",
+        "ingredient_name": "레바미피드",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}
