@@ -10,12 +10,12 @@ from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core.jwt.tokens import AccessToken
-from app.dtos.users import kst_today
 from app.main import app
 from app.models.enums import DayType
 from app.models.prescriptions import DoseCondition, DoseSchedule
 from app.models.users import DailyRoutine, User
 from app.services.prescription_service import create_prescription
+from app.tests.clock import default_routine_today
 
 URL = "/api/v1/users/me/daily-routines/preview"
 
@@ -42,7 +42,10 @@ def line(name: str, *, start_days_ago: int = 0, total_days: int = 7, as_needed: 
             "parsed_by": "rule",
             "as_needed": as_needed,
             "doses": [] if as_needed else [BREAKFAST_1, DINNER_2],
-            "cycle": {"type": "daily", "start_date": (kst_today() - timedelta(days=start_days_ago)).isoformat()},
+            "cycle": {
+                "type": "daily",
+                "start_date": (default_routine_today() - timedelta(days=start_days_ago)).isoformat(),
+            },
         },
     }
 
