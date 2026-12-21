@@ -77,7 +77,8 @@ DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 �
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
 TITLE_LENGTH = 20  # 대화방 제목 글자 수(첫 질문 앞 20자, CHAT-003)
 # 시각만 빠지면 LLM이 복용법 요약의 그 끼니 회차를 안내 가능하여 회차 안내를 함께 포함(명세 7-6)
-MEAL_SKIPPED_NOTE = "복용 시각 없음(그 끼니를 먹지 않는 날)"
+# 약 중단 안내로 읽히지 않게 홈 `meal_skipped` 안내와 같은 약사·의사 확인 포함(명세 4-10, #334 리뷰)
+MEAL_SKIPPED_NOTE = "오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)"
 # 정정 안내 고정 문구(명세 7-6 correction, VERI-007). 걸린 종류와 관계없이 하나
 CORRECTION_TEXT = "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."
 
@@ -444,7 +445,7 @@ def _drug_line(drug: CurrentDrug) -> str:
         parts.append(f"성분명 {drug.ingredient_name}")
     parts.append(drug.summary)
     if drug.dose_times:
-        parts.append(f"복용 시각 {', '.join(drug.dose_times)}")
+        parts.append(f"오늘 복용 시각 {', '.join(drug.dose_times)}")
     parts.extend(drug.meal_skipped)
     return "- " + " / ".join(parts)
 

@@ -82,9 +82,14 @@ class ChatDoseTimeTest(TestCase):
 
         assert await self.dose_times(DayType.WEEKEND) == ["19:00"]
         (drug,) = await load_current_drugs(self.user.id, WEDNESDAY, RoutineDay(DayType.WEEKEND, DEFAULT_ROUTINE))
-        assert drug.meal_skipped == ("1회차 복용 시각 없음(그 끼니를 먹지 않는 날)",)
+        assert drug.meal_skipped == (
+            "1회차 오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)",
+        )
         content = build_user_content("질문", [drug], [], None)
-        assert "/ 복용 시각 19:00 / 1회차 복용 시각 없음(그 끼니를 먹지 않는 날)" in content
+        assert (
+            "/ 오늘 복용 시각 19:00 / 1회차 오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)"
+            in content
+        )
 
     async def test_meal_unknown_has_no_meal_skipped_note(self) -> None:
         # 끼니를 모르는 회차는 복용법 요약에 이미 드러나 안내 제외

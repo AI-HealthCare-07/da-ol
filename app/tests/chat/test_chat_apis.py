@@ -166,7 +166,7 @@ class TestChatApis(TestCase):
         with patch.object(chat_service, "chat_day", new=AsyncMock(return_value=weekend)):
             await self.ask("가상정은 언제 먹어요?")
 
-        assert "1일 1회 아침 식후 30분 / 복용 시각 10:30" in fake.calls[0]["messages"][-1]["content"]
+        assert "1일 1회 아침 식후 30분 / 오늘 복용 시각 10:30" in fake.calls[0]["messages"][-1]["content"]
 
     async def test_meta_masks_name_and_phone(self):
         self.use_llm(stream_response(["답"]))
