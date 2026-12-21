@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
@@ -23,6 +23,8 @@ export default function HomePage() {
   const [current, setCurrent] = useState(0);
   const [rotate, setRotate] = useState<"advance" | "nearest">("nearest");
   const [saving, setSaving] = useState(false);
+  // [시각 수정]으로 연 회차 (REQ-MED-010). 저장하면 홈을 다시 불러와 기록 id가 바뀔 수 있어 연 때의 값을 따로 들고 있음
+  const [timeEdit, setTimeEdit] = useState<EditableDose | null>(null);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
@@ -437,12 +439,14 @@ export default function HomePage() {
             </p>
             {s.items.map((it) => {
               const on = it.status === "taken";
+              // 시각 수정은 오늘 칸이고 아직 안 먹은 약만 (와이어프레임 A-2). 버튼 안에 버튼을 둘 수 없어 줄 옆에 따로 둠
+              const canEditTime = home.is_today && !on && it.schedule_id !== null;
               return (
+                <div key={it.intake_id} className="mt-2 flex items-center gap-2">
                 <button
-                  key={it.intake_id}
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
-                  className={`mt-2 flex min-h-[52px] w-full items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
+                  className={`flex min-h-[52px] w-full flex-1 items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
                   <span className="flex-1">
@@ -458,11 +462,38 @@ export default function HomePage() {
                     {on ? "✓" : ""}
                   </span>
                 </button>
+                {canEditTime && (
+                  <button
+                    type="button"
+                    className="tap flex-none rounded-xl border-[1.5px] border-line px-3 text-[14px]"
+                    onClick={() =>
+                      setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
+                    }
+                  >
+                    시각 수정
+                  </button>
+                )}
+                </div>
               );
             })}
           </section>
         );
       })}
+      {/* 시각 수정 (C-2와 같은 화면, 회차 하나). 저장할 때마다 홈을 다시 불러오고, 열린 칸은 저장 결과로 맞춤 */}
+      {timeEdit && home.is_today && (
+        <section className="mx-4 mb-2">
+          <DoseTimeEditor
+            key={timeEdit.scheduleId}
+            doses={[timeEdit]}
+            today={home.date}
+            onSaved={(r) => {
+              setTimeEdit((t) => t && { ...t, time: r.dose_time ?? t.time, isAdjusted: r.adjusted_time !== null });
+              loadHome();
+            }}
+            onClose={() => setTimeEdit(null)}
+          />
+        </section>
+      )}
       </>
       )}
 

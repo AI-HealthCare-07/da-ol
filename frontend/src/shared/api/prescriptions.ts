@@ -1,3 +1,4 @@
+import { USE_MOCK } from "@/shared/config/env";
 import { api } from "./client";
 
 // ---- 6장 GET /drugs?q= (약 검색 자동완성) ----
@@ -247,4 +248,24 @@ export interface DoseScheduleAdjusted {
 
 // 422 fields.adjusted_time: 형식, 같은 약 다른 회차와 같은 시각, 확인 필요 회차, 끝난 약. 다른 회원이면 404
 export const updateDoseSchedule = (scheduleId: number, adjustedTime: string | null) =>
-  api<DoseScheduleAdjusted>(`/dose-schedules/${scheduleId}`, { method: "PATCH", body: { adjusted_time: adjustedTime } });
+  USE_MOCK
+    ? mockUpdateDoseSchedule(scheduleId, adjustedTime)
+    : api<DoseScheduleAdjusted>(`/dose-schedules/${scheduleId}`, { method: "PATCH", body: { adjusted_time: adjustedTime } });
+
+// 가짜 모드(VITE_USE_MOCK=true): 홈 예시 약의 시각 수정. 08:00 전이면 식후 경고를 흉내 내고, 적용일은 내일
+function mockUpdateDoseSchedule(scheduleId: number, adjustedTime: string | null): Promise<DoseScheduleAdjusted> {
+  const tomorrow = new Date(Date.now() + 9 * 3600_000 + 86400_000).toISOString().slice(0, 10);
+  const warn = adjustedTime !== null && adjustedTime < "08:00";
+  return Promise.resolve({
+    schedule_id: scheduleId,
+    prescription_item_id: 0,
+    dose_no: 1,
+    day_type: "weekday",
+    applies_to: ["weekday", "weekend"],
+    adjusted_time: adjustedTime,
+    dose_time: adjustedTime ?? "08:30",
+    warning: warn ? "after_meal_moved_before" : null,
+    applies_from: tomorrow,
+    visit_question_added: warn,
+  });
+}
