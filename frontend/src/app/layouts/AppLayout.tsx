@@ -16,6 +16,7 @@ const TABS = [
   { to: "/register", label: "+ 처방 등록", center: true },
   { to: "/guides", label: "가이드" },
   { to: "/my", label: "마이페이지" },
+  { to: "/shop", label: "꽃 상점", desktopOnly: true }, // 2차 MED-023. 하단 탭은 5칸이 차 있어 데스크톱 세로 탭에만, 휴대폰은 홈 헤더 `상점`
 ];
 
 // 360px 모바일 기준. 1024px(lg) 이상은 하단 탭 대신 왼쪽 세로 탭, 본문은 남은 영역 가운데 최대 720px(두 칸 화면은 1120px) (REQ-NFR-008).
@@ -77,7 +78,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           ) : (
             <>
               {isHome ? (
-                <Link to="/shop" className="tap flex items-center text-[15px] font-bold text-leaf">
+                /* 데스크톱은 세로 탭에 `꽃 상점`이 있어 자리만 남김 */
+                <Link to="/shop" className="tap flex items-center text-[15px] font-bold text-leaf lg:invisible">
                   상점
                 </Link>
               ) : (
@@ -133,7 +135,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 탭 안쪽 좌우 여백을 없앰 (docs/fe-code-convention.md 5장) */}
       {!sub && (
         <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
-          {TABS.map((t) => (
+          {TABS.filter((t) => !t.desktopOnly).map((t) => (
             <NavLink
               key={t.to}
               to={t.to}
