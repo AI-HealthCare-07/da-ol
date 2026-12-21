@@ -1747,7 +1747,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
     "reason": null,
     "drowsiness_label": "졸리거나 어지러울 수 있어요",
     "doses": [
-      { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null, "schedule_id": 9001, "is_adjusted": false },
+      { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null, "schedule_id": 9001, "is_adjusted": false,
+        "schedules": [{ "schedule_id": 9001, "day_type": "weekday", "dose_time": "08:30", "is_adjusted": false }] },
       { "condition_id": 5002, "dose_no": 2, "timing": "after_meal", "meal": "lunch", "offset_min": 30, "condition_label": "점심 식후 30분", "dose_time": "13:00", "schedule_status": "ok", "reason": null },
       { "condition_id": 5003, "dose_no": 3, "timing": "after_meal", "meal": "dinner", "offset_min": 30, "condition_label": "저녁 식후 30분", "dose_time": "19:00", "schedule_status": "ok", "reason": null }
     ],
@@ -1775,6 +1776,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - `drowsiness_lines`는 `drowsiness_label`(5-0)의 근거 줄을 주의사항 원문 그대로, 원문 순서대로 담습니다. 배지가 없으면 `[]`입니다. 화면은 배지 아래에 "약 주의사항에 이런 내용이 있어요"와 이 줄들을 보여 줍니다. 문구를 새로 만들지 않고 원문만 보여 줍니다(AGENTS.md 7장). 허가정보의 이상반응 문단에서는 고르지 않아서 근거 줄은 항상 `drug_info.precautions` 안에 있습니다(이슈 #77)
   - `image_url`은 공공데이터의 낱알 이미지 주소이며, 없으면 `null`이고 화면은 기본 약 그림을 씁니다.
   - (2차, REQ-MED-010) `doses[].schedule_id`·`is_adjusted`: `dose_time`과 같은 행(오늘 일과 종류의 시간표 행, 없으면 평일 행)의 `dose_schedules.id`와 `adjusted_time`이 있는지입니다. 행이 없으면 `null`·`false`입니다. `[복용 시각 수정]`은 이 `schedule_id`로 4-10 `PATCH /dose-schedules/{schedule_id}`를 부르고, 저장 뒤 이 API를 다시 부릅니다. `missed_doses`는 `GET /prescriptions` 약 카드와 같고, 같은 함수로 만드는 처방 상세(`GET /prescriptions/{prescription_id}`)의 약 한 줄에도 같은 칸이 있습니다(12/21 설아).
+  - (2차, REQ-MED-010) `doses[].schedules`: 그 회차의 시간표 행 전부(`weekday` → `weekend` 순)입니다. 칸마다 `schedule_id`, `day_type`, `dose_time`(`adjusted_time ?? calculated_time`, 확인 필요 행은 `null`), `is_adjusted`입니다. 주말 일과가 있는 회원은 `weekend` 행이 있어서, 평일에 열어도 주말 시각을 고칠 수 있게 C-2 시각 수정 칸이 행마다 하나씩 보입니다. 주말 일과가 없으면 `weekday` 행 하나입니다(`PUT /users/me/daily-routines`가 주말 일과를 지우면 `weekend` 행도 지움, 4-10). `schedule_id`·`dose_time`(오늘 쓰는 행)은 그대로 둡니다(#341 리뷰 질문 1, 12/21 설아).
 
 ### [내부] get_confirmed_prescription()
 - 설명: 확정된 처방 하나를 회차별 복용 조건·복용 시각까지 담아 돌려줍니다. 가이드 생성(7-7)·가이드 검증(`verify_guide()`, 6장)·가이드 조회(7-1)가 같은 값을 쓰게 하는 공용 함수입니다.
@@ -3974,4 +3976,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-21 | 유정 | 7-6 프롬프트: `meal_skipped` 회차는 회차 안내를 함께 넣음, 복용 시각은 '오늘 복용 시각', `meal_skipped` 안내에 약사·의사 확인 포함(#334 리뷰) |
 | 2026-12-21 | 설아 | 7-A `GET /gardens/me`·7-D `GET /stats/me`의 오늘(`today`, 이번 달·올해, 순응도 기간)을 KST 날짜에서 `routine_today()`(4-10)로 바꿈(4-9 31번 '각자 바꿈'. 일과가 없으면 00:00~03:00은 어제) |
 | 2026-12-21 | 민정 | 4-10 '하루': 취침이 다음 기상보다 늦으면 경계를 다음 기상이 아니라 취침 시각으로(앞 날 취침 회차가 시각 전에 놓침이 되지 않게), 실제 복용 일시를 그날 일과로만 구하는 이유의 예시를 실제로 달라지는 경우로 바꾸고, 경계 뒤로 조정한 앞 날 회차의 한계 한 줄 추가(#335 설아 리뷰) |
-| 2026-12-21 | 설아 | 5장 `GET /prescriptions` 약 카드·`GET /prescription-items` 에 `missed_doses`(끝난 약의 체크 안 한 기록 수, 놓친 약 안내), 약 상세 `doses[].schedule_id`·`is_adjusted`(시각 수정 화면, REQ-MED-010) |
+| 2026-12-21 | 설아 | 5장 `GET /prescriptions` 약 카드·`GET /prescription-items` 에 `missed_doses`(끝난 약의 체크 안 한 기록 수, 놓친 약 안내), 약 상세 `doses[].schedule_id`·`is_adjusted`(시각 수정 화면, REQ-MED-010), 평일·주말 행을 둘 다 고치도록 `doses[].schedules` |
