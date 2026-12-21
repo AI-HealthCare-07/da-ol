@@ -1489,7 +1489,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
       { "date": "2026-11-21", "done_count": 0, "total_count": 4, "bloomed": false }
     ],
     "day_summary": { "log_date": "2026-11-20", "done_count": 2, "total_count": 4 },
-    "flower": { "bloomed": false },
+    "flower": { "bloomed": false, "flower_code": null },
+    "point_balance": 150,
     "next_dose": { "scheduled_time": "19:00", "slot_label": "저녁 식후" },
     "slots": [
       {
@@ -1581,6 +1582,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 오늘(`is_today: true`)을 볼 때 `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다. 지난 날짜는 이 값과 상관없이 그날 약통을 보여 줍니다(처방이 끝난 뒤에도 오늘−3일까지 고칠 수 있게, REQ-MED-019). 빈 상태에서도 `week`에 `total_count`가 0보다 큰 날이 있으면 요일 줄을 같이 보여 줍니다.
   - `generating_guides`: 복약·생활습관 가이드 중 하나라도 `generating`·`verifying`인 처방입니다(7-1 상태 값). 있으면 맨 위에 "약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요"를 띄우고, 누르면 D-2로 갑니다. 홈은 이 값 때문에 다시 부르지 않습니다(진행 상황은 D-2가 7-1로 확인). 7-1의 5분 규칙에 따라 오래된 `generating`은 이 목록에서 뺍니다.
   - 기본 일과 배너(`uses_default_routine: true`)는 1차에 항상 보입니다(REQ-USER-013은 2차).
+  - (2차, MED-022·023) `point_balance`: 지금 포인트(홈 헤더 오른쪽 `포인트`, 7-H). `flower.flower_code`: 그날 핀 꽃 종류(`flower_types.code`), 안 피었거나 기본 꽃이면 `null` → 화면은 기본 꽃을 그립니다.
   - 홈 화면의 '오늘'은 서버 응답의 `is_today`·`date`로만 정합니다. 2차부터 하루는 일과 기준(4-10, `routine_today()`)이라 기기의 KST 날짜와 다를 수 있습니다(#294, 채민 리뷰). 화면을 켜 둔 동안 날짜가 바뀌었는지는 `date` 없이 이 API를 다시 불러 `date`로 비교합니다(5분마다, 화면으로 돌아올 때).
   - (2차) `slots[].items[]`에 `schedule_id`(그날 일과 종류의 `dose_schedules.id`, 직접 조정 `PATCH /dose-schedules/{schedule_id}`에 씀)와 `is_adjusted`(`adjusted_time`이 있으면 `true`)를 더합니다. 회차 시각은 `intake_logs.scheduled_time` 그대로이고 `calculated_time`은 넣지 않습니다(4-10 '기존 API에 더하는 칸', 12/15 설아).
 
@@ -3192,8 +3194,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "next_month": null,
     "streak": 5,
     "rest_tokens_left": 1,
+    "point_balance": 150,
     "days": [
-      { "date": "2026-12-01", "state": "flower" },
+      { "date": "2026-12-01", "state": "flower", "flower_code": "tulip" },
       { "date": "2026-12-03", "state": "soil" },
       { "date": "2026-12-07", "state": "rest" },
       { "date": "2026-12-11", "state": "empty" }
@@ -3208,6 +3211,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `prev_month`·`next_month`: 넘겨 볼 수 있는 앞·뒤 달. 가입한 달이면 `prev_month`, 이번 달이면 `next_month`가 `null` → 화면은 그 화살표를 끕니다.
   - `streak` (2차, REQ-MED-018, 담당: 재경): 어제(또는 오늘 이미 다 먹었으면 오늘 포함)까지 이어진 연속 복용 완료 일수(오늘·어제는 `routine_today()` 기준, 4-10). 기록이 없으면 `0`. 복용 예정이 없는 날(필요시 약만 있는 날 포함)과 쉼표(`is_rest_day = true`)를 사용한 날은 연속을 끊지 않고 건너뛰어 계산합니다(1일로 세지 않음). 최장 연속 기록(`garden_profiles.longest_streak`)도 같은 기준으로 셉니다(쉼표로 이어진 연속 포함, REQ-MED-024).
   - `rest_tokens_left` [3차] (REQ-MED-024, 담당: 재경): 이번 주(일요일~토요일, `routine_today()` 기준, 4-10) 남은 쉼표 개수(`0` 또는 `1`, 주 1회 제공). 3차 구현 전 응답에는 이 칸이 포함되지 않습니다.
+  - `point_balance` (2차, REQ-MED-022, 담당: 설아): 지금 포인트(7-H). `garden_profiles`가 없으면 `0`.
+  - `days[].flower_code` (2차, REQ-MED-023, 담당: 설아): `state`가 `flower`인 날만 칸이 있고, 그 꽃의 `flower_types.code`. 기본 꽃이면 `null`.
   - `days`: 보는 달 1일 ~ 말일 전부. 달력 앞뒤 빈칸(요일 맞추기)은 화면이 그립니다. 지난달은 모든 날이 지난날이라 `flower`·`soil`·`rest`·`empty`(예정 없던 날)만 나옵니다.
   - `state`
 
@@ -3777,6 +3782,111 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+## 7-H. 포인트 · 꽃 상점 (2차)
+<!-- 설아 START · 포인트 상점 -->
+담당: 설아(REQ-MED-022·023) · 관련 화면: A-2 홈 헤더(`상점`·`포인트`), A-5 꽃 상점, A-6 포인트 내역, A-3 내 화단 · 관련 테이블: `flower_types`, `garden_profiles`, `point_logs`, `user_items`, `daily_flowers`
+
+- 기본 규칙
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`). 데모 회원(USER-014)도 쓸 수 있습니다.
+  - 포인트는 앱 안의 꽃 상점에서만 씁니다. 현금·상품권 교환, 돈으로 포인트 사기는 없습니다(NFR-018).
+  - '오늘'은 회원 일과 기준(`routine_today()`, 4-10)입니다.
+  - `garden_profiles`는 회원 행을 잠근 상태에서 없으면 만듭니다(기존 회원은 첫 꽃·첫 구매·다음 꽃 고르기 때 생김). 조회 API는 행이 없으면 만들지 않고 잔액 `0`, 다음 꽃 `null`로 답합니다.
+  - 데모 회원(USER-014)은 둘러보기를 만들 때 500P를 받습니다(`demo_grant`, 시연에서 씨앗 3종을 모두 사 볼 수 있게, REQ-MED-022 비고). 데모 견본의 지난 날 꽃은 지난 날짜라 0P입니다.
+  - 상품(`flower_types`)은 마이그레이션에서 넣습니다(데모데이 범위, REQ-MED-023 비고).
+
+    | code | 이름 | 가격 | 조건 |
+    | --- | --- | --- | --- |
+    | `daisy` | 데이지 | 없음(기본 꽃, `is_default`) | 처음부터 가짐 |
+    | `tulip` | 튤립 | 100P | |
+    | `sunflower` | 해바라기 | 200P | |
+    | `poinsettia` | 포인세티아 | 200P | 12/1~12/31만 보임(계절 한정) |
+    | `pine_bonsai` | 소나무 분재 | 1000P | 연속 기록 7일(`unlock_streak_days`), 꾸미기 공간 10칸 |
+
+- 에러 코드
+
+  | code | HTTP | 언제 | 화면 처리 |
+  | --- | --- | --- | --- |
+  | `POINTS_NOT_ENOUGH` | 409 | 잔액이 가격보다 적음 | "포인트가 모자라요" + 목록 다시 불러오기 |
+  | `ITEM_ALREADY_OWNED` | 409 | 이미 산 상품을 다시 삼 | "이미 가진 꽃이에요" + 목록 다시 불러오기 |
+  | `ITEM_NOT_AVAILABLE` | 409 | 계절 기간 밖이거나 해금 조건을 못 채움 | "지금은 살 수 없는 상품이에요" + 목록 다시 불러오기 |
+
+### [내부] 꽃 포인트 (judge_flower() 안에서)
+- 설명: 꽃이 피고 질 때 포인트를 같이 움직입니다(REQ-MED-017·022). `[내부] judge_flower()`(4장, 재경)가 꽃 행을 만들거나 지우는 자리에서 부릅니다. 꽃을 피우고 지우는 곳이 이 함수 하나라서 복용 체크·처방 등록·시간표 다시 계산·일과 변경·처방 삭제(4-11)에서 모두 같은 규칙이 됩니다.
+- `judge_flower()`는 `today: date` 인자를 새로 받습니다. 부르는 쪽은 이미 가진 '오늘'을 넘깁니다(일과 변경은 바꾸기 전 일과의 오늘, 4-10). 함수 안에서 시계를 읽지 않습니다. → 4장 시그니처 반영은 민정·재경 확인 뒤(8장 6번)
+- 꽃이 필 때(행을 새로 만들 때)
+  1. 꽃 종류: `garden_profiles.next_flower_type_id`(없으면 기본 꽃, `NULL`)를 `daily_flowers.flower_type_id`에 적습니다. 이미 핀 꽃은 '다음에 키울 꽃'을 바꿔도 그대로입니다.
+  2. `log_date == today`이면 `points_awarded = 5`, 잔액 +5, `point_logs`(`flower_complete`, `+5`, `log_date`, `daily_flower_id`)를 남깁니다.
+  3. 지난 날짜(오늘−3일 ~ 어제) 수정으로 핀 꽃은 `points_awarded = 0`이고 내역을 남기지 않습니다(REQ-MED-017 예외).
+  4. 이미 핀 꽃을 다시 판정하면 아무것도 바꾸지 않습니다(두 번 눌러도 한 번만).
+- 꽃이 질 때(행을 지울 때)
+  1. 그 꽃의 `points_awarded`가 0보다 크면 그만큼 빼고 `point_logs`(`flower_cancel`, `-5`)를 남깁니다. 0이면 내역도 없습니다.
+  2. 잔액은 0보다 작아질 수 있습니다. 받은 포인트를 쓴 뒤 체크를 풀었다 다시 해서 또 받는 일을 막기 위함입니다. 화면은 음수를 그대로 보여 주고, 구매만 막힙니다.
+  3. 행이 지워져도 내역은 남습니다(`point_logs.daily_flower_id`는 `SET NULL`, 날짜는 `point_logs.log_date`).
+- 받아들이는 규칙: 지난 날 체크를 풀었다가 다시 하면 그날 5P는 돌아오지 않습니다(다시 필 때는 지난 날짜라 0P). 쉼표(3차, MED-024) 날은 꽃 행을 만들지 않으므로 포인트도 없습니다.
+- 연속 기록 보너스(7일·30일, `streak_bonus`)는 연속 기록(MED-018, 재경)이 생긴 뒤 붙입니다. 보너스 수치는 팀 협의(REQ-MED-022 비고).
+
+### [GET] /api/v1/points/me
+- 설명: 지금 포인트와 적립·사용 내역입니다(A-6).
+- 관련 요구사항: REQ-MED-022
+- Response Body (200):
+  ```json
+  {
+    "point_balance": 210,
+    "logs": [
+      { "point_log_id": 41, "date": "2026-12-21", "reason": "shop_purchase", "amount": -100, "balance_after": 210, "item_name": "튤립" },
+      { "point_log_id": 40, "date": "2026-12-20", "reason": "flower_complete", "amount": 5, "balance_after": 310, "item_name": null }
+    ]
+  }
+  ```
+  - `logs`: 최근 순(`created_at`, `point_log_id` 내림차순) 50개. 더 보기는 3차입니다.
+  - `reason`: `flower_complete`(꽃 완성) / `flower_cancel`(꽃 취소) / `streak_bonus`(연속 보너스) / `shop_purchase`(상점 구매) / `demo_grant`(둘러보기 시작 포인트). 화면 문구는 프론트가 가집니다.
+  - `date`: `point_logs.log_date`. `item_name`: 구매일 때만 상품 이름.
+- 에러: 1장 공통(401, 403 `PROFILE_REQUIRED`)
+
+### [GET] /api/v1/shop/items
+- 설명: 꽃 상점 상품과 내 잔액, 다음에 키울 꽃입니다(A-5).
+- 관련 요구사항: REQ-MED-023
+- Response Body (200):
+  ```json
+  {
+    "point_balance": 150,
+    "next_flower_type_id": null,
+    "items": [
+      { "flower_type_id": 1, "code": "daisy", "name": "데이지", "image_path": "/flowers/daisy.svg", "price_points": null, "is_default": true, "owned": true, "purchasable": false, "points_short": 0, "lock_reason": null },
+      { "flower_type_id": 3, "code": "sunflower", "name": "해바라기", "image_path": "/flowers/sunflower.svg", "price_points": 200, "is_default": false, "owned": false, "purchasable": false, "points_short": 50, "lock_reason": null },
+      { "flower_type_id": 5, "code": "pine_bonsai", "name": "소나무 분재", "image_path": "/flowers/pine_bonsai.svg", "price_points": 1000, "is_default": false, "owned": false, "purchasable": false, "points_short": 850, "lock_reason": "연속 기록 7일을 채우면 살 수 있어요" }
+    ]
+  }
+  ```
+  - 계절 한정 상품은 오늘이 `available_from` ~ `available_to` 안일 때만 목록에 나옵니다. 이미 산 상품은 기간이 지나도 나옵니다(다음에 키울 꽃으로 고를 수 있게).
+  - `owned`: 기본 꽃이거나 `user_items`에 있음. `points_short`: 가격 − 잔액(0 이상). `purchasable`: 안 가졌고, 잠금이 없고, `points_short = 0`.
+  - `lock_reason`: 해금 조건을 못 채웠을 때 화면에 보일 문장. 연속 기록(MED-018)이 생기기 전에는 `unlock_streak_days`가 있는 상품은 늘 잠겨 있습니다.
+  - 순서: 기본 꽃 → 가격 오름차순 → `flower_type_id`.
+
+### [POST] /api/v1/shop/items/{flower_type_id}/purchase
+- 설명: 포인트로 상품을 삽니다(A-5 구매 확인 팝업의 [살게요]).
+- Request Body: 없음
+- Response Body (201):
+  ```json
+  { "user_item_id": 12, "flower_type_id": 2, "point_balance": 50 }
+  ```
+- 처리 순서(한 트랜잭션, 이 API가 커밋)
+  1. 회원 행을 잠급니다(두 번 눌러도 한 번만 빠지게, 꽃 포인트와 같은 순서).
+  2. 상품이 없으면 `NOT_FOUND`(404). 기본 꽃·이미 산 상품이면 `ITEM_ALREADY_OWNED`, 기간 밖·잠금이면 `ITEM_NOT_AVAILABLE`, 잔액 < 가격이면 `POINTS_NOT_ENOUGH`(모두 409).
+  3. `user_items` 행, 잔액 −가격, `point_logs`(`shop_purchase`, `log_date` = 오늘, `user_item_id`)를 남깁니다.
+- 비고: 산 꽃을 바로 '다음에 키울 꽃'으로 바꾸지는 않습니다. 화면이 구매 뒤 [다음에 키우기]를 보여 줍니다. `user_items (user_id, flower_type_id)` unique가 마지막 방어선입니다.
+
+### [PUT] /api/v1/gardens/me/next-flower
+- 설명: '다음에 키울 꽃'을 고릅니다. 다음에 피는 꽃부터 이 꽃입니다(REQ-MED-023).
+- Request Body: `{ "flower_type_id": 2 }` (기본 꽃으로 되돌리려면 기본 꽃 id 또는 `null`)
+- Response Body (200): `{ "next_flower_type_id": 2 }` (기본 꽃이면 `null`로 저장·응답)
+- 에러: `VALIDATION_ERROR`(422) 없는 상품이거나 가지지 않은 상품 → `fields.flower_type_id` "가진 꽃만 고를 수 있어요"
+- 비고: 꾸미기 공간 상품(`size_cells > 1`, 소나무 분재)은 날짜 칸에 피는 꽃이 아니라 고를 수 없습니다(422). 꾸미기 공간에 놓기(`user_items.placed_month`·`slot_index`, MED-019)는 3차입니다.
+
+<!-- 설아 END -->
+
+---
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -3786,6 +3896,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 3 | 개발 중에는 FastAPI Swagger(`/docs`)와 이 문서를 대조하고, 기능이 끝나면 문서를 최신 상태로 맞춥니다 | 전원 |
 | 4 | ✅ 처방 직접 입력(MED-001)은 2차에서 1차(축소 유지)로 올립니다. OCR이 실패해도 시연을 이어 가고, OCR 없이 테스트 데이터를 만들기 위함입니다(11/20) | 전원 |
 | 5 | ✅ 처방 저장은 `create_prescription()` 하나로 통일하고 민정님이 맡습니다. 약 검색은 `GET /drugs?q=`로 합치고 채민님이 맡습니다(11/20) | 민정 · 채민 |
+| 6 | 포인트(7-H)를 위해 4장 `[내부] judge_flower()`에 `today: date` 인자를 더하고, 꽃을 만들 때·지울 때 7-H '꽃 포인트' 규칙을 부릅니다. 4장 시그니처·처리 순서 반영 부탁드립니다(12/21 설아) | 민정 · 재경 |
 
 ---
 
@@ -3977,3 +4088,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-21 | 설아 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v7`으로 올리고 비고에 v7 규칙(ⓑ "~류 약"·"~ 제제", ⓐ 복용 기간·양 제한)을 적음(#292 리뷰) |
 | 2026-12-21 | 민정 | 4-10 `POST /users/me/daily-routines/preview` 응답 회차에 `use_calculated_id` 추가: 새 계산을 고를 때 `use_calculated`에 넣을 id. 평일 행 조정값을 따르는 `weekend` 회차(새 행·지워질 행)는 같은 회차 평일 행 id(#338 설아 리뷰, 12/21 팀장 결정) |
 | 2026-12-21 | 민정 | 4-10 '하루': 취침이 다음 기상보다 늦으면 경계를 다음 기상이 아니라 취침 시각으로(앞 날 취침 회차가 시각 전에 놓침이 되지 않게), 실제 복용 일시를 그날 일과로만 구하는 이유의 예시를 실제로 달라지는 경우로 바꾸고, 경계 뒤로 조정한 앞 날 회차의 한계 한 줄 추가(#335 설아 리뷰) |
+| 2026-12-21 | 설아 | 7-H 포인트·꽃 상점 추가(REQ-MED-022·023): 꽃 포인트 규칙(오늘 꽃만 5P, 지면 받은 만큼 빼기, 잔액 음수 허용), `GET /points/me`, `GET /shop/items`, `POST /shop/items/{flower_type_id}/purchase`, `PUT /gardens/me/next-flower`, 에러 `POINTS_NOT_ENOUGH`·`ITEM_ALREADY_OWNED`·`ITEM_NOT_AVAILABLE`. 5장 `GET /home`·7-A `GET /gardens/me`에 `point_balance`·꽃 종류(`flower_code`). 4장 `judge_flower()` `today` 인자는 8장 6번으로 민정·재경 확인 요청 |
