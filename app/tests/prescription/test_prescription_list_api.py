@@ -167,6 +167,7 @@ class TestPrescriptionList(TestCase):
             "schedule_status",
             "reason",
             "drowsiness_label",
+            "missed_doses",
         }
 
     async def test_other_user_sees_empty_list(self):

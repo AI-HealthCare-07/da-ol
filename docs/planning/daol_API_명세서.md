@@ -1771,7 +1771,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 하루 횟수·필요시 여부·용량·일수는 B-2에서 저장 전에 확인한 값이라 1차에서는 고치지 않습니다. 확인이 끝난 약의 복용 시각·복용법 수정(REQ-MED-010, REQ-MED-004)은 2차입니다.
   - `drowsiness_lines`는 `drowsiness_label`(5-0)의 근거 줄을 주의사항 원문 그대로, 원문 순서대로 담습니다. 배지가 없으면 `[]`입니다. 화면은 배지 아래에 "약 주의사항에 이런 내용이 있어요"와 이 줄들을 보여 줍니다. 문구를 새로 만들지 않고 원문만 보여 줍니다(AGENTS.md 7장). 허가정보의 이상반응 문단에서는 고르지 않아서 근거 줄은 항상 `drug_info.precautions` 안에 있습니다(이슈 #77)
   - `image_url`은 공공데이터의 낱알 이미지 주소이며, 없으면 `null`이고 화면은 기본 약 그림을 씁니다.
-  - (2차, REQ-MED-010) `doses[].schedule_id`·`is_adjusted`: `dose_time`과 같은 행(오늘 일과 종류의 시간표 행, 없으면 평일 행)의 `dose_schedules.id`와 `adjusted_time`이 있는지입니다. 행이 없으면 `null`·`false`입니다. `[복용 시각 수정]`은 이 `schedule_id`로 4-10 `PATCH /dose-schedules/{schedule_id}`를 부르고, 저장 뒤 이 API를 다시 부릅니다. `missed_doses`는 `GET /prescriptions` 약 카드와 같습니다(12/21 설아).
+  - (2차, REQ-MED-010) `doses[].schedule_id`·`is_adjusted`: `dose_time`과 같은 행(오늘 일과 종류의 시간표 행, 없으면 평일 행)의 `dose_schedules.id`와 `adjusted_time`이 있는지입니다. 행이 없으면 `null`·`false`입니다. `[복용 시각 수정]`은 이 `schedule_id`로 4-10 `PATCH /dose-schedules/{schedule_id}`를 부르고, 저장 뒤 이 API를 다시 부릅니다. `missed_doses`는 `GET /prescriptions` 약 카드와 같고, 같은 함수로 만드는 처방 상세(`GET /prescriptions/{prescription_id}`)의 약 한 줄에도 같은 칸이 있습니다(12/21 설아).
 
 ### [내부] get_confirmed_prescription()
 - 설명: 확정된 처방 하나를 회차별 복용 조건·복용 시각까지 담아 돌려줍니다. 가이드 생성(7-7)·가이드 검증(`verify_guide()`, 6장)·가이드 조회(7-1)가 같은 값을 쓰게 하는 공용 함수입니다.

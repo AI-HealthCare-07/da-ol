@@ -89,6 +89,8 @@ class TestPrescriptionDetail(TestCase):
                 "dose_time": "08:30",
                 "schedule_status": "ok",
                 "reason": None,
+                "schedule_id": first["doses"][0]["schedule_id"],  # 시각 수정에 씀(REQ-MED-010)
+                "is_adjusted": False,
             }
         ]
 
