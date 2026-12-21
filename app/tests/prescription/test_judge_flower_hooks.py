@@ -6,7 +6,6 @@ from tortoise.contrib.test import TestCase, TruncationTestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
-from app.dtos.users import kst_today
 from app.models.enums import DoseConditionType, MealType, ParsedBy, TimeBasis
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
@@ -14,6 +13,7 @@ from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
 from app.services import intake_service
 from app.services.prescription_service import create_prescription, recalculate_schedule
+from app.tests.clock import default_routine_today
 
 
 class _SlowBulkCreate:
@@ -59,7 +59,7 @@ class TestJudgeFlowerHooks(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.user = await User.create(kakao_id="4291", nickname="꽃연결")
-        self.today = kst_today()
+        self.today = default_routine_today()
         self.seven_am = datetime.combine(self.today, datetime.min.time(), tzinfo=config.TIMEZONE).replace(hour=7)
         self.nine_am = self.seven_am.replace(hour=9)
 
@@ -131,7 +131,7 @@ class TestPrescriptionConcurrency(TruncationTestCase):
     async def test_recalculate_and_update_intake_at_once_no_deadlock(self) -> None:
         """조건 재계산과 복용 체크를 동시에 실행해도 교착 없이 끝난다."""
         user = await User.create(kakao_id="4298", nickname="재계산동시")
-        today = kst_today()
+        today = default_routine_today()
         nine_am = datetime.combine(today, datetime.min.time(), tzinfo=config.TIMEZONE).replace(hour=9)
         eight_pm = nine_am.replace(hour=20)
 
@@ -169,7 +169,7 @@ class TestPrescriptionConcurrency(TruncationTestCase):
     async def test_two_saves_at_once_no_deadlock(self) -> None:
         """같은 회원이 처방을 동시에 두 번 저장해도 교착 없이 둘 다 저장된다(회원 행을 맨 앞에서 잠금)."""
         user = await User.create(kakao_id="4299", nickname="동시저장")
-        today = kst_today()
+        today = default_routine_today()
         line = _drug_payload(start_date=today.isoformat(), timing="bedtime", meal=None, offset_min=None)
         now = datetime.combine(today, datetime.min.time(), tzinfo=config.TIMEZONE) + timedelta(hours=9)
 

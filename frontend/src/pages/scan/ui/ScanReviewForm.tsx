@@ -5,7 +5,7 @@ import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/pre
 import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { DOSE_TIMING_OPTIONS, DOSE_UNITS, doseAmountError, MEAL_OPTIONS, type DoseTiming } from "@/shared/api/prescriptions";
-import { todayKST } from "@/shared/lib/date";
+import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import {
   confirmScan,
   editScanDrugs,
@@ -57,7 +57,8 @@ const isAllowed = (t: ScanDose["timing"]): t is DoseTiming | null => t === null 
 /** 서버가 만든 회원 추가 줄(_new_line): 원문 없음 + 용량 칸이 빈 채로 고친 상태. 새로고침해도 숫자 + 단위로 보여 주려고 씁니다(#233 리뷰) */
 const isAddedLine = (d: ScanDrug) => d.raw_text === null && d.dose_per_time.edited === true && d.dose_per_time.text === "";
 
-function toDraft(d: ScanDrug): Draft {
+/** today: 처방전에 시작일이 없을 때 쓰는 기본값(회원 일과 기준 오늘) */
+function toDraft(d: ScanDrug, today: string): Draft {
   return {
     key: d.line_no, // 서버 줄 번호. PATCH로 새 줄이 생겨도 겹치지 않음
     src: d,
@@ -72,7 +73,7 @@ function toDraft(d: ScanDrug): Draft {
     days: d.total_days.value == null ? "" : String(d.total_days.value),
     asNeeded: d.dosage.as_needed,
     doses: d.dosage.doses,
-    startDate: d.dosage.cycle.start_date || todayKST(),
+    startDate: d.dosage.cycle.start_date || today,
     removed: false,
   };
 }
@@ -192,7 +193,14 @@ export default function ScanReviewForm({
   const navigate = useNavigate();
   const [hospital, setHospital] = useState(scan.hospital_name.value ?? "");
   const [prescribedDate, setPrescribedDate] = useState(scan.prescribed_date.value ?? "");
-  const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map(toDraft));
+  const today = useRoutineToday();
+  const [drugs, setDrugs] = useState<Draft[]>(() => scan.drugs.map((d) => toDraft(d, today)));
+  // 회원 일과를 받아 오늘이 바뀌면(경계 근처), 처방전에 시작일이 없어 기본값을 쓴 줄도 따라 바꿈
+  const [defaultDay, setDefaultDay] = useState(today);
+  if (defaultDay !== today) {
+    setDefaultDay(today);
+    setDrugs((list) => list.map((d) => (!d.src.dosage.cycle.start_date && d.startDate === defaultDay ? { ...d, startDate: today } : d)));
+  }
   const [missing, setMissing] = useState<PossiblyMissing[]>(scan.possibly_missing ?? []);
   const [dismissed, setDismissed] = useState<Set<number>>(() => readDismissed(scanId));
   const [excludedPages, setExcludedPages] = useState<Set<number>>(() => readNumberSet(excludedKey(scanId))); // [이 페이지 제외]로 뺀 쪽 번호
@@ -240,7 +248,7 @@ export default function ScanReviewForm({
       // 회원이 고른 약이라 후보 상태여도 그 약으로 둡니다(명세 6-2: [이 약 추가하기]에 drug_id를 미리 채움)
       const added = res.drugs
         .filter((d) => !known.has(d.line_no))
-        .map((d) => ({ ...toDraft(d), added: true, doseToCheck: fromMissing, name: d.drug_name.value || drugName, drugId: d.match.drug_id ?? drugId }));
+        .map((d) => ({ ...toDraft(d, today), added: true, doseToCheck: fromMissing, name: d.drug_name.value || drugName, drugId: d.match.drug_id ?? drugId }));
       setDrugs((list) => [...list, ...added]);
       setMissing(res.possibly_missing ?? []); // 같은 약을 넣었으면 응답에서 알림이 빠짐
       if (added[0]) setFocusKey(added[0].key);
