@@ -30,22 +30,34 @@ const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white
 const chip = (on: boolean) =>
   `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
 
-function RoutineFields({ title, value, onChange }: { title: string; value: Routine; onChange: (next: Routine) => void }) {
+function RoutineFields({
+  title,
+  value,
+  onChange,
+  errors,
+}: {
+  title: string;
+  value: Routine;
+  onChange: (next: Routine) => void;
+  errors: Record<string, string>; // 이 일과 종류의 서버 422 사유. 키는 칸 이름(lunch_time), 일과 전체는 ""
+}) {
   return (
     <fieldset className="mt-4">
       <legend className="mb-2 font-bold">{title}</legend>
       <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2">
         {FIELDS.map(({ key, label, meal }) => {
           const skipped = value[key] === null; // 끼니 null = 먹지 않음 → 그 끼니에 기대는 회차는 '확인 필요'가 됨
+          const err = errors[key];
           return (
             <div key={key} className="contents">
               <span>{label}</span>
               <input
                 type="time"
-                className={`${field} disabled:bg-[#f1efe8] disabled:text-ink-sub`}
+                className={`${field} disabled:bg-[#f1efe8] disabled:text-ink-sub aria-invalid:border-[#c0502a]`}
                 value={value[key] ?? ""}
                 disabled={skipped}
                 aria-label={`${title} ${label} 시각`}
+                aria-invalid={!!err}
                 onChange={(e) => onChange({ ...value, [key]: e.target.value })}
               />
               {meal ? (
@@ -60,10 +72,12 @@ function RoutineFields({ title, value, onChange }: { title: string; value: Routi
               ) : (
                 <span />
               )}
+              {err && <p className="col-span-3 -mt-1 text-[15px] text-[#c0502a]">{err}</p>}
             </div>
           );
         })}
       </div>
+      {errors[""] && <p className="mt-2 text-[15px] text-[#c0502a]">{errors[""]}</p>}
     </fieldset>
   );
 }
@@ -81,6 +95,8 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   const [usesDefault, setUsesDefault] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(""); // [저장]을 막은 이유(빈 칸 등)
+  // 서버 422 `fields`(예: "routines.weekday.lunch_time" → "점심은 아침보다 늦게 입력해 주세요"). 다시 저장할 때 지움
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // 토글을 껐다 다시 켤 때 되살릴 주말 값. 저장 전에는 서버의 주말 행을 지우지 않음
   const lastWeekend = useRef<Routine | null>(null);
   // 마지막으로 받거나 저장한 일과. 이것과 같으면 [저장] 때 일과는 건너뜀
@@ -104,6 +120,23 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   // 비운 칸("")은 '먹지 않음'(null)과 달라서 저장하지 않음. 순서 검사는 서버가 함(422 → 칸 표시는 다음 단계)
   const filled = (r: Routine | null) => !r || Object.values(r).every((v) => v !== "");
 
+  /** 422면 칸 아래에 사유를 띄우고 true. 그 밖의 오류는 false(부르는 쪽이 안내) */
+  const showFieldErrors = (e: unknown) => {
+    if (!(e instanceof ApiError) || !e.fields) return false;
+    setFieldErrors(e.fields);
+    setNotice("생활 일과를 확인해 주세요");
+    return true;
+  };
+  const errorsFor = (day: "weekday" | "weekend") => {
+    const prefix = `routines.${day}`;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fieldErrors)) {
+      if (k === prefix) out[""] = v; // 칸을 하나로 못 집는 경우(같은 시각 겹침 등)
+      else if (k.startsWith(`${prefix}.`)) out[k.slice(prefix.length + 1)] = v;
+    }
+    return out;
+  };
+
   const commit = async (routines: RoutinesInput, useCalculated: number[]) => {
     const r = await saveDailyRoutines(routines, useCalculated);
     apply(r);
@@ -113,6 +146,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   useImperativeHandle(ref, () => ({
     saveIfChanged: async () => {
       setNotice("");
+      setFieldErrors({});
       if (!weekday) return { ok: true, changedCount: 0 }; // 못 불러왔으면 프로필만 저장
       const routines = { weekday, weekend };
       if (same(saved.current, routines)) return { ok: true, changedCount: 0 };
@@ -125,7 +159,8 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
         if (changes.length === 0) return { ok: true, changedCount: await commit(routines, []) };
         return await new Promise((resolve) => setPending({ routines, changes, resolve }));
       } catch (e) {
-        setNotice(e instanceof ApiError ? e.message : "생활 일과를 저장하지 못했어요. 다시 시도해 주세요");
+        if (!showFieldErrors(e))
+          setNotice(e instanceof ApiError ? e.message : "생활 일과를 저장하지 못했어요. 다시 시도해 주세요");
         return { ok: false, changedCount: 0 };
       }
     },
@@ -139,6 +174,10 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
       pending.resolve({ ok: true, changedCount });
       setPending(null);
     } catch (e) {
+      if (showFieldErrors(e)) {
+        cancelPending(); // 미리 보기 뒤 처방이 바뀌어 저장 때 422가 난 경우: 팝업을 닫고 칸에 사유를 보여 줌
+        return;
+      }
       alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요"); // 팝업은 둔 채 다시 [적용]할 수 있게
     } finally {
       setApplying(false);
@@ -201,8 +240,15 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
               />
             </span>
           </button>
-          <RoutineFields title={weekend ? "평일 (월~금)" : "매일"} value={weekday} onChange={setWeekday} />
-          {weekend && <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} />}
+          <RoutineFields
+            title={weekend ? "평일 (월~금)" : "매일"}
+            value={weekday}
+            onChange={setWeekday}
+            errors={errorsFor("weekday")}
+          />
+          {weekend && (
+            <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} errors={errorsFor("weekend")} />
+          )}
           {notice && (
             <p role="alert" className="mt-3 text-[15px] text-[#c0502a]">
               {notice}
