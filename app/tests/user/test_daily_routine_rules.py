@@ -246,15 +246,20 @@ def test_weekday_after_late_weekend_starts_between_bedtime_and_wake() -> None:
 
 
 def test_dose_datetime_uses_only_its_own_routine() -> None:
-    """금→토 경계는 05:30(금 취침 23:00·토 기상 12:00)이지만, 금요일 05:00 식전 약은 금요일 일과만으로 정해 금 05:00(#304 설아 리뷰)."""
+    """일→월 경계는 04:30(일 취침 03:00·월 기상 06:00)이지만, 월요일 회차를 04:00으로 조정하면 월요일 일과만으로 정해 월 04:00.
+
+    앞뒤 날 일과를 섞어 경계(04:30)로 보면 화 04:00으로 하루 밀림(#335 설아 리뷰).
+    """
     weekday = Routine(
-        wake=time(5, 0), breakfast=time(5, 30), lunch=time(12, 0), dinner=time(18, 30), bedtime=time(23, 0)
+        wake=time(6, 0), breakfast=time(6, 30), lunch=time(12, 0), dinner=time(18, 30), bedtime=time(23, 0)
     )
-    weekend = Routine(wake=time(12, 0), breakfast=None, lunch=time(13, 0), dinner=time(19, 0), bedtime=time(1, 0))
+    weekend = Routine(
+        wake=time(11, 0), breakfast=time(11, 30), lunch=time(13, 0), dinner=time(19, 0), bedtime=time(3, 0)
+    )
     routines = Routines(weekday=weekday, weekend=weekend)
 
-    assert routine_day(routines, kst(SATURDAY, 5, 20)) == FRIDAY
-    assert dose_datetime(routines, FRIDAY, time(5, 0)) == kst(FRIDAY, 5, 0)
+    assert routine_day(routines, kst(MONDAY, 4, 29)) == SUNDAY
+    assert dose_datetime(routines, MONDAY, time(4, 0)) == kst(MONDAY, 4, 0)
 
 
 def test_bedtime_later_than_next_wake_starts_day_at_bedtime() -> None:
