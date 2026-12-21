@@ -28,6 +28,7 @@ from typing import Any
 import anyio
 from dateutil.relativedelta import relativedelta
 from fastapi import status
+from tortoise.expressions import Q
 from tortoise.functions import Length
 from tortoise.transactions import in_transaction
 
@@ -77,6 +78,13 @@ CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ASKED_DRUG_LIMIT = 2  # 질문에 나온 복용 중이 아닌 약 최대 수(허가정보 약 1개당 근거 최대 6,000자, 토큰 비용)
 ASKED_DRUG_NOTE = "복용 중이 아닌 약"  # 약 정보 근거 제목 표시(LLM이 복용 중인 약과 구분)
+ASKED_WORD = re.compile(r"[가-힣a-z0-9\-]+")  # 질문 낱말(띄어쓰기·문장부호 기준)
+# 약 이름 뒤에 붙어도 약 이름으로 보는 조사("타이레놀이랑", "애드빌은")
+ASKED_JOSA = re.compile(
+    r"(이랑|랑|하고|과|와|이나|나|이|가|은|는|을|를|도|만|에|의|으로|로|요|이에요|예요|인데|이면|면|까지|처럼|보다)*"
+)
+# 약 이름 공통 앞부분과 같은 일상 낱말(실제 질문 점검에서 다른 약이 근거로 들어감)
+ASKED_STEM_EXCLUDED = frozenset({"어린이", "오메가", "비타민", "프로틴"})
 ANSWER_LOCK_SECONDS = 60  # streaming 답변이 이 시간 안이면 409, 지나면 failed 처리(명세 7-6 비고)
 TITLE_LENGTH = 20  # 대화방 제목 글자 수(첫 질문 앞 20자, CHAT-003)
 # 시각만 빠지면 LLM이 복용법 요약의 그 끼니 회차를 안내 가능하여 회차 안내를 함께 포함(명세 7-6)
@@ -462,8 +470,10 @@ def mention_names(drug: CurrentDrug) -> set[str]:
 async def find_asked_stems(question: str, current_names: list[str]) -> list[str]:
     """질문에 나온 복용 중이 아닌 약의 상표명 줄기(명세 7-6 ③④). 질문에 먼저 나온 순서입니다.
 
-    상표명 사전(`load_drug_names()`, VERI-007과 같은 사전)의 3글자 이상 줄기만 봅니다. 2글자 줄기는 보통 낱말과 겹침.
-    더 긴 줄기 안에 든 줄기("타이레놀정" 안의 "타이레놀")와 복용 중인 약 이름과 앞부분이 겹치는 줄기는 제외합니다.
+    상표명 사전(`load_drug_names()`, VERI-007과 같은 사전)의 3글자 이상 줄기를 질문 낱말 맨 앞에서 가장 길게 찾습니다.
+    줄기 뒤에는 조사·영문·숫자만 허용("타이레놀이랑", "이지엔6"). 낱말 중간("스테로이드"의 "로이드")과
+    다른 낱말의 앞부분("프로그램"의 "프로그")은 제외합니다. 2글자 줄기는 보통 낱말과 겹침.
+    일상 낱말과 같은 줄기(`ASKED_STEM_EXCLUDED`)와 복용 중인 약 이름과 앞부분이 겹치는 줄기도 제외합니다.
     사전 조회 실패 시 빈 목록(복용 중인 약 근거만으로 답변)을 반환합니다.
     """
     try:
@@ -471,25 +481,35 @@ async def find_asked_stems(question: str, current_names: list[str]) -> list[str]
     except Exception as e:
         logger.warning("chat asked drug names load failed: %s", type(e).__name__)
         return []
-    compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", question).lower())
-    found = [stem for stem in names if len(stem) >= MIN_STEM_LEN and stem in compact]
-    stems = [
-        stem
-        for stem in found
-        if not any(stem != other and stem in other for other in found)
-        and not any(stem.startswith(name) or name.startswith(stem) for name in current_names)
-    ]
-    return sorted(stems, key=compact.find)
+    stems: list[str] = []
+    for word in ASKED_WORD.findall(unicodedata.normalize("NFKC", question).lower()):
+        stem = next(
+            (
+                word[:n]
+                for n in range(len(word), MIN_STEM_LEN - 1, -1)
+                if word[:n] in names and ASKED_JOSA.fullmatch(re.sub(r"^[a-z0-9\-]+", "", word[n:]))
+            ),
+            None,
+        )
+        if stem is None or stem in ASKED_STEM_EXCLUDED or stem in stems:
+            continue
+        if any(stem.startswith(name) or name.startswith(stem) for name in current_names):
+            continue
+        stems.append(stem)
+    return stems
 
 
 async def load_asked_drugs(stems: list[str]) -> list[Drug]:
-    """줄기마다 이름이 가장 짧은 `drugs` 1개(같은 상표 제품 중 대표), 최대 `ASKED_DRUG_LIMIT`개."""
+    """줄기마다 이름이 가장 짧은 먹는 약 `drugs` 1개(같은 상표 제품 중 대표), 최대 `ASKED_DRUG_LIMIT`개.
+
+    `is_oral`이 False인 약(주사·크림 등)은 제외하고, 모르는 값(NULL)은 포함합니다(처방 저장과 같은 기준).
+    """
     asked: dict[int, Drug] = {}
     for stem in stems:
         if len(asked) >= ASKED_DRUG_LIMIT:
             break
         drug = (
-            await Drug.filter(item_name_norm__startswith=stem)
+            await Drug.filter(Q(is_oral=True) | Q(is_oral__isnull=True), item_name_norm__startswith=stem)
             .annotate(name_length=Length("item_name_norm"))
             .order_by("name_length", "id")
             .first()

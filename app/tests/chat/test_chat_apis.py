@@ -340,11 +340,13 @@ class TestChatApis(TestCase):
         drug_ids, _, _ = await self.ask_sources("울트라셋ER세미정이랑 타이레놀 같이 돼?", "함께 드셔도 돼요.")
         assert drug_ids == [drug.id]
 
-    async def add_other_drug(self, item_name: str, item_name_norm: str, item_seq: str) -> Drug:
+    async def add_other_drug(
+        self, item_name: str, item_name_norm: str, item_seq: str, is_oral: bool | None = None
+    ) -> Drug:
         """복용 중이 아닌 약 1개(처방 없이 drugs 행만)."""
         return await Drug.create(
             item_seq=item_seq, item_name=item_name, item_name_norm=item_name_norm, efficacy="열을 내립니다.",
-            data_fetched_at=date(2026, 12, 1), data_source=DrugDataSource.EASY_DRUG,
+            is_oral=is_oral, data_fetched_at=date(2026, 12, 1), data_source=DrugDataSource.EASY_DRUG,
         )  # fmt: skip
 
     async def test_asked_drug_goes_to_evidence_and_sources(self):
@@ -377,6 +379,22 @@ class TestChatApis(TestCase):
         with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
             stems = await chat_service.find_asked_stems("애드빌이랑 타이레놀정, 가상정 비타민", ["가상정", "가상성분"])
         assert stems == ["애드빌", "타이레놀정"]  # 긴 줄기 안의 줄기·복용 중인 약·2글자 줄기 제외
+
+    async def test_asked_stems_need_word_start_and_josa(self):
+        # 실제 drugs 사전에 있는 공통 앞부분·줄기. 낱말 중간·다른 낱말의 앞부분·일상 낱말은 약으로 보지 않음
+        names = frozenset({"프로그", "다이어", "로이드", "크레아", "어린이", "타이레놀", "이지엔"})
+        question = "다이어트 프로그램이랑 스테로이드 연고, 크레아틴, 어린이도 타이레놀이랑 이지엔6 같이 돼?"
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            stems = await chat_service.find_asked_stems(question, [])
+        assert stems == ["타이레놀", "이지엔"]
+
+    async def test_asked_drug_skips_non_oral(self):
+        # 먹는 약이 아닌 제품(is_oral = False)은 이름이 더 짧아도 근거에 넣지 않음, 모르는 값(NULL)은 넣음
+        await self.add_other_drug("타이레놀주(아세트아미노펜)", "타이레놀주", "300000005", is_oral=False)
+        tylenol = await self.add_other_drug("타이레놀정500밀리그람(아세트아미노펜)", "타이레놀정500mg", "300000001")
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            drug_ids, _, _ = await self.ask_sources("타이레놀 먹어도 돼요?", "물어보세요.")
+        assert drug_ids == [tylenol.id]
 
     async def test_asked_drug_names_failure_keeps_current_drugs(self):
         drug = await self.add_drug()
