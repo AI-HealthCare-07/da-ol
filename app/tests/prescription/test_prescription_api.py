@@ -1,6 +1,6 @@
 """POST /prescriptions (명세 4장): 처방 직접 입력. 저장 로직 자체는 test_create_prescription.py에서 봅니다."""
 
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from typing import Any
 
 from httpx import ASGITransport, AsyncClient
@@ -8,13 +8,13 @@ from starlette import status
 from tortoise.contrib.test import TestCase
 
 from app.core.jwt.tokens import AccessToken
-from app.dtos.users import kst_today
 from app.main import app
 from app.models.drugs import Drug
-from app.models.enums import DrugDataSource, GuideType
+from app.models.enums import DayType, DrugDataSource, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
-from app.models.users import User
+from app.models.users import DailyRoutine, User
+from app.tests.clock import default_routine_today
 
 URL = "/api/v1/prescriptions"
 
@@ -49,7 +49,7 @@ class TestCreateManualPrescription(TestCase):
             item_seq="300000001", item_name="다올정 10밀리그램", item_name_norm="다올정10밀리그램", is_oral=True,
             data_fetched_at=date(2026, 11, 1), data_source=DrugDataSource.EASY_DRUG,
         )  # fmt: skip
-        self.today = kst_today()
+        self.today = default_routine_today()
 
     async def post(self, body: dict[str, Any]):
         token = AccessToken.for_user(self.user)
@@ -91,6 +91,16 @@ class TestCreateManualPrescription(TestCase):
         assert set(first["schedules"][0]) == {"condition_id", "dose_no", "dose_time", "condition_label"}
         assert [(s["dose_time"], s["condition_label"]) for s in second["schedules"]] == [("23:00", "취침 전")]
         assert third["is_as_needed"] is True and third["schedule_status"] is None and third["schedules"] == []
+
+    async def test_uses_default_routine_false_after_saving_routine(self):
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(7, 0), breakfast_time=time(8, 0),
+            lunch_time=time(12, 30), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+
+        response = await self.post({"drugs": [drug_line(self.today, drug_id=self.drug.id)]})
+
+        assert response.json()["uses_default_routine"] is False
 
     async def test_guides_created_with_prescription(self):
         response = await self.post({"drugs": [drug_line(self.today)]})

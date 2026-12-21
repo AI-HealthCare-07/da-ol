@@ -40,11 +40,11 @@ class AsNeededItem(BaseModel):
 
 
 class CheckCondition(BaseModel):
-    """끼니를 골라야 하는 회차 (meal_unknown 약만)."""
+    """끼니를 골라야 하는 회차(meal_unknown) 또는 일과에서 그 끼니를 안 먹는 회차(meal_skipped, 4-10)."""
 
     condition_id: int
     dose_no: int
-    reason: Literal["meal_unknown", "timing_unknown"]
+    reason: Literal["meal_unknown", "timing_unknown", "meal_skipped"]
     timing: str | None  # 지금 저장된 값
     offset_min: int | None
 
@@ -58,8 +58,9 @@ class ScheduleCheckItem(BaseModel):
     dose_text: str
     condition_summary: str
     schedule_status: Literal["needs_check"] = "needs_check"
-    reason: Literal["meal_unknown", "timing_unknown"]  # 회차 하나라도 timing_unknown이면 timing_unknown
-    # meal_unknown만. timing_unknown은 칸 자체를 내려주지 않음(명세 4장 예시)
+    # 회차 사유 중 timing_unknown → meal_unknown → meal_skipped 순(drug_reason())
+    reason: Literal["meal_unknown", "timing_unknown", "meal_skipped"]
+    # meal_unknown·meal_skipped만. timing_unknown은 칸 자체를 내려주지 않음(명세 4장 예시)
     conditions: list[CheckCondition] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
@@ -80,7 +81,7 @@ class Flower(BaseModel):
 class DailyIntakes(BaseModel):
     log_date: date
     is_editable: bool  # 오늘−3일 ~ 오늘
-    uses_default_routine: bool = True  # 1차는 항상 기본 일과
+    uses_default_routine: bool  # 저장한 일과가 없으면 true(명세 4-10)
     slots: list[IntakeSlot]
     as_needed_items: list[AsNeededItem]
     schedule_check_items: list[ScheduleCheckItem]  # 지난 날짜면 빈 배열

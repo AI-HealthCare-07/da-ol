@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
+import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import {
   getPrescription,
   getPrescriptions,
@@ -27,6 +28,7 @@ function headerText(p: PrescriptionSummary): string {
 export default function MedsPage() {
   const { prescriptionId: guideId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 가이드가 열린 처방 (목록만 볼 때는 없음)
   const [tab, setTab] = useState<PrescriptionTab>("active");
+  const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
   const [data, setData] = useState<PrescriptionListResponse | null>(null);
   const [error, setError] = useState("");
   // 처방 상세 (와이어프레임 C-1 '헤더를 펼치면'): 한 번에 하나만 펼침. null = 모두 접힘
@@ -139,7 +141,7 @@ export default function MedsPage() {
               )}
             </p>
             <p className="text-[15px] text-ink-sub">
-              {it.condition_summary} · {remainingLabel(it.start_date, it.remaining_days)}
+              {it.condition_summary} · {remainingLabel(it.start_date, it.remaining_days, today)}
             </p>
             {it.drowsiness_label && (
               <p className="mt-2">

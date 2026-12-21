@@ -38,6 +38,13 @@ export default function AnswerBubble({ message: m, onRetry }: { message: Assista
         </div>
       )}
 
+      {/* 답변이 다 나온 뒤에 붙는 정정 안내. 문구는 서버가 보낸 그대로 (명세 7-6 correction) */}
+      {m.correction && (
+        <p className="mt-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4" role="alert">
+          {m.correction}
+        </p>
+      )}
+
       {m.sources.length > 0 && (
         <p className="mt-2 text-[14px] text-ink-sub">
           근거: {m.sources.map((s) => s.name).join(", ")}

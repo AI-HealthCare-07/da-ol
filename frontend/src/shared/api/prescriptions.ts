@@ -98,7 +98,7 @@ export interface PrescriptionListItem {
   remaining_days: number; // 끝난 약은 0, 시작 전이면 총 일수
   is_as_needed: boolean;
   schedule_status: "ok" | "needs_check" | null; // 필요시 약은 시간표가 없어서 null
-  reason: "meal_unknown" | "timing_unknown" | null; // 확인 필요 이유: 끼니만 모름 / 복용법 자체를 모름
+  reason: DoseReason | null; // 확인 필요 이유: 끼니만 모름 / 복용법 자체를 모름 / 일과에서 그 끼니를 안 먹음
   drowsiness_label: string | null; // 졸음·어지러움 주의 배지 문구 (예: "졸릴 수 있어요"). 해당 없으면 null (이슈 #77)
 }
 
@@ -130,6 +130,9 @@ export const getPrescriptions = (tab: PrescriptionTab) =>
   api<PrescriptionListResponse>(`/prescriptions?tab=${tab}`);
 
 
+// 확인 필요 이유 (명세 5-0·4-10). meal_skipped는 조건은 다 알지만 회원 일과에서 그 끼니를 먹지 않아 시각이 없음(2차)
+export type DoseReason = "meal_unknown" | "timing_unknown" | "meal_skipped";
+
 // ---- 5장 GET /prescription-items/{prescription_item_id} (약 상세) ----
 // 회차 하나. 처방 상세(5장 GET /prescriptions/{id})의 doses와 같은 모양
 export interface DoseDetail {
@@ -138,7 +141,7 @@ export interface DoseDetail {
   condition_label: string; // 서버가 만든 문구 그대로 표시 (예: "아침 식후 30분")
   dose_time: string | null; // "08:30". 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null
   schedule_status: "ok" | "needs_check";
-  reason: "meal_unknown" | "timing_unknown" | null;
+  reason: DoseReason | null; // 오늘 일과 기준(주말 일과가 있으면 주말엔 주말 기준)
 }
 
 // 공공데이터 약 정보. 칸 이름은 drugs 컬럼 그대로. 비어 있는 칸은 null이고 화면은 그 섹션을 숨깁니다(명세 5장)
@@ -214,7 +217,8 @@ export interface DoseConditionUpdated {
   parsed_by: "user";
   needs_confirm: boolean; // 아직 시각을 정할 수 없으면 true (예: 끼니만 골랐는데 식전·식후도 모름)
   dose_time: string | null; // "08:30"
-  remaining_to_confirm: number; // 같은 처방에서 아직 확인이 필요한 회차 수. 0이면 B-2는 홈으로
+  remaining_to_confirm: number; // 같은 처방에서 아직 확인이 필요한 회차 수. 0이면 B-2는 홈으로 (meal_skipped 회차는 세지 않음)
+  reason: DoseReason | null; // dose_time이 없는 이유. meal_skipped면 needs_confirm false(더 고를 게 없음)
 }
 
 // 다른 회원의 조건이면 404. 같은 약의 다른 회차와 시각이 같으면 422 fields.timing "같은 복용 조건이 두 번 있어요"

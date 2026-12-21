@@ -10,7 +10,7 @@ interface Props {
 export default function DemoKakaoNotice({ message, onStart, className = "" }: Props) {
   return (
     <div role="status" className={`rounded-2xl bg-whitegold-light p-4 text-center ${className}`}>
-      <p className="text-[17px] text-ink">{message}</p>
+      <p className="break-keep text-[17px] text-ink">{message}</p>
       <button
         type="button"
         className="tap mt-2 w-full rounded-xl bg-[#FEE500] py-2 text-lg font-bold text-[#191919]"

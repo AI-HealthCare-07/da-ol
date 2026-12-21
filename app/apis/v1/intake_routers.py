@@ -9,7 +9,6 @@ from tortoise.transactions import in_transaction
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dependencies.security import get_request_user
 from app.dtos.intake import DailyIntakes, IntakeUpdated, IntakeUpdateRequest
-from app.dtos.users import kst_today
 from app.models.users import User
 from app.services import intake_service
 
@@ -19,7 +18,9 @@ intake_router = APIRouter(prefix="/intakes", tags=["intakes"])
 @intake_router.get("", response_model=DailyIntakes, status_code=status.HTTP_200_OK)
 async def get_daily_intakes(
     user: Annotated[User, Depends(get_request_user)],
-    target_date: Annotated[date | None, Query(alias="date", description="YYYY-MM-DD, 생략하면 오늘(KST)")] = None,
+    target_date: Annotated[
+        date | None, Query(alias="date", description="YYYY-MM-DD, 생략하면 오늘(일과의 날짜 경계 기준, 명세 4-10)")
+    ] = None,
 ) -> DailyIntakes:
     """날짜별 복용 기록, 조회 오늘−6일 ~ 오늘·수정 오늘−3일 ~ 오늘 (MED-005·016, A-2). 구현: 민정
 
@@ -27,7 +28,7 @@ async def get_daily_intakes(
     """
     try:
         async with in_transaction() as conn:
-            return await intake_service.get_daily_intakes(conn, user.id, target_date or kst_today())
+            return await intake_service.get_daily_intakes(conn, user.id, target_date)
     except intake_service.IntakeDateOutOfRangeError:
         raise AppError(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

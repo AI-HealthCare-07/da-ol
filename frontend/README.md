@@ -21,6 +21,7 @@ npm run dev                  # http://localhost:5173
 [Feature-Sliced Design](https://feature-sliced.design/) v2.1의 Pages First 방식을 따릅니다. 처음부터 잘게 나누지 않고, 화면(`pages`) 안에 두었다가 여러 화면에서 쓰게 되면 그때 아래 층으로 꺼냅니다.
 
 ```text
+public/                   # 그대로 배포되는 파일: manifest.json, 앱 아이콘, sw.js(서비스 워커), offline.html
 src/
 ├── main.tsx
 ├── app/                  # 앱 전체에 걸리는 것

@@ -5,6 +5,7 @@ import {
   MEAL_OPTIONS,
   type DoseConditionUpdate,
   type DoseConditionUpdated,
+  type DoseReason,
   type DoseTiming,
   type Meal,
   updateDoseCondition,
@@ -14,6 +15,7 @@ import {
 // - meal_unknown(끼니만 모름): [아침] [점심] [저녁]. 누르면 바로 끼니만 저장
 // - timing_unknown(복용법 자체를 모름): 식전·식후·취침 전 + 끼니 + 분. 다 고른 뒤 [저장]을 눌러야 저장
 //   (끼니를 누르는 순간 저장하면 분을 고칠 틈이 없어서 버튼으로 받습니다)
+// - meal_skipped(일과에서 그 끼니를 안 먹음, 2차): 골라도 풀리지 않아 칩 없이 안내만 (명세 4-10)
 // 저장에 실패하면 고른 칩을 되돌려, 저장된 것처럼 보이지 않게 합니다.
 // 저장 뒤 할 일(홈·약 상세 다시 불러오기, 홈으로 이동)은 화면마다 달라서 onSaved로 넘깁니다.
 // 칩 모양은 직접 입력(B-1-3)·B-2와 같습니다.
@@ -42,7 +44,7 @@ export function toRequest(d: Draft): DoseConditionUpdate | null {
 
 interface Props {
   conditionId: number;
-  reason: "meal_unknown" | "timing_unknown";
+  reason: DoseReason;
   label?: string; // 칩 위에 보일 이름 (예: "1회차"). 없으면 줄을 그리지 않음
   onSaved: (res: DoseConditionUpdated) => void;
 }
@@ -74,6 +76,15 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
     setDraft({ ...draft, ...patch });
     setError("");
   };
+
+  if (reason === "meal_skipped") {
+    return (
+      <div>
+        {label && <p className="mb-1 text-[15px] text-ink-sub">{label}</p>}
+        <p className="text-[15px] text-sun-ink">드시지 않는 끼니라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요</p>
+      </div>
+    );
+  }
 
   return (
     <div>

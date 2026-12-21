@@ -1,8 +1,9 @@
 from tortoise import fields, models
 
-from app.models.enums import ConditionCode, ConsentType, Gender, SignupType, UserStatus
+from app.models.enums import ConditionCode, ConsentType, DayType, Gender, SignupType, UserStatus
+from app.models.fields import LocalTimeField
 
-__all__ = ["Gender", "RefreshToken", "User", "UserConsent", "HealthProfile", "UserCondition"]
+__all__ = ["DailyRoutine", "Gender", "RefreshToken", "User", "UserConsent", "HealthProfile", "UserCondition"]
 
 
 class User(models.Model):
@@ -96,3 +97,26 @@ class UserCondition(models.Model):
 
     class Meta:
         table = "user_conditions"
+
+
+class DailyRoutine(models.Model):
+    """[2차] 생활 일과 (ERD daily_routines, REQ-USER-013). 회원·day_type마다 한 행.
+
+    행이 없으면 기본 일과로 계산합니다. 주말을 따로 넣지 않으면 weekend 행 없이 주말에도 weekday를 씁니다(명세 4-10).
+    """
+
+    id = fields.BigIntField(primary_key=True)
+    user: fields.ForeignKeyRelation[User] = fields.ForeignKeyField(
+        "models.User", related_name="daily_routines", on_delete=fields.CASCADE
+    )
+    day_type = fields.CharEnumField(DayType, max_length=20, description="2차는 weekday·weekend만")
+    wake_time = LocalTimeField()
+    breakfast_time = LocalTimeField(null=True, description="NULL = 먹지 않음")
+    lunch_time = LocalTimeField(null=True, description="NULL = 먹지 않음")
+    dinner_time = LocalTimeField(null=True, description="NULL = 먹지 않음")
+    sleep_time = LocalTimeField(description="자정을 넘어도(01:00) 같은 하루의 취침")
+    updated_at = fields.DatetimeField(auto_now=True)
+
+    class Meta:
+        table = "daily_routines"
+        unique_together = (("user", "day_type"),)
