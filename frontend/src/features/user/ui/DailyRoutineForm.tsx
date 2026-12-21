@@ -7,7 +7,9 @@ import {
   type DailyRoutines,
   type Routine,
   type RoutineChange,
+  type RoutinesInput,
 } from "@/shared/api/dailyRoutines";
+import RoutineChangePopup from "./RoutineChangePopup";
 
 // E-2 생활 일과 섹션 (REQ-USER-013, 명세 4-10 GET·PUT /users/me/daily-routines)
 // 건강 프로필과 API·저장 흐름(변경 전후 팝업)이 달라서 따로 저장합니다.
@@ -74,8 +76,8 @@ export default function DailyRoutineForm() {
 
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(""); // 저장 뒤 안내 한 줄
-  // 바뀌는 회차가 있으면 변경 전후 팝업에서 고른 뒤 저장(다음 단계). 지금은 목록만 들고 있음
-  const [changes, setChanges] = useState<RoutineChange[] | null>(null);
+  // 바뀌는 회차가 있으면 변경 전후 팝업. 미리 본 일과 그대로 저장하려고 같이 들고 있음
+  const [pending, setPending] = useState<{ routines: RoutinesInput; changes: RoutineChange[] } | null>(null);
 
   const apply = (r: DailyRoutines) => {
     setWeekday(r.routines.weekday);
@@ -87,6 +89,25 @@ export default function DailyRoutineForm() {
   const filled = (r: Routine | null) => !r || Object.values(r).every((v) => v !== "");
   const canSave = !!weekday && filled(weekday) && filled(weekend) && !saving;
 
+  const commit = async (routines: RoutinesInput, useCalculated: number[]) => {
+    const saved = await saveDailyRoutines(routines, useCalculated);
+    apply(saved);
+    setDone(saved.changed_count > 0 ? `저장했어요. 복용 시각 ${saved.changed_count}개가 바뀌었어요` : "생활 일과를 저장했어요");
+  };
+
+  const applyPending = async (useCalculated: number[]) => {
+    if (!pending) return;
+    setSaving(true);
+    try {
+      await commit(pending.routines, useCalculated);
+      setPending(null);
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async () => {
     if (!weekday || !canSave) return;
     const routines = { weekday, weekend };
@@ -95,12 +116,10 @@ export default function DailyRoutineForm() {
     try {
       const { changes: found } = await previewDailyRoutines(routines);
       if (found.length > 0) {
-        setChanges(found); // 변경 전후 팝업에서 [적용]하면 저장
+        setPending({ routines, changes: found }); // 변경 전후 팝업에서 [적용]하면 저장
         return;
       }
-      const saved = await saveDailyRoutines(routines); // 바뀌는 회차가 없으면 팝업 없이 바로 저장
-      apply(saved);
-      setDone("생활 일과를 저장했어요");
+      await commit(routines, []); // 바뀌는 회차가 없으면 팝업 없이 바로 저장
     } catch (e) {
       alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
     } finally {
@@ -171,7 +190,14 @@ export default function DailyRoutineForm() {
               {done}
             </p>
           )}
-          {changes && <p className="mt-2 text-center text-ink-sub">바뀌는 복용 시각 {changes.length}개 (팝업은 다음 단계)</p>}
+          {pending && (
+            <RoutineChangePopup
+              changes={pending.changes}
+              saving={saving}
+              onApply={(ids) => void applyPending(ids)}
+              onCancel={() => setPending(null)} // 저장하지 않음. 고친 칸은 그대로 둠
+            />
+          )}
         </>
       )}
     </section>
