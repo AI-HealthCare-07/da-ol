@@ -58,7 +58,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
             const needsCheck = c.after_status === "needs_check";
             const canChoose = c.adjusted_time !== null && !needsCheck && choiceId(c, changes) !== null;
             return (
-              <li key={key} className="rounded-xl bg-cream px-4 py-3">
+              <li key={key} className="rounded-xl bg-cream px-4 py-4">
                 <p className="font-bold">{c.drug_name}</p>
                 <p className="text-[15px] text-ink-sub">
                   {c.dose_no}회차 · {DAY[c.day_type]}

@@ -26,9 +26,9 @@ const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
   { key: "sleep_time", label: "취침" },
 ];
 
-const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
 const chip = (on: boolean) =>
-  `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
 
 function RoutineFields({
   title,
@@ -213,12 +213,12 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     <section className="mt-10 border-t border-line pt-6">
       <h2 className="text-lg font-bold">생활 일과</h2>
       <p className="mt-1 text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
-      {error && <p className="mt-3 text-[#c0502a]">{error}</p>}
-      {!error && !weekday && <p className="mt-3 text-ink-sub">불러오는 중…</p>}
+      {error && <p className="mt-4 text-[#c0502a]">{error}</p>}
+      {!error && !weekday && <p className="mt-4 text-ink-sub">불러오는 중…</p>}
       {weekday && (
         <>
           {usesDefault && (
-            <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3">
+            <p className="mt-4 rounded-xl bg-leaf-soft px-4 py-4">
               아직 기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 복용 시각을 계산하고 있어요. 내 일과로 바꿔
               주세요.
             </p>
@@ -250,7 +250,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} errors={errorsFor("weekend")} />
           )}
           {notice && (
-            <p role="alert" className="mt-3 text-[15px] text-[#c0502a]">
+            <p role="alert" className="mt-4 text-[15px] text-[#c0502a]">
               {notice}
             </p>
           )}
