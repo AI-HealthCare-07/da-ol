@@ -6,6 +6,7 @@ import { deleteSession, listSessions, type SessionSummary } from "../api/chat";
 
 interface Props {
   currentSessionId: number | null;
+  disabled: boolean; // 새 대화방을 만드는 중이면 대화 열기·지우기를 막음
   onOpen: (sessionId: number) => void;
   onDeleted: (sessionId: number) => void;
 }
@@ -16,7 +17,7 @@ function whenLabel(updatedAt: string): string {
   return ymd === todayKST() ? `오늘 ${updatedAt.slice(11, 16)}` : monthDay(ymd);
 }
 
-export default function SessionList({ currentSessionId, onOpen, onDeleted }: Props) {
+export default function SessionList({ currentSessionId, disabled, onOpen, onDeleted }: Props) {
   const [items, setItems] = useState<SessionSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -72,6 +73,15 @@ export default function SessionList({ currentSessionId, onOpen, onDeleted }: Pro
     }
   };
 
+  // 7-5-1은 offset 쪽 나누기라, 지우면 서버의 뒤 칸이 한 칸씩 당겨집니다.
+  // 지금까지 본 쪽(1~page)을 다시 받아야 다음 [더 보기]가 대화를 건너뛰지 않습니다(#352 리뷰)
+  const refetchSeen = async () => {
+    const pages = await Promise.all(Array.from({ length: page }, (_, i) => listSessions(i + 1)));
+    const seen = new Set<number>();
+    setItems(pages.flatMap((p) => p.items).filter((x) => !seen.has(x.session_id) && seen.add(x.session_id)));
+    setTotal(pages[pages.length - 1].total);
+  };
+
   const confirmDelete = async () => {
     if (!target) return;
     setDeleting(true);
@@ -81,6 +91,8 @@ export default function SessionList({ currentSessionId, onOpen, onDeleted }: Pro
       setItems((prev) => prev?.filter((x) => x.session_id !== target.session_id) ?? null);
       setTotal((t) => t - 1);
       onDeleted(target.session_id);
+      // 지운 건 성공. 다시 받기가 실패하면 [더 보기] 때 칸이 어긋날 수 있어 처음부터 다시 받습니다
+      await refetchSeen().catch(reload);
     } catch (e: unknown) {
       setNotice(e instanceof ApiError ? e.message : "대화를 지우지 못했어요. 잠시 후 다시 시도해 주세요");
       // 이미 지워진 대화방(다른 기기 등)이면 목록을 새로 받아 맞춥니다 (명세 7-5-3 에러)
@@ -124,7 +136,8 @@ export default function SessionList({ currentSessionId, onOpen, onDeleted }: Pro
               <button
                 type="button"
                 onClick={() => onOpen(s.session_id)}
-                className="tap min-w-0 flex-1 px-4 py-2 text-left"
+                disabled={disabled}
+                className="tap min-w-0 flex-1 px-4 py-2 text-left disabled:opacity-40"
               >
                 <span className="block truncate">{s.title}</span>
                 <span className="block text-[14px] text-ink-sub">
@@ -135,8 +148,9 @@ export default function SessionList({ currentSessionId, onOpen, onDeleted }: Pro
               <button
                 type="button"
                 onClick={() => setTarget(s)}
+                disabled={disabled}
                 aria-label={`${s.title} 대화 지우기`}
-                className="tap shrink-0 px-4 text-[15px] text-[#c0502a]"
+                className="tap shrink-0 px-4 text-[15px] text-[#c0502a] disabled:opacity-40"
               >
                 지우기
               </button>
@@ -149,7 +163,7 @@ export default function SessionList({ currentSessionId, onOpen, onDeleted }: Pro
         <button
           type="button"
           onClick={() => void loadMore()}
-          disabled={loadingMore}
+          disabled={loadingMore || deleting}
           className="tap mt-4 w-full rounded-xl border-[1.5px] border-line bg-white disabled:opacity-40"
         >
           {loadingMore ? "불러오는 중..." : "더 보기"}

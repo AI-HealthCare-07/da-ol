@@ -20,6 +20,7 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [view, setView] = useState<"chat" | "list">("chat");
   const [opening, setOpening] = useState(false); // 이전 대화·새 대화를 불러오는 중
+  const [creating, setCreating] = useState(false); // 지운 대화 대신 새 대화방을 만드는 중(목록은 그대로 보임)
   const [banner, setBanner] = useState(""); // 이전 대화를 열지 못했을 때 위 안내
   const nextId = useRef(1);
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
@@ -150,6 +151,7 @@ export default function ChatPage() {
 
   // 목록에서 고른 대화를 열고, 이어서 질문하면 같은 대화방으로 보냅니다 (명세 7-5-2)
   const openSession = async (id: number) => {
+    if (creating) return;
     setBanner("");
     setOpening(true);
     try {
@@ -170,9 +172,12 @@ export default function ChatPage() {
     if (id !== sessionId) return;
     setMessages([]);
     setSessionId(null);
+    // 만드는 동안 다른 대화를 열면 늦게 끝난 응답이 sessionId를 덮어써 엉뚱한 대화방으로 질문이 가서 막습니다(#352 리뷰)
+    setCreating(true);
     createSession()
       .then((session) => setSessionId(session.session_id))
-      .catch(() => setError("상담을 시작하지 못했어요. 다시 시도해 주세요."));
+      .catch(() => setError("상담을 시작하지 못했어요. 다시 시도해 주세요."))
+      .finally(() => setCreating(false));
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -189,7 +194,7 @@ export default function ChatPage() {
   }
 
   // 답변이 나오는 중에는 대화를 옮기지 않습니다(옮기면 스트림이 끊겨 답변이 실패로 남음)
-  const busy = streaming || opening;
+  const busy = streaming || opening || creating;
   const toolbar = (
     <div className="mb-4 flex gap-2">
       {view === "chat" ? (
@@ -241,7 +246,12 @@ export default function ChatPage() {
         {opening ? (
           <p className="pt-2 text-ink-sub">대화를 불러오고 있어요...</p>
         ) : (
-          <SessionList currentSessionId={sessionId} onOpen={(id) => void openSession(id)} onDeleted={onDeleted} />
+          <SessionList
+            currentSessionId={sessionId}
+            disabled={creating}
+            onOpen={(id) => void openSession(id)}
+            onDeleted={onDeleted}
+          />
         )}
       </div>
     );
