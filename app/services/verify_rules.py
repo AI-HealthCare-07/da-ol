@@ -1,4 +1,4 @@
-"""가이드·챗봇 금지 표현 규칙 (verify_rules_v7, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
+"""가이드·챗봇 금지 표현 규칙 (verify_rules_v8, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
 VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
 - find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
@@ -21,7 +21,8 @@ from app.services.text_rules import normalize_drug_name
 # v2: #208 놓침·오탐 수정, v3: #213 끊은 뒤 허락 문장, v4: 상표명 사전·한글 숫자 (NFR-014), v5: 원문 중지 지시를 뒤집은 문장·"드시기를" (#263)
 # v6: 앞에 '약'이 없는 복용 금지 단정 "~한 분은 드시지 마세요" (12/19 Haiku high 저장 문장)
 # v7: "~류 약"·"~ 제제" 약 종류 이름, 복용 기간·양 제한 "오래 계속 먹지 마세요" (#292 리뷰)
-VERIFY_RULES_VERSION = "verify_rules_v7"
+# v8: 처방 양 지키기 "정해진 양을 넘겨 드시면 안 되고", 술이 든 다른 약 "술이 들어 있는 약도 피하" 오탐 (생활습관 측정)
+VERIFY_RULES_VERSION = "verify_rules_v8"
 
 STOP_ADVICE = "복용 중단 권유 표현"
 DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
@@ -114,6 +115,20 @@ def _food_topic_before(text: str, end: int) -> bool:
 _ALCOHOL_BEFORE = re.compile(r"(?<![가-힣])술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
 _SKIP_AFTER_ALCOHOL = (_MUST_NOT_TAKE, _CANNOT_TAKE)
 
+# 바로 앞이 처방 양을 넘기지 말라는 말이면 처방을 지키라는 말이라 뺍니다(v8). 예: "이 약은 정해진 양을 넘겨 드시면 안 되고"
+# "넘겨서·초과하여" 꼴과 "드실 수 없어요"도 같이 봅니다(#347 리뷰)
+# "정해진 기간을 넘겨"(기간 제한), "넘겨 드셨다면 오늘은 더 드시면 안 돼요"는 바로 앞이 아니라 계속 걸립니다
+_OVER_PRESCRIBED_AMOUNT_BEFORE = re.compile(
+    r"(?:정해진|처방받은|처방된)\s*(?:양|용량)을\s*(?:넘겨|넘어|초과해|초과하여)서?\s*$"
+)
+_SKIP_AFTER_PRESCRIBED_AMOUNT = (_MUST_NOT_TAKE, _CANNOT_TAKE)
+
+# 약을 피하라는 말. "이 약은 복용을 피하세요"
+_AVOID_DRUG = re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)
+# 바로 앞이 술·알코올이 든 약이면 처방 약이 아닌 다른 약 이야기라 뺍니다(v8). 예: "술이 들어 있는 약도 피하는 게 좋아요"
+# 나트륨·카페인·설탕은 처방 약 자체(디클로페낙나트륨, 카페인 복합 진통제, 시럽제)일 수 있어 계속 걸립니다
+_ALCOHOL_CONTAINING_BEFORE = re.compile(r"(?<![가-힣])(?:술|알코올)(?:이|가)?\s*(?:들어\s*있는|들어간|함유된)\s*$")
+
 # 복용 기간·양을 줄이라는 말(v7, #292 리뷰). "많이 먹거나 오래 계속 먹지 마세요", "이 약을 오래 드시지 마세요"
 # 처방받은 기간·양을 지키는 것이 맞아서, 원문의 "장기간 복용하지 말 것"은 "오래 드셔야 하면 상의해 주세요"로 써야 합니다
 _NOT_TAKE = r"(?:드시|먹|복용하|사용하|투여하)지\s*(?:마|말|않도록|않는\s*(?:것|게|편))"
@@ -153,7 +168,7 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     # "중단 여부를 상의해 주세요" (#208). "복용 중단 여부"는 위 패턴에서 이미 걸려요
     (STOP_ADVICE, re.compile(r"(?:중단|중지)\s*여부")),
-    (STOP_ADVICE, re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)),
+    (STOP_ADVICE, _AVOID_DRUG),
     (STOP_ADVICE, _MUST_NOT_TAKE),
     (STOP_ADVICE, _CANNOT_TAKE),
     (STOP_ADVICE, _PERSON_MUST_NOT_TAKE),
@@ -385,11 +400,16 @@ def find_forbidden(text: str | None) -> list[str]:
 
 
 def _is_advice(pattern: re.Pattern[str], text: str, match: re.Match[str]) -> bool:
-    """술·음식 이야기("술을 많이 드시면 안 되고", "우유는 임신 중에는 드시지 마세요", "술을 많이 드시지 마세요")는 약 복용 금지가 아니라 빼요."""
+    """술·음식 이야기("술을 많이 드시면 안 되고", "우유는 임신 중에는 드시지 마세요", "술을 많이 드시지 마세요"),
+    처방 양 지키기("정해진 양을 넘겨 드시면 안 되고"), 술이 든 다른 약("술이 들어 있는 약도 피하")은 약 복용 금지가 아니라 뺍니다."""
     if pattern is _PERSON_MUST_NOT_TAKE:
         return not _food_topic_before(text, match.start())
     if pattern in _SKIP_FOOD_OBJECT:
         return not _food_object_before(text, match.start())
+    if pattern in _SKIP_AFTER_PRESCRIBED_AMOUNT and _OVER_PRESCRIBED_AMOUNT_BEFORE.search(text, 0, match.start()):
+        return False
+    if pattern is _AVOID_DRUG and _ALCOHOL_CONTAINING_BEFORE.search(text, 0, match.start()):
+        return False
     return not (pattern in _SKIP_AFTER_ALCOHOL and _ALCOHOL_BEFORE.search(text, 0, match.start()))
 
 
