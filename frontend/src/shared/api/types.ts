@@ -7,6 +7,7 @@ export interface Me {
   name: string | null;
   birth_date: string | null;
   gender: "male" | "female" | null;
+  profile_image_url: string | null;
   is_profile_completed: boolean;
   is_demo: boolean; // 2차 USER-014: 데모 계정으로 둘러보는 중
   created_at: string;
