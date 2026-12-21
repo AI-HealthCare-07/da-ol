@@ -1603,7 +1603,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
         "needs_check_count": 0,
         "guide_status": "generating",
         "items": [
-          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": null },
+          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": null, "missed_doses": 0 },
           { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": "졸릴 수 있어요" },
           { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "start_date": "2026-11-20", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null, "drowsiness_label": null }
         ]
@@ -1622,6 +1622,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 약 카드의 `start_date`는 그 약의 시작일입니다. 시작일이 오늘보다 뒤면 `remaining_days`가 총 일수라서, 화면은 "○일 남음" 대신 "○월 ○일부터"로 보여 줍니다(C-1·C-2 공통).
   - 헤더 표시: 처방일이 `null`이면 "○월 ○일 등록"으로 보여 줍니다(7-3과 같음). 병원명이 `null`이면 "병원 이름 없음"입니다.
   - `needs_check_count`는 `schedule_status = needs_check`인 약 수입니다. 0보다 크면 헤더에 "복용 조건 확인 필요"를 보여 줍니다.
+  - (2차, REQ-MED-010) 약 카드의 `missed_doses`: 끝난 약(종료일 < `routine_today()`)에서 먹었다고 체크하지 않은 복용 기록(`pending`·`missed`) 수입니다. 안 끝난 약·필요시 약은 `0`입니다. 0보다 크면 "약이 n회분 남았어요" + "남은 약은 약사·의사와 상의하세요"를 보여 줍니다(12/7 결정, 종료일은 늘리지 않음). 처방 목록 한 번에 약마다 따로 세지 않고 한 번의 집계 쿼리로 셉니다(12/21 설아).
   - `guide_status`는 복약 가이드 상태(7-1 값)이고, 행이 없으면 `null`입니다. [가이드 보기]는 상태와 상관없이 D-2로 보냅니다.
   - 결과가 없으면 `items: []`이고, 화면은 active탭이면 "등록한 약이 없어요" + [처방 등록하기], ended 탭이면 "복용이 끝난 처방이 없어요"(버튼 없음)를 보여 줍니다.
   - 처방 수정·삭제(`⋮` 메뉴, REQ-MED-004)와 병용 주의 표시(REQ-MED-007)는 2차입니다.
@@ -1743,10 +1744,11 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
     "reason": null,
     "drowsiness_label": "졸리거나 어지러울 수 있어요",
     "doses": [
-      { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null },
+      { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null, "schedule_id": 9001, "is_adjusted": false },
       { "condition_id": 5002, "dose_no": 2, "timing": "after_meal", "meal": "lunch", "offset_min": 30, "condition_label": "점심 식후 30분", "dose_time": "13:00", "schedule_status": "ok", "reason": null },
       { "condition_id": 5003, "dose_no": 3, "timing": "after_meal", "meal": "dinner", "offset_min": 30, "condition_label": "저녁 식후 30분", "dose_time": "19:00", "schedule_status": "ok", "reason": null }
     ],
+    "missed_doses": 0,
     "drowsiness_lines": ["(18) 졸음, 어지러움 또는 시각장애를 경험한 환자는 운전이나 기계를 다루는 일을 피한다."],
     "drug_info": {
       "efficacy": "…",
@@ -1769,6 +1771,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 하루 횟수·필요시 여부·용량·일수는 B-2에서 저장 전에 확인한 값이라 1차에서는 고치지 않습니다. 확인이 끝난 약의 복용 시각·복용법 수정(REQ-MED-010, REQ-MED-004)은 2차입니다.
   - `drowsiness_lines`는 `drowsiness_label`(5-0)의 근거 줄을 주의사항 원문 그대로, 원문 순서대로 담습니다. 배지가 없으면 `[]`입니다. 화면은 배지 아래에 "약 주의사항에 이런 내용이 있어요"와 이 줄들을 보여 줍니다. 문구를 새로 만들지 않고 원문만 보여 줍니다(AGENTS.md 7장). 허가정보의 이상반응 문단에서는 고르지 않아서 근거 줄은 항상 `drug_info.precautions` 안에 있습니다(이슈 #77)
   - `image_url`은 공공데이터의 낱알 이미지 주소이며, 없으면 `null`이고 화면은 기본 약 그림을 씁니다.
+  - (2차, REQ-MED-010) `doses[].schedule_id`·`is_adjusted`: `dose_time`과 같은 행(오늘 일과 종류의 시간표 행, 없으면 평일 행)의 `dose_schedules.id`와 `adjusted_time`이 있는지입니다. 행이 없으면 `null`·`false`입니다. `[복용 시각 수정]`은 이 `schedule_id`로 4-10 `PATCH /dose-schedules/{schedule_id}`를 부르고, 저장 뒤 이 API를 다시 부릅니다. `missed_doses`는 `GET /prescriptions` 약 카드와 같습니다(12/21 설아).
 
 ### [내부] get_confirmed_prescription()
 - 설명: 확정된 처방 하나를 회차별 복용 조건·복용 시각까지 담아 돌려줍니다. 가이드 생성(7-7)·가이드 검증(`verify_guide()`, 6장)·가이드 조회(7-1)가 같은 값을 쓰게 하는 공용 함수입니다.
@@ -3906,4 +3909,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-21 | 설아 | 6장 `verify_rules_v6` 비고에 #329 리뷰 반영 규칙(나이 조건, "~이라면·~다면", "분" 앞 숫자 제외, 가장 가까운 주제어 기준 음식 제외)을 적음 |
 | 2026-12-21 | 설아 | 7-A `streak` 비고: 최장 연속 기록(`garden_profiles.longest_streak`)도 쉼표로 이어진 연속을 포함해 같은 기준으로 센다는 한 줄 추가(REQ-MED-024 비고와 맞춤, #327 리뷰. 문서만) |
 | 2026-12-21 | 유정 | 7-6 프롬프트: `meal_skipped` 회차는 회차 안내를 함께 넣음, 복용 시각은 '오늘 복용 시각', `meal_skipped` 안내에 약사·의사 확인 포함(#334 리뷰) |
+| 2026-12-21 | 설아 | 5장 `GET /prescriptions` 약 카드·`GET /prescription-items` 에 `missed_doses`(끝난 약의 체크 안 한 기록 수, 놓친 약 안내), 약 상세 `doses[].schedule_id`·`is_adjusted`(시각 수정 화면, REQ-MED-010) |
 | 2026-12-18 | 재경 | 7-F `PATCH /users/me` 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원이 `profile_image`를 보냄) 반영 (#317 리뷰) |
