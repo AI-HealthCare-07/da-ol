@@ -57,6 +57,10 @@ PHASE2_ROUTES = {
     ("DELETE", "/chat/sessions/{session_id}"),
     ("POST", "/push-subscriptions"),  # 웹 푸시 켜기 (REQ-NOTI-002, 명세 7-G)
     ("DELETE", "/push-subscriptions"),  # 웹 푸시 끄기
+    ("GET", "/points/me"),  # 포인트 내역 (REQ-MED-022, 명세 7-H)
+    ("GET", "/shop/items"),  # 꽃 상점 (REQ-MED-023)
+    ("POST", "/shop/items/{flower_type_id}/purchase"),
+    ("PUT", "/gardens/me/next-flower"),
     ("PATCH", "/users/me"),
     ("DELETE", "/users/me"),
     ("GET", "/users/me/profile-image"),
@@ -102,6 +106,7 @@ async def test_routes_require_login(method: str, path: str) -> None:
         message_id=1,
         question_id=1,
         schedule_id=1,
+        flower_type_id=1,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)

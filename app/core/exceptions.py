@@ -60,6 +60,11 @@ class ErrorCode(StrEnum):
     # 7-B 만족도 평가 (2차)
     FEEDBACK_NOT_ALLOWED = "FEEDBACK_NOT_ALLOWED"
 
+    # 7-H 포인트·꽃 상점 (2차)
+    POINTS_NOT_ENOUGH = "POINTS_NOT_ENOUGH"  # 409 잔액 < 가격
+    ITEM_ALREADY_OWNED = "ITEM_ALREADY_OWNED"  # 409 이미 산 상품·기본 꽃
+    ITEM_NOT_AVAILABLE = "ITEM_NOT_AVAILABLE"  # 409 계절 기간 밖·해금 조건 못 채움
+
 
 class AppError(Exception):
     """API에서 1-1 형식으로 응답할 에러. `extra`는 응답 본문에 그대로 더해집니다(예: `rejoin_available_date`)."""
