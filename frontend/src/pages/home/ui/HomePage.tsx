@@ -43,12 +43,7 @@ export default function HomePage() {
 
   // 요일 칸을 누르면 그 날짜로. 오늘이면 date 없이, 뒤로 가기 기록은 쌓지 않음
   // 오늘을 아직 모르면 date를 붙여 부르고, 응답이 is_today면 그때 지움(아래 loadHome)
-  // 요일 칸으로 날짜를 옮기면 날짜 제목을 잠깐 노랗게 (약통은 회차 이동에만 돌림. 날짜 이동은 요일 칸·제목으로 알림)
-  const [flashDate, setFlashDate] = useState(false);
-  const selectDate = (ymd: string) => {
-    setFlashDate(true);
-    setParams(ymd === serverToday ? {} : { date: ymd }, { replace: true });
-  };
+  const selectDate = (ymd: string) => setParams(ymd === serverToday ? {} : { date: ymd }, { replace: true });
 
   // 복약 푸시를 눌러 열었을 때의 주소 /?date=…&time=HH:MM의 time. 처음 불러온 뒤 그 칸을 펼치고 한 번만 씁니다 (REQ-NOTI-002)
   const pushTime = useRef(params.get("time"));
@@ -292,11 +287,7 @@ export default function HomePage() {
   const d = new Date(`${home.date}T00:00:00+09:00`);
   const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
   const dateLabel = (
-    <p
-      key={home.date} // 날짜가 바뀌면 새로 그려 깜빡임을 새 날짜로 다시 보여 줌
-      className={`-mx-2 w-fit rounded-lg px-2 text-ink-sub ${flashDate ? "date-flash" : ""}`}
-      onAnimationEnd={() => setFlashDate(false)}
-    >
+    <p className="text-ink-sub">
       {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
     </p>
   );
@@ -317,18 +308,22 @@ export default function HomePage() {
             aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
             aria-pressed={w.date === home.date}
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
-            className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] ${
-              w.date === home.date ? "font-bold text-leaf-ink" : "text-ink-sub"
-            } ${future ? "opacity-40" : ""}`}
+            className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
           >
             {WEEKDAYS[wd.getDay()]}
-            {/* 고른 날: 1.15배 + 진한 초록 3px 테두리. 0.2초 동안 커지고 작아져 선택이 옮겨 가는 게 보임 */}
+            {/* 고른 날: 기존 노란 테두리 + 1.15배. 0.2초 동안 커지고 작아져 선택이 옮겨 가는 게 보임 (테두리 굵기·글자 굵기는 그대로 두어 다른 칸이 들썩이지 않게) */}
             <span
-              className={`h-7 w-7 rounded-full transition-transform duration-200 motion-reduce:transition-none ${
-                w.date === home.date ? "scale-115 border-[3px] border-leaf-ink" : "border-2 border-line"
+              className={`h-7 w-7 rounded-full border-2 transition-transform duration-200 motion-reduce:transition-none ${
+                w.date === home.date ? "scale-115 border-sun" : "border-line"
               }`}
               style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
             />
+            {/* 오늘 칸 아래 `오늘` 표시. 모든 칸에 같은 높이 자리를 두어, 오늘을 늦게 알아도 줄 높이가 바뀌지 않게 함 */}
+            <span className="flex h-5 items-center">
+              {w.date === today && (
+                <span className="rounded-[6px] bg-sun px-1.5 text-[12px] font-bold leading-5 text-ink">오늘</span>
+              )}
+            </span>
           </button>
         );
       })}
