@@ -91,6 +91,14 @@ class TestPrescriptionDetail(TestCase):
                 "reason": None,
                 "schedule_id": first["doses"][0]["schedule_id"],  # 시각 수정에 씀(REQ-MED-010)
                 "is_adjusted": False,
+                "schedules": [  # 평일·주말 행 전부(주말 일과가 없으면 평일 하나, #341 리뷰 질문 1)
+                    {
+                        "schedule_id": first["doses"][0]["schedule_id"],
+                        "day_type": "weekday",
+                        "dose_time": "08:30",
+                        "is_adjusted": False,
+                    }
+                ],
             }
         ]
 

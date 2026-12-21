@@ -10,7 +10,7 @@ from datetime import date, time
 
 from tortoise.contrib.test import TestCase
 
-from app.models.enums import IntakeStatus
+from app.models.enums import DayType, IntakeStatus, ScheduleStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseSchedule, PrescriptionItem
 from app.models.users import User
@@ -126,3 +126,32 @@ class TestDoseScheduleFields(TestCase):
         detail = await get_prescription_item_detail(self.item.id, user_id=self.user.id, today=date(2026, 12, 2))
 
         assert all(d.schedule_id is not None and d.is_adjusted is False for d in detail.doses)
+
+    async def test_schedules_lists_weekday_and_weekend_rows(self):
+        """주말 행이 있으면 평일에 열어도 두 행을 모두 내려줌(C-2에서 둘 다 고침, #341 리뷰 질문 1)."""
+        weekday = await DoseSchedule.filter(dose_condition__prescription_item=self.item).first()
+        weekend = await DoseSchedule.create(
+            dose_condition_id=weekday.dose_condition_id,  # type: ignore[attr-defined]
+            day_type=DayType.WEEKEND,
+            calculated_time=time(9, 30),
+            adjusted_time=time(10, 0),
+            status=ScheduleStatus.OK,
+        )
+
+        detail = await get_prescription_item_detail(self.item.id, user_id=self.user.id, today=date(2026, 12, 2))
+
+        dose = detail.doses[0]
+        assert [(s.schedule_id, s.day_type, s.dose_time, s.is_adjusted) for s in dose.schedules] == [
+            (weekday.id, "weekday", "08:30", False),
+            (weekend.id, "weekend", "10:00", True),
+        ]
+        assert dose.schedule_id == weekday.id  # 오늘(평일) 쓰는 행은 그대로
+
+    async def test_schedules_needs_check_row_has_no_time(self):
+        weekday = await DoseSchedule.filter(dose_condition__prescription_item=self.item).first()
+        weekday.status = ScheduleStatus.NEEDS_CHECK
+        await weekday.save()
+
+        detail = await get_prescription_item_detail(self.item.id, user_id=self.user.id, today=date(2026, 12, 2))
+
+        assert [(s.day_type, s.dose_time) for s in detail.doses[0].schedules] == [("weekday", None)]

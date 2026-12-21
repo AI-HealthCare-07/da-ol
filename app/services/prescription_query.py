@@ -7,7 +7,7 @@
 """
 
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Literal, NamedTuple
 
 from tortoise.functions import Count
@@ -18,6 +18,7 @@ from app.dtos.prescription import (
     ConfirmedDrug,
     ConfirmedPrescription,
     DoseDetail,
+    DoseScheduleRow,
     DrugInfo,
     GuideStatusPair,
     PrescriptionBrief,
@@ -345,7 +346,7 @@ def build_item_detail(item: PrescriptionItem, today: date, routine: RoutineDay =
         DoseDetail(
             **dose,
             condition_label=format_condition_label(c.condition_type, c.meal, c.offset_minutes, c.interval_hours),
-            **_schedule_fields(schedule_for(c, routine.day_type)),
+            **_schedule_fields(c, routine.day_type),
         )
         for c, dose in zip(conditions, drug["doses"], strict=False)
     ]
@@ -373,12 +374,31 @@ def build_item_detail(item: PrescriptionItem, today: date, routine: RoutineDay =
     )
 
 
-def _schedule_fields(schedule: DoseSchedule | None) -> dict[str, Any]:
-    """시각 수정에 쓰는 회차 칸 (명세 5장, REQ-MED-010). dose_time과 같은 schedule_for() 행을 받습니다."""
+def _schedule_fields(condition: DoseCondition, day_type: DayType) -> dict[str, Any]:
+    """시각 수정에 쓰는 회차 칸 (명세 5장, REQ-MED-010). condition.schedules를 미리 읽어 두세요.
+
+    schedule_id·is_adjusted는 dose_time과 같은 schedule_for() 행(오늘 쓰는 행)이고,
+    schedules는 평일·주말 행 전부라 C-2가 오늘과 다른 쪽 시각도 고칠 수 있습니다(#341 리뷰 질문 1).
+    """
+    schedule = schedule_for(condition, day_type)
+    rows = sorted(condition.schedules, key=lambda s: list(DayType).index(s.day_type))
     return {
         "schedule_id": schedule.id if schedule else None,
         "is_adjusted": bool(schedule and schedule.adjusted_time),
+        "schedules": [
+            DoseScheduleRow(
+                schedule_id=s.id,
+                day_type=s.day_type.value,
+                dose_time=_hhmm(s.adjusted_time or s.calculated_time) if s.status == ScheduleStatus.OK else None,
+                is_adjusted=s.adjusted_time is not None,
+            )
+            for s in rows
+        ],
     }
+
+
+def _hhmm(t: time | None) -> str | None:
+    return t.strftime("%H:%M") if t else None
 
 
 async def count_missed_doses(items: Iterable[PrescriptionItemDetail], today: date) -> dict[int, int]:
