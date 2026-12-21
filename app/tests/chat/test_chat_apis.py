@@ -36,6 +36,7 @@ from app.models.users import HealthProfile, User
 from app.services import chat_service
 from app.services.chat_service import CurrentDrug, build_user_content
 from app.services.rag_search import RagHit
+from app.tests.clock import default_routine_today
 from app.tests.core.fakes import FakeAnthropic, stream_response
 
 MODEL = "claude-haiku-5-5"
@@ -89,7 +90,7 @@ class TestChatApis(TestCase):
         prescription = await Prescription.create(user=self.user, source=PrescriptionSource.MANUAL)
         item = await PrescriptionItem.create(
             prescription=prescription, drug=drug, drug_name_raw=item_name.split("(")[0], dose_text="1정",
-            times_per_day=1, start_date=datetime.now(config.TIMEZONE).date(), total_days=30,
+            times_per_day=1, start_date=default_routine_today(), total_days=30,
         )  # fmt: skip
         await DoseCondition.create(
             prescription_item=item, slot_no=1, condition_type=DoseConditionType.AFTER_MEAL, meal=MealType.BREAKFAST,

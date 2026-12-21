@@ -38,12 +38,22 @@ from app.core.llm.prompts import CHAT_V1, get_prompt_version_id
 from app.dtos.users import HealthProfileResponse
 from app.models.chats import ChatMessage, ChatSession
 from app.models.drugs import Drug
-from app.models.enums import ChatMessageStatus, ChatMessageType, ChatRole, ChatVerifyStatus, LlmPurpose, ScheduleStatus
+from app.models.enums import (
+    ChatMessageStatus,
+    ChatMessageType,
+    ChatRole,
+    ChatVerifyStatus,
+    DayType,
+    LlmPurpose,
+    ScheduleStatus,
+)
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import HealthProfile, User, UserCondition
 from app.services.chat_guard import detect_emergency, detect_out_of_scope
 from app.services.chat_quota import exclude_message_from_quota
 from app.services.chat_verify import check_full
+from app.services.daily_routine import routine_day, routine_of_day
+from app.services.daily_routine_service import load_routines
 from app.services.drug_names import drug_name_stems, load_drug_names
 from app.services.lifestyle_rules import SECTION_TITLE
 from app.services.medication_guide import SOURCE_LABELS, split_side_effects
@@ -213,8 +223,8 @@ async def _events(
         message_type = ChatMessageType.EMERGENCY_PHYSICAL
 
     # ③ 범위 확인 (신체 응급은 안내 후 답변을 이어 가므로 제외)
-    today = datetime.now(config.TIMEZONE).date()
-    drugs = await load_current_drugs(user.id, today)
+    today, day_type = await chat_day(user.id, datetime.now(config.TIMEZONE))
+    drugs = await load_current_drugs(user.id, today, day_type)
     drug_names = [name for d in drugs for name in mention_names(d)]
     out_of_scope = detect_out_of_scope(turn.masked_content, drug_names) if emergency is None else None
     if out_of_scope is not None:
@@ -293,8 +303,18 @@ def to_verify_status(check: dict[str, Any] | None) -> ChatVerifyStatus:
     return ChatVerifyStatus.PASSED if check["passed"] else ChatVerifyStatus.CORRECTED
 
 
-async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
-    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 행 순서로 반환합니다."""
+async def chat_day(user_id: int, now: datetime) -> tuple[date, DayType]:
+    """챗봇의 오늘과 그날 시간표 행 종류를 반환합니다.
+
+    오늘은 회원 일과의 날짜 경계 기준(`routine_today()`, 명세 4-10)입니다. 사용량 상한(KST 0시, `chat_quota.py`)에는 쓰지 않습니다.
+    """
+    routines = await load_routines(None, user_id)
+    today = routine_day(routines, now)
+    return today, routine_of_day(routines, today).day_type
+
+
+async def load_current_drugs(user_id: int, today: date, day_type: DayType) -> list[CurrentDrug]:
+    """복용 중인 약(명세 5-0: 종료일이 오늘 이후)을 처방 행 순서로 반환합니다. 복용 시각은 `day_type` 시간표 행 기준입니다."""
     items = await (
         PrescriptionItem.filter(prescription__user_id=user_id, start_date__gte=earliest_ongoing_start(today))
         .prefetch_related("drug", "conditions__schedules")
@@ -311,19 +331,19 @@ async def load_current_drugs(user_id: int, today: date) -> list[CurrentDrug]:
                 name=display_drug_name(item),
                 ingredient_name=item.drug.ingredient_name if item.drug else None,
                 summary=format_condition_summary(item.times_per_day, parts),
-                dose_times=[t for t in (_dose_time(c) for c in conditions) if t],
+                dose_times=[t for t in (_dose_time(c, day_type) for c in conditions) if t],
                 drug=item.drug,
             )
         )
     return drugs
 
 
-def _dose_time(condition: DoseCondition) -> str | None:
-    """회차의 복용 시각(HH:MM). 시간표가 확정(ok)이 아니면 None."""
-    schedule = schedule_for(condition)
+def _dose_time(condition: DoseCondition, day_type: DayType) -> str | None:
+    """회차의 쓰는 시각(HH:MM) = adjusted_time ?? calculated_time(명세 4-10). 시간표가 확정(ok)이 아니면 None."""
+    schedule = schedule_for(condition, day_type)
     if schedule is None or schedule.status != ScheduleStatus.OK or schedule.calculated_time is None:
         return None
-    return schedule.calculated_time.strftime("%H:%M")
+    return (schedule.adjusted_time or schedule.calculated_time).strftime("%H:%M")
 
 
 async def load_profile(user: User, today: date) -> dict[str, Any] | None:
