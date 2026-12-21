@@ -184,15 +184,24 @@ def validate_routine(routine: Routine, prefix: str) -> dict[str, str]:
 
 
 def _day_start(routines: Routines, day: date) -> datetime:
-    """`day` 하루가 시작되는 일시 = 전날 일과의 경계. 경계는 대개 자정 뒤지만, 일찍 자는 일과는 자정 전일 수 있음."""
+    """`day` 하루가 시작되는 일시 = 전날 일과의 취침과 `day` 일과의 기상 사이 가운데(명세 4-10).
+
+    평일↔주말이 바뀌는 날 전날 일과만 보면, 주말에 늦게 자는 회원은 월요일 아침 칸이 아직 일요일로 잡힘(#304 설아 리뷰).
+    전날 취침이 다음 날 기상보다 늦으면 취침 시각까지 앞 날로 봅니다(앞 날 취침 회차가 시각 전에 missed가 되지 않게, #335 설아 리뷰).
+    계산을 바꾸면 `frontend/src/shared/lib/date.ts`의 `nextDayStartMinutes()`도 같이 바꿀 것.
+    """
     previous = day - timedelta(days=1)
-    return datetime.combine(previous, time(0, 0), tzinfo=config.TIMEZONE) + timedelta(
-        minutes=_boundary_minutes(routine_for(routines, previous))
-    )
+    before = routine_for(routines, previous)
+    bedtime = _minutes(before.bedtime)
+    if bedtime < _minutes(before.wake):
+        bedtime += DAY_MINUTES
+    wake = _minutes(routine_for(routines, day).wake) + DAY_MINUTES
+    boundary = bedtime if bedtime >= wake else (bedtime + wake) // 2
+    return datetime.combine(previous, time(0, 0), tzinfo=config.TIMEZONE) + timedelta(minutes=boundary)
 
 
 def routine_day(routines: Routines, now: datetime) -> date:
-    """지금이 어느 날(`log_date`)인지. 어제 일과의 경계 전이면 어제, 아니면 오늘(명세 [내부] routine_today()의 DB 없는 부분)."""
+    """지금이 어느 날(`log_date`)인지. 오늘이 시작되는 시각(`_day_start`) 전이면 어제, 아니면 오늘(명세 [내부] routine_today()의 DB 없는 부분)."""
     now = now.astimezone(config.TIMEZONE)
     day = now.date() + timedelta(days=1)
     while _day_start(routines, day) > now:
@@ -204,9 +213,11 @@ def dose_datetime(routines: Routines, log_date: date, at: time) -> datetime:
     """기록의 실제 복용 일시. `log_date` 일과의 하루(그날 경계 24시간 전 ~ 그날 경계) 안에 오는 `at` 시각입니다.
 
     기본 일과에서는 '시각이 경계(03:00)보다 이르면 +1일'과 같습니다(명세 4-10). 시간표는 그날 일과로 계산하므로
-    전날 경계가 아니라 그날 일과의 경계로 정합니다. 평일↔주말이 바뀌는 날 전날 경계를 쓰면 하루가 앞뒤로 밀림(#304 재경 리뷰 2).
+    하루 경계(`_day_start`, 앞뒤 날 일과를 섞음)가 아니라 그날 일과만으로 구한 경계로 정합니다.
+    평일↔주말이 바뀌는 날 다른 날 일과가 섞이면 회차가 하루 앞뒤로 밀림(#304 재경 리뷰 2, 설아 리뷰).
     """
-    start = _day_start(routines, log_date + timedelta(days=1)) - timedelta(days=1)
+    own = _boundary_minutes(routine_for(routines, log_date))
+    start = datetime.combine(log_date, time(0, 0), tzinfo=config.TIMEZONE) + timedelta(minutes=own - DAY_MINUTES)
     candidate = datetime.combine(start.date(), at, tzinfo=config.TIMEZONE)
     if candidate < start:
         candidate += timedelta(days=1)

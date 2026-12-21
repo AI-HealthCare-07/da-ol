@@ -173,7 +173,7 @@ class GuideStatus(StrEnum):
     VERIFYING = "verifying"  # '내용 확인 중'
     COMPLETED = "completed"  # 검증 통과
     COMPLETED_WITH_REPLACEMENTS = "completed_with_replacements"  # 일부 항목을 기본 정보로 대체 (VERI-005)
-    FAILED = "failed"  # 생성·검증 실패 또는 30초 초과 → 기본 약 정보 + [다시 시도]
+    FAILED = "failed"  # 생성·검증 실패 또는 5분 초과 → 기본 약 정보 + [다시 시도]
 
 
 class AttemptType(StrEnum):
