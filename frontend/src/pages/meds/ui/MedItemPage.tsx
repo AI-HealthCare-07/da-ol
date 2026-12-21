@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { DoseConditionPicker } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
+import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
 import DrowsinessBadge from "./DrowsinessBadge";
 import ScrollTopButton from "./ScrollTopButton";
@@ -38,6 +39,7 @@ export default function MedItemPage() {
   const { itemId } = useParams();
   const [item, setItem] = useState<PrescriptionItemDetail | null>(null);
   const [error, setError] = useState("");
+  const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
 
   // [itemId]: 같은 화면에서 다른 약으로 이동하면(주소 번호가 바뀌면) 다시 불러옵니다.
   // 비워 두면 처음 한 번만 불러와서 이전 약 정보가 계속 보입니다.
@@ -90,7 +92,7 @@ export default function MedItemPage() {
           {item.dose_per_time.text} · {item.condition_summary}
         </p>
         <p className="text-[15px] text-ink-sub">
-          {remainingLabel(item.start_date, item.remaining_days)} ({item.start_date} ~ {item.end_date})
+          {remainingLabel(item.start_date, item.remaining_days, today)} ({item.start_date} ~ {item.end_date})
         </p>
         <ul className="mt-3 space-y-1.5">
           {item.doses.map((d) => (
