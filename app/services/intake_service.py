@@ -244,7 +244,7 @@ async def get_day_summary(conn: BaseDBAsyncClient, user_id: int, log_date: date)
     )
 
 
-async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> FlowerJudged:
+async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date, *, today: date) -> FlowerJudged:
     """그날 복용 기록을 보고 daily_flowers를 피우거나 지웁니다(명세 4장, 담당: 재경).
 
     - 대상 기록(is_as_needed=False) 0건이거나 미복용이 있으면 행 삭제 후 bloomed=False.
@@ -312,7 +312,7 @@ async def update_intake(
         await log.save(using_db=conn, update_fields=["status", "taken_at"])
 
     # 4. 꽃 판정·집계 (둘 다 필요시 약 제외)
-    flower = await judge_flower(conn, user_id, log.log_date)
+    flower = await judge_flower(conn, user_id, log.log_date, today=today)
     return IntakeUpdated(
         intake_id=log.id,
         status=log.status.value,
