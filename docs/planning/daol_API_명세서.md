@@ -3694,6 +3694,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `NICKNAME_ALREADY_EXISTS` (409): 이미 다른 회원이 사용 중인 닉네임
   - `FILE_TOO_LARGE` (413): 프로필 이미지 5MB 초과
   - `UNSUPPORTED_FILE_TYPE` (415): `jpg`, `png` 외 파일 형식
+  - `DEMO_NOT_ALLOWED`(403): 데모 회원이 `profile_image`를 보냄
 
 ### [DELETE] /api/v1/users/me
 - 설명: 카카오 앱 연결을 끊고 계정을 즉시 비활성화(`withdrawn`)하며, 리프레시 토큰과 쿠키를 모두 무효화합니다.
@@ -3905,3 +3906,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-21 | 설아 | 6장 `verify_rules_v6` 비고에 #329 리뷰 반영 규칙(나이 조건, "~이라면·~다면", "분" 앞 숫자 제외, 가장 가까운 주제어 기준 음식 제외)을 적음 |
 | 2026-12-21 | 설아 | 7-A `streak` 비고: 최장 연속 기록(`garden_profiles.longest_streak`)도 쉼표로 이어진 연속을 포함해 같은 기준으로 센다는 한 줄 추가(REQ-MED-024 비고와 맞춤, #327 리뷰. 문서만) |
 | 2026-12-21 | 유정 | 7-6 프롬프트: `meal_skipped` 회차는 회차 안내를 함께 넣음, 복용 시각은 '오늘 복용 시각', `meal_skipped` 안내에 약사·의사 확인 포함(#334 리뷰) |
+| 2026-12-18 | 재경 | 7-F `PATCH /users/me` 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원이 `profile_image`를 보냄) 반영 (#317 리뷰) |
