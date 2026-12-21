@@ -10,6 +10,7 @@ from app.apis.v1.garden_routers import garden_router
 from app.apis.v1.guide_routers import guide_router
 from app.apis.v1.home_routers import home_router
 from app.apis.v1.intake_routers import intake_router
+from app.apis.v1.notification_routers import notification_router
 from app.apis.v1.prescription_routers import prescription_router
 from app.apis.v1.scan_routers import scan_router
 from app.apis.v1.stat_routers import stat_router
@@ -19,7 +20,7 @@ from app.apis.v1.visit_question_routers import visit_question_router
 v1_routers = APIRouter(prefix="/api/v1")
 
 # 명세 3장 순서: 인증·회원(4장) → 복용 기록 → 홈·처방(5장) → 처방 등록·약 검색(6장) → 가이드·챗봇(7장) → 내 화단(7-A, 2차)
-# → 만족도 평가(7-B, 2차) → 복약 통계(7-D, 3차)
+# → 만족도 평가(7-B, 2차) → 복약 통계(7-D, 3차) → 알림(7-G, 2차)
 v1_routers.include_router(auth_router)
 v1_routers.include_router(user_router)
 v1_routers.include_router(daily_routine_router)
@@ -35,3 +36,4 @@ v1_routers.include_router(garden_router)
 v1_routers.include_router(feedback_router)
 v1_routers.include_router(stat_router)
 v1_routers.include_router(visit_question_router)
+v1_routers.include_router(notification_router)

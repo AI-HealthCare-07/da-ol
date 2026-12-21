@@ -37,6 +37,9 @@ class Config(BaseSettings):
 
     # 데모 계정으로 둘러보기 (REQ-USER-014). 꺼져 있으면 `POST /auth/demo`가 404
     DEMO_ENABLED: bool = False
+    # 데모데이(12/30)용 스위치. true면 데모 회원 한도(전체 하루 AI 300회, 1인 직접 입력 3회·챗봇 10회, IP당 5명)를 모두 풂.
+    # 챗봇은 일반 회원과 같은 하루 50회가 됨. 사진 업로드·가이드 다시 만들기 차단(403)은 그대로. 데모데이가 끝나면 false로 되돌림
+    DEMO_LIMITS_OFF: bool = False
 
     COOKIE_DOMAIN: str = "localhost"
 
@@ -69,6 +72,10 @@ class Config(BaseSettings):
     # OpenAI 임베딩 (RAG 근거 조각·질문 벡터). 운영진 키는 text-embedding-3-small만 허용(NFR-006 비고)
     OPENAI_API_KEY: str = ""
     EMBEDDING_MODEL: str = "text-embedding-3-small"
+
+    # 웹 푸시 (명세 7-G, REQ-NOTI-002). 서버만 쓰는 비밀키와 연락처. 공개키는 프론트 VITE_VAPID_PUBLIC_KEY (만드는 법은 README)
+    VAPID_PRIVATE_KEY: str = ""  # 비어 있으면 워커가 복약 푸시 보내기를 건너뜀
+    VAPID_SUBJECT: str = ""  # 푸시 서버가 문제를 알릴 연락처. "mailto:..." 모양
 
     # 카카오 로그인 (명세 4-1). 값은 카카오 개발자 콘솔 [플랫폼 키] > REST API 키
     KAKAO_REST_API_KEY: str = ""

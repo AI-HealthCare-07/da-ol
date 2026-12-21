@@ -14,6 +14,7 @@ from tortoise.contrib.test import TestCase
 from app.apis.v1.chat_routers import get_chat_llm
 from app.apis.v1.user_routers import get_profile_file_store
 from app.core import config
+from app.core.exceptions import AppError
 from app.core.jwt.tokens import AccessToken
 from app.core.llm.client import LlmClient
 from app.core.llm.prompts import register_prompts, reset_prompt_cache
@@ -49,9 +50,9 @@ from app.models.intake import IntakeLog
 from app.models.llm_logs import LlmCallLog
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
-from app.services import chat_service, demo_service
+from app.services import chat_service, demo_limits, demo_service
 from app.services.auth_service import AuthService, hash_refresh_token
-from app.services.chat_quota import CHAT_RATE_LIMIT_MESSAGE
+from app.services.chat_quota import CHAT_RATE_LIMIT_MESSAGE, DAILY_CHAT_LIMIT
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE
 from app.services.file_store import LocalFileStore
 from app.services.lifestyle_guide import LIFESTYLE_PROMPT
@@ -1228,3 +1229,51 @@ class DemoChatTest(TestCase):
         response = await self._ask(self.kakao, await self._used(self.kakao, 0))
 
         assert response.status_code == status.HTTP_200_OK
+
+
+class DemoLimitsOffTest(TestCase):
+    """데모데이 스위치(`DEMO_LIMITS_OFF`)를 켜면 데모 회원 한도를 모두 풉니다. 막은 기능(403)은 그대로."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await _create_template_with_completed_guides()
+        await LlmCallLog.all().delete()
+        self.switch = patch.object(config, "DEMO_LIMITS_OFF", True)
+        self.switch.start()
+
+    async def asyncTearDown(self):
+        self.switch.stop()
+        await super().asyncTearDown()
+
+    async def test_same_ip_is_not_limited(self):
+        for _ in range(demo_service.DEMO_LOGINS_PER_IP_PER_DAY + 3):
+            response = await _post_demo_with({"X-Real-IP": "203.0.113.7"})
+            assert response.status_code == status.HTTP_200_OK
+
+    async def test_manual_input_is_not_limited(self):
+        user = await _demo_login(now=datetime.now(config.TIMEZONE))
+
+        responses = await _post_manual_times(user, 5)
+
+        assert [r.status_code for r in responses] == [status.HTTP_201_CREATED] * 5
+
+    async def test_demo_ai_budget_is_not_applied(self):
+        user = await _demo_login(now=datetime.now(config.TIMEZONE))
+        await _fill_demo_llm_calls(300)
+
+        [response] = await _post_manual_times(user, 1)
+
+        assert response.status_code == status.HTTP_201_CREATED
+
+    async def test_demo_chat_limit_becomes_general_limit(self):
+        user = await _create_demo_user()
+
+        assert demo_limits.daily_chat_limit(user) == DAILY_CHAT_LIMIT
+
+    async def test_blocked_features_stay_blocked(self):
+        user = await _create_demo_user()
+
+        with pytest.raises(AppError) as e:
+            demo_limits.ensure_not_demo(user)
+
+        assert e.value.status_code == status.HTTP_403_FORBIDDEN
