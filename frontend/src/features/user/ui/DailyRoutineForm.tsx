@@ -1,0 +1,98 @@
+import { useEffect, useState } from "react";
+import { ApiError } from "@/shared/api/client";
+import { getDailyRoutines, type Routine } from "@/shared/api/dailyRoutines";
+
+// E-2 생활 일과 섹션 (REQ-USER-013, 명세 4-10 GET·PUT /users/me/daily-routines)
+// 건강 프로필과 API·저장 흐름(변경 전후 팝업)이 달라서 따로 저장합니다.
+// 입력 전이면 서버가 기본 일과를 돌려주므로 그 값을 칸에 채우고 안내를 보여 줍니다.
+
+// meal: 끼니 칸이면 [먹지 않음]을 다시 끌 때 넣을 기본 시각(명세 4-10 기본 일과)
+const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
+  { key: "wake_time", label: "기상" },
+  { key: "breakfast_time", label: "아침", meal: "08:00" },
+  { key: "lunch_time", label: "점심", meal: "12:30" },
+  { key: "dinner_time", label: "저녁", meal: "18:30" },
+  { key: "sleep_time", label: "취침" },
+];
+
+const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+const chip = (on: boolean) =>
+  `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+
+function RoutineFields({ title, value, onChange }: { title: string; value: Routine; onChange: (next: Routine) => void }) {
+  return (
+    <fieldset className="mt-4">
+      <legend className="mb-2 font-bold">{title}</legend>
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2">
+        {FIELDS.map(({ key, label, meal }) => {
+          const skipped = value[key] === null; // 끼니 null = 먹지 않음 → 그 끼니에 기대는 회차는 '확인 필요'가 됨
+          return (
+            <div key={key} className="contents">
+              <span>{label}</span>
+              <input
+                type="time"
+                className={`${field} disabled:bg-[#f1efe8] disabled:text-ink-sub`}
+                value={value[key] ?? ""}
+                disabled={skipped}
+                aria-label={`${title} ${label} 시각`}
+                onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+              />
+              {meal ? (
+                <button
+                  type="button"
+                  className={chip(skipped)}
+                  aria-pressed={skipped}
+                  onClick={() => onChange({ ...value, [key]: skipped ? meal : null })}
+                >
+                  먹지 않음
+                </button>
+              ) : (
+                <span />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+export default function DailyRoutineForm() {
+  const [weekday, setWeekday] = useState<Routine | null>(null);
+  const [weekend, setWeekend] = useState<Routine | null>(null);
+  const [usesDefault, setUsesDefault] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    getDailyRoutines()
+      .then((r) => {
+        if (!alive) return;
+        setWeekday(r.routines.weekday);
+        setWeekend(r.routines.weekend);
+        setUsesDefault(r.uses_default_routine);
+      })
+      .catch((e: unknown) => alive && setError(e instanceof ApiError ? e.message : "생활 일과를 불러오지 못했어요"));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <section className="mt-10 border-t border-line pt-6">
+      <h2 className="text-lg font-bold">생활 일과</h2>
+      <p className="mt-1 text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
+      {error && <p className="mt-3 text-[#c0502a]">{error}</p>}
+      {!error && !weekday && <p className="mt-3 text-ink-sub">불러오는 중…</p>}
+      {weekday && (
+        <>
+          {usesDefault && (
+            <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3">아직 기본 일과로 계산하고 있어요. 내 일과로 바꿔 주세요.</p>
+          )}
+          <RoutineFields title={weekend ? "평일" : "매일"} value={weekday} onChange={setWeekday} />
+          {weekend && <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} />}
+        </>
+      )}
+    </section>
+  );
+}

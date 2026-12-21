@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import {
   saveHealthProfile,
@@ -27,6 +27,7 @@ interface Props {
   isFemale: boolean; // 임신·수유 칸은 여성 회원만 (서버도 막음)
   submitLabel?: string;
   onSaved: (saved: HealthProfile) => void;
+  children?: ReactNode; // 마지막 칸 아래에 붙일 섹션(E-2 생활 일과). 저장은 그 섹션이 따로 함
 }
 
 const numText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
@@ -42,7 +43,7 @@ function parseMeasure(text: string, min: number, max: number): { value: number |
   return { value: n, error: "" };
 }
 
-export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved }: Props) {
+export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved, children }: Props) {
   const [height, setHeight] = useState(numText(initial?.height_cm));
   const [weight, setWeight] = useState(numText(initial?.weight_kg));
   const [codes, setCodes] = useState<Set<string>>(
@@ -221,6 +222,8 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
         {weekChips(exercise, setExercise, "운동 횟수")}
         {err(serverErrors.exercise_per_week)}
       </section>
+
+      {children}
 
       <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
