@@ -506,17 +506,18 @@ async def load_asked_drugs(stems: list[str]) -> list[Drug]:
     """줄기마다 이름이 가장 짧은 먹는 약 `drugs` 1개(같은 상표 제품 중 대표), 최대 `ASKED_DRUG_LIMIT`개.
 
     `is_oral`이 False인 약(주사·크림 등)은 제외하고, 모르는 값(NULL)은 포함합니다(처방 저장과 같은 기준).
+    이름에 '수출용'이 든 제품은 같은 줄기의 국내 제품이 없을 때만 고릅니다.
     """
     asked: dict[int, Drug] = {}
     for stem in stems:
         if len(asked) >= ASKED_DRUG_LIMIT:
             break
-        drug = (
-            await Drug.filter(Q(is_oral=True) | Q(is_oral__isnull=True), item_name_norm__startswith=stem)
-            .annotate(name_length=Length("item_name_norm"))
-            .order_by("name_length", "id")
-            .first()
-        )
+        oral = Drug.filter(Q(is_oral=True) | Q(is_oral__isnull=True), item_name_norm__startswith=stem)
+        drug: Drug | None = None
+        for query in (oral.exclude(item_name__contains="수출용"), oral):  # 국내 제품 먼저, 없으면 수출용 포함
+            drug = await query.annotate(name_length=Length("item_name_norm")).order_by("name_length", "id").first()
+            if drug is not None:
+                break
         if drug is not None:
             asked.setdefault(drug.id, drug)
     return list(asked.values())
