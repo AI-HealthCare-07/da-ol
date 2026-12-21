@@ -26,14 +26,9 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const matches = useMatches();
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
   const navigate = useNavigate();
-  const { me, signOut, startKakao } = useAuth();
+  const { me, startKakao } = useAuth();
   const points = useHeaderPoints();
-  const isHome = handle.tab === "home"; // 홈·내 화단: 왼쪽 `상점`, 오른쪽 `포인트` (와이어프레임 공통 레이아웃, 2차 MED-022·023)
-
-  const onLogout = async () => {
-    await signOut();
-    navigate("/login", { replace: true });
-  };
+  const isHome = handle.tab === "home"; // 홈·내 화단: 오른쪽에 `포인트`·`꽃 상점` (와이어프레임 공통 레이아웃, 2차 MED-022·023)
 
   const register = TABS.find((t) => t.center)!;
   const active = (t: (typeof TABS)[number], isActive: boolean) => isActive || (!!t.tab && t.tab === handle.tab);
@@ -43,7 +38,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       className={`min-h-screen bg-cream [--app-w:480px] lg:pl-[240px] lg:[--app-side:240px] ${handle.wide ? "lg:[--app-w:1120px]" : "lg:[--app-w:720px]"}`}
     >
       <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 border-r border-line bg-white px-4 py-6 lg:flex">
-        <Link to="/" className="tap mb-4 flex items-center px-4 text-2xl font-bold text-leaf">
+        <Link to="/" className="tap mb-4 flex items-center gap-2 px-4 text-2xl font-bold text-leaf">
+          <img src="/icons/logo-mark.png" alt="" className="h-[0.89em] w-auto -translate-y-[0.075em]" />
           다올
         </Link>
         <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-2 text-[17px] font-bold text-white">
@@ -78,20 +74,14 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             </>
           ) : (
             <>
-              {isHome ? (
-                /* 데스크톱은 세로 탭에 `꽃 상점`이 있어 자리만 남김 */
-                <Link to="/shop" className="tap flex items-center gap-1 text-[15px] font-bold text-leaf lg:invisible">
-                  <FlowerIcon code="tulip" />
-                  상점
-                </Link>
-              ) : (
-                /* 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */
-                <Link to="/" className="tap flex items-center text-lg font-bold text-leaf lg:invisible">
-                  다올
-                </Link>
-              )}
-              <div className="flex items-center gap-2">
-                {isHome && (
+              {/* 브랜드 로고(앱 아이콘 + 다올). 아이콘 높이 0.89em·위로 0.075em = 한글 글자 윗선~아랫선. 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
+              <Link to="/" className="tap flex items-center gap-1 text-lg font-bold text-leaf lg:invisible" aria-label="다올 홈">
+                <img src="/icons/logo-mark.png" alt="" className="h-[0.89em] w-auto -translate-y-[0.075em]" />
+                다올
+              </Link>
+              {/* 홈·내 화단: 오른쪽에 포인트 → 꽃 상점 (와이어프레임 공통 레이아웃, 2차 MED-022·023). 로그아웃은 마이페이지(E-1)에 둠 */}
+              {isHome && (
+                <div className="flex items-center gap-3">
                   <Link
                     to="/points"
                     className="tap flex items-center gap-1 text-[15px] font-bold text-ink"
@@ -100,11 +90,13 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
                     <CoinIcon />
                     {points === null ? "포인트" : `${points}P`}
                   </Link>
-                )}
-                <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
-                  로그아웃
-                </button>
-              </div>
+                  {/* 데스크톱은 세로 탭에 `꽃 상점`이 있어 헤더에서는 숨김 */}
+                  <Link to="/shop" className="tap flex items-center gap-1 text-[15px] font-bold text-leaf lg:hidden">
+                    <FlowerIcon code="tulip" />
+                    꽃 상점
+                  </Link>
+                </div>
+              )}
             </>
           )}
         </header>

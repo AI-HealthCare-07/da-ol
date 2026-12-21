@@ -5,6 +5,7 @@ import type { Me } from "@/shared/api/types";
 import { dotDate } from "@/shared/lib/date";
 import { genderLabel } from "@/shared/lib/user";
 import type { MyProfile } from "../api/profile";
+import LogoutSection from "./LogoutSection";
 import ProfileEditCard from "./ProfileEditCard";
 import WithdrawSection from "./WithdrawSection";
 
@@ -94,6 +95,8 @@ export default function MyPage() {
           })}
         </dl>
       </section>
+
+      <LogoutSection />
 
       <WithdrawSection
         profile={profile}
