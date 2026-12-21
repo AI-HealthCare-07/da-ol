@@ -250,7 +250,7 @@ class DemoTemplateWaitTest(TestCase):
         self.assertEqual(clock.now, 0)  # 시간 초과까지 기다리지 않고 바로 멈춤
 
     async def test_fails_fast_with_worker_hint_when_guides_stay_in_progress_past_30_seconds(self):
-        stale = datetime.now(config.TIMEZONE) - timedelta(seconds=31)
+        stale = datetime.now(config.TIMEZONE) - timedelta(seconds=301)
         await Guide.filter(user=self.user).update(updated_at=stale)
         clock = _FakeClock()
 

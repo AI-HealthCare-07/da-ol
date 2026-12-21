@@ -135,9 +135,9 @@ class GuideApiTest(TestCase):
         assert as_needed["easy_text"] == "필요할 때 1정씩 드세요."
 
     async def test_timed_out_guide_becomes_failed_with_fallback(self):
-        """30초를 초과해 멈춘 가이드는 조회 시 `failed`로 갱신하고 약 기본 정보를 반환합니다(7-1 비고 ②)."""
+        """5분을 초과해 멈춘 가이드는 조회 시 `failed`로 갱신하고 약 기본 정보를 반환합니다(7-1 비고 ②)."""
         guide = await self.make_guide(GuideType.MEDICATION, GuideStatus.GENERATING)
-        old = datetime.now(config.TIMEZONE) - timedelta(seconds=31)
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=301)
         await Guide.filter(id=guide.id).update(updated_at=old)
 
         body = (await self.request("GET", f"{URL}/{self.rx.id}/guides")).json()
@@ -153,7 +153,7 @@ class GuideApiTest(TestCase):
     async def test_timed_out_guide_changed_by_job_keeps_db_status(self):
         """`failed` 전환 직전 생성 작업이 상태를 갱신하면 DB의 현재 상태로 응답합니다(#207 리뷰)."""
         guide = await self.make_guide(GuideType.MEDICATION, GuideStatus.GENERATING)
-        old = datetime.now(config.TIMEZONE) - timedelta(seconds=31)
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=301)
         await Guide.filter(id=guide.id).update(updated_at=old)
 
         async def job_moves_first(guide_id, before, after, **values):
@@ -231,9 +231,9 @@ class GuideApiTest(TestCase):
         assert first["drug_count"] == len(await PrescriptionItem.filter(prescription_id=newer.id))
 
     async def test_list_shows_timed_out_guide_as_failed(self):
-        """30초를 초과해 멈춘 가이드는 목록에서 `failed`로 표시하고 DB 상태는 유지합니다(7-3, 홈 `generating_guides`와 동일한 기준)."""
+        """5분을 초과해 멈춘 가이드는 목록에서 `failed`로 표시하고 DB 상태는 유지합니다(7-3, 홈 `generating_guides`와 동일한 기준)."""
         guide = await self.make_guide(GuideType.MEDICATION, GuideStatus.GENERATING)
-        old = datetime.now(config.TIMEZONE) - timedelta(seconds=31)
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=301)
         await Guide.filter(id=guide.id).update(updated_at=old)
 
         body = (await self.request("GET", "/api/v1/guides")).json()

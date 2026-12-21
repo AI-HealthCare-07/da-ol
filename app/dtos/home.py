@@ -54,4 +54,4 @@ class HomeResponse(BaseModel):
     slots: list[HomeSlot]
     as_needed_items: list[AsNeededItem]
     schedule_check_items: list[ScheduleCheckItem]  # 오늘만
-    generating_guides: list[GeneratingGuide]  # 가이드 만드는 중인 처방(30초 넘게 멈춘 것은 뺌)
+    generating_guides: list[GeneratingGuide]  # 가이드 만드는 중인 처방(5분 넘게 멈춘 것은 뺌)
