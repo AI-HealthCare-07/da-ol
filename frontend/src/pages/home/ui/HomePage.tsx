@@ -305,7 +305,7 @@ export default function HomePage() {
             type="button"
             onClick={() => selectDate(w.date)}
             disabled={saving || future}
-            aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
+            aria-label={`${w.date === today ? "오늘, " : ""}${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
             aria-pressed={w.date === home.date}
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
             className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
@@ -318,11 +318,9 @@ export default function HomePage() {
               }`}
               style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
             />
-            {/* 오늘 칸 아래 `오늘` 표시. 모든 칸에 같은 높이 자리를 두어, 오늘을 늦게 알아도 줄 높이가 바뀌지 않게 함 */}
-            <span className="flex h-5 items-center">
-              {w.date === today && (
-                <span className="rounded-[6px] bg-sun px-1.5 text-[12px] font-bold leading-5 text-ink">오늘</span>
-              )}
+            {/* 오늘 칸 아래 작은 점. 모든 칸에 같은 높이 자리를 두어, 오늘을 늦게 알아도 줄 높이가 바뀌지 않게 함 (화면 읽기용 이름은 버튼 aria-label에) */}
+            <span className="flex h-2 items-center">
+              {w.date === today && <span className="h-1.5 w-1.5 rounded-full bg-sun" />}
             </span>
           </button>
         );
