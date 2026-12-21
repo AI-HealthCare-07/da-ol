@@ -6,7 +6,7 @@ from tortoise.contrib.test import TestCase
 
 from app.core import config
 from app.jobs.dose_push import DueDose, find_due_doses
-from app.models.enums import CycleType, DayType, IntakeStatus, PrescriptionSource
+from app.models.enums import CycleType, DayType, IntakeStatus, PrescriptionSource, UserStatus
 from app.models.intake import IntakeLog
 from app.models.notifications import PushSubscription
 from app.models.prescriptions import Prescription, PrescriptionItem
@@ -68,6 +68,32 @@ class PickDueDosesTest(TestCase):
         due = await find_due_doses(NOW)
 
         assert due == [DueDose(user_id=self.user.id, log_date=TODAY, scheduled_time=time(19, 30), pending_count=2)]
+
+    async def test_skips_withdrawn_user_but_keeps_active_user(self) -> None:
+        # 탈퇴(30일 유예) 회원은 처방과 구독이 남아 있어도 알림을 받지 않음 (#331 리뷰)
+        await self.log(self.items[0], time(19, 30))
+        gone = await User.create(
+            kakao_id="9202", nickname="탈퇴회원b1", is_profile_completed=True, status=UserStatus.WITHDRAWN
+        )
+        await PushSubscription.create(
+            user=gone, endpoint="https://fcm.googleapis.com/fcm/send/gone-user", p256dh="p", auth="a"
+        )
+        rx = await Prescription.create(user=gone, source=PrescriptionSource.MANUAL)
+        item = await PrescriptionItem.create(
+            prescription=rx,
+            drug_name_raw="탈퇴약",
+            dose_text="1정",
+            cycle_type=CycleType.DAILY,
+            start_date=TODAY,
+            total_days=7,
+        )
+        await IntakeLog.create(
+            user=gone, prescription_item=item, log_date=TODAY, scheduled_time=time(19, 30), dose_text="1정"
+        )
+
+        due = await find_due_doses(NOW)
+
+        assert [d.user_id for d in due] == [self.user.id]
 
     async def test_skips_dose_outside_window(self) -> None:
         await self.log(self.items[0], time(19, 24))  # 11분 전: 워커가 오래 멈췄던 회차는 보내지 않음

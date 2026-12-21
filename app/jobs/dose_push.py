@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from pywebpush import WebPushException, webpush
 
 from app.core import config
-from app.models.enums import IntakeStatus, NotificationChannel, NotificationType
+from app.models.enums import IntakeStatus, NotificationChannel, NotificationType, UserStatus
 from app.models.intake import IntakeLog
 from app.models.notifications import Notification, PushSubscription
 from app.services.daily_routine import Routines, dose_datetime, routine_day, routine_of_day
@@ -39,7 +39,10 @@ async def find_due_doses(now: datetime) -> list[DueDose]:
      날짜·자정 넘김은 `dose_datetime()`으로 실제 일시를 구해 견줍니다.
     """
     day = now.date()
-    subscribed = await PushSubscription.all().distinct().values_list("user_id", flat=True)
+    # 탈퇴(30일 유예) 회원은 구독과 처방이 남아 있어도 보내지 않습니다
+    subscribed = (
+        await PushSubscription.filter(user__status=UserStatus.ACTIVE).distinct().values_list("user_id", flat=True)
+    )
     logs = await IntakeLog.filter(
         user_id__in=subscribed,
         status=IntakeStatus.PENDING,
