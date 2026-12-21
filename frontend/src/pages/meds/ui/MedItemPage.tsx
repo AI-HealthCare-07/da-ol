@@ -6,6 +6,7 @@ import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
 import DrowsinessBadge from "./DrowsinessBadge";
+import MissedDoseNotice from "./MissedDoseNotice";
 import ScrollTopButton from "./ScrollTopButton";
 
 // C-2 약 상세 (REQ-MED-002, 명세 5장 GET /prescription-items/{prescription_item_id})
@@ -112,6 +113,7 @@ export default function MedItemPage() {
         <p className="text-[15px] text-ink-sub">
           {remainingLabel(item.start_date, item.remaining_days, today)} ({item.start_date} ~ {item.end_date})
         </p>
+        <MissedDoseNotice count={item.missed_doses} />
         <ul className="mt-2 space-y-2">
           {item.doses.map((d) => (
             // 필요시 약은 doses가 []라 회차 줄이 없음
