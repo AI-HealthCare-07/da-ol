@@ -1,9 +1,8 @@
-import type { ChatEvent, ChatSource } from "../api/chat";
+import type { ChatEvent, ChatSource, Emergency, HistoryMessage, OutOfScope } from "../api/chat";
 
-// F-1 대화 목록 한 칸(말풍선)의 모양과, SSE 이벤트가 오면 답변 칸을 어떻게 바꿀지 정합니다.
+// F-1 대화 목록 한 칸(말풍선)의 모양과, SSE 이벤트·이전 대화를 답변 칸으로 어떻게 바꿀지 정합니다.
 
-export type Emergency = Extract<ChatEvent, { event: "emergency" }>["data"];
-export type OutOfScope = Extract<ChatEvent, { event: "out_of_scope" }>["data"];
+const HISTORY_FAIL_TEXT = "답변을 불러오지 못했어요"; // 이전 대화의 실패 행 (명세 7-5-2 비고)
 
 export interface Question {
   content: string;
@@ -27,7 +26,8 @@ export interface AssistantMessage {
   sources: ChatSource[];
   showProfileLink: boolean;
   errorMessage: string;
-  question: Question; // [다시 보내기] 때 같은 질문을 다시 보내려고 기억해 둠
+  // [다시 보내기] 때 같은 질문을 다시 보내려고 기억해 둠. 이전 대화에서 불러온 답변은 null(다시 보내기 없음, 명세 7-5-2 비고)
+  question: Question | null;
 }
 
 export type ChatMessage = UserMessage | AssistantMessage;
@@ -53,4 +53,33 @@ export function applyEvent(m: AssistantMessage, e:ChatEvent): AssistantMessage {
     default:
       return m;
   }
+}
+
+// 7-5-2 이전 대화 행들을 말풍선으로 바꿉니다. id는 화면에서 새로 붙여 방금 보낸 말풍선 번호와 겹치지 않게 합니다.
+// 자해 응급(109)과 범위 밖은 content가 카드 문구와 같아 카드만 보여 줍니다(7-6과 같은 모양).
+export function fromHistory(rows: HistoryMessage[], nextId: () => number): ChatMessage[] {
+  return rows.map((row): ChatMessage => {
+    if (row.role === "user") return { id: nextId(), role: "user", text: row.content };
+    const emergency =
+      row.message_type === "emergency_physical" || row.message_type === "emergency_self_harm"
+        ? (row.notice as Emergency | null)
+        : null;
+    const outOfScope =
+      row.message_type === "out_of_scope" ? ((row.notice as OutOfScope | null) ?? { type: null, text: row.content }) : null;
+    const cardOnly = outOfScope !== null || emergency?.type === "self_harm";
+    const failed = row.status === "failed";
+    return {
+      id: nextId(),
+      role: "assistant",
+      status: failed ? "failed" : "done",
+      text: failed || cardOnly ? "" : row.content,
+      emergency,
+      outOfScope,
+      correction: row.correction_note,
+      sources: [],
+      showProfileLink: false,
+      errorMessage: failed ? HISTORY_FAIL_TEXT : "",
+      question: null,
+    };
+  });
 }

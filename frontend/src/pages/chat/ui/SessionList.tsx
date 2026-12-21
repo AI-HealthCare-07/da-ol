@@ -1,0 +1,195 @@
+// F-1 이전 대화 목록 + 지우기 확인 팝업 (2차 REQ-CHAT-003, 명세 7-5-1·7-5-3)
+import { useCallback, useEffect, useState } from "react";
+import { ApiError } from "@/shared/api/client";
+import { monthDay, todayKST } from "@/shared/lib/date";
+import { deleteSession, listSessions, type SessionSummary } from "../api/chat";
+
+interface Props {
+  currentSessionId: number | null;
+  onOpen: (sessionId: number) => void;
+  onDeleted: (sessionId: number) => void;
+}
+
+// "2026-12-17T10:05:00+09:00"(서버 KST) → 오늘이면 "오늘 10:05", 아니면 "12월 17일"
+function whenLabel(updatedAt: string): string {
+  const ymd = updatedAt.slice(0, 10);
+  return ymd === todayKST() ? `오늘 ${updatedAt.slice(11, 16)}` : monthDay(ymd);
+}
+
+export default function SessionList({ currentSessionId, onOpen, onDeleted }: Props) {
+  const [items, setItems] = useState<SessionSummary[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loadError, setLoadError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [target, setTarget] = useState<SessionSummary | null>(null); // 지우기 확인 팝업에 띄운 대화
+  const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState(""); // 지우기 실패 등 목록 위 안내
+
+  // 첫 쪽을 받아 목록을 바꿉니다(state는 응답이 온 뒤에만 바꿈)
+  const fetchFirst = useCallback(() => {
+    listSessions(1)
+      .then((res) => {
+        setItems(res.items);
+        setTotal(res.total);
+        setPage(1);
+      })
+      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : "이전 대화를 불러오지 못했어요"));
+  }, []);
+
+  useEffect(fetchFirst, [fetchFirst]);
+
+  // [다시 시도]·지우기 404: 불러오는 표시부터 다시
+  const reload = () => {
+    setLoadError("");
+    setItems(null);
+    fetchFirst();
+  };
+
+  // 팝업이 열려 있으면 Esc로 닫기
+  useEffect(() => {
+    if (!target) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleting) setTarget(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [target, deleting]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    setNotice("");
+    try {
+      const res = await listSessions(page + 1);
+      // 그사이 새 대화가 생겨 밀린 칸이 겹치면 한 번만 보이게
+      setItems((prev) => [...(prev ?? []), ...res.items.filter((x) => !prev?.some((p) => p.session_id === x.session_id))]);
+      setTotal(res.total);
+      setPage(res.page);
+    } catch (e: unknown) {
+      setNotice(e instanceof ApiError ? e.message : "이전 대화를 더 불러오지 못했어요");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!target) return;
+    setDeleting(true);
+    setNotice("");
+    try {
+      await deleteSession(target.session_id);
+      setItems((prev) => prev?.filter((x) => x.session_id !== target.session_id) ?? null);
+      setTotal((t) => t - 1);
+      onDeleted(target.session_id);
+    } catch (e: unknown) {
+      setNotice(e instanceof ApiError ? e.message : "대화를 지우지 못했어요. 잠시 후 다시 시도해 주세요");
+      // 이미 지워진 대화방(다른 기기 등)이면 목록을 새로 받아 맞춥니다 (명세 7-5-3 에러)
+      if (e instanceof ApiError && e.code === "NOT_FOUND") reload();
+    } finally {
+      setDeleting(false);
+      setTarget(null);
+    }
+  };
+
+  if (loadError) {
+    return (
+      <div className="pt-2">
+        <p className="text-[#c0502a]">{loadError}</p>
+        <button
+          type="button"
+          onClick={reload}
+          className="tap mt-2 rounded-xl border-[1.5px] border-line bg-white px-4"
+        >
+          다시 시도
+        </button>
+      </div>
+    );
+  }
+  if (items === null) return <p className="pt-2 text-ink-sub">이전 대화를 불러오고 있어요...</p>;
+
+  return (
+    <section aria-label="이전 대화 목록">
+      {notice && (
+        <p role="alert" className="mb-4 rounded-xl bg-[#fbeee8] p-4 text-[#c0502a]">
+          {notice}
+        </p>
+      )}
+
+      {items.length === 0 ? (
+        <p className="pt-2 text-ink-sub">아직 이전 대화가 없어요. 궁금한 걸 물어보면 여기에 남아요.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((s) => (
+            <li key={s.session_id} className="flex items-stretch gap-2 rounded-xl border-[1.5px] border-line bg-white">
+              <button
+                type="button"
+                onClick={() => onOpen(s.session_id)}
+                className="tap min-w-0 flex-1 px-4 py-2 text-left"
+              >
+                <span className="block truncate">{s.title}</span>
+                <span className="block text-[14px] text-ink-sub">
+                  {whenLabel(s.updated_at)}
+                  {s.session_id === currentSessionId && " · 지금 보는 대화"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTarget(s)}
+                aria-label={`${s.title} 대화 지우기`}
+                className="tap shrink-0 px-4 text-[15px] text-[#c0502a]"
+              >
+                지우기
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {items.length < total && (
+        <button
+          type="button"
+          onClick={() => void loadMore()}
+          disabled={loadingMore}
+          className="tap mt-4 w-full rounded-xl border-[1.5px] border-line bg-white disabled:opacity-40"
+        >
+          {loadingMore ? "불러오는 중..." : "더 보기"}
+        </button>
+      )}
+
+      {target && (
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-chat-title"
+        >
+          <div className="w-full max-w-[400px] rounded-2xl bg-white p-6 shadow-lg">
+            <h2 id="delete-chat-title" className="text-xl font-bold text-ink">
+              이 대화를 지울까요?
+            </h2>
+            <p className="mt-2 truncate text-base text-ink">{target.title}</p>
+            <p className="mt-2 break-keep text-base text-ink-sub">대화를 지우면 다시 볼 수 없어요</p>
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setTarget(null)}
+                disabled={deleting}
+                className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white text-base font-bold text-ink"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDelete()}
+                disabled={deleting}
+                className="tap flex-1 rounded-xl bg-[#c0502a] text-base font-bold text-white"
+              >
+                {deleting ? "지우는 중…" : "지우기"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
