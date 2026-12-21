@@ -1,6 +1,13 @@
 import { api, apiStream } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
-import { mockCreateSession, mockGetSuggestions, mockSendMessage } from "./mock";
+import {
+  mockCreateSession,
+  mockDeleteSession,
+  mockGetSessionMessages,
+  mockGetSuggestions,
+  mockListSessions,
+  mockSendMessage,
+} from "./mock";
 
 // 명세 7장 챗봇 API, F-1에서만 사용
 
@@ -30,6 +37,62 @@ export function createSession(): Promise<SessionResponse> {
   return api<SessionResponse>("/chat/sessions", { method: "POST" });
 }
 
+export interface SessionSummary {
+  session_id: number;
+  title: string;
+  updated_at: string;
+}
+
+export interface SessionListResponse {
+  items: SessionSummary[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export type Emergency = Extract<ChatEvent, { event: "emergency" }>["data"];
+// 이전 대화에서는 저장된 문구로 종류를 찾고, 문구가 바뀌어 못 찾으면 type이 null (명세 7-5-2 비고)
+export type OutOfScope = Omit<Extract<ChatEvent, { event: "out_of_scope" }>["data"], "type"> & {
+  type: Extract<ChatEvent, { event: "out_of_scope" }>["data"]["type"] | null;
+};
+
+export interface HistoryMessage {
+  message_id: number;
+  role: "user" | "assistant";
+  message_type: "normal" | "emergency_physical" | "emergency_self_harm" | "out_of_scope";
+  status: "completed" | "failed";
+  content: string;
+  notice: Emergency | OutOfScope | null;
+  correction_note: string | null;
+  created_at: string;
+}
+
+export interface SessionMessagesResponse {
+  session_id: number;
+  title: string;
+  messages: HistoryMessage[];
+}
+
+export const SESSION_PAGE_SIZE = 20;
+
+// 7-5-1 이전 대화 목록 (2차 CHAT-003)
+export function listSessions(page: number): Promise<SessionListResponse> {
+  if (USE_MOCK) return mockListSessions(page, SESSION_PAGE_SIZE);
+  return api<SessionListResponse>(`/chat/sessions?page=${page}&size=${SESSION_PAGE_SIZE}`);
+}
+
+// 7-5-2 이전 대화 내용
+export function getSessionMessages(sessionId: number): Promise<SessionMessagesResponse> {
+  if (USE_MOCK) return mockGetSessionMessages(sessionId);
+  return api<SessionMessagesResponse>(`/chat/sessions/${sessionId}/messages`);
+}
+
+// 7-5-3 대화 지우기 (204)
+export function deleteSession(sessionId: number): Promise<void> {
+  if (USE_MOCK) return mockDeleteSession(sessionId);
+  return api<void>(`/chat/sessions/${sessionId}`, { method: "DELETE" });
+}
+
 export type ChatSource = { drug_id: number; name: string } | { rag_document_id: number; name: string };
 
 // 7-6 SSE 이벤트
@@ -51,7 +114,7 @@ export async function sendMessage(
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (USE_MOCK) return mockSendMessage(body.content, onEvent, signal);
+  if (USE_MOCK) return mockSendMessage(sessionId, body.content, onEvent, signal);
   const res = await apiStream(`/chat/sessions/${sessionId}/messages`, { method: "POST", body, signal });
   if (!res.body) throw new Error("응답 본문이 없어요.");
 
