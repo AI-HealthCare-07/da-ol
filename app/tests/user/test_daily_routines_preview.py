@@ -109,6 +109,7 @@ class TestDailyRoutinesPreview(TestCase):
                 "after_status": "needs_check",
                 "reason": "meal_skipped",
                 "adjusted_time": None,
+                "use_calculated_id": breakfast.id,
             }
         ]
         # DB는 그대로
@@ -143,6 +144,7 @@ class TestDailyRoutinesPreview(TestCase):
         [change] = await self.changes(body(DEFAULT, {**DEFAULT, "breakfast_time": "10:00"}))
 
         assert (change["before_time"], change["after_time"], change["adjusted_time"]) == ("08:00", "10:30", "08:00")
+        assert change["use_calculated_id"] == (await self.row(1)).id  # 새 주말 행은 평일 행 id로 고름
 
     async def test_ended_as_needed_and_other_members_drugs_are_skipped(self) -> None:
         other = await User.create(kakao_id="4302", nickname="남의약1", is_profile_completed=True)
@@ -174,3 +176,4 @@ class TestDailyRoutinesPreview(TestCase):
             "10:30",
             "08:30",
         )
+        assert change["use_calculated_id"] == (await self.row(1)).id  # 지워질 주말 행도 평일 행을 따름
