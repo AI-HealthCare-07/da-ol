@@ -104,13 +104,13 @@ export default function ScanPage() {
   if (!timedOut && (!scan || scan.status === "uploaded")) {
     const text = scan?.status === "uploaded" ? STEP_TEXT[scan.step] : STEP_TEXT.reading;
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center px-5 text-center">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
         <div className="h-14 w-14 animate-spin rounded-full border-4 border-leaf-soft border-t-leaf" aria-hidden />
         <p className="mt-6 text-xl font-bold" aria-live="polite">
           {text}…
         </p>
         <p className="mt-2 text-ink-sub">보통 1분 안에 끝나요</p>
-        <button onClick={cancel} disabled={busy} className="tap mt-10 rounded-xl bg-[#efe9de] px-8 py-3 text-lg font-bold">
+        <button onClick={cancel} disabled={busy} className="tap mt-6 rounded-xl bg-[#efe9de] px-6 py-2 text-lg font-bold">
           취소
         </button>
       </div>
@@ -155,9 +155,9 @@ export default function ScanPage() {
 
 function Message({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="px-5 pt-16 text-center">
+    <div className="px-4 pt-6 text-center">
       <p className="text-xl leading-relaxed font-bold">{title}</p>
-      <div className="mt-10 grid gap-3">{children}</div>
+      <div className="mt-6 grid gap-2">{children}</div>
     </div>
   );
 }
