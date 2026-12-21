@@ -217,8 +217,8 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 설아 | 리뷰 요청 |
-| 알림 | POST | `/push-subscriptions` | 이 기기 웹 푸시 켜기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 작성 중 |
-| 알림 | DELETE | `/push-subscriptions?endpoint=` | 이 기기 웹 푸시 끄기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 작성 중 |
+| 알림 | POST | `/push-subscriptions` | 이 기기 웹 푸시 켜기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 리뷰 요청 |
+| 알림 | DELETE | `/push-subscriptions?endpoint=` | 이 기기 웹 푸시 끄기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 리뷰 요청 |
 | 내부 | - | `start_guide_generation()` | 처방 확정 후 가이드 생성 시작(비동기) | GUIDE-001·002 | - | 유정 | 리뷰 요청 |
 | 내부 | - | `get_confirmed_prescription()` | 확정 처방 + 회차별 복용 조건 조회 | OCR-004, MED-008 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `create_prescription()` | 처방 저장 → 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작(OCR 확정·직접 입력 공용) | OCR-004, MED-001·009 | - | 민정 | 리뷰 요청 |
