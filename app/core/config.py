@@ -37,6 +37,9 @@ class Config(BaseSettings):
 
     # 데모 계정으로 둘러보기 (REQ-USER-014). 꺼져 있으면 `POST /auth/demo`가 404
     DEMO_ENABLED: bool = False
+    # 데모데이(12/30)용 스위치. true면 데모 회원 한도(전체 하루 AI 300회, 1인 직접 입력 3회·챗봇 10회, IP당 5명)를 모두 풂.
+    # 챗봇은 일반 회원과 같은 하루 50회가 됨. 사진 업로드·가이드 다시 만들기 차단(403)은 그대로. 데모데이가 끝나면 false로 되돌림
+    DEMO_LIMITS_OFF: bool = False
 
     COOKIE_DOMAIN: str = "localhost"
 
