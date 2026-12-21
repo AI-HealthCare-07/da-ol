@@ -1212,7 +1212,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "after_time": null,
         "after_status": "needs_check",
         "reason": "meal_skipped",
-        "adjusted_time": null
+        "adjusted_time": null,
+        "use_calculated_id": 9001
       },
       {
         "schedule_id": 9003,
@@ -1227,16 +1228,18 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "after_time": "19:30",
         "after_status": "ok",
         "reason": null,
-        "adjusted_time": "20:00"
+        "adjusted_time": "20:00",
+        "use_calculated_id": 9003
       }
     ]
   }
   ```
   - `changes`: 복용 중인 약 중 계산된 시각이나 상태가 바뀌는 회차만 담습니다. 비어 있으면 팝업 없이 바로 `PUT`을 부릅니다.
   - `before_time`: 지금 쓰는 시각(조정값이 있으면 조정값), `after_time`: 새 일과로 계산한 시각(`needs_check`면 `null`). 계산값(`calculated_time`)은 이 API에서만 보여 줍니다(12/15 설아).
-  - `adjusted_time`이 있는 회차는 "직접 조정한 시각 20:00 / 새 계산 19:30"을 나란히 보여 주고 회원이 고르게 합니다(REQ-MED-011). 새 계산을 고른 회차의 `schedule_id`를 `PUT`의 `use_calculated`에 담습니다.
-  - 주말 일과를 처음 입력하면 `weekend` 행이 아직 없어서 `schedule_id: null`, `day_type: "weekend"`이고, `before_time`은 지금 주말에 쓰는 평일 시각입니다. 평일 행에 조정값이 있으면 `adjusted_time`에 그 값(주말 행에 복사될 값)을 넣고, 같은 회차 평일 행의 `schedule_id`를 `use_calculated`에 담으면 주말 행도 새 계산값을 씁니다(#294 설아 리뷰).
-  - 주말 일과를 지우면(`weekend: null`) 없어질 `weekend` 행도 주말에 쓰게 될 평일 계산과 다르면 담습니다. `schedule_id`는 지워질 주말 행, `day_type: "weekend"`, `before_time`은 지금 주말에 쓰는 시각, `after_time`·`adjusted_time`은 주말에 쓰게 될 평일 값입니다.
+  - `adjusted_time`이 있는 회차는 "직접 조정한 시각 20:00 / 새 계산 19:30"을 나란히 보여 주고 회원이 고르게 합니다(REQ-MED-011). 새 계산을 고른 회차의 `use_calculated_id`를 `PUT`의 `use_calculated`에 담습니다.
+  - `use_calculated_id`: 이 회차에서 새 계산을 고르면 `PUT`의 `use_calculated`에 넣을 id입니다. 보통 `schedule_id`와 같고, 평일 행의 조정값을 따르는 `weekend` 회차(주말 일과를 처음 넣어 생기는 행, 주말 일과를 꺼서 지워질 행)는 같은 회차 평일 행의 id입니다. 그래서 그 주말 회차는 평일 회차와 같이 정해집니다(#338 설아 리뷰).
+  - 주말 일과를 처음 입력하면 `weekend` 행이 아직 없어서 `schedule_id: null`, `day_type: "weekend"`이고, `before_time`은 지금 주말에 쓰는 평일 시각입니다. 평일 행에 조정값이 있으면 `adjusted_time`에 그 값(주말 행에 복사될 값)을 넣고, `use_calculated_id`는 같은 회차 평일 행의 id입니다. 이 id를 `use_calculated`에 담으면 주말 행도 새 계산값을 씁니다(#294 설아 리뷰).
+  - 주말 일과를 지우면(`weekend: null`) 없어질 `weekend` 행도 주말에 쓰게 될 평일 계산과 다르면 담습니다. `schedule_id`는 지워질 주말 행, `day_type: "weekend"`, `before_time`은 지금 주말에 쓰는 시각, `after_time`·`adjusted_time`은 주말에 쓰게 될 평일 값, `use_calculated_id`는 같은 회차 평일 행의 id입니다.
 - 에러: `VALIDATION_ERROR`(422) → `PUT`과 같은 규칙(순서, 같은 시각), 칸 표시
 
 ### [PUT] /api/v1/users/me/daily-routines
@@ -3970,4 +3973,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-21 | 설아 | 7-G 발송 `url` 주소 모양을 `/?date=…&time=…`로 정하고 홈이 칸을 고르는 규칙 추가(프론트 구현과 맞춤) |
 | 2026-12-21 | 유정 | 7-6 프롬프트: `meal_skipped` 회차는 회차 안내를 함께 넣음, 복용 시각은 '오늘 복용 시각', `meal_skipped` 안내에 약사·의사 확인 포함(#334 리뷰) |
 | 2026-12-21 | 설아 | 7-A `GET /gardens/me`·7-D `GET /stats/me`의 오늘(`today`, 이번 달·올해, 순응도 기간)을 KST 날짜에서 `routine_today()`(4-10)로 바꿈(4-9 31번 '각자 바꿈'. 일과가 없으면 00:00~03:00은 어제) |
+| 2026-12-21 | 민정 | 4-10 `POST /users/me/daily-routines/preview` 응답 회차에 `use_calculated_id` 추가: 새 계산을 고를 때 `use_calculated`에 넣을 id. 평일 행 조정값을 따르는 `weekend` 회차(새 행·지워질 행)는 같은 회차 평일 행 id(#338 설아 리뷰, 12/21 팀장 결정) |
 | 2026-12-21 | 민정 | 4-10 '하루': 취침이 다음 기상보다 늦으면 경계를 다음 기상이 아니라 취침 시각으로(앞 날 취침 회차가 시각 전에 놓침이 되지 않게), 실제 복용 일시를 그날 일과로만 구하는 이유의 예시를 실제로 달라지는 경우로 바꾸고, 경계 뒤로 조정한 앞 날 회차의 한계 한 줄 추가(#335 설아 리뷰) |
