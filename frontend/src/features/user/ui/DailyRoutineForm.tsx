@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import { getDailyRoutines, type Routine } from "@/shared/api/dailyRoutines";
 
@@ -62,6 +62,18 @@ export default function DailyRoutineForm() {
   const [weekend, setWeekend] = useState<Routine | null>(null);
   const [usesDefault, setUsesDefault] = useState(false);
   const [error, setError] = useState("");
+  // 토글을 껐다 다시 켤 때 되살릴 주말 값. 저장 전에는 서버의 주말 행을 지우지 않음
+  const lastWeekend = useRef<Routine | null>(null);
+
+  const toggleWeekend = () => {
+    if (!weekday) return;
+    if (weekend) {
+      lastWeekend.current = weekend;
+      setWeekend(null); // 저장하면 weekend: null → 주말에도 평일 값을 씀(명세 4-10)
+    } else {
+      setWeekend(lastWeekend.current ?? { ...weekday }); // 처음 켜면 평일 값으로 채움
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -89,7 +101,24 @@ export default function DailyRoutineForm() {
           {usesDefault && (
             <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3">아직 기본 일과로 계산하고 있어요. 내 일과로 바꿔 주세요.</p>
           )}
-          <RoutineFields title={weekend ? "평일" : "매일"} value={weekday} onChange={setWeekday} />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={weekend !== null}
+            onClick={toggleWeekend}
+            className="tap mt-4 flex w-full items-center justify-between rounded-xl border-[1.5px] border-line bg-white px-4"
+          >
+            <span>평일과 주말 일과가 달라요</span>
+            <span
+              aria-hidden
+              className={`relative h-7 w-12 rounded-full transition-colors ${weekend ? "bg-leaf" : "bg-[#cfd8c8]"}`}
+            >
+              <span
+                className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${weekend ? "left-6" : "left-1"}`}
+              />
+            </span>
+          </button>
+          <RoutineFields title={weekend ? "평일 (월~금)" : "매일"} value={weekday} onChange={setWeekday} />
           {weekend && <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} />}
         </>
       )}
