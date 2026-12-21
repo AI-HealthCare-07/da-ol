@@ -316,6 +316,14 @@ class TestChatApis(TestCase):
             drug_ids, _, _ = await self.ask_sources(question, "함께 드셔도 돼요.")
             assert drug_ids == [norvasc.id, lipitor.id]
 
+    async def test_current_drug_name_ignores_case(self):
+        # 영문 대문자가 섞인 약 이름 질문도 복용 중인 약으로 찾음 (#305 리뷰)
+        drug = await self.add_drug(
+            "울트라셋ER세미정(트라마돌염산염,아세트아미노펜)", "트라마돌염산염,아세트아미노펜", "200000004"
+        )
+        drug_ids, _, _ = await self.ask_sources("울트라셋ER세미정이랑 타이레놀 같이 돼?", "함께 드셔도 돼요.")
+        assert drug_ids == [drug.id]
+
     async def test_history_has_completed_normal_turns_only(self):
         rows = [
             (ChatRole.USER, "이전 질문", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
