@@ -51,11 +51,11 @@ export default function MedItemPage() {
   }, [itemId]);
   useEffect(load, [load]);
 
-  if (error) return <p className="px-5 py-10 text-center text-ink-sub">{error}</p>;
-  if (!item) return <p className="px-5 py-10 text-center text-ink-sub">불러오는 중...</p>;
+  if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
+  if (!item) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
 
   return (
-    <div className="px-5 pt-2 pb-10">
+    <div className="px-4 pt-2 pb-6">
       {/* 1. 상단: 약 이미지 + 상품명(성분명) + 제조사 */}
       <section className="flex items-center gap-4">
         {item.image_url ? (
@@ -74,10 +74,10 @@ export default function MedItemPage() {
 
       {/* 졸음·어지러움 주의 (이슈 #77): 배지 + 근거가 된 주의사항 원문 줄. 문구를 지어내지 않고 원문을 그대로 보여 줌 */}
       {item.drowsiness_label && (
-        <section className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
           <DrowsinessBadge label={item.drowsiness_label} />
           <p className="mt-2 text-[15px]">약 주의사항에 이런 내용이 있어요</p>
-          <ul className="mt-1 space-y-1 text-[15px] leading-7 text-ink-sub">
+          <ul className="mt-2 space-y-2 text-[15px] leading-7 text-ink-sub">
             {item.drowsiness_lines.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -86,15 +86,15 @@ export default function MedItemPage() {
       )}
 
       {/* 2. 내 복용 정보 */}
-      <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm">
+      <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
         <h3 className="font-bold">내 복용 정보</h3>
-        <p className="mt-1">
+        <p className="mt-2">
           {item.dose_per_time.text} · {item.condition_summary}
         </p>
         <p className="text-[15px] text-ink-sub">
           {remainingLabel(item.start_date, item.remaining_days, today)} ({item.start_date} ~ {item.end_date})
         </p>
-        <ul className="mt-3 space-y-1.5">
+        <ul className="mt-2 space-y-2">
           {item.doses.map((d) => (
             // 필요시 약은 doses가 []라 회차 줄이 없음
             <li key={d.condition_id} className="text-[15px]">
@@ -104,7 +104,7 @@ export default function MedItemPage() {
               </div>
               {/* 확인 필요 회차마다 고르기 칩. 저장할 때마다 약 상세를 다시 불러옴(명세 5장 C-2 비고, 6장) */}
               {d.reason && (
-                <div className="mt-2 mb-1">
+                <div className="mt-2 mb-2">
                   <DoseConditionPicker conditionId={d.condition_id} reason={d.reason} onSaved={load} />
                 </div>
               )}
@@ -115,7 +115,7 @@ export default function MedItemPage() {
 
       {/* 3. 약 정보 (접기·펼치기) */}
       {item.drug_info ? (
-        <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
           <h3 className="font-bold">약 정보</h3>
           {INFO_SECTIONS.map(([key, label]) => {
             // !: 바깥에서 drug_info가 있는지 확인했지만, map 안쪽 함수까지는 TypeScript가 그 확인을 따라오지 못해서 붙임
@@ -130,25 +130,25 @@ export default function MedItemPage() {
               <details key={key} className="group mt-2 border-t border-line pt-2" onToggle={keepSummaryInView}>
                 <summary className="tap flex cursor-pointer items-center justify-between bg-white font-bold group-open:sticky group-open:top-14 group-open:z-[5]">
                   {label}
-                  <span className="flex items-center gap-1 text-[14px] font-normal text-ink-sub">
+                  <span className="flex items-center gap-2 text-[14px] font-normal text-ink-sub">
                     <span className="hidden group-open:inline">접기</span> {/* 펼쳤을 때만 '접기' 글자 */}
                     <span aria-hidden className="text-base transition-transform group-open:rotate-180">▾</span> {/* aria-hidden: 화면 읽기 프로그램이 기호를 읽지 않게 */}
                   </span>
                 </summary>
                 {key === "usage_text" && (
-                  <p className="mt-1 text-[15px] font-bold text-leaf">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
+                  <p className="mt-2 text-[15px] font-bold text-leaf">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
                 )}
-                <p className="mt-1 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
+                <p className="mt-2 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
               </details>
             );
           })}
           {/* 4. 출처 */}
-          <p className="mt-4 text-[13px] text-ink-sub">
+          <p className="mt-6 text-[13px] text-ink-sub">
             출처: {item.drug_info.source_name} · {item.drug_info.data_fetched_at} 기준
           </p>
         </section>
       ) : (
-        <p className="mt-5 rounded-2xl bg-white p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
+        <p className="mt-6 rounded-2xl bg-white p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
 
       <ScrollTopButton />

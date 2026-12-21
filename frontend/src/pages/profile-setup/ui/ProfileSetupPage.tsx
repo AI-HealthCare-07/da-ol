@@ -157,15 +157,15 @@ export default function ProfileSetupPage() {
   };
 
   const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
-  const err = (msg?: string) => (msg ? <p className="mt-1.5 text-[15px] text-[#c0502a]">{msg}</p> : null);
+  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[480px] flex-col bg-cream">
-      <div className="flex-1 px-5 pt-10 pb-32">
+      <div className="flex-1 px-4 pt-6 pb-32">
         <h1 className="text-2xl font-bold">처음 오셨네요</h1>
         <p className="mt-2 text-ink-sub">복약 안내에 필요한 정보를 알려 주세요.</p>
 
-        <label className="mt-8 block">
+        <label className="mt-6 block">
           <span className="mb-2 block font-bold">이름</span>
           <input className={field} value={name} maxLength={20} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="예: 김다올" />
           {err(nameError || serverErrors.name)}
@@ -179,7 +179,7 @@ export default function ProfileSetupPage() {
 
         <fieldset className="mt-6">
           <legend className="mb-2 font-bold">성별</legend>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2">
             {(["female", "male"] as const).map((g) => (
               <button
                 key={g}
@@ -195,24 +195,24 @@ export default function ProfileSetupPage() {
           {err(serverErrors.gender)}
         </fieldset>
 
-        <section className="mt-8 rounded-2xl bg-white p-2">
-          <button type="button" onClick={toggleAll} className="tap flex w-full items-center gap-3 rounded-xl px-3 text-left text-lg font-bold">
+        <section className="mt-6 space-y-2 rounded-2xl bg-white p-4">
+          <button type="button" onClick={toggleAll} className="tap flex w-full items-center gap-2 text-left text-lg font-bold">
             <Check on={allAgreed} /> 전체 동의
           </button>
-          <div className="mx-3 my-1 border-t border-line" />
+          <div className="border-t border-line" />
           {CONSENTS.map((c) => (
-            <div key={c.type} className="flex items-center">
+            <div key={c.type} className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }))}
-                className="tap flex flex-1 items-center gap-3 px-3 text-left text-[16px]"
+                className="tap flex flex-1 items-center gap-2 text-left text-[16px]"
               >
                 <Check on={agreed[c.type]} />
                 <span>
                   {c.label} <span className="text-sun-ink">(필수)</span>
                 </span>
               </button>
-              <button type="button" onClick={() => setViewing(c)} className="tap px-3 text-[15px] text-ink-sub underline">
+              <button type="button" onClick={() => setViewing(c)} className="tap text-[15px] text-ink-sub underline">
                 보기
               </button>
             </div>
@@ -221,7 +221,7 @@ export default function ProfileSetupPage() {
         </section>
       </div>
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button
           onClick={() => setConfirming(true)}
           disabled={!canSubmit}
@@ -235,7 +235,7 @@ export default function ProfileSetupPage() {
         <Modal title={viewing.label} onClose={() => setViewing(null)}>
           {/* 약관 전문이 화면보다 길어서 본문만 스크롤 */}
           <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
-          <button onClick={() => setViewing(null)} className="tap mt-5 w-full rounded-xl bg-leaf py-3 font-bold text-white">
+          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-leaf py-2 font-bold text-white">
             확인
           </button>
         </Modal>
@@ -244,7 +244,7 @@ export default function ProfileSetupPage() {
       {confirming && gender && (
         <Modal title="이대로 저장할까요?" onClose={() => setConfirming(false)}>
           <p className="text-ink-sub">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
-          <dl className="mt-4 grid grid-cols-[80px_1fr] gap-y-2 text-lg">
+          <dl className="mt-6 grid grid-cols-[80px_1fr] gap-y-2 text-lg">
             <dt className="text-ink-sub">이름</dt>
             <dd className="font-bold">{trimmed}</dd>
             <dt className="text-ink-sub">생년월일</dt>
@@ -252,11 +252,11 @@ export default function ProfileSetupPage() {
             <dt className="text-ink-sub">성별</dt>
             <dd className="font-bold">{genderLabel(gender)}</dd>
           </dl>
-          <div className="mt-6 grid grid-cols-2 gap-3">
-            <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-[#efe9de] py-3 font-bold">
+          <div className="mt-6 grid grid-cols-2 gap-2">
+            <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
               고칠래요
             </button>
-            <button onClick={submit} disabled={saving} className="tap rounded-xl bg-leaf py-3 font-bold text-white">
+            <button onClick={submit} disabled={saving} className="tap rounded-xl bg-leaf py-2 font-bold text-white">
               {saving ? "저장 중…" : "저장하기"}
             </button>
           </div>
@@ -280,8 +280,8 @@ function Check({ on }: { on: boolean }) {
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="mb-3 text-xl font-bold">{title}</h2>
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <h2 className="mb-2 text-xl font-bold">{title}</h2>
         {children}
       </div>
     </div>

@@ -28,17 +28,17 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
     case "completed_with_replacements": {
       const { topics, items } = guide.content;
       if (items.length === 0) {
-        return <p className="rounded-2xl bg-white p-5 text-center text-ink-sub shadow-sm">{EMPTY_TEXT[guide.status]}</p>;
+        return <p className="rounded-2xl bg-white p-4 text-center text-ink-sub shadow-sm">{EMPTY_TEXT[guide.status]}</p>;
       }
       const groups = topics
         .map((topic) => ({ topic, items: items.filter((i) => i.topic === topic) }))
         .filter((g) => g.items.length > 0);
       return (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {groups.map((g) => (
             <section key={g.topic}>
               <h2 className="mb-2 text-lg font-bold">{g.topic}</h2>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {g.items.map((item) => (
                   <LifestyleCard key={item.item_id} item={item} />
                 ))}
@@ -58,12 +58,12 @@ function LifestyleCard({ item }: { item: LifestyleItem }) {
     <article className="rounded-2xl bg-white p-4 shadow-sm">
       <div className="flex items-center gap-2">
         {item.is_contraindication && (
-          <strong className="rounded-full bg-whitegold-light px-2 py-0.5 text-[14px] text-sun-ink">금기 사항</strong>
+          <strong className="rounded-full bg-whitegold-light px-2 leading-6 text-[14px] text-sun-ink">금기 사항</strong>
         )}
         <h3 className="text-[15px] text-ink-sub">{item.drug_name}</h3>
       </div>
-      <p className="mt-1.5 leading-7">{item.text}</p>
-      {item.my_situation && <p className="mt-1 text-[14px] text-leaf">{item.my_situation}</p>}
+      <p className="mt-2 leading-7">{item.text}</p>
+      {item.my_situation && <p className="mt-2 text-[14px] text-leaf">{item.my_situation}</p>}
       {/* 검증에 걸린 금기 카드는 빠지지 않고 고정 문장으로 바뀌어 옵니다(명세 7-1 상태 표). 원문이 아니라 '확인이 필요해요' 그대로 */}
       {item.check === "fallback" && <CheckNotice />}
       <Fold summary={<span className="text-[15px] font-bold">근거 보기</span>}>
