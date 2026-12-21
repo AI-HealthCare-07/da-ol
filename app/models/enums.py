@@ -271,3 +271,12 @@ class NotificationType(StrEnum):
 class NotificationChannel(StrEnum):
     KAKAO = "kakao"  # 본인 기록 '나에게 보내기'(NOTI-005), 파트너 알림 회원 토큰 '친구에게 보내기'(NOTI-006)
     WEB_PUSH = "web_push"  # 웹 푸시 (NOTI-002)
+
+
+# ---- [2차] 포인트·꽃 상점 (MED-022·023, 명세 7-H) ----
+class PointReason(StrEnum):
+    FLOWER_COMPLETE = "flower_complete"  # 오늘 꽃이 핌 +5
+    FLOWER_CANCEL = "flower_cancel"  # 받은 꽃이 짐, 받은 만큼 −
+    STREAK_BONUS = "streak_bonus"  # 연속 기록 7일·30일 (MED-018 뒤)
+    SHOP_PURCHASE = "shop_purchase"  # 상점 구매 −가격
+    DEMO_GRANT = "demo_grant"  # 둘러보기 시작 포인트 (USER-014)
