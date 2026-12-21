@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
+import { useHeaderPoints } from "@/shared/lib/headerPoints";
 
 interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my";
@@ -23,6 +24,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
   const navigate = useNavigate();
   const { me, signOut, startKakao } = useAuth();
+  const points = useHeaderPoints();
+  const isHome = handle.tab === "home"; // 홈·내 화단: 왼쪽 `상점`, 오른쪽 `포인트` (와이어프레임 공통 레이아웃, 2차 MED-022·023)
 
   const onLogout = async () => {
     await signOut();
@@ -72,13 +75,30 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             </>
           ) : (
             <>
-              {/* 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
-              <Link to="/" className="tap flex items-center text-lg font-bold text-leaf lg:invisible">
-                다올
-              </Link>
-              <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
-                로그아웃
-              </button>
+              {isHome ? (
+                <Link to="/shop" className="tap flex items-center text-[15px] font-bold text-leaf">
+                  상점
+                </Link>
+              ) : (
+                /* 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */
+                <Link to="/" className="tap flex items-center text-lg font-bold text-leaf lg:invisible">
+                  다올
+                </Link>
+              )}
+              <div className="flex items-center gap-2">
+                {isHome && (
+                  <Link
+                    to="/points"
+                    className="tap flex items-center rounded-full bg-white px-3 text-[15px] font-bold text-ink"
+                    aria-label={points === null ? "포인트 내역" : `포인트 ${points}P, 내역 보기`}
+                  >
+                    {points === null ? "포인트" : `${points}P`}
+                  </Link>
+                )}
+                <button className="tap text-[15px] text-ink-sub" onClick={onLogout}>
+                  로그아웃
+                </button>
+              </div>
             </>
           )}
         </header>

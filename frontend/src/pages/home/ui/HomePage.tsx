@@ -8,6 +8,8 @@ import { pickSlotIndex } from "../lib/pickSlot";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
+import { flowerLook } from "@/entities/flower";
+import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -102,6 +104,12 @@ export default function HomePage() {
       });
   }, [date, setParams]);
 
+  // 헤더 오른쪽 `포인트 N P` (명세 7-H, REQ-MED-022)
+  const pointBalance = home?.point_balance;
+  useEffect(() => {
+    if (pointBalance !== undefined) setHeaderPoints(pointBalance);
+  }, [pointBalance]);
+
   useEffect(() => {
     loadHome();
     const timer = advanceTimer; // 정리할 때의 최신 타이머를 지우려고 .current가 아니라 ref 객체를 받아 둠
@@ -192,7 +200,7 @@ export default function HomePage() {
         h && {
           ...h,
           day_summary: summary,
-          flower: { bloomed: flower.bloomed },
+          flower: { bloomed: flower.bloomed, flower_code: flower.bloomed ? h.flower.flower_code : null },
           week: h.week.map((w) =>
             w.date === summary.log_date
               ? { ...w, done_count: summary.done_count, total_count: summary.total_count, bloomed: flower.bloomed }
@@ -208,6 +216,16 @@ export default function HomePage() {
         },
     );
     if (results.some((r) => r.flower.just_bloomed)) setBloomAnim(true);
+    // 꽃이 피거나 지면 포인트(±5P, 명세 7-H)와 핀 꽃 종류가 바뀌는데 PATCH 응답에는 없어서, 그 두 값만 홈에서 다시 읽음
+    if (home && flower.bloomed !== home.flower.bloomed) refreshFlowerAndPoints();
+  };
+
+  const refreshFlowerAndPoints = () => {
+    getHome(date)
+      .then((h) =>
+        setHome((cur) => cur && cur.date === h.date ? { ...cur, flower: { ...cur.flower, flower_code: h.flower.flower_code }, point_balance: h.point_balance } : cur),
+      )
+      .catch(() => {});
   };
 
   // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
@@ -376,6 +394,8 @@ export default function HomePage() {
         rotate={rotate}
         bloomed={home.flower.bloomed}
         animateBloom={bloomAnim}
+        petalColor={flowerLook(home.flower.flower_code).petal}
+        centerColor={flowerLook(home.flower.flower_code).center}
         onPress={onPressBox}
         label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
       />

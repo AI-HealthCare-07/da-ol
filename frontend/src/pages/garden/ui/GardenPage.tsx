@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
+import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { getGarden, hasEditableInPrevMonth, pillboxPath, type GardenResponse } from "../api/garden";
@@ -27,6 +28,12 @@ export default function GardenPage() {
   // (마지막 요청만 받으면, 조용히 실패한 자동 갱신 때문에 기다리던 응답까지 버려질 수 있어 '보여 준 번호'와 비교)
   const requestSeq = useRef(0);
   const shownSeq = useRef(0);
+
+  // 헤더 오른쪽 `포인트 N P` (명세 7-H, REQ-MED-022)
+  const pointBalance = garden?.point_balance;
+  useEffect(() => {
+    if (pointBalance !== undefined) setHeaderPoints(pointBalance);
+  }, [pointBalance]);
 
   // 달을 빠르게 넘기면 늦게 온 이전 응답은 버림. 새 달이 올 때까지는 보던 달을 그대로 둠
   useEffect(() => {

@@ -8,11 +8,13 @@ import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
 import { KakaoCallbackPage, LoginPage } from "@/pages/login";
+import { PointsPage } from "@/pages/points";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
 import { MedItemPage, MedsPage } from "@/pages/meds";
 import { MyPage, NotificationSettingsPage } from "@/pages/my";
 import { ScanPage, ScanUploadPage } from "@/pages/scan";
+import { ShopPage } from "@/pages/shop";
 import { StatsPage } from "@/pages/stats";
 import Placeholder from "@/shared/ui/Placeholder";
 
@@ -59,6 +61,8 @@ export const router = createBrowserRouter([
           { path: "/my/notifications", element: <NotificationSettingsPage />, handle: { title: "알림 설정", hideChat: true } }, // E-3 (2차, REQ-NOTI-002)
           { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
+          { path: "/shop", element: <ShopPage />, handle: { title: "꽃 상점", hideChat: true } }, // A-5 (2차, REQ-MED-023). 홈 헤더 왼쪽 `상점`
+          { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true } }, // A-6 (2차, REQ-MED-022). 홈 헤더 오른쪽 `포인트`
         ],
       },
     ],

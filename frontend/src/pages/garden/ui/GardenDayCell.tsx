@@ -28,7 +28,7 @@ export default function GardenDayCell({ day, today }: Props) {
   const content = (
     <>
       <span className={`min-w-7 rounded-full text-center ${isToday ? "bg-sun font-bold text-ink" : "text-ink-sub"}`}>{date}</span>
-      <DayPlant state={day.state} />
+      <DayPlant state={day.state} flowerCode={day.flower_code} />
     </>
   );
 

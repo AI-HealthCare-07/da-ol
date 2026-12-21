@@ -57,7 +57,8 @@ export interface HomeResponse {
   has_active_prescription: boolean;
   week: { date: string; done_count: number; total_count: number; bloomed: boolean }[];
   day_summary: DaySummary;
-  flower: { bloomed: boolean };
+  flower: { bloomed: boolean; flower_code: string | null }; // flower_code: 핀 꽃 종류, 기본 꽃·안 핌은 null (2차, MED-023)
+  point_balance: number; // 지금 포인트 (홈 헤더, 2차 MED-022). 음수일 수 있음
   next_dose: { scheduled_time: string; slot_label: string | null } | null;
   slots: HomeSlot[];
   as_needed_items: { prescription_item_id: number; drug_name: string; dose_text: string; condition_summary: string }[];
@@ -82,4 +83,46 @@ export interface IntakePatchResponse {
   taken_at: string | null;
   day_summary: DaySummary;
   flower: { bloomed: boolean; just_bloomed: boolean };
+}
+
+// ---- 7-H 포인트·꽃 상점 (2차, REQ-MED-022·023) ----
+export type PointReason = "flower_complete" | "flower_cancel" | "streak_bonus" | "shop_purchase" | "demo_grant";
+
+export interface PointLogRow {
+  point_log_id: number;
+  date: string; // YYYY-MM-DD
+  reason: PointReason;
+  amount: number; // + 적립 / − 사용·취소
+  balance_after: number;
+  item_name: string | null; // 구매일 때만
+}
+
+export interface PointsResponse {
+  point_balance: number; // 음수일 수 있음
+  logs: PointLogRow[]; // 최근 순 50개
+}
+
+export interface ShopItem {
+  flower_type_id: number;
+  code: string;
+  name: string;
+  image_path: string; // public/flowers/*.svg
+  price_points: number | null; // 기본 꽃은 null
+  is_default: boolean;
+  owned: boolean;
+  purchasable: boolean;
+  points_short: number; // 모자란 포인트 (0 이상)
+  lock_reason: string | null; // 해금 조건 문장
+}
+
+export interface ShopItemsResponse {
+  point_balance: number;
+  next_flower_type_id: number | null; // null = 기본 꽃
+  items: ShopItem[];
+}
+
+export interface PurchaseResponse {
+  user_item_id: number;
+  flower_type_id: number;
+  point_balance: number;
 }

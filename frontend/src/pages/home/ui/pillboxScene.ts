@@ -11,6 +11,8 @@ export interface PillBoxState {
   rotate: "advance" | "nearest"; // advance = 다음 칸으로 한 방향 회전, nearest = 가까운 쪽으로
   bloomed: boolean; // 그날 꽃이 피었는지 (서버 flower.bloomed)
   animateBloom: boolean; // 피어나는 애니메이션을 보일지. false면 핀 꽃을 바로 보여 줌 (방금 핀 just_bloomed일 때만 true)
+  petalColor: string; // 핀 꽃 종류의 꽃잎 색 (entities/flower, MED-023)
+  centerColor: string; // 꽃 가운데 색
 }
 
 export interface PillBoxScene {
@@ -199,7 +201,8 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   plant.add(sprout);
   const flower = new THREE.Group();
   flower.position.y = 0.42;
-  flower.add(new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 20, 14)), mat(0xffd36e)));
+  const centerMat = mat(0xffd36e);
+  flower.add(new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 20, 14)), centerMat));
   const petalMat = mat(0xf9b4c4);
   for (let i = 0; i < 6; i++) {
     const p = new THREE.Mesh(leafGeo, petalMat);
@@ -220,6 +223,8 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     rotate: "nearest",
     bloomed: false,
     animateBloom: false,
+    petalColor: "#f9b4c4",
+    centerColor: "#ffd36e",
   };
   let shown = 0; // 지금 창 아래에 있는 칸
   let rotTarget = 0;
@@ -242,6 +247,8 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       }
     }
     if (next.bloomed && !next.animateBloom) flower.scale.setScalar(FLOWER_FULL); // 이미 핀 꽃은 애니메이션 없이
+    petalMat.color.set(next.petalColor);
+    centerMat.color.set(next.centerColor);
     shown = next.current;
     state = next;
     moving = true; // 가만히 있던 중이면 다음 프레임부터 바로 매 프레임 그리기

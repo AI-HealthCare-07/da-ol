@@ -1,5 +1,14 @@
 import { ApiError } from "./client";
-import type { HomeResponse, HomeSlotItem, IntakePatchResponse } from "./types";
+import type {
+  HomeResponse,
+  HomeSlotItem,
+  IntakePatchResponse,
+  PointLogRow,
+  PointsResponse,
+  PurchaseResponse,
+  ShopItem,
+  ShopItemsResponse,
+} from "./types";
 
 // 홈 3D 시안(v16)과 같은 예시: 아침·점심·저녁 다올정, 점심에 4개 더, 취침 전 새싹캡슐
 let nextId = 3000;
@@ -30,7 +39,8 @@ export const mockHome: HomeResponse = {
     { date: "2026-11-21", done_count: 0, total_count: 8, bloomed: false }, // 오늘 이후: 미리 만든 기록 수만
   ],
   day_summary: { log_date: "2026-11-20", done_count: 2, total_count: 8 },
-  flower: { bloomed: false },
+  flower: { bloomed: false, flower_code: null },
+  point_balance: 150,
   next_dose: { scheduled_time: "19:00", slot_label: "저녁 식후" },
   slots: [
     { scheduled_time: "08:30", slot_label: "아침 식후", slot_status: "done", items: [item("다올정 10mg", "1정", "아침 식후 30분", true)] },
@@ -64,7 +74,7 @@ const MOCK_VIEW_FROM = "2026-11-14"; // 오늘−6일
 const MOCK_EDIT_FROM = "2026-11-17"; // 오늘−3일
 
 export function mockGetHome(date?: string): Promise<HomeResponse> {
-  if (!date || date === MOCK_TODAY) return Promise.resolve(structuredClone(mockState));
+  if (!date || date === MOCK_TODAY) return Promise.resolve({ ...structuredClone(mockState), point_balance: points.balance });
   if (!(date >= MOCK_VIEW_FROM && date < MOCK_TODAY)) {
     return Promise.reject(
       new ApiError(422, { code: "VALIDATION_ERROR", message: "입력한 내용을 확인해 주세요", fields: { date: "오늘부터 6일 전까지만 볼 수 있어요" } }),
@@ -77,7 +87,8 @@ export function mockGetHome(date?: string): Promise<HomeResponse> {
   day.is_today = false;
   day.is_editable = date >= MOCK_EDIT_FROM;
   day.day_summary = { log_date: date, done_count: w.done_count, total_count: w.total_count };
-  day.flower = { bloomed: w.bloomed };
+  day.flower = { bloomed: w.bloomed, flower_code: null };
+  day.point_balance = points.balance;
   day.next_dose = null;
   day.schedule_check_items = [];
   day.slots =
@@ -109,7 +120,9 @@ export function mockPatchIntake(intakeId: number, status: "taken" | "pending"): 
   const justBloomed = bloomed && !next.flower.bloomed;
 
   next.day_summary = { log_date: next.date, done_count: done, total_count: items.length };
-  next.flower = { bloomed };
+  if (justBloomed) addPoints(5, "flower_complete", next.date); // 가짜 데이터는 오늘이라 5P (명세 7-H)
+  if (!bloomed && next.flower.bloomed) addPoints(-5, "flower_cancel", next.date);
+  next.flower = { bloomed, flower_code: bloomed ? (justBloomed ? nextFlowerCode() : next.flower.flower_code) : null };
   next.week = next.week.map((w) => (w.date === next.date ? { ...w, done_count: done, total_count: items.length, bloomed } : w));
   mockState = next;
 
@@ -120,4 +133,72 @@ export function mockPatchIntake(intakeId: number, status: "taken" | "pending"): 
     day_summary: next.day_summary,
     flower: { bloomed, just_bloomed: justBloomed },
   });
+}
+
+// ---- 7-H 포인트·꽃 상점 흉내 (2차, REQ-MED-022·023): 새로고침 전까지 잔액·산 꽃·다음 꽃을 기억합니다 ----
+// 상품은 서버 마이그레이션의 5개와 같고, 가짜 모드 오늘(11/20)이라 12월 한정 포인세티아는 보이지 않습니다.
+// 시작 잔액 150P: 튤립(100P)은 살 수 있고 해바라기(200P)는 50P 모자라게 둡니다.
+const SHOP: Omit<ShopItem, "owned" | "purchasable" | "points_short" | "lock_reason">[] = [
+  { flower_type_id: 1, code: "daisy", name: "데이지", image_path: "/flowers/daisy.svg", price_points: null, is_default: true },
+  { flower_type_id: 2, code: "tulip", name: "튤립", image_path: "/flowers/tulip.svg", price_points: 100, is_default: false },
+  { flower_type_id: 3, code: "sunflower", name: "해바라기", image_path: "/flowers/sunflower.svg", price_points: 200, is_default: false },
+  { flower_type_id: 5, code: "pine_bonsai", name: "소나무 분재", image_path: "/flowers/pine_bonsai.svg", price_points: 1000, is_default: false },
+];
+const LOCKED: Record<string, string> = { pine_bonsai: "연속 기록 7일을 채우면 살 수 있어요" };
+
+let nextLogId = 100;
+const points = {
+  balance: 150,
+  owned: new Set<number>(),
+  next: null as number | null,
+  logs: [
+    { point_log_id: nextLogId++, date: "2026-11-17", reason: "flower_complete", amount: 5, balance_after: 145, item_name: null },
+    { point_log_id: nextLogId++, date: "2026-11-19", reason: "flower_complete", amount: 5, balance_after: 150, item_name: null },
+  ] as PointLogRow[], // 오래된 순으로 쌓고 응답 때 뒤집음
+};
+
+function addPoints(amount: number, reason: PointLogRow["reason"], date: string, itemName: string | null = null) {
+  points.balance += amount;
+  points.logs.push({ point_log_id: nextLogId++, date, reason, amount, balance_after: points.balance, item_name: itemName });
+}
+
+function nextFlowerCode(): string | null {
+  return SHOP.find((i) => i.flower_type_id === points.next)?.code ?? null;
+}
+
+export function mockGetPoints(): Promise<PointsResponse> {
+  return Promise.resolve({ point_balance: points.balance, logs: [...points.logs].reverse().slice(0, 50) });
+}
+
+export function mockGetShopItems(): Promise<ShopItemsResponse> {
+  const items = SHOP.map((i) => {
+    const owned = i.is_default || points.owned.has(i.flower_type_id);
+    const lock = owned ? null : (LOCKED[i.code] ?? null);
+    const short = owned ? 0 : Math.max(0, (i.price_points ?? 0) - points.balance);
+    return { ...i, owned, lock_reason: lock, points_short: short, purchasable: !owned && !lock && short === 0 };
+  });
+  return Promise.resolve({ point_balance: points.balance, next_flower_type_id: points.next, items });
+}
+
+export function mockPurchase(flowerTypeId: number): Promise<PurchaseResponse> {
+  const item = SHOP.find((i) => i.flower_type_id === flowerTypeId);
+  const conflict = (code: string, message: string) => Promise.reject(new ApiError(409, { code, message }));
+  if (!item) return Promise.reject(new ApiError(404, { code: "NOT_FOUND", message: "상품을 찾을 수 없어요" }));
+  if (item.is_default || points.owned.has(flowerTypeId)) return conflict("ITEM_ALREADY_OWNED", "이미 가진 꽃이에요");
+  if (LOCKED[item.code]) return conflict("ITEM_NOT_AVAILABLE", "지금은 살 수 없는 상품이에요");
+  if (points.balance < (item.price_points ?? 0)) return conflict("POINTS_NOT_ENOUGH", "포인트가 모자라요");
+  points.owned.add(flowerTypeId);
+  addPoints(-(item.price_points ?? 0), "shop_purchase", MOCK_TODAY, item.name);
+  return Promise.resolve({ user_item_id: flowerTypeId, flower_type_id: flowerTypeId, point_balance: points.balance });
+}
+
+export function mockSetNextFlower(flowerTypeId: number | null): Promise<{ next_flower_type_id: number | null }> {
+  const item = SHOP.find((i) => i.flower_type_id === flowerTypeId);
+  if (flowerTypeId !== null && (!item || item.code === "pine_bonsai" || !(item.is_default || points.owned.has(flowerTypeId)))) {
+    return Promise.reject(
+      new ApiError(422, { code: "VALIDATION_ERROR", message: "입력한 내용을 확인해 주세요", fields: { flower_type_id: "가진 꽃만 고를 수 있어요" } }),
+    );
+  }
+  points.next = item && !item.is_default ? item.flower_type_id : null;
+  return Promise.resolve({ next_flower_type_id: points.next });
 }
