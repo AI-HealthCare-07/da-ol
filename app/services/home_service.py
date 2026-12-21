@@ -11,13 +11,14 @@ from tortoise.expressions import Q
 from tortoise.functions import Count
 
 from app.core import config
-from app.dtos.home import GeneratingGuide, HomeResponse, HomeSlot, NextDose, SlotStatus, WeekDay
+from app.dtos.home import GeneratingGuide, HomeFlower, HomeResponse, HomeSlot, NextDose, SlotStatus, WeekDay
 from app.dtos.intake import IntakeItem, IntakeSlot
 from app.models.enums import DoseConditionType, GuideStatus, IntakeStatus, MealType
 from app.models.garden import DailyFlower
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
+from app.services import point_service
 from app.services.daily_routine import Routines, dose_datetime, routine_day
 from app.services.daily_routine_service import load_routines
 from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
@@ -70,7 +71,8 @@ async def get_home(
         has_active_prescription=await _has_active_prescription(conn, user_id, today),
         week=await _week(conn, user_id, today),
         day_summary=daily.day_summary,
-        flower=daily.flower,
+        flower=HomeFlower(bloomed=daily.flower.bloomed, flower_code=await _flower_code(conn, user_id, log_date)),
+        point_balance=await point_service.get_point_balance(conn, user_id),
         next_dose=_next_dose(slots) if is_today else None,
         slots=slots,
         as_needed_items=daily.as_needed_items,
@@ -199,6 +201,16 @@ def _next_dose(slots: list[HomeSlot]) -> NextDose | None:
 
 # ---- 요일 미니 약통 -----------------------------------------------------------------
 WEEK_DAYS = 7  # 요일 미니 약통: 이번 주 일요일 ~ 토요일
+
+
+async def _flower_code(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> str | None:
+    """그날 핀 꽃의 종류(flower_types.code). 안 피었거나 기본 꽃이면 None (명세 5장 2차, MED-023)."""
+    codes = (
+        await DailyFlower.filter(user_id=user_id, log_date=log_date)
+        .using_db(conn)
+        .values_list("flower_type__code", flat=True)
+    )
+    return codes[0] if codes else None
 
 
 async def _week(conn: BaseDBAsyncClient, user_id: int, today: date) -> list[WeekDay]:

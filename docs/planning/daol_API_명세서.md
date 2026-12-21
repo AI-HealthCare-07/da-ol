@@ -3212,7 +3212,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `streak` (2차, REQ-MED-018, 담당: 재경): 어제(또는 오늘 이미 다 먹었으면 오늘 포함)까지 이어진 연속 복용 완료 일수(오늘·어제는 `routine_today()` 기준, 4-10). 기록이 없으면 `0`. 복용 예정이 없는 날(필요시 약만 있는 날 포함)과 쉼표(`is_rest_day = true`)를 사용한 날은 연속을 끊지 않고 건너뛰어 계산합니다(1일로 세지 않음). 최장 연속 기록(`garden_profiles.longest_streak`)도 같은 기준으로 셉니다(쉼표로 이어진 연속 포함, REQ-MED-024).
   - `rest_tokens_left` [3차] (REQ-MED-024, 담당: 재경): 이번 주(일요일~토요일, `routine_today()` 기준, 4-10) 남은 쉼표 개수(`0` 또는 `1`, 주 1회 제공). 3차 구현 전 응답에는 이 칸이 포함되지 않습니다.
   - `point_balance` (2차, REQ-MED-022, 담당: 설아): 지금 포인트(7-H). `garden_profiles`가 없으면 `0`.
-  - `days[].flower_code` (2차, REQ-MED-023, 담당: 설아): `state`가 `flower`인 날만 칸이 있고, 그 꽃의 `flower_types.code`. 기본 꽃이면 `null`.
+  - `days[].flower_code` (2차, REQ-MED-023, 담당: 설아): 꽃 칸이면 그 꽃의 `flower_types.code`. 기본 꽃이거나 꽃이 아닌 칸은 `null`.
   - `days`: 보는 달 1일 ~ 말일 전부. 달력 앞뒤 빈칸(요일 맞추기)은 화면이 그립니다. 지난달은 모든 날이 지난날이라 `flower`·`soil`·`rest`·`empty`(예정 없던 날)만 나옵니다.
   - `state`
 
