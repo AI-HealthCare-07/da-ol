@@ -189,16 +189,16 @@ export default function ManualEntryPage() {
   };
 
   return (
-    <div className="px-4 pt-2 max-lg:pb-32 lg:split-layout">
-      <div className="lg:sticky-summary lg:rounded-[24px] lg:bg-olive-soft lg:p-5">
-        <h2 className="hidden text-xl font-bold lg:block">입력 중인 약 {drugs.length}개</h2>
-        <p className="text-ink-sub lg:mt-2">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
+    <div className="px-4 pt-2 max-lg:pb-36 lg:split-layout">
+      <div className="lg:sticky-summary rounded-3xl bg-olive-soft p-4">
+        <h2 className="hidden text-xl font-extrabold text-olive-ink lg:block">입력 중인 약 {drugs.length}개</h2>
+        <p className="break-keep text-base text-olive-ink lg:mt-2">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
         <ol className="mt-4 hidden space-y-2 lg:block">
           {drugs.map((d, i) => (
             <li key={d.key}>
               <button
                 type="button"
-                className="tap w-full rounded-2xl bg-white p-3 text-left font-bold text-olive-ink [overflow-wrap:anywhere]"
+                className="tap w-full rounded-2xl bg-white p-4 text-left font-bold text-olive-ink shadow-card hover:bg-leaf-soft [overflow-wrap:anywhere]"
                 onClick={() => document.getElementById(`drug-${d.key}`)?.scrollIntoView({ block: "start" })}
               >
                 {i + 1}. {d.drug?.drug_name ?? "약 이름 검색하기"}
@@ -229,7 +229,7 @@ export default function ManualEntryPage() {
               setDrugs((list) => [...list, added]);
               setScrollKey(added.key);
             }}
-            className="tap mt-6 w-full rounded-2xl border-[1.5px] border-dashed border-olive py-2 text-lg font-bold text-olive"
+            className="tap mt-6 w-full rounded-2xl border-2 border-dashed border-olive-line bg-white py-4 text-lg font-bold text-olive-ink shadow-card hover:border-olive hover:bg-leaf-soft"
           >
             + 약 추가하기
           </button>
@@ -237,7 +237,7 @@ export default function ManualEntryPage() {
 
         <div className="max-lg:app-bar bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
           {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
-          {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
+          {blockReason && !saving && <p className="mb-2 text-center text-base text-ink-sub">{blockReason}</p>}
           <button
             onClick={onSubmitClick}
             disabled={!canSubmit}
@@ -275,21 +275,21 @@ interface DrugCardProps {
 
 function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, onRemove }: DrugCardProps) {
   // 너비는 칸마다 따로 줍니다(w-full과 w-20을 같이 쓰면 w-full이 이겨서 칸이 늘어남)
-  const base = "tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
+  const base = "tap rounded-xl border-[1.5px] border-olive-line bg-white px-2 text-lg tabular-nums focus:border-olive";
   const field = `${base} w-full`;
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-error">{msg}</p> : null);
+  const err = (msg?: string) => (msg ? <p className="mt-2 rounded-xl bg-error-soft p-2 text-base text-error">{msg}</p> : null);
   const chip = (on: boolean) =>
-    `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
+    `tap rounded-xl border-[1.5px] px-1 font-semibold ${on ? "border-olive bg-olive text-white" : "border-olive-line bg-white text-ink hover:bg-leaf-soft"}`;
 
   const setDose = (i: number, patch: Partial<DraftDose>) =>
     onChange({ doses: d.doses.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   return (
-    <section id={`drug-${d.key}`} className="mt-6 scroll-mt-16 rounded-2xl bg-white p-4 shadow-sm">
+    <section id={`drug-${d.key}`} className="mt-6 scroll-mt-16 rounded-3xl bg-white p-4 shadow-card">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">약 {index + 1}</h2>
+        <h2 className="text-xl font-extrabold text-olive-ink">약 {index + 1}</h2>
         {canRemove && (
-          <button type="button" onClick={onRemove} className="tap text-[15px] text-ink-sub underline">
+          <button type="button" onClick={onRemove} className="tap rounded-xl bg-error-soft px-4 font-bold text-error">
             삭제
           </button>
         )}
@@ -298,18 +298,18 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       {/* 약 고르기 */}
       <div className="mt-2">
         {d.drug ? (
-          <div className="flex items-center justify-between rounded-xl bg-leaf-soft px-4 py-4">
-            <div>
-              <p className="font-bold">
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-leaf-soft p-4">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="text-lg font-bold text-olive-ink">
                 {d.drug.drug_name}
                 {/* 상품명에 성분명이 이미 들어 있으면 따로 붙이지 않음 */}
                 {extraIngredient(d.drug.drug_name, d.drug.ingredient_name) && (
                   <span className="font-normal text-ink-sub"> ({d.drug.ingredient_name})</span>
                 )}
               </p>
-              {d.drug.drug_id === null && <p className="text-[14px] text-sun-ink">이 약은 안내 정보가 없어요</p>}
+              {d.drug.drug_id === null && <p className="mt-1 text-base text-sun-ink">이 약은 안내 정보가 없어요</p>}
             </div>
-            <button type="button" onClick={() => onChange({ drug: null })} className="tap text-[15px] text-ink-sub underline">
+            <button type="button" onClick={() => onChange({ drug: null })} className="tap shrink-0 rounded-xl bg-white px-2 font-bold text-olive-ink shadow-card">
               바꾸기
             </button>
           </div>
@@ -320,16 +320,16 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
 
       {/* 1회 용량 */}
       <div className="mt-6">
-        <span className="mb-2 block font-bold">1회 용량</span>
-        <div className="flex flex-wrap items-center gap-2">
+        <span className="mb-2 block text-[17px] font-bold">1회 용량</span>
+        <div className="grid gap-2 sm:grid-cols-[6rem_1fr]">
           <input
-            className={`${base} w-20 flex-none text-center`}
+            className={`${field} min-w-0 text-center`}
             inputMode="decimal"
             value={d.amount}
             onChange={(e) => onChange({ amount: e.target.value.trim() })}
             aria-label="1회 용량"
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-5 gap-2 max-[351px]:grid-cols-3">
             {DOSE_UNITS.map((u) => (
               <button key={u} type="button" className={chip(d.unit === u)} aria-pressed={d.unit === u} onClick={() => onChange({ unit: u })}>
                 {u}
@@ -341,11 +341,11 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       </div>
 
       {/* 필요시 */}
-      <label className="tap mt-6 flex items-center justify-between">
+      <label className="tap mt-6 flex items-center justify-between gap-2 rounded-2xl bg-cream p-4 has-checked:bg-olive-soft">
         <span className="font-bold">필요할 때만 먹는 약이에요</span>
         <input
           type="checkbox"
-          className="h-6 w-6 accent-olive"
+          className="size-6 shrink-0 accent-olive"
           checked={d.asNeeded}
           onChange={(e) => onChange({ asNeeded: e.target.checked })}
         />
@@ -353,7 +353,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
 
       {/* 1일 횟수 */}
       <div className="mt-6">
-        <span className="mb-2 block font-bold">{d.asNeeded ? "하루 최대 횟수" : "1일 복용 횟수"}</span>
+        <span className="mb-2 block text-[17px] font-bold">{d.asNeeded ? "하루 최대 횟수" : "1일 복용 횟수"}</span>
         <div className="grid grid-cols-4 gap-2">
           {[1, 2, 3, 4].map((n) => (
             <button
@@ -372,11 +372,11 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       {/* 회차별 복용 조건 */}
       {!d.asNeeded && d.times && (
         <div className="mt-6">
-          <span className="mb-2 block font-bold">회차별 복용 조건</span>
+          <span className="mb-2 block text-[17px] font-bold">회차별 복용 조건</span>
           {d.doses.map((dose, i) => (
-            <div key={i} className="mt-2 rounded-xl border border-line p-4">
-              <p className="mb-2 text-[15px] text-ink-sub">{i + 1}회차</p>
-              <div className="flex flex-wrap gap-2">
+            <div key={i} className="mt-2 rounded-2xl bg-cream p-4">
+              <p className="mb-2 font-bold text-olive-ink">{i + 1}회차</p>
+              <div className="grid grid-cols-3 gap-2">
                 {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
                     key={t.value}
@@ -392,14 +392,14 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
                 ))}
               </div>
               {dose.timing !== "bedtime" && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="mt-2 grid grid-cols-3 items-center gap-2 sm:grid-cols-[repeat(3,1fr)_5rem_auto]">
                   {MEAL_OPTIONS.map((m) => (
                     <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
                       {m.label}
                     </button>
                   ))}
                   <input
-                    className={`${base} w-20 flex-none text-center`}
+                    className={`${base} col-span-2 w-full min-w-0 text-center sm:col-span-1`}
                     inputMode="numeric"
                     value={dose.offset}
                     onChange={(e) => setDose(i, { offset: e.target.value.trim() })}
@@ -416,13 +416,13 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       )}
 
       {/* 기간 */}
-      <div className="mt-6 grid gap-6">
+      <div className="mt-6 grid gap-6 sm:grid-cols-2 sm:gap-4">
         <label>
-          <span className="mb-2 block font-bold">복용 시작일</span>
+          <span className="mb-2 block text-[17px] font-bold">복용 시작일</span>
           <input className={field} type="date" value={d.startDate} onChange={(e) => onChange({ startDate: e.target.value })} />
         </label>
         <label>
-          <span className="mb-2 block font-bold">총 복용 일수</span>
+          <span className="mb-2 block text-[17px] font-bold">총 복용 일수</span>
           <div className="flex items-center gap-2">
             <input
               className={`${field} min-w-0 text-center`}
@@ -439,7 +439,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       {d.totalDays && err(errors.totalDays)}
 
       {serverErrors.length > 0 && (
-        <ul className="mt-2 rounded-xl bg-error-soft p-4 text-[15px] text-error">
+        <ul className="mt-2 rounded-xl bg-error-soft p-4 text-base text-error">
           {serverErrors.map((m, i) => (
             <li key={i}>{m}</li>
           ))}
