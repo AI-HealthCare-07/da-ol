@@ -135,13 +135,22 @@ async def _week(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> We
     )
 
 
-async def bloomed_days(conn: BaseDBAsyncClient | None, user_id: int, start: date, end: date) -> set[date]:
-    """start ~ end(포함) 꽃 핀 날 (오늘 핀 꽃 포함)."""
-    return set(
+async def bloom_summary(conn: BaseDBAsyncClient | None, user_id: int, start: date, end: date) -> tuple[set[date], str]:
+    """기간의 개화일과 대표 꽃. 횟수, 현재 가격, 최근 개화일 순으로 비교합니다."""
+    rows = (
         await DailyFlower.filter(user_id=user_id, log_date__gte=start, log_date__lte=end)
         .using_db(conn)
-        .values_list("log_date", flat=True)
+        .values_list("log_date", "flower_type__code", "flower_type__price_points")
     )
+    days: set[date] = set()
+    ranks: dict[str, tuple[int, int, date]] = {}
+    for day, code, price in rows:
+        days.add(day)
+        code = code or "daisy"
+        count, _, latest = ranks.get(code, (0, 0, day))
+        ranks[code] = (count + 1, price or 0, max(day, latest))
+
+    return days, max(ranks, key=ranks.__getitem__, default="daisy")
 
 
 def states(days: list[date], today: date, counts: Counts, bloomed: set[date]) -> list[DayState]:
@@ -153,8 +162,9 @@ async def _month(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> M
     days = month_days(today)
     yesterday = today - timedelta(days=1)
     counts = await daily_counts(conn, user_id, days[0], yesterday)
-    bloomed = await bloomed_days(conn, user_id, days[0], days[-1])
+    bloomed, representative = await bloom_summary(conn, user_id, days[0], today)
     return MonthStats(
+        representative_flower_code=representative,
         month=today.strftime("%Y-%m"),
         adherence=sum_window(counts, days[0], yesterday),
         flower_count=len(bloomed),
@@ -167,13 +177,14 @@ async def _year(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> Ye
     yesterday = today - timedelta(days=1)
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     counts = await daily_counts(conn, user_id, first, yesterday)
-    bloomed = await bloomed_days(conn, user_id, first, last)
+    bloomed, representative = await bloom_summary(conn, user_id, first, today)
     months = []
     for m in range(1, 13):
         start = date(today.year, m, 1)
         end = min(date(today.year, m, calendar.monthrange(today.year, m)[1]), yesterday)
         months.append(MonthAdherence(month=start.strftime("%Y-%m"), adherence=sum_window(counts, start, end)))
     return YearStats(
+        representative_flower_code=representative,
         year=today.year,
         days=[GardenDay(date=d, state=s) for d, s in zip(days, states(days, today, counts, bloomed), strict=True)],
         months=months,

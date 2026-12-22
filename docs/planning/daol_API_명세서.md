@@ -3533,7 +3533,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   `period=month`일 때 `month` 칸:
 
   ```json
-  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "longest_flower_run": 5 }
+  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "representative_flower_code": "tulip", "longest_flower_run": 5 }
   ```
 
   `period=year`일 때 `year` 칸:
@@ -3541,6 +3541,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```json
   {
     "year": 2026,
+    "representative_flower_code": "daisy",
     "days": [{ "date": "2026-01-01", "state": "empty" }],
     "months": [{ "month": "2026-01", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }]
   }
@@ -3556,6 +3557,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     - `adherence`: 1일 ~ 어제. 1일이면 `null`
     - `flower_count`: 이번 달 꽃 수(오늘 핀 꽃 포함)
     - `longest_flower_run`: 이번 달 안에서 꽃이 연속으로 핀 최장 일수. 예정이 없는 날(7-A `empty`)은 건너뛰고(REQ-MED-018과 같은 기준), 예정이 있었는데 꽃이 없는 지난날(`soil`)에서만 끊습니다. 오늘은 꽃이 피었으면 셉니다. 지난달에서 이어진 것은 세지 않습니다.
+  - `month`와 `year`의 `representative_flower_code`: 해당 기간 오늘까지 가장 많이 피운 꽃의 코드. 동률이면 현재 상점 가격이 높은 순, 다시 같으면 마지막 개화일이 최근인 순. 종류가 없는 기록은 데이지로 세며 가격 미지정은 0점, 개화 기록이 없으면 `daisy`.
   - `year`: 올해 1/1 ~ 12/31(오늘이 속한 해)
     - `days`: 올해 모든 날. `state`는 7-A와 같은 규칙(`flower`·`soil`·`empty`). 잔디 그래프에 씁니다.
     - `months`: 12개. 월별 순응도(그 달 1일 ~ 말일과 어제 중 앞선 날). 이번 달 이후 달은 `null`
@@ -4116,3 +4118,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 유정 | 7-6 ④ [약 정보 근거]의 복용 중인 약 원문은 가린 질문에 이름이 나온 약만(없으면 모두), ⑤ 챗봇 `max_tokens` 1,000 → 2,000(12/21 t3.medium 챗봇 100명 측정, 설아 요청) |
 | 2026-12-22 | 재경 | 7-A `GET /gardens/me` 쿼리 설명: `streak` 계산을 위해 오늘까지 전체 기록을 날짜별로 집계하고 쉼표 날 조회 한 번 추가(REQ-MED-018, #358 리뷰) |
 | 2026-12-22 | 유정 | 7-1 `how_to_take`에 `skipped_meals` 추가: 오늘 일과에서 먹지 않는 끼니의 회차(`meal_skipped`) 끼니, D-2 약사·의사 확인 안내(#334 리뷰) |
+| 2026-12-23 | 설아 | 7-D 월간·연간 통계에 대표 꽃 코드 `representative_flower_code` 추가 (REQ-MED-021) |
