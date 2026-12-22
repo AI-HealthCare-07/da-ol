@@ -19,7 +19,7 @@ from app.core.jwt.tokens import AccessToken
 from app.dtos.garden import AdherenceWindow
 from app.main import app
 from app.models.enums import DayType, IntakeStatus
-from app.models.garden import DailyFlower
+from app.models.garden import DailyFlower, FlowerType, GardenProfile
 from app.models.intake import IntakeLog
 from app.models.users import DailyRoutine, User
 from app.services.garden_service import (
@@ -253,10 +253,27 @@ class GardenTest(TestCase):
 
         assert response.status_code == status.HTTP_200_OK
         body = response.json()
-        assert set(body) == {"month", "today", "prev_month", "next_month", "days", "adherence"}
+        assert set(body) == {"month", "today", "prev_month", "next_month", "point_balance", "days", "adherence"}
         assert set(body["adherence"]) == {"last_7_days", "last_30_days"}
         assert set(body["adherence"]["last_7_days"]) == {"percent", "taken_count", "scheduled_count"}
-        assert set(body["days"][0]) == {"date", "state"}
+        assert set(body["days"][0]) == {"date", "state", "flower_code"}
+
+    async def test_point_balance_and_flower_code(self):
+        """화단 포인트(잔액)와 꽃 칸의 꽃 종류. 기본 꽃·꽃이 아닌 칸은 null (명세 7-A 2차, MED-022·023)."""
+        tulip = await FlowerType.create(code="tulip", name="튤립", image_path="/flowers/tulip.svg", price_points=100)
+        await self.create_daily()
+        await self.take(date(2026, 12, 1), date(2026, 12, 2))
+        await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 12, 1), flower_type_id=tulip.id)
+        await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 12, 2))
+        await GardenProfile.create(user_id=self.user.id, point_balance=-5)
+
+        result = await self.garden()
+
+        codes = {d.date: (d.state, d.flower_code) for d in result.days}
+        assert codes[date(2026, 12, 1)] == ("flower", "tulip")
+        assert codes[date(2026, 12, 2)] == ("flower", None)
+        assert codes[date(2026, 12, 3)][1] is None
+        assert result.point_balance == -5
 
     async def test_api_profile_required(self):
         newbie = await User.create(kakao_id="kakao-garden-new", nickname="새회원")

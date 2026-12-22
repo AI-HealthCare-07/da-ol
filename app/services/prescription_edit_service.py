@@ -208,7 +208,8 @@ async def _change_total_days(
     else:
         use_times, skipped = schedule_use_times(timed, routines)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
-    await judge_flower(conn, user_id, today)  # 오늘 기록이 생기거나 지워졌을 수 있음. 지난 날 꽃은 그대로(4-11)
+    # 오늘 기록이 생기거나 지워졌을 수 있음. 지난 날 꽃은 그대로(4-11)
+    await judge_flower(conn, user_id, today, today=today)
 
 
 async def delete_prescription(user_id: int, prescription_id: int, *, now: datetime | None = None) -> None:
@@ -228,4 +229,5 @@ async def delete_prescription(user_id: int, prescription_id: int, *, now: dateti
         await prescription.delete(using_db=conn)
         now_kst = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
         # 오늘(회원 일과 기준) 남은 기록으로 꽃 다시 판정. 지난 날 꽃은 그대로(4-11 처리 순서 5·비고)
-        await judge_flower(conn, user_id, routine_day(await load_routines(conn, user_id), now_kst))
+        today = routine_day(await load_routines(conn, user_id), now_kst)
+        await judge_flower(conn, user_id, today, today=today)

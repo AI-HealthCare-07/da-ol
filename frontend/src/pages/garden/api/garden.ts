@@ -2,12 +2,13 @@ import { api } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
 import { mockGetGarden } from "./mock";
 
-// 내 화단 응답 (명세 7-A GET /gardens/me, REQ-MED-006 · 화단 앨범 REQ-MED-020). 연속 기록(재경)·포인트(설아) 칸은 각 담당이 더합니다.
+// 내 화단 응답 (명세 7-A GET /gardens/me, REQ-MED-006 · 화단 앨범 REQ-MED-020 · 포인트·꽃 종류 REQ-MED-022·023). 연속 기록(재경) 칸은 담당이 더합니다.
 export type DayState = "flower" | "soil" | "empty"; // 꽃 / 빈 흙(다 못 먹은 지난날) / 빈 칸(예정 없음·오늘·미래)
 
 export interface GardenDay {
   date: string; // YYYY-MM-DD
   state: DayState;
+  flower_code: string | null; // 꽃 칸의 꽃 종류(flower_types.code). 기본 꽃·꽃이 아닌 칸은 null (2차, MED-023)
 }
 
 export interface AdherenceWindow {
@@ -26,6 +27,7 @@ export interface GardenResponse {
   today: string; // 보는 달과 상관없이 오늘
   prev_month: string | null; // 넘겨 볼 앞 달. 가입한 달이면 null
   next_month: string | null; // 넘겨 볼 뒤 달. 이번 달이면 null
+  point_balance: number; // 지금 포인트 (명세 7-H, MED-022). 헤더 `포인트`에 씀
   streak?: number; // 연속 기록(재경, REQ-MED-018). 서버가 아직 안 보내면 화면에서 숨김
   days: GardenDay[]; // 보는 달 1일 ~ 말일
   adherence: Adherence; // 보는 달과 상관없이 어제까지 7일·30일

@@ -3,6 +3,7 @@ import { refreshAccessToken, setAccessToken, setAuthHandlers } from "@/shared/ap
 import { getMe, logout as logoutApi } from "@/shared/api/auth";
 import type { Me } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
+import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { goKakaoLogin } from "@/shared/lib/kakao";
 import { removeDeviceSubscription } from "@/shared/lib/webPush";
 
@@ -82,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const goGuest = useCallback(() => {
     if (takeDemoFlag()) setGuestNotice(DEMO_ENDED_MESSAGE);
     setAccessToken(null);
+    setHeaderPoints(null); // 같은 탭에서 다른 계정으로 로그인할 때 앞 계정 포인트가 잠깐 보이지 않게 (REQ-MED-022)
     setMe(null);
     setStatus("guest");
   }, []);

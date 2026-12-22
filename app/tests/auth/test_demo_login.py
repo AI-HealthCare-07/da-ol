@@ -39,12 +39,13 @@ from app.models.enums import (
     GuideType,
     IntakeStatus,
     LlmPurpose,
+    PointReason,
     PrescriptionSource,
     PrescriptionStatus,
     SignupType,
 )
 from app.models.feedbacks import Feedback
-from app.models.garden import DailyFlower
+from app.models.garden import DailyFlower, GardenProfile, PointLog
 from app.models.guides import Guide, GuideAttempt, PromptVersion
 from app.models.intake import IntakeLog
 from app.models.llm_logs import LlmCallLog
@@ -493,6 +494,14 @@ class DemoPastIntakesTest(TestCase):
 
     async def _statuses(self, day: date) -> list[str]:
         return await IntakeLog.filter(user=self.user, log_date=day).values_list("status", flat=True)
+
+    async def test_demo_user_starts_with_500_points(self):
+        """둘러보기 시작 포인트 500P, 내역 demo_grant 한 줄. 견본의 지난 날 꽃은 지난 날짜라 0P (명세 7-H)."""
+        profile = await GardenProfile.get(user=self.user)
+        logs = await PointLog.filter(user=self.user).values_list("reason", "amount", "balance_after", "log_date")
+
+        self.assertEqual(profile.point_balance, 500)
+        self.assertEqual(logs, [(PointReason.DEMO_GRANT, 500, 500, DEMO_TODAY)])
 
     async def test_flowers_on_full_days_and_empty_soil_on_partial_days(self):
         flowers = set(await DailyFlower.filter(user=self.user).values_list("log_date", flat=True))
