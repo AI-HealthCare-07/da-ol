@@ -59,6 +59,7 @@ PHASE2_ROUTES = {
     ("DELETE", "/chat/sessions/{session_id}"),
     ("POST", "/push-subscriptions"),  # 웹 푸시 켜기 (REQ-NOTI-002, 명세 7-G)
     ("DELETE", "/push-subscriptions"),  # 웹 푸시 끄기
+    ("POST", "/kakao-consents"),  # 카카오 추가 동의 (REQ-NOTI-006, 명세 7-G)
     ("GET", "/points/me"),  # 포인트 내역 (REQ-MED-022, 명세 7-H)
     ("GET", "/shop/items"),  # 꽃 상점 (REQ-MED-023)
     ("POST", "/shop/items/{flower_type_id}/purchase"),
