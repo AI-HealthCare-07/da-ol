@@ -104,6 +104,27 @@ class PrescriptionIn(BaseModel):
     drugs: list[DrugIn]
 
 
+class DoseTextIn(BaseModel):
+    text: str
+
+
+class PrescriptionItemUpdate(BaseModel):
+    """처방 수정에서 약 하나. 보낸 칸만 바꿉니다."""
+
+    prescription_item_id: int
+    dose_per_time: DoseTextIn | None = None
+    total_days: int | None = None
+
+
+class PrescriptionUpdateRequest(BaseModel):
+    """PATCH /prescriptions/{prescription_id} (명세 4-11, REQ-MED-004). 보낸 칸만 바꿉니다(부분 수정)."""
+
+    hospital_name: str | None = None
+    prescribed_date: date | None = None
+    memo: str | None = None
+    items: list[PrescriptionItemUpdate] = []
+
+
 class CreatedSchedule(BaseModel):
     condition_id: int
     dose_no: int
