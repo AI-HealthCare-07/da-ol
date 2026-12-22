@@ -77,31 +77,21 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             <>
               {/* 브랜드 로고(앱 아이콘 + 다올). 아이콘 아랫선 = 한글 글자 아랫선, 윗선은 글자보다 2px 위(높이 0.89em+2px). 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
               <Link to="/" className="tap flex shrink-0 items-center gap-1 text-lg font-bold text-leaf lg:invisible" aria-label="다올 홈">
-                <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto translate-y-[5px]" />
-                <span className="translate-y-[7px]">다올</span>
+                <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-px" />
+                <span className="translate-y-px">다올</span>
               </Link>
               {isHome && (
-                <div className="@container flex min-w-0 flex-1 items-center justify-end gap-2">
+                <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
                   <Link
                     to="/points"
-                    className="tap flex min-w-0 flex-1 items-center justify-end gap-1 font-semibold tabular-nums text-[#786B5B]"
+                    className="tap flex min-w-0 flex-1 items-center justify-end gap-1 text-lg font-semibold tabular-nums text-[#786B5B]"
                     aria-label={points === null ? "포인트 내역" : `포인트 ${points}P, 내역 보기`}
                   >
-                    <CoinIcon className="size-8 shrink-0" />
-                    {/* 32px 동전의 투명 여백을 뺀 높이에 숫자와 P의 대문자 높이를 맞춤 */}
-                    {points === null ? (
-                      <span className="text-xl">포인트</span>
-                    ) : (
-                      <span
-                        className="translate-y-px leading-none tracking-tight [font-size-adjust:cap-height_0.77] [text-box:trim-both_cap_alphabetic]"
-                        style={{ fontSize: `min(36px, (100cqw - 92px) / ${(String(points).length + 1) * 0.65})` }}
-                      >
-                        {points}P
-                      </span>
-                    )}
+                    <CoinIcon className="size-[22px] shrink-0" />
+                    <span className="translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
                   </Link>
-                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-white lg:hidden">
-                    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-8 fill-current stroke-[#94816B] stroke-[1.5] drop-shadow-[0_1px_1px_#b69c7638]">
+                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-sun lg:hidden">
+                    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-[22px] fill-current">
                       <circle cx="16" cy="8.5" r="6" />
                       <path d="M3 26c0-5 5-9 13-9s13 4 13 9c0 2-1 3-3 3H6c-2 0-3-1-3-3Z" />
                     </svg>
