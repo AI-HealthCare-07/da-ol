@@ -80,13 +80,13 @@ export default function MedItemPage() {
     // PC에서 긴 약 정보가 상담 요정과 맨 위로 버튼에 가리지 않도록 오른쪽을 비웁니다.
     <div className="px-4 pt-2 pb-6 lg:mr-36">
       {/* 1. 상단: 약 이미지 + 상품명(성분명) + 제조사 */}
-      <section className="flex items-center gap-4">
+      <section className="flex items-center gap-4 rounded-[24px] bg-olive-soft p-5">
         {item.image_url ? (
           <img src={item.image_url} alt="" className="h-20 w-20 flex-none rounded-xl bg-white object-contain" />
         ) : (
-          <div className="flex h-20 w-20 flex-none items-center justify-center rounded-xl bg-white text-3xl">💊</div>
+          <span aria-hidden="true" className="h-7 w-[54px] shrink-0 -rotate-[25deg] rounded-full bg-linear-to-r from-olive from-50% to-[#f6b573] to-50%" />
         )}
-        <div>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <h2 className="text-xl font-bold">{item.drug_name}</h2>
           {/* 성분명·제조사는 공공데이터에 없는 약이면 null이라 숨김 */}
           {/* 상품명에 성분명이 이미 들어 있으면 줄을 따로 두지 않음 */}
@@ -97,7 +97,7 @@ export default function MedItemPage() {
 
       {/* 졸음·어지러움 주의 (이슈 #77): 배지 + 근거가 된 주의사항 원문 줄. 문구를 지어내지 않고 원문을 그대로 보여 줌 */}
       {item.drowsiness_label && (
-        <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_5px_20px_#493b210a]">
           <DrowsinessBadge label={item.drowsiness_label} />
           <p className="mt-2 text-[15px]">약 주의사항에 이런 내용이 있어요</p>
           <ul className="mt-2 space-y-2 text-[15px] leading-7 text-ink-sub">
@@ -109,11 +109,11 @@ export default function MedItemPage() {
       )}
 
       {/* 2. 내 복용 정보 */}
-      <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+      <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_5px_20px_#493b210a]">
         <div className="flex items-center justify-between">
           <h3 className="font-bold">내 복용 정보</h3>
           {editable.length > 0 && !editing && (
-            <button type="button" className="tap rounded-xl border-[1.5px] border-line px-4 text-[15px]" onClick={() => setEditing(true)}>
+            <button type="button" className="tap rounded-full bg-leaf-soft px-4 text-[15px] font-bold text-olive-ink hover:bg-olive-soft" onClick={() => setEditing(true)}>
               복용 시각 수정
             </button>
           )}
@@ -155,7 +155,7 @@ export default function MedItemPage() {
 
       {/* 3. 약 정보 (접기·펼치기) */}
       {item.drug_info ? (
-        <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_5px_20px_#493b210a]">
           <h3 className="font-bold">약 정보</h3>
           {INFO_SECTIONS.map(([key, label]) => {
             // !: 바깥에서 drug_info가 있는지 확인했지만, map 안쪽 함수까지는 TypeScript가 그 확인을 따라오지 못해서 붙임
@@ -188,7 +188,7 @@ export default function MedItemPage() {
           </p>
         </section>
       ) : (
-        <p className="mt-6 rounded-2xl bg-white p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
+        <p className="mt-4 rounded-[24px] bg-white p-5 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
 
       <ScrollTopButton />
