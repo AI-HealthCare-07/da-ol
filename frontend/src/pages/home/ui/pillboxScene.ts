@@ -84,6 +84,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   let shown = 0; // 지금 창 아래에 있는 칸
   let rotTarget = 0;
   let first = true;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let bloom = 0; // 0 = 새싹, 1 = 다 핀 꽃
 
   let disposed = false;
@@ -200,13 +201,13 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     const restRotation = blossom.quaternion.clone();
     const axis = new THREE.Vector3(0, 0, 1);
     updatePlant = (progress, time) => {
-      const breeze = 0.055 * Math.sin(time * 1.65) + 0.015 * Math.sin(time * 2.7);
+      const breeze = reducedMotion.matches ? 0 : 0.055 * Math.sin(time * 1.65) + 0.015 * Math.sin(time * 2.7);
       stalk.scale.y = lerp(0.39, 0.59, progress);
       stalk.position.y = lerp(2.04, 2.20, progress);
       pivots.forEach((pivot, i) => {
         pivot.scale.setScalar(lerp(LEAF_SCALE, 0.5, progress));
         pivot.position.y = lerp(2.24, 1.98, progress);
-        const flutter = 0.055 * Math.sin(time * 1.65 + i * 0.65) + 0.015 * Math.sin(time * 2.7);
+        const flutter = reducedMotion.matches ? 0 : 0.055 * Math.sin(time * 1.65 + i * 0.65) + 0.015 * Math.sin(time * 2.7);
         pivot.rotation.z = lerp(flutter, breeze, progress);
       });
       const code = state.flowerCode ?? "daisy";
@@ -218,14 +219,15 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       activeHead.visible = true;
       blossom.quaternion.setFromAxisAngle(axis, breeze * progress).multiply(restRotation);
       // 줄기 끝에서 시작해 꽃송이가 커지는 만큼만 완전히 핀 위치로 이동한다.
+      const opening = THREE.MathUtils.smoothstep(progress, 0.16, 1);
       const stemTip = sprout.position.y + stalk.position.y + stalk.scale.y;
-      blossom.position.y = lerp(stemTip, bloomCenter.y, progress);
-      blossom.position.z = bloomCenter.z * progress;
-      blossom.position.x = -0.35 * Math.sin(breeze) * progress;
-      blossom.scale.setScalar(Math.max(progress, 0.001));
-      blossom.visible = progress > 0.01;
+      blossom.position.y = lerp(stemTip, bloomCenter.y, opening);
+      blossom.position.z = bloomCenter.z * opening;
+      blossom.position.x = -0.35 * Math.sin(breeze) * opening;
+      blossom.scale.setScalar(Math.max(opening, 0.001));
+      blossom.visible = opening > 0.01;
     };
-    moving = true;
+    invalidate();
   }, undefined, showLoadError);
 
   function setState(next: PillBoxState) {
@@ -247,7 +249,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     if (next.bloomed && !next.animateBloom) bloom = 1; // 이미 핀 꽃은 애니메이션 없이
     shown = next.current;
     state = next;
-    moving = true; // 가만히 있던 중이면 다음 프레임부터 바로 매 프레임 그리기
+    invalidate();
   }
 
   let pressCb: () => void = () => {};
@@ -278,15 +280,22 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   // 다가가는 비율(0.08 등)은 60Hz 한 프레임 기준. 지난 프레임과의 시간 차로 바꿔서 120Hz 화면에서도 같은 속도로 움직임.
   // 화면 밖에서 돌아온 직후처럼 시간 차가 크면 100ms로 잘라 한 번에 끝나 버리지 않게 함
   const FRAME_60_MS = 1000 / 60;
+  let visible = false;
   let raf = 0;
+  // 동작 줄이기에서는 상태·모델·환경 설정이 바뀔 때만 최종 장면을 그린다.
+  function invalidate() {
+    moving = true;
+    if (visible && !raf && !disposed) raf = requestAnimationFrame(tick);
+  }
   let last = 0;
   let moving = true;
   const t0 = performance.now();
   const tick = (now: number) => {
-    raf = requestAnimationFrame(tick);
-    if (!moving && now - last < IDLE_FRAME_MS - 1) return; // 60Hz 화면이면 한 프레임 건너뜀
+    const reduced = reducedMotion.matches;
+    raf = reduced ? 0 : requestAnimationFrame(tick);
+    if (!reduced && !moving && now - last < IDLE_FRAME_MS - 1) return; // 60Hz 화면이면 한 프레임 건너뜀
     const frames = last ? Math.min(now - last, 100) / FRAME_60_MS : 1;
-    const ease = (k: number) => 1 - (1 - k) ** frames;
+    const ease = (k: number) => reduced ? 1 : 1 - (1 - k) ** frames;
     last = now;
     const t = (now - t0) / 1000;
     base.rotation.y += (rotTarget - base.rotation.y) * ease(0.08);
@@ -300,19 +309,23 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       if (!near(s, target)) moving = true;
     });
     const bloomTarget = state.bloomed ? 1 : 0;
-    bloom += (bloomTarget - bloom) * ease(0.1);
+    // 줄기와 잎이 먼저 자라고 꽃은 뒤따라 펼쳐진다. 취소 시에도 현재 위치에서 이어진다.
+    bloom = THREE.MathUtils.damp(bloom, bloomTarget, 6, frames / 60);
+    if (reduced || near(bloom, bloomTarget)) bloom = bloomTarget;
     if (!near(bloom, bloomTarget)) moving = true;
     if (blank) blank.visible = N <= 6 || Math.cos(base.rotation.y - S) > frontLimit;
     updatePlant?.(bloom, t);
     renderer.render(scene, camera);
   };
   const io = new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && !raf) raf = requestAnimationFrame(tick);
-    if (!e.isIntersecting) {
+    visible = e.isIntersecting;
+    if (visible) invalidate();
+    else {
       cancelAnimationFrame(raf);
       raf = 0;
     }
   });
+  reducedMotion.addEventListener("change", invalidate);
   io.observe(renderer.domElement);
 
   return {
@@ -323,6 +336,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      reducedMotion.removeEventListener("change", invalidate);
       io.disconnect();
       ro.disconnect();
       renderer.domElement.removeEventListener("click", onClick);
