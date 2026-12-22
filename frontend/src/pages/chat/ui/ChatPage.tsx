@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/shared/api/client";
-import { createSession, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
-import { applyEvent, type AssistantMessage, type ChatMessage, type Question } from "../model/message";
+import { createSession, getSessionMessages, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
+import { applyEvent, fromHistory, type AssistantMessage, type ChatMessage, type Question } from "../model/message";
 import AnswerBubble from "./AnswerBubble";
+import SessionList from "./SessionList";
 
-// F-1 AI 복약 상담 챗봇 (와이어프레임 F-1. 명세 7-4~6)
-// 열 때마다 새 대화방을 만듭니다 (1차는 대화 목록 없음)
+// F-1 AI 복약 상담 챗봇 (와이어프레임 F-1. 명세 7-4~6, 2차 이전 대화 7-5-1~3 REQ-CHAT-003)
+// 열 때마다 새 대화방을 만듭니다. 위 [이전 대화]로 목록을 열어 지난 대화를 이어 가거나 지울 수 있습니다.
 
 const MAX_LENGTH = 500; // 명세 7-6 content 1~500자
 const FAIL_TEXT = "답변을 불러오지 못했어요. 다시 보내기를 눌러 주세요";
@@ -17,6 +18,10 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const [view, setView] = useState<"chat" | "list">("chat");
+  const [opening, setOpening] = useState(false); // 이전 대화·새 대화를 불러오는 중
+  const [creating, setCreating] = useState(false); // 지운 대화 대신 새 대화방을 만드는 중(목록은 그대로 보임)
+  const [banner, setBanner] = useState(""); // 이전 대화를 열지 못했을 때 위 안내
   const nextId = useRef(1);
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
   const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
@@ -118,8 +123,61 @@ export default function ChatPage() {
   };
 
   const retry = (answer: AssistantMessage) => {
+    const question = answer.question;
+    if (!question) return;
     setMessages((prev) => prev.filter((x, i) => x.id !== answer.id && prev[i + 1]?.id !== answer.id));
-    void ask(answer.question);
+    void ask(question);
+  };
+
+  // [새 대화]: 질문 없는 빈 대화방이면 그대로 쓰고, 아니면 새로 만듭니다(빈 대화방은 목록에 안 나옴, 명세 7-5-1 비고)
+  const startNew = async () => {
+    setBanner("");
+    if (messages.length === 0 && sessionId !== null) {
+      setView("chat");
+      return;
+    }
+    setOpening(true);
+    try {
+      const session = await createSession();
+      setSessionId(session.session_id);
+      setMessages([]);
+      setView("chat");
+    } catch {
+      setBanner("새 대화를 시작하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  // 목록에서 고른 대화를 열고, 이어서 질문하면 같은 대화방으로 보냅니다 (명세 7-5-2)
+  const openSession = async (id: number) => {
+    if (creating) return;
+    setBanner("");
+    setOpening(true);
+    try {
+      const res = await getSessionMessages(id);
+      setMessages(fromHistory(res.messages, () => nextId.current++));
+      setSessionId(res.session_id);
+      setView("chat");
+    } catch (err) {
+      // 404(지운 대화방)면 서버 문구. 목록 화면에 남고, 목록은 불러오는 표시가 끝나면 새로 받습니다
+      setBanner(err instanceof ApiError ? err.message : "대화를 불러오지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  // 지금 열린 대화를 지웠으면 빈 새 대화로 바꿉니다
+  const onDeleted = (id: number) => {
+    if (id !== sessionId) return;
+    setMessages([]);
+    setSessionId(null);
+    // 만드는 동안 다른 대화를 열면 늦게 끝난 응답이 sessionId를 덮어써 엉뚱한 대화방으로 질문이 가서 막습니다(#352 리뷰)
+    setCreating(true);
+    createSession()
+      .then((session) => setSessionId(session.session_id))
+      .catch(() => setError("상담을 시작하지 못했어요. 다시 시도해 주세요."))
+      .finally(() => setCreating(false));
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -131,11 +189,79 @@ export default function ChatPage() {
   };
 
   if (error) return <p className="px-4 pt-6 text-[#c0502a]">{error}</p>;
-  if (sessionId === null) return <p className="px-4 pt-6 text-ink-sub">상담을 준비하고 있어요...</p>;
+  if (sessionId === null && view === "chat") {
+    return <p className="px-4 pt-6 text-ink-sub">상담을 준비하고 있어요...</p>;
+  }
+
+  // 답변이 나오는 중에는 대화를 옮기지 않습니다(옮기면 스트림이 끊겨 답변이 실패로 남음)
+  const busy = streaming || opening || creating;
+  const toolbar = (
+    <div className="mb-4 flex gap-2">
+      {view === "chat" ? (
+        <button
+          type="button"
+          onClick={() => {
+            setBanner("");
+            setView("list");
+          }}
+          disabled={busy}
+          className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white px-4 disabled:opacity-40"
+        >
+          ☰ 이전 대화
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setBanner("");
+            setView("chat");
+          }}
+          disabled={busy || sessionId === null}
+          className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white px-4 disabled:opacity-40"
+        >
+          ‹ 대화로 돌아가기
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void startNew()}
+        disabled={busy}
+        className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white px-4 disabled:opacity-40"
+      >
+        + 새 대화
+      </button>
+    </div>
+  );
+  const bannerView = banner && (
+    <p role="alert" className="mb-4 rounded-xl bg-[#fbeee8] p-4 text-[#c0502a]">
+      {banner}
+    </p>
+  );
+
+  if (view === "list") {
+    return (
+      <div className="px-4 pt-2 pb-6">
+        {toolbar}
+        {bannerView}
+        {opening ? (
+          <p className="pt-2 text-ink-sub">대화를 불러오고 있어요...</p>
+        ) : (
+          <SessionList
+            currentSessionId={sessionId}
+            disabled={creating}
+            onOpen={(id) => void openSession(id)}
+            onDeleted={onDeleted}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
       <div className="px-4 pt-2 pb-36">
+        {toolbar}
+        {bannerView}
         <p className="mb-6 rounded-xl bg-whitegold-light px-4 py-4 text-[15px] text-ink-sub">{DISCLAIMER}</p>
         {messages.length === 0 && (
           <>

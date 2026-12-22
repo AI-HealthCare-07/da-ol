@@ -60,13 +60,16 @@ export default function AnswerBubble({ message: m, onRetry }: { message: Assista
       {m.status === "failed" && (
         <div className="mt-2">
           <p className="text-[15px] text-[#c0502a]">{m.errorMessage}</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="tap mt-2 rounded-xl border-[1.5px] border-line bg-white px-4 text-[15px]"
-          >
-            다시 보내기
-          </button>
+          {/* 이전 대화에서 불러온 실패 답변은 다시 보내기 없음 (명세 7-5-2 비고) */}
+          {m.question && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="tap mt-2 rounded-xl border-[1.5px] border-line bg-white px-4 text-[15px]"
+            >
+              다시 보내기
+            </button>
+          )}
         </div>
       )}
     </div>
