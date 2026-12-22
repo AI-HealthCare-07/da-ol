@@ -9,7 +9,7 @@ export default function TabIcon({ to, selected }: Props) {
     <svg
       aria-hidden="true"
       viewBox="-17 -17 34 34"
-      className={`size-[34px] shrink-0 lg:size-8 ${selected || to === "/register" ? "text-leaf" : "text-[#8c887f]"}`}
+      className={`shrink-0 ${to === "/register" ? "-mt-3 size-11" : "size-8"} ${selected || to === "/register" ? "text-olive" : "text-[#8c887f]"}`}
       fill={selected ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth="1.4"

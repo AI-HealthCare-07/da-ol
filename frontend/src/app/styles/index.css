@@ -1,9 +1,26 @@
 @import "tailwindcss";
 
+/* 브랜드와 요정 대사에 필요한 글자만 포함한 서체입니다. */
+@font-face {
+  font-family: "EF Jeju";
+  src: url("../../shared/assets/fonts/jeju.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ongleip Nuka";
+  src: url("../../shared/assets/fonts/nuka.woff2") format("woff2");
+  font-display: swap;
+}
+
 @custom-variant short-screen (@media (max-height: 700px));
 
 /* 팀 색 (화이트골드 · 웜옐로우 · 웜그린). 피그마 값이 정해지면 여기만 바꾸면 됩니다. */
 @theme {
+  --font-brand: "EF Jeju", sans-serif;
+  --font-fairy: "Ongleip Nuka", sans-serif;
+  --color-olive: #51662f;
+  --color-olive-ink: #4a592a;
+  --color-olive-soft: #e6e9cb;
   --color-cream: #fbf8f2;
   --color-whitegold: #f0dcbb;
   --color-whitegold-light: #fdf4e3;

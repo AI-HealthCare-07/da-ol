@@ -56,11 +56,11 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       className={`min-h-screen bg-cream [--app-w:480px] lg:pl-[240px] lg:[--app-side:240px] ${handle.wide ? "lg:[--app-w:1120px]" : "lg:[--app-w:720px]"}`}
     >
       <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 overflow-y-auto border-r border-line bg-white px-4 pt-6 lg:flex">
-        <Link to="/" className="tap mb-4 flex items-center gap-2 px-4 text-2xl font-bold text-leaf">
-          <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-[calc(0.075em+1px)]" />
-          다올
+        <Link to="/" className="tap mb-4 flex items-center gap-2 px-4 font-brand text-[22.4px] leading-none text-olive-ink">
+          <img src="/icons/logo-mark.png" alt="" className="size-[33px]" />
+          <span className="translate-y-[4px] lg:translate-y-[5px]">다올</span>
         </Link>
-        <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-leaf px-4 py-2 text-[17px] font-bold text-white">
+        <NavLink to={register.to} className="tap mb-4 flex items-center justify-center rounded-full bg-olive px-4 py-2 text-[17px] font-bold text-white">
           {register.label}
         </NavLink>
         <nav aria-label="주요 메뉴" className="flex shrink-0 flex-col gap-2">
@@ -70,7 +70,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               to={t.to}
               end={t.end}
               className={({ isActive }) =>
-                `tap flex items-center gap-2 rounded-xl px-3 text-[17px] ${t.to === "/chat" ? "[@media(min-height:700px)]:hidden" : ""} ${isActive ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
+                `tap flex items-center gap-2 rounded-xl px-3 text-[17px] ${t.to === "/chat" ? "[@media(min-height:700px)]:hidden" : ""} ${isActive ? "bg-[#eff1df] font-bold text-olive" : "font-medium text-ink-sub hover:bg-cream"}`
               }
             >
               {({ isActive }) => (
@@ -85,9 +85,9 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         {!handle.hideChat && (
           <Link
             to="/chat"
-            className="group -mx-4 mt-auto hidden [@media(min-height:700px)]:flex shrink-0 flex-col items-center gap-1 bg-linear-to-b from-transparent to-leaf/10 pt-4 pb-6 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-leaf"
+            className="group -mx-4 mt-auto hidden [@media(min-height:700px)]:flex shrink-0 flex-col items-center gap-1 pt-4 pb-6 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-leaf"
           >
-            <span className="relative flex h-10 min-w-32 whitespace-nowrap px-4 items-center justify-center rounded-full border border-[#c7dfb9] bg-[#e8f3de] text-base font-bold text-[#426638] shadow-sm group-hover:bg-[#dceece] after:absolute after:-bottom-1.5 after:size-3 after:rotate-45 after:border-r after:border-b after:border-inherit after:bg-inherit">
+            <span className="relative flex h-10 min-w-32 whitespace-nowrap px-4 items-center justify-center rounded-full bg-olive-soft font-fairy text-[24px] text-olive-ink group-hover:bg-[#dce2bb] after:absolute after:-bottom-1.5 after:size-3 after:rotate-45 after:bg-inherit">
               내 약 물어보기<span className="sr-only"> (AI 챗봇)</span>
             </span>
             <img src={wavingFairy} alt="" width={102} height={120} className="h-[clamp(64px,calc(100dvh-588px),120px)] w-auto drop-shadow-md" />
@@ -96,7 +96,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       </aside>
 
       <div className="mx-auto flex min-h-screen max-w-(--app-w) flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95 px-4 backdrop-blur">
+        <header className={`sticky top-0 z-10 flex items-center justify-between px-5 backdrop-blur ${isHome ? "h-[68px] bg-olive-soft lg:h-24 lg:bg-cream/95" : "h-14 bg-cream/95"}`}>
           {sub ? (
             <>
               <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
@@ -108,23 +108,22 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             </>
           ) : (
             <>
-              {/* 브랜드 로고(앱 아이콘 + 다올). 아이콘 아랫선 = 한글 글자 아랫선, 윗선은 글자보다 2px 위(높이 0.89em+2px). 데스크톱은 로고가 세로 탭에 있어 자리만 남김 */}
-              <Link to="/" className="tap flex shrink-0 items-center gap-1 text-lg font-bold text-leaf lg:invisible" aria-label="다올 홈">
-                <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-px" />
-                <span className="translate-y-px">다올</span>
+              <Link to="/" className="tap flex shrink-0 items-center gap-1 font-brand text-[18.8px] leading-none text-olive-ink lg:invisible" aria-label="다올 홈">
+                <img src="/icons/logo-mark.png" alt="" className="size-[26px] translate-y-px" />
+                <span className="translate-y-[4px] lg:translate-y-[5px]">다올</span>
               </Link>
               {isHome && (
                 <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
                   <Link
                     to="/shop"
-                    className="tap flex min-w-0 flex-1 items-center justify-end gap-1 text-lg font-semibold tabular-nums text-[#786B5B] lg:gap-1.5 lg:text-[22px]"
+                    className="tap flex min-w-0 items-center gap-1 font-brand text-[17px] leading-none text-olive-ink lg:gap-1.5 lg:text-xl"
                     aria-label={points === null ? "꽃 상점" : `포인트 ${points}P, 꽃 상점 열기`}
                   >
-                    <CoinIcon className="size-[22px] shrink-0 lg:size-7" />
-                    <span className="translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
+                    <CoinIcon className="size-6 shrink-0 lg:size-7" />
+                    <span className="translate-y-[4px] lg:translate-y-[6px]">{points === null ? "포인트" : `${points}P`}</span>
                   </Link>
-                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-sun lg:hidden">
-                    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-[22px] fill-current">
+                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-white drop-shadow-[0_1px_2px_#4a592a42] lg:hidden">
+                    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6 fill-current">
                       <circle cx="16" cy="8.5" r="6" />
                       <path d="M3 26c0-5 5-9 13-9s13 4 13 9c0 2-1 3-3 3H6c-2 0-3-1-3-3Z" />
                     </svg>
@@ -153,14 +152,14 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       <nav
         ref={tabsRef}
         aria-label="주요 메뉴"
-        className="app-bar z-10 grid grid-cols-5 gap-2 border-t border-line bg-white px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="app-bar z-10 grid grid-cols-5 gap-1 rounded-t-3xl bg-white px-1 shadow-[0_-5px_22px_#493b2110] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {TABS.filter((t) => !t.desktopOnly).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className="tap flex items-center justify-center py-2">
             {({ isActive }) => {
               const selected = active(t, isActive);
               return (
-                <span className={`flex flex-col items-center gap-1 text-sm leading-5 ${selected || t.center ? "font-bold text-[#527e46]" : "text-ink-sub"}`}>
+                <span className={`flex flex-col items-center gap-1 text-sm leading-5 ${selected || t.center ? "font-bold text-olive" : "font-medium text-ink-sub"}`}>
                   <TabIcon to={t.to} selected={selected} />
                   {t.center ? "처방 등록" : t.label}
                 </span>
