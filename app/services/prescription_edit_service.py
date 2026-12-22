@@ -10,7 +10,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.transactions import in_transaction
 
 from app.core import config
-from app.dtos.prescription import PrescriptionUpdateRequest
+from app.dtos.prescription import PrescriptionItemUpdate, PrescriptionUpdateRequest
 from app.models.enums import DoseConditionType, IntakeStatus
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, Prescription, PrescriptionItem
@@ -113,15 +113,22 @@ def validate_update(req: PrescriptionUpdateRequest) -> dict[str, str]:
         if change.prescription_item_id in seen:
             errors[f"{path}.prescription_item_id"] = "같은 약이 두 번 있어요"
         seen.add(change.prescription_item_id)
-        item_sent = change.model_fields_set
-        if "dose_per_time" in item_sent:  # null도 빈 값으로 봄(1회 용량은 꼭 있어야 함)
-            text = change.dose_per_time.text.strip() if change.dose_per_time else ""
-            if not text:
-                errors[f"{path}.dose_per_time.text"] = "1회 용량을 입력해 주세요"
-            elif len(text) > MAX_DOSE_TEXT:
-                errors[f"{path}.dose_per_time.text"] = f"1회 용량은 {MAX_DOSE_TEXT}자까지 입력할 수 있어요"
-        if "total_days" in item_sent and not (change.total_days and 1 <= change.total_days <= MAX_TOTAL_DAYS):
-            errors[f"{path}.total_days"] = f"복용 일수는 1~{MAX_TOTAL_DAYS}일로 입력해 주세요"
+        errors.update(_item_errors(change, path))
+    return errors
+
+
+def _item_errors(change: PrescriptionItemUpdate, path: str) -> dict[str, str]:
+    """약 한 줄의 칸 검사(validate_update()). 칸은 입력 경로."""
+    errors: dict[str, str] = {}
+    item_sent = change.model_fields_set
+    if "dose_per_time" in item_sent:  # null도 빈 값으로 봄(1회 용량은 꼭 있어야 함)
+        text = change.dose_per_time.text.strip() if change.dose_per_time else ""
+        if not text:
+            errors[f"{path}.dose_per_time.text"] = "1회 용량을 입력해 주세요"
+        elif len(text) > MAX_DOSE_TEXT:
+            errors[f"{path}.dose_per_time.text"] = f"1회 용량은 {MAX_DOSE_TEXT}자까지 입력할 수 있어요"
+    if "total_days" in item_sent and not (change.total_days and 1 <= change.total_days <= MAX_TOTAL_DAYS):
+        errors[f"{path}.total_days"] = f"복용 일수는 1~{MAX_TOTAL_DAYS}일로 입력해 주세요"
     return errors
 
 
