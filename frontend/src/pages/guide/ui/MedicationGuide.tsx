@@ -29,7 +29,7 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
   switch (guide.status) {
     case "generating":
     case "verifying":
-      return <GuideProgress status={guide.status} messages={WAIT_MESSAGES} hint={WAIT_HINT} />;
+      return <GuideProgress medication status={guide.status} messages={WAIT_MESSAGES} hint={WAIT_HINT} />;
     case "completed":
     case "completed_with_replacements":
       return (
