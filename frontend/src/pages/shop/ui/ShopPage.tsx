@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link } from "react-router";
 import CoinIcon from "@/shared/ui/CoinIcon";
@@ -8,16 +8,50 @@ import type { ShopItem, ShopItemsResponse } from "@/shared/api/types";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
 
 // A-5 꽃 상점 (REQ-MED-023, 명세 7-H). 포인트로 꽃 씨앗을 사고, 가진 꽃 중 '다음에 키울 꽃'을 고릅니다.
-// 현금 결제·상품권 교환은 없습니다(NFR-018). 모자라면 버튼을 끄고 부족한 포인트를, 잠긴 상품은 조건을 보여 줍니다.
+// 시연용 난초는 서버 상품 ID가 없어 구매하거나 선택할 수 없습니다.
+const orchid = {
+  code: "orchid", name: "난초", image_path: "/flowers/front/orchid-bare.png",
+  flower_type_id: null, price_points: 500, owned: false, purchasable: false,
+  lock_reason: "연속 기록 5일 필요",
+} as const;
+type DisplayItem = ShopItem | typeof orchid;
+
+const descriptions: Record<string, string> = {
+  daisy: "작은 행복이 모여 환하게 피어났어요.",
+  tulip: "오늘도 당신의 하루를 응원해요.",
+  sunflower: "매일 햇살을 향해 고개를 들어요.",
+  orchid: "기다림 끝에 피어나는 우아한 아름다움이에요.",
+  pine_bonsai: "한결같은 마음으로 사계절을 함께해요.",
+  poinsettia: "따뜻한 겨울을 선물하는 특별한 꽃이에요.",
+};
+
+function lockReason(item: DisplayItem) {
+  if (item.owned) return null;
+  return item.code === "pine_bonsai" && item.lock_reason ? "연속 기록 10일 필요" : item.lock_reason;
+}
+
 // 받침이 있으면 앞, 없으면 뒤 조사 ("튤립을", "데이지를")
 function josa(word: string, withBatchim: string, without: string): string {
   const code = word.charCodeAt(word.length - 1) - 0xac00;
   return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? withBatchim : without);
 }
 
-function ShopFlower({ item, className }: { item: ShopItem; className: string }) {
+function ShopFlower({ item, className }: { item: DisplayItem; className: string }) {
+  if (item.code === "orchid") {
+    return <img src={item.image_path} alt="" className={`${className} translate-y-[7%] object-contain`} />;
+  }
+  if (item.code === "poinsettia") {
+    // 삼면도 원본에서 왼쪽 정면만 표시합니다.
+    return (
+      <svg aria-hidden="true" viewBox="187 79 484 564" className={`${className} p-3 overflow-hidden`}>
+        <svg x="187" y="79" width="484" height="564" overflow="hidden">
+          <image href="/flowers/poinsettia-views.png" x="-187" y="-79" width="2172" height="724" />
+        </svg>
+      </svg>
+    );
+  }
   const front = item.code === "pine_bonsai" ? "bonsai" : item.code;
-  const useFront = front === "sunflower" || front === "bonsai" || front === "poinsettia";
+  const useFront = front === "sunflower" || front === "bonsai";
   return (
     <picture>
       {(item.code === "daisy" || item.code === "tulip") && (
@@ -26,6 +60,37 @@ function ShopFlower({ item, className }: { item: ShopItem; className: string }) 
       {useFront && <source type="image/png" srcSet={`/flowers/front/${front}.png`} />}
       <img src={item.image_path} alt="" className={`${className} object-contain ${useFront ? "p-3" : ""}`} />
     </picture>
+  );
+}
+
+function Price({ item }: { item: DisplayItem }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <CoinIcon />
+      <span className="translate-y-[2px]">{item.price_points?.toLocaleString("ko-KR")}<span className="sr-only">포인트</span></span>
+    </span>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="4" y="10" width="16" height="12" rx="4" />
+      <path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ownedLabel(item: DisplayItem, selected: boolean) {
+  if (item.code === "pine_bonsai") return "보유 중";
+  if (!selected) return "키우기";
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <svg aria-hidden="true" className="size-[1.25em] shrink-0" viewBox="0 0 24 24" fill="none">
+        <path d="M3.5 12.5 9.5 18 20.5 6" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      키우는 중
+    </span>
   );
 }
 
@@ -55,7 +120,15 @@ export default function ShopPage() {
   const [shop, setShop] = useState<ShopItemsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // 구매·고르기 결과 한 줄
-  const [confirm, setConfirm] = useState<ShopItem | null>(null); // 구매 확인 팝업에 띄운 상품
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!picked) return;
+    const timer = window.setTimeout(() => setPicked(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [picked]);
+
+  const [detail, setDetail] = useState<DisplayItem | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [purchasedId, setPurchasedId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -71,22 +144,21 @@ export default function ShopPage() {
 
   useEffect(load, [load]);
 
-  // 구매 확인 팝업은 Escape로도 닫음 (회원탈퇴·대화 지우기 팝업과 같음). 사는 중에는 닫지 않음
   useEffect(() => {
-    if (!confirm) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !sending) setConfirm(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirm, sending]);
+    const panel = dialog.current;
+    if (!panel || !detail) return;
+    panel.showModal();
+    return () => panel.close();
+  }, [detail]);
 
-  const buy = async () => {
-    if (!confirm) return;
+  const buy = async (confirm: ShopItem) => {
+    if (!confirm.purchasable || sending) return;
+    setPicked(null);
     setSending(true);
     try {
       const result = await purchaseItem(confirm.flower_type_id);
-      setNotice(`${josa(confirm.name, "을", "를")} 샀어요. [다음에 키우기]를 누르면 다음 꽃부터 이 꽃이 피어요`);
+      const message = `${josa(confirm.name, "을", "를")} 구매했어요.`;
+      setNotice(confirm.code === "pine_bonsai" ? message : `${message} ‘키우기’를 눌러 선택하세요.`);
       setPurchasedId(confirm.flower_type_id);
       setHeaderPoints(result.point_balance);
     } catch (err) {
@@ -94,20 +166,23 @@ export default function ShopPage() {
       setNotice(err instanceof ApiError ? err.message : "사지 못했어요. 다시 시도해 주세요");
     } finally {
       setSending(false);
-      setConfirm(null);
+      setDetail(null);
       load();
     }
   };
 
   const pick = async (item: ShopItem) => {
+    setPicked(null);
     setSending(true);
     try {
       await setNextFlower(item.is_default ? null : item.flower_type_id);
-      setNotice(`다음에 피는 꽃부터 ${josa(item.name, "이", "가")} 피어요`);
+      setNotice(null);
+      setPicked(`다음부터 ${josa(item.name, "을", "를")} 키워요.`);
     } catch (err) {
       setNotice(err instanceof ApiError ? (err.fields?.flower_type_id ?? err.message) : "고르지 못했어요. 다시 시도해 주세요");
     } finally {
       setSending(false);
+      setDetail(null);
       load();
     }
   };
@@ -121,7 +196,13 @@ export default function ShopPage() {
   }
   if (!shop) return <LoadStatus />;
 
-  const isNext = (item: ShopItem) => (shop.next_flower_type_id === null ? item.is_default : item.flower_type_id === shop.next_flower_type_id);
+  const isNext = (item: DisplayItem) => item.flower_type_id !== null && (shop.next_flower_type_id === null ? item.is_default : item.flower_type_id === shop.next_flower_type_id);
+
+  const seasonal = shop.items.filter((item) => item.code === "poinsettia");
+  const regular: DisplayItem[] = shop.items.filter((item) => item.code !== "poinsettia");
+  if (!shop.items.some((item) => item.code === "orchid")) regular.splice(3, 0, orchid);
+  const reason = detail && lockReason(detail);
+  const canPick = detail?.owned && detail.code !== "pine_bonsai" && !isNext(detail);
 
   return (
     <div className="px-4 pt-2">
@@ -137,6 +218,11 @@ export default function ShopPage() {
       </section>
       <p className="mt-3 text-[15px] text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
 
+      {picked && (
+        <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-olive-ink px-5 py-3 font-bold text-white shadow-md">
+          {picked}
+        </p>
+      )}
       {notice && (
         <p role="status" className="mt-3 rounded-xl bg-olive-soft px-4 py-3 text-[15px] text-ink">
           {notice}
@@ -144,87 +230,85 @@ export default function ShopPage() {
       )}
 
       <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {shop.items.map((item) => (
-          <li
-            key={item.flower_type_id}
-            className={`relative flex flex-col overflow-hidden rounded-2xl p-3 ${item.code === "poinsettia"
-              ? "bg-linear-to-b from-[#fff3dc] to-[#fffdf7] ring-1 ring-inset ring-[#ecd6b5]"
-              : "bg-white"}`}
-          >
-            {item.code === "poinsettia" && <HolidayTrim />}
-            <div className="relative">
-              <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.flower_type_id === purchasedId ? "flower-purchased" : ""} ${item.lock_reason && item.code !== "poinsettia" ? "opacity-40" : ""}`} />
-              {item.lock_reason && item.code !== "poinsettia" && (
-                <span className="absolute right-0 top-0 rounded-full bg-cream px-2 text-[13px] font-bold text-ink-sub">잠금</span>
-              )}
-            </div>
-            <p className="mt-2 text-lg font-bold">{item.name}</p>
-            <p className="text-[15px] text-ink-sub">
-              {item.is_default ? "기본 꽃" : `${item.price_points}P`}
-              {item.code === "poinsettia" && !item.lock_reason && " · 12월 한정"}
-            </p>
-
-            <div className="mt-auto pt-3">
-              {item.owned ? (
-                isNext(item) ? (
-                  <p className="tap flex items-center justify-center rounded-xl bg-olive-soft text-[15px] font-bold text-olive-ink">키우는 중</p>
-                ) : (
-                  <button
-                    type="button"
-                    className="tap w-full rounded-xl border-[1.5px] border-olive text-[15px] font-bold text-olive-ink"
-                    disabled={sending}
-                    onClick={() => pick(item)}
-                  >
-                    다음에 키우기
-                  </button>
-                )
-              ) : (
-                <>
-                  {/* 못 사는 이유는 버튼 위에. 버튼은 카드 맨 아래(mt-auto)라 줄마다 위치가 같음 */}
-                  {item.lock_reason ? (
-                    <p className="mb-1 text-[13px] text-ink-sub">{item.lock_reason}</p>
-                  ) : (
-                    item.points_short > 0 && <p className="mb-1 text-[13px] text-sun-ink">{item.points_short}P 부족해요</p>
-                  )}
-                  <button
-                    type="button"
-                    className="tap w-full rounded-xl olive-action text-[15px] font-bold"
-                    disabled={!item.purchasable || sending}
-                    onClick={() => setConfirm(item)}
-                  >
-                    사기
-                  </button>
-                </>
-              )}
-            </div>
-          </li>
-        ))}
+        {[...seasonal, ...regular].map((item) => {
+          const holiday = item.code === "poinsettia";
+          const locked = lockReason(item);
+          return (
+            <li key={item.code} className={holiday ? "col-span-full" : ""}>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setDetail(item)}
+                className={`tap relative w-full items-center overflow-hidden rounded-3xl p-3 text-center ${holiday
+                  ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-[#fff3dc] to-[#fffdf7]"
+                  : "flex h-full flex-col bg-white"}`}
+              >
+                {holiday && <HolidayTrim />}
+                {locked && !holiday && (
+                  <span className="absolute right-2 top-2 z-10 rounded-full bg-cream p-1.5 text-olive-ink">
+                    <LockIcon /><span className="sr-only">잠금</span>
+                  </span>
+                )}
+                <span className={`relative block w-full ${holiday ? "row-span-2" : ""}`}>
+                  <ShopFlower item={item} className={`mx-auto ${holiday ? "h-36 w-full sm:h-44" : "size-28 max-w-full"} ${item.flower_type_id !== null && item.flower_type_id === purchasedId ? "flower-purchased" : ""} ${locked && !holiday ? "opacity-60" : ""}`} />
+                </span>
+                <span className="relative mb-3 mt-1 flex flex-col items-center gap-1 text-lg font-bold">
+                  {holiday && <span className="rounded-full bg-[#973e36] px-3 py-1 text-[13px] text-white">시즌 한정</span>}
+                  {item.name}
+                  {holiday && <span className="text-sm font-medium text-ink-sub">{locked || "12월 한정"}</span>}
+                </span>
+                <span className={`relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full bg-olive-soft font-bold text-olive-ink ${holiday ? "" : "mt-auto"}`}>
+                  {item.owned ? ownedLabel(item, isNext(item)) : <Price item={item} />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
 
-      {confirm && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={() => !sending && setConfirm(null)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="꽃 사기"
-            className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <ShopFlower item={confirm} className="mx-auto h-20 w-20" />
-            <h2 className="mt-2 text-center text-xl font-bold">{josa(confirm.name, "을", "를")} 살까요?</h2>
-            <p className="mt-2 text-center text-ink-sub">
-              {confirm.price_points}P를 써요 · 남는 포인트 {shop.point_balance - (confirm.price_points ?? 0)}P
-            </p>
-            <div className="mt-6 grid grid-cols-2 gap-2">
-              <button type="button" className="tap rounded-xl border-[1.5px] border-line bg-white text-lg font-bold" onClick={() => setConfirm(null)} disabled={sending}>
-                취소
-              </button>
-              <button type="button" className="tap rounded-xl bg-olive text-lg font-bold text-white" onClick={buy} disabled={sending}>
-                {sending ? "사는 중..." : "살게요"}
-              </button>
-            </div>
+      {detail && (
+        <dialog
+          ref={dialog}
+          aria-labelledby="plant-title"
+          aria-describedby="plant-description"
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-[32px] bg-white text-center text-ink shadow-xl backdrop:bg-black/20 backdrop:backdrop-blur-md"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!sending) setDetail(null);
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !sending) setDetail(null);
+          }}
+        >
+          <div className="relative px-5 pb-5 pt-8">
+            <button type="button" aria-label="닫기" disabled={sending} onClick={() => setDetail(null)}
+              className="tap absolute right-2 top-2 z-10 rounded-full text-2xl text-ink-sub">×</button>
+            <ShopFlower item={detail} className="mx-auto size-[min(180px,28dvh)] max-w-full" />
+            <h2 id="plant-title" className="mt-2 text-2xl font-bold">{detail.name}</h2>
+            <p id="plant-description" className="mt-2 break-keep text-base text-ink-sub">{descriptions[detail.code]}</p>
+            {!detail.owned && (
+              <p className="mt-4 text-[15px] font-bold text-olive-ink">
+                {reason ? <Price item={detail} /> : detail.flower_type_id !== null && detail.points_short > 0
+                  ? `${detail.points_short}P 부족해요`
+                  : `잠금 해제 후 남는 포인트 ${shop.point_balance - (detail.price_points ?? 0)}P`}
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={sending || (detail.owned ? !canPick : !detail.purchasable)}
+              onClick={() => {
+                if (detail.flower_type_id === null) return;
+                if (detail.owned && canPick) void pick(detail);
+                else if (!detail.owned) void buy(detail);
+              }}
+              className={`tap mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-[#E4E4E2] disabled:text-[#606060] disabled:grayscale"}`}
+            >
+              {sending ? "처리 중…" : detail.owned ? ownedLabel(detail, isNext(detail))
+                : reason ? <><LockIcon />{reason}</>
+                : <>잠금 해제 <Price item={detail} /></>}
+            </button>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );
