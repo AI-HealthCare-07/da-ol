@@ -1,3 +1,4 @@
+import DoneCheck from "@/shared/ui/DoneCheck";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
@@ -10,6 +11,7 @@ import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/t
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
+import fairyFace from "@/shared/assets/fairy-face.png";
 import pillSprout from "./pill-sprout.png";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
@@ -26,19 +28,6 @@ function IntakeIcon({ taken }: { taken: boolean }) {
   return (
     <svg aria-hidden="true" className="size-7 shrink-0 overflow-hidden" viewBox={taken ? "968 84 720 720" : "154 152 620 620"}>
       <image href={pillSprout} width="1774" height="887" />
-    </svg>
-  );
-}
-
-function DoneCheck({ checked }: { checked?: boolean }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className={checked === undefined ? "size-3" : "size-[18px]"} fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round">
-      <path
-        d="M4 12 10 18 20 6"
-        className={checked === undefined ? undefined : "intake-check"}
-        strokeDasharray={checked === undefined ? undefined : "32 40"}
-        strokeDashoffset={checked === false ? 36 : 0}
-      />
     </svg>
   );
 }
@@ -392,6 +381,9 @@ export default function HomePage() {
   }
 
   const noSlots = slots.length === 0;
+  const needsSchedule = home.schedule_check_items.length > 0;
+  const hasAsNeeded = home.as_needed_items.length > 0;
+  const onlyCalendar = noSlots && !needsSchedule && !hasAsNeeded;
   const fourSlots = slots.length === 4;
   const cur = current === DONE ? null : slots[current];
   const condition = cur?.items[0]?.condition_label?.trim();
@@ -402,14 +394,24 @@ export default function HomePage() {
 
   return (
     <div className="pb-6" {...swipe}>
+      <div className={onlyCalendar ? "mx-auto max-w-[640px] lg:px-6" : "lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-6"}>
+      <div className="min-w-0 self-stretch">
       {home.generating_guides.length > 0 && (
-        <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="mx-4 mb-2 block rounded-xl bg-white px-4 py-4 text-[15px] shadow-sm">
-          약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요 ›
+        <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="tap mx-4 mb-4 flex items-center gap-3 rounded-[22px] bg-white px-4 py-3 shadow-[0_5px_20px_#493b210a] lg:mx-0">
+          <svg aria-hidden="true" viewBox="208 75 400 555" className="h-12 w-10 shrink-0">
+            <image href={fairyFace} width="2172" height="724" />
+          </svg>
+          <span className="flex-1 break-keep">
+            <strong className="block text-[17px] text-olive-ink">새로운 처방을 등록했어요!</strong>
+            <span className="text-[15px] text-ink-sub">맞춤 가이드를 만들고 있어요.</span>
+          </span>
+          <span aria-hidden="true" className="text-2xl text-olive">›</span>
         </Link>
       )}
 
-      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-6">
-      <div className="bg-olive-soft lg:[@media(min-height:800px)]:sticky lg:top-24 lg:rounded-[32px] lg:py-[clamp(12px,10svh_-_48px,48px)]">
+      <div className={`flow-root bg-olive-soft lg:[@media(min-height:800px)]:sticky lg:top-24 lg:rounded-[32px] lg:pt-[clamp(12px,10svh_-_48px,48px)] ${
+        onlyCalendar ? "pb-6" : "lg:pb-[clamp(12px,10svh_-_48px,48px)]"
+      }`}>
       <section className="px-4 text-ink lg:px-[7%]">
         <div>
           <div className="flex items-center justify-between text-[17px] font-bold">
@@ -425,7 +427,7 @@ export default function HomePage() {
           </div>
           <h2 className="text-[30px] font-black leading-tight max-[359px]:text-2xl lg:mt-3">
             {noSlots ? (
-              <span>정해진 복용 시간이 없어요</span>
+              <span className="break-keep">{needsSchedule ? "복용 시간을 확인해 주세요" : `${dayWord}은 예정된 복약이 없어요`}</span>
             ) : allDone ? (
               <span className="text-olive">{dayWord} 약을 다 먹었어요</span>
             ) : (
@@ -438,11 +440,18 @@ export default function HomePage() {
         {weekRow}
       </section>
 
-      {noSlots ? (
-        <section className="mx-4 mt-6 rounded-2xl bg-white p-4 text-center shadow-sm">
-          <p className="text-lg font-bold">이날은 약통에 들어갈 약이 없어요</p>
-          <p className="mt-2 text-ink-sub">
-            복용 시작 전이거나, 필요할 때만 먹는 약만 있는 날이에요.
+      {onlyCalendar ? (
+        <Link to="/meds" className="tap mx-6 mt-6 flex min-h-20 items-center gap-2 rounded-full bg-white px-6 py-4 font-bold text-olive-ink">
+          <IntakeIcon taken />
+          <span className="flex-1 break-keep">내 약에서 복용 일정 확인하기</span>
+          <span aria-hidden="true" className="text-2xl">›</span>
+        </Link>
+      ) : noSlots ? (
+        <section className="mx-4 mt-5 flex items-center gap-3 rounded-[22px] bg-white p-4 max-lg:mb-5">
+          <p className="break-keep text-ink-sub">
+            {needsSchedule
+              ? "‘복용 시간 확인이 필요해요’에서 약별 안내를 확인해 주세요."
+              : "필요할 때 먹는 약은 ‘필요할 때 복용’에서 확인해 주세요."}
           </p>
         </section>
       ) : (
@@ -467,6 +476,7 @@ export default function HomePage() {
       )}
       </div>
 
+      </div>
       <div>
       {!noSlots && (
       <>
@@ -682,10 +692,14 @@ export default function HomePage() {
         </>
       )}
 
-      {home.uses_default_routine && (
-        <p className="mx-4 mt-6 rounded-xl bg-white px-4 py-4 text-[14px] text-ink-sub">
-          기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 계산 중이에요
-        </p>
+      {!noSlots && home.uses_default_routine && (
+        <Link to="/my/health#routine" className="tap mx-4 mt-6 flex items-center justify-between gap-3 rounded-2xl bg-white p-4 break-keep shadow-sm">
+          <span>
+            <strong className="block">기본 일과를 기준으로 복용 시간을 정했어요.</strong>
+            <span className="text-[15px] text-olive-ink">내 생활에 맞게 변경할 수 있어요.</span>
+          </span>
+          <span aria-hidden="true" className="text-2xl text-olive">›</span>
+        </Link>
       )}
       </div>
       </div>
