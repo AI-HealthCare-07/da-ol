@@ -14,12 +14,15 @@ function josa(word: string, withBatchim: string, without: string): string {
 }
 
 function ShopFlower({ item, className }: { item: ShopItem; className: string }) {
+  const padding = item.code === "sunflower" || item.code === "pine_bonsai" ? "p-3" : "";
   return (
     <picture>
       {(item.code === "daisy" || item.code === "tulip") && (
         <source type="image/webp" srcSet={`/flowers/${item.code}.webp`} />
       )}
-      <img src={item.image_path} alt="" className={className} />
+      {item.code === "sunflower" && <source type="image/png" srcSet="/flowers/front/sunflower.png" />}
+      {item.code === "pine_bonsai" && <source type="image/png" srcSet="/flowers/front/bonsai.png" />}
+      <img src={item.image_path} alt="" className={`${className} object-contain ${padding}`} />
     </picture>
   );
 }

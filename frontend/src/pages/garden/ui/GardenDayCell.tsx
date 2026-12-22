@@ -7,7 +7,7 @@ import DayPlant from "./DayPlant";
 // 화면 읽기 프로그램에는 그림·숫자 대신 "11월 17일 화요일, 꽃이 핀 날, 약통 보기"처럼 읽힙니다.
 const STATE_LABEL: Record<DayState, string> = {
   flower: "꽃이 핀 날",
-  soil: "빈 흙",
+  soil: "다 못 먹은 날, 흙만 담긴 화분",
   empty: "빈 칸",
 };
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
