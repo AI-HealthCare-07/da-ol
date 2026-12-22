@@ -121,6 +121,8 @@ def _item_errors(change: PrescriptionItemUpdate, path: str) -> dict[str, str]:
     """약 한 줄의 칸 검사(validate_update()). 칸은 입력 경로."""
     errors: dict[str, str] = {}
     item_sent = change.model_fields_set
+    if not {"dose_per_time", "total_days"} & item_sent:  # 약 id만 보냄
+        errors[path] = EMPTY_BODY_MESSAGE
     if "dose_per_time" in item_sent:  # null도 빈 값으로 봄(1회 용량은 꼭 있어야 함)
         text = change.dose_per_time.text.strip() if change.dose_per_time else ""
         if not text:

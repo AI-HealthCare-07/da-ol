@@ -153,6 +153,10 @@ class TestUpdatePrescriptionValidation(PrescriptionEditTestBase):
         await self.assert_invalid(rx_id, {}, {"body": "고칠 내용을 보내 주세요"})
         await self.assert_invalid(rx_id, {"items": []}, {"body": "고칠 내용을 보내 주세요"})
         await self.assert_invalid(rx_id, {"unknown": 1}, {"body": "고칠 내용을 보내 주세요"})
+        item_id = await self.item_id(rx_id)  # 약 id만 보내면 그 약을 막음(#336 설아 리뷰 2번)
+        await self.assert_invalid(
+            rx_id, {"items": [{"prescription_item_id": item_id}]}, {"items[0]": "고칠 내용을 보내 주세요"}
+        )
 
     async def test_lengths_and_ranges_collect_all_fields(self):
         rx_id = await self.create(memo="옛메모")
