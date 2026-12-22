@@ -35,6 +35,7 @@ class GardenResponse(BaseModel):
     today: dt.date  # 보는 달과 상관없이 오늘(회원 일과 기준, routine_today(), 명세 4-10)
     prev_month: str | None  # 넘겨 볼 앞 달. 가입한 달이면 None (화단 앨범, REQ-MED-020)
     next_month: str | None  # 넘겨 볼 뒤 달. 이번 달이면 None
+    streak: int  # 연속 복용 완료 일수 (명세 7-A, REQ-MED-018). 기록 없으면 0
     point_balance: int  # 지금 포인트 (명세 7-H, MED-022). 음수일 수 있음
     days: list[GardenDay]  # 보는 달 1일 ~ 말일
     adherence: Adherence
