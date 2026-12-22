@@ -13,6 +13,17 @@ function josa(word: string, withBatchim: string, without: string): string {
   return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? withBatchim : without);
 }
 
+function ShopFlower({ item, className }: { item: ShopItem; className: string }) {
+  return (
+    <picture>
+      {(item.code === "daisy" || item.code === "tulip") && (
+        <source type="image/webp" srcSet={`/flowers/${item.code}.webp`} />
+      )}
+      <img src={item.image_path} alt="" className={className} />
+    </picture>
+  );
+}
+
 export default function ShopPage() {
   const [shop, setShop] = useState<ShopItemsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +120,7 @@ export default function ShopPage() {
         {shop.items.map((item) => (
           <li key={item.flower_type_id} className="flex flex-col rounded-2xl bg-white p-3">
             <div className="relative">
-              <img src={item.image_path} alt="" className={`mx-auto h-24 w-24 ${item.lock_reason ? "opacity-40" : ""}`} />
+              <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.lock_reason ? "opacity-40" : ""}`} />
               {item.lock_reason && (
                 <span className="absolute right-0 top-0 rounded-full bg-cream px-2 text-[13px] font-bold text-ink-sub">잠금</span>
               )}
@@ -163,7 +174,7 @@ export default function ShopPage() {
             className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <img src={confirm.image_path} alt="" className="mx-auto h-20 w-20" />
+            <ShopFlower item={confirm} className="mx-auto h-20 w-20" />
             <h2 className="mt-2 text-center text-xl font-bold">{josa(confirm.name, "을", "를")} 살까요?</h2>
             <p className="mt-2 text-center text-ink-sub">
               {confirm.price_points}P를 써요 · 남는 포인트 {shop.point_balance - (confirm.price_points ?? 0)}P
