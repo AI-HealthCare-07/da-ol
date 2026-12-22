@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { MEAL_OPTIONS } from "@/shared/api/prescriptions";
 import { FALLBACK_FIXED_TEXT } from "../api/constants";
 import type { Check, HowToTake, MedicationDrug, MedicationGuide as Guide } from "../api/guide";
 import CheckNotice from "./CheckNotice";
@@ -88,6 +89,7 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
 /**
  * 필요시 약(as_needed)은 시각이 원래 없어서 '복용 시간 확인 필요' 대신 '필요할 때 복용'(홈 영역 이름과 같음)을 보이고,
  * times_per_day는 하루 최대 횟수로 씁니다(12/09 회의 안건 5, #190 리뷰)
+ * 오늘 일과에서 먹지 않는 끼니의 회차(skipped_meals)는 홈과 같은 약사·의사 확인 안내를 보입니다(명세 7-1, #334 리뷰)
  */
 function HowToTakeText({ how }: { how: HowToTake }) {
   const summary = [
@@ -97,10 +99,16 @@ function HowToTakeText({ how }: { how: HowToTake }) {
   ].filter(Boolean);
   const needsCheck = !how.as_needed && how.dose_times.length === 0;
   const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : how.dose_times.join(" · ");
+  const skipped = MEAL_OPTIONS.filter((m) => how.skipped_meals.includes(m.value)).map((m) => m.label);
   return (
     <div className="mt-2 rounded-xl bg-[#faf6ee] px-4 py-4">
       <p className="font-bold">{summary.join(" · ")}</p>
       <p className={`text-[15px] ${needsCheck ? "text-sun-ink" : "text-ink-sub"}`}>{when}</p>
+      {skipped.length > 0 && (
+        <p className="text-[15px] text-sun-ink">
+          {skipped.join("·")}을 드시지 않는 일과라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요
+        </p>
+      )}
       <p className="mt-2 text-[15px] leading-7">{how.easy_text}</p>
     </div>
   );
