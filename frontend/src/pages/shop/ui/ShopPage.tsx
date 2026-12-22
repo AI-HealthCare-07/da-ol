@@ -188,7 +188,7 @@ export default function ShopPage() {
                   )}
                   <button
                     type="button"
-                    className="tap w-full rounded-xl bg-olive text-[15px] font-bold text-white disabled:bg-line disabled:text-ink-sub"
+                    className="tap w-full rounded-xl olive-action text-[15px] font-bold"
                     disabled={!item.purchasable || sending}
                     onClick={() => setConfirm(item)}
                   >

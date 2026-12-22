@@ -76,7 +76,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
       ? { src: sadFairy, size: "h-[107.7%]" }
       : { src: guideFairy, size: "h-[95.6%]" };
   const choice = (selected: boolean) =>
-    `tap rounded-xl border-[1.5px] px-1 py-2 text-[15px] leading-snug break-keep ${selected ? "border-leaf bg-leaf-soft font-bold text-[#426638]" : "border-line bg-white"}`;
+    `tap rounded-xl border-[1.5px] px-1 py-2 text-[15px] leading-snug break-keep ${selected ? "border-leaf bg-leaf-soft font-bold text-olive-ink" : "border-line bg-white"}`;
 
   return (
     <section aria-label="가이드 평가" className="mt-6 flex items-start gap-3 rounded-2xl bg-leaf-soft p-3 sm:gap-4 sm:p-4">
@@ -91,7 +91,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
               <p className="mt-1 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
             </div>
             <p className="mt-3 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
-            <button type="button" className="tap font-bold text-[#426638] underline" onClick={startEdit}>
+            <button type="button" className="tap font-bold text-olive-ink underline" onClick={startEdit}>
               바꾸기
             </button>
           </>

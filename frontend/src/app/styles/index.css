@@ -14,7 +14,7 @@
 
 @custom-variant short-screen (@media (max-height: 700px));
 
-/* 팀 색 (화이트골드 · 웜옐로우 · 웜그린). 피그마 값이 정해지면 여기만 바꾸면 됩니다. */
+/* 홈과 상세 화면이 공유하는 웜 올리브 팔레트 */
 @theme {
   --font-brand: "EF Jeju", sans-serif;
   --font-fairy: "Ongleip Nuka", sans-serif;
@@ -25,12 +25,13 @@
   --color-whitegold: #f0dcbb;
   --color-whitegold-light: #fdf4e3;
   --color-sun: #f4c24d; /* 웜옐로우: 먹을 차례 */
-  --color-sun-ink: #b77e12;
-  --color-leaf: #6f9f5c; /* 웜그린: 복용 완료 */
-  --color-leaf-action: #507b42;
-  --color-leaf-soft: #f1f7ec;
-  --color-ink: #2b2b2b;
-  --color-ink-sub: #6b6b6b;
+  --color-sun-ink: #865504;
+  --color-leaf: var(--color-olive);
+  --color-leaf-soft: #f2f4e7;
+  --color-olive-line: #cdd4af;
+  --color-olive-muted: #e3e6d4;
+  --color-ink: #332f23;
+  --color-ink-sub: #685f50;
   --color-line: #e6dccb;
   --font-sans: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
 }
@@ -41,14 +42,15 @@
      scrollbar-gutter: stable은 일부 크롬 환경에서 문서 스크롤바 자리를 남기지 않아 쓰지 않음 */
   html { overflow-y: scroll; }
   body { @apply bg-cream text-ink antialiased; min-width: min(320px, 100%); }
+  :where(a, button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--color-olive); outline-offset: 2px; }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.7; }
 }
 
-/* 흰 글자를 쓰는 기본 동작만 명암을 높인다. 상태 표시와 비활성 색은 유지한다. */
-@layer utilities {
-  :where(button:enabled, a).bg-leaf.text-white {
-    background-color: var(--color-leaf-action);
+@utility olive-action {
+  @apply bg-olive text-white;
+  &:disabled {
+    @apply bg-olive-muted text-olive-ink opacity-100;
   }
 }
 

@@ -228,7 +228,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
       {children}
 
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
+        <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
           {saving ? "저장 중…" : submitLabel}
         </button>
       </div>

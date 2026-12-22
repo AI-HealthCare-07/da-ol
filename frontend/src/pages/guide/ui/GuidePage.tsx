@@ -113,7 +113,7 @@ export default function GuidePage() {
           {feedbackGuideId !== null && <GuideFeedback key={feedbackGuideId} guideId={feedbackGuideId} />}
         </>
       )}
-      <Link to="/chat" className="tap mx-auto mt-6 flex w-fit items-center gap-2 rounded-lg text-lg font-bold text-[#426638] hover:underline focus-visible:underline">
+      <Link to="/chat" className="tap mx-auto mt-6 flex w-fit items-center gap-2 rounded-lg text-lg font-bold text-olive-ink hover:underline focus-visible:underline">
         {/* 삼면도의 첫 번째 얼굴만 표시 */}
         <span aria-hidden="true" className="h-12 w-10 shrink-0 overflow-hidden">
           <img src={fairyFace} alt="" loading="lazy" className="h-16 w-auto max-w-none -translate-x-4 -translate-y-2" />

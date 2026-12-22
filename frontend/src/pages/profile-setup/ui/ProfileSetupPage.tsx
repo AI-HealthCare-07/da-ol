@@ -225,7 +225,7 @@ export default function ProfileSetupPage() {
         <button
           onClick={() => setConfirming(true)}
           disabled={!canSubmit}
-          className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]"
+          className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
         >
           시작하기
         </button>

@@ -52,7 +52,7 @@ export default function PointsPage() {
         <CoinIcon className="size-16 shrink-0 sm:size-20" />
         <div className="min-w-0 flex-1 break-words">
           <p className="text-[15px] text-ink-sub">내 포인트</p>
-          <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-leaf"}`}>{points.point_balance}P</p>
+          <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
         </div>
         <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
           꽃 상점

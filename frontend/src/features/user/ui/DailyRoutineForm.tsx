@@ -233,7 +233,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             <span>평일과 주말 일과가 달라요</span>
             <span
               aria-hidden
-              className={`relative h-7 w-12 rounded-full transition-colors ${weekend ? "bg-leaf" : "bg-[#cfd8c8]"}`}
+              className={`relative h-7 w-12 rounded-full transition-colors ${weekend ? "bg-leaf" : "bg-olive-line"}`}
             >
               <span
                 className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${weekend ? "left-6" : "left-1"}`}

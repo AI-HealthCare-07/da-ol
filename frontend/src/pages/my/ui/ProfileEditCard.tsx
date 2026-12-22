@@ -308,7 +308,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
             <button
               type="submit"
               disabled={saving || !hasChanges}
-              className="tap flex-1 rounded-xl bg-leaf text-base font-bold text-white disabled:bg-[#cfd8c8]"
+              className="tap flex-1 rounded-xl olive-action text-base font-bold"
             >
               {saving ? "저장 중…" : "저장"}
             </button>

@@ -93,7 +93,7 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
                   onChange={(e) => patch(d.scheduleId, { value: e.target.value, error: "", result: null }, r)}
                   aria-label={`${d.label} 복용 시각`}
                 />
-                <button type="button" className="tap rounded-xl bg-leaf px-4 font-bold text-white disabled:bg-[#cfd8c8]" disabled={!changed || r.saving} onClick={() => void save(d, r.value)}>
+                <button type="button" className="tap rounded-xl olive-action px-4 font-bold" disabled={!changed || r.saving} onClick={() => void save(d, r.value)}>
                   저장
                 </button>
                 {d.isAdjusted && (

@@ -6,7 +6,7 @@ import { disablePush, enablePush, getPushState, type PushState } from "@/shared/
 // 재알림·알림 센터·파트너 알림은 이 화면에 없습니다(3차 또는 NOTI-006).
 
 const CARD = "rounded-2xl bg-white p-5 shadow-sm";
-const PRIMARY = "tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]";
+const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
 const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {

@@ -209,7 +209,7 @@ export default function ScanUploadPage() {
       </p>
 
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
+        <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
           {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
         </button>
         <Link to="/register/manual" className="tap mt-2 flex items-center justify-center text-[15px] text-ink-sub underline">

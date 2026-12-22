@@ -275,7 +275,7 @@ export default function ChatPage() {
             <div className="mb-6 flex items-start gap-2">
               <ChatFairy pose="think" />
               <p className="chat-bubble bg-white p-4 tracking-tight break-keep shadow-sm [overflow-wrap:anywhere]">
-                <strong className="mb-2 block text-lg text-[#395e33]">
+                <strong className="mb-2 block text-lg text-olive-ink">
                   {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
                 </strong>
                 복용 중인 약에 대해 안내해 드릴게요.<br />
@@ -286,7 +286,7 @@ export default function ChatPage() {
             {suggestions.map((s) => (
               <button
                 key={s.text}
-                className="tap mb-2 block rounded-xl border border-[#cbdabf] bg-white px-4 py-2 text-left text-[#406036]"
+                className="tap mb-2 block rounded-xl border border-olive-line bg-white px-4 py-2 text-left text-olive-ink"
                 onClick={() => void ask({ content: s.text, is_recommended_question: true })}
               >
                 {s.text}
@@ -299,7 +299,7 @@ export default function ChatPage() {
           if (m.role === "user") return (
             <p
               key={m.id}
-              className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-[#507944] px-4 py-2 whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
+              className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-olive px-4 py-2 whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
             >
               {m.text}
             </p>
@@ -328,7 +328,7 @@ export default function ChatPage() {
           <button
             type="submit"
             disabled={!input.trim() || streaming}
-            className="tap rounded-xl bg-leaf px-4 font-bold text-white disabled:opacity-40"
+            className="tap rounded-xl olive-action px-4 font-bold"
           >
             전송
           </button>

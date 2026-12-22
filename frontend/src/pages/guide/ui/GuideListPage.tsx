@@ -7,7 +7,7 @@ import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus
 // D-1 가이드 목록 (REQ-GUIDE-004, 명세 7-3 GET /guides)
 
 const IN_PROGRESS = { label: "만드는 중", tone: "bg-whitegold-light text-[#76510c]" };
-const DONE = { label: "완료", tone: "bg-leaf-soft text-[#426638]" };
+const DONE = { label: "완료", tone: "bg-leaf-soft text-olive-ink" };
 const STATUS_BADGE: Record<GuideStatus, { label: string; tone: string }> = {
   generating: IN_PROGRESS,
   verifying: IN_PROGRESS,

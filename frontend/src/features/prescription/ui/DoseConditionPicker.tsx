@@ -141,7 +141,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
             <p className="mt-2 text-[15px] text-[#c0502a]">0~120분으로 입력해 주세요</p>
           )}
           {draft.timing && (
-            <button type="button" className="tap mt-2 rounded-xl bg-leaf px-4 py-2 font-bold text-white disabled:bg-[#cfd8c8]" disabled={!body || saving} onClick={() => body && void save(body)}>
+            <button type="button" className="tap mt-2 rounded-xl olive-action px-4 py-2 font-bold" disabled={!body || saving} onClick={() => body && void save(body)}>
               저장
             </button>
           )}

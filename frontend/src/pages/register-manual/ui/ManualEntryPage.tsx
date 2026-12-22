@@ -225,7 +225,7 @@ export default function ManualEntryPage() {
         <button
           onClick={onSubmitClick}
           disabled={!canSubmit}
-          className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]"
+          className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
         >
           {saving ? "등록 중…" : `등록 완료 (${drugs.length}개)`}
         </button>

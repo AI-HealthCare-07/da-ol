@@ -462,7 +462,7 @@ export default function ScanReviewForm({
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
         {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
-        <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
+        <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
           {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
         </button>
       </div>
@@ -540,7 +540,7 @@ function MissingBanner({ item, busy, onAdd, onDismiss }: { item: PossiblyMissing
         <b>{item.item_name}</b>(으)로 추가돼요
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button type="button" onClick={onAdd} disabled={busy} className="tap rounded-xl bg-leaf py-2 font-bold text-white disabled:bg-[#cfd8c8]">
+        <button type="button" onClick={onAdd} disabled={busy} className="tap rounded-xl olive-action py-2 font-bold">
           {busy ? "추가하는 중…" : "이 약 추가하기"}
         </button>
         <button type="button" onClick={onDismiss} disabled={busy} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
