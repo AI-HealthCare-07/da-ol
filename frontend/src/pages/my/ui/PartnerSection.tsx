@@ -1,0 +1,248 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { ApiError } from "@/shared/api/client";
+import { createPartnerInvite, endPartnerLink, getPartnerLinks, saveKakaoConsent } from "@/shared/api/partner";
+import type { PartnerLinkAsMember, PartnerLinksResponse } from "@/shared/api/types";
+import { USE_MOCK } from "@/shared/config/env";
+import { goKakaoConsent } from "@/shared/lib/kakao";
+
+// E-3 파트너 칸 (2차, REQ-NOTI-006, 명세 7-G). 약을 30분 넘게 체크하지 않으면 가족(파트너)에게 카카오톡으로 알립니다.
+// 없음(동의 + [파트너 초대]) → 초대 중(링크 복사·보내기·만료 시각) → 연결됨([연결 끊기]) → 잠시 꺼짐([다시 켜기])
+// 카카오 추가 동의(메시지 전송·친구 목록)는 [파트너 초대]를 처음 누를 때 받고, 돌아오면 바로 초대 링크를 만듭니다.
+
+const HERE = "/my/notifications";
+const CARD = "rounded-2xl bg-white p-5 shadow-sm";
+const PRIMARY = "tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]";
+const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
+const PAUSED_REASON: Record<string, string> = {
+  token_expired: "카카오 연결이 끝났어요.",
+  consent_withdrawn: "카카오톡 메시지 보내기 동의가 꺼졌어요.",
+};
+
+function kstDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+export default function PartnerSection() {
+  const { me } = useAuth();
+  const loc = useLocation();
+  const navigate = useNavigate();
+  // 카카오 추가 동의에서 돌아올 때 콜백이 남긴 표시. 한 번 읽고 주소의 state는 비웁니다
+  const [returned] = useState(() => loc.state as { partnerAfter?: "invite" | "consented"; partnerError?: string } | null);
+  const [links, setLinks] = useState<PartnerLinksResponse | null>(null);
+  const [agree, setAgree] = useState(returned?.partnerAfter === "invite");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(returned?.partnerError ?? "");
+  const [copied, setCopied] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const autoInvited = useRef(false);
+
+  const load = useCallback(
+    () =>
+      getPartnerLinks()
+        .then((res) => {
+          setLinks(res);
+          return res;
+        })
+        .catch(() => {
+          setError("파트너 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요");
+          return null;
+        }),
+    [],
+  );
+
+  const consentThen = useCallback(
+    async (after?: "invite") => {
+      if (USE_MOCK) {
+        await saveKakaoConsent("mock"); // 가짜 모드는 카카오로 보내지 않고 동의한 것으로 봄
+        await load();
+        return;
+      }
+      goKakaoConsent(HERE, after);
+    },
+    [load],
+  );
+
+  const invite = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await createPartnerInvite();
+      await load();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "KAKAO_CONSENT_REQUIRED") return void consentThen("invite");
+      setError(e instanceof ApiError ? e.message : "초대 링크를 만들지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setBusy(false);
+    }
+  }, [consentThen, load]);
+
+  useEffect(() => {
+    if (returned) void navigate(HERE, { replace: true, state: null });
+    if (me?.is_demo) return;
+    void load().then((res) => {
+      // 추가 동의를 마치고 돌아왔으면 [파트너 초대]를 다시 누르지 않아도 링크를 만듦
+      if (res && returned?.partnerAfter === "invite" && res.as_member === null && !autoInvited.current) {
+        autoInvited.current = true;
+        void invite();
+      }
+    });
+  }, [invite, load, me?.is_demo, navigate, returned]);
+
+  const end = async (link: PartnerLinkAsMember) => {
+    setBusy(true);
+    setError("");
+    try {
+      await endPartnerLink(link.partner_link_id);
+      setConfirmEnd(false);
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setError("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요");
+    }
+  };
+
+  const share = (url: string) =>
+    navigator.share({ title: "다올 파트너 초대", text: "약 챙기는 걸 같이 봐 줄래요? 링크를 눌러 연결해 주세요.", url }).catch(() => {
+      /* 보내기 창을 닫은 경우 */
+    });
+
+  const own = links?.as_member ?? null;
+
+  return (
+    <section aria-labelledby="partner-title" className="space-y-3">
+      <h2 id="partner-title" className="pt-4 text-xl font-bold">
+        파트너 알림
+      </h2>
+
+      {me?.is_demo ? (
+        <div className={CARD}>
+          <p className="text-[16px] text-ink-sub">약을 깜빡하면 가족에게 카카오톡으로 알려요. 카카오로 시작하면 쓸 수 있어요.</p>
+        </div>
+      ) : !links ? (
+        !error && <p className="text-ink-sub">불러오는 중이에요…</p>
+      ) : own === null ? (
+        <div className={`${CARD} space-y-4`}>
+          <p className="text-[16px] text-ink-sub">
+            약을 30분 넘게 체크하지 않으면 가족(파트너)에게 카카오톡으로 알려요. 파트너는 카카오톡 친구여야 하고, 약 이름은 알리지 않아요.
+          </p>
+          <label className="tap flex items-start gap-3 text-[16px]">
+            <input type="checkbox" className="mt-1 h-6 w-6 flex-none accent-leaf" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            <span>약을 체크하지 않았을 때 파트너에게 알리는 데 동의해요 (필수)</span>
+          </label>
+          <button
+            type="button"
+            className={PRIMARY}
+            disabled={!agree || busy}
+            onClick={() => (links.kakao_consented ? void invite() : void consentThen("invite"))}
+          >
+            {busy ? "초대 링크를 만드는 중…" : "파트너 초대"}
+          </button>
+          {!links.kakao_consented && <p className="text-[15px] text-ink-sub">처음 한 번은 카카오에서 메시지 보내기·친구 목록 동의를 받아요.</p>}
+        </div>
+      ) : own.status === "invited" && own.invite_url ? (
+        <div className={`${CARD} space-y-3`}>
+          <p className="text-lg font-bold">초대 링크를 파트너에게 보내 주세요</p>
+          <p className="rounded-xl bg-cream p-3 text-[15px] break-all">{own.invite_url}</p>
+          {own.invite_expires_at && <p className="text-[15px] text-ink-sub">{kstDateTime(own.invite_expires_at)}까지 쓸 수 있어요.</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className={SECONDARY} onClick={() => void copy(own.invite_url!)}>
+              {copied ? "복사했어요" : "링크 복사"}
+            </button>
+            {"share" in navigator ? (
+              <button type="button" className={SECONDARY} onClick={() => void share(own.invite_url!)}>
+                보내기
+              </button>
+            ) : (
+              <button type="button" className={SECONDARY} disabled={busy} onClick={() => void invite()}>
+                새 링크
+              </button>
+            )}
+          </div>
+          <button type="button" className="tap w-full py-2 text-[16px] text-ink-sub underline" disabled={busy} onClick={() => void end(own)}>
+            초대 취소
+          </button>
+        </div>
+      ) : own.status === "active" ? (
+        <div className={`${CARD} space-y-3`}>
+          <p className="text-lg font-bold">{own.partner_nickname}님에게 알리고 있어요</p>
+          <p className="text-[16px] text-ink-sub">약을 30분 넘게 체크하지 않으면 {own.partner_nickname}님에게 카카오톡으로 알려요.</p>
+          <button type="button" className={SECONDARY} onClick={() => setConfirmEnd(true)}>
+            연결 끊기
+          </button>
+        </div>
+      ) : own.status === "paused" ? (
+        <div className={`${CARD} space-y-3`}>
+          <p className="text-lg font-bold">파트너 알림이 잠시 꺼져 있어요</p>
+          <p className="text-[16px] text-ink-sub">
+            {PAUSED_REASON[own.paused_reason ?? ""] ?? ""} [다시 켜기]를 눌러 카카오 동의를 다시 해 주세요.
+          </p>
+          {returned?.partnerAfter === "consented" && (
+            <p className="text-[16px] text-[#c0502a]">
+              {own.partner_nickname}님이 카카오톡 친구 목록에 보이지 않아요. 연결을 끊고 다시 초대해 주세요.
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className={PRIMARY} onClick={() => void consentThen()}>
+              다시 켜기
+            </button>
+            <button type="button" className={SECONDARY} onClick={() => setConfirmEnd(true)}>
+              연결 끊기
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {links && links.as_partner.length > 0 && (
+        <div className={CARD}>
+          <p className="text-[16px]">
+            내가 챙기는 분: <span className="font-bold">{links.as_partner.map((l) => l.member_nickname).join(", ")}</span>
+          </p>
+          <Link to="/partner" className="tap mt-2 inline-block text-[16px] text-ink-sub underline">
+            파트너 화면 보기
+          </Link>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-[16px] text-[#c0502a]">
+          {error}
+        </p>
+      )}
+
+      {confirmEnd && own && (
+        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={() => setConfirmEnd(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="파트너 연결 끊기"
+            className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="mb-2 text-xl font-bold">{own.partner_nickname}님과 연결을 끊을까요?</h2>
+            <p className="text-[16px] text-ink-sub">더 이상 알리지 않아요. 다시 알리려면 새로 초대해야 해요.</p>
+            <div className="mt-6 grid grid-cols-2 gap-2">
+              <button onClick={() => setConfirmEnd(false)} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+                그대로 둘래요
+              </button>
+              <button onClick={() => void end(own)} disabled={busy} className="tap rounded-xl bg-[#c0502a] py-2 font-bold text-white">
+                {busy ? "끊는 중…" : "연결 끊기"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { disablePush, enablePush, getPushState, type PushState } from "@/shared/lib/webPush";
+import PartnerSection from "./PartnerSection";
 
 // E-3 알림 설정 (2차, REQ-NOTI-002, 명세 7-G). 이 기기의 복약 웹 푸시를 켜고 끕니다.
 // 켜져 있는지는 서버가 아니라 브라우저 구독으로 봅니다. 허용 창은 [알림 켜기]를 누를 때만 뜹니다.
-// 재알림·알림 센터·파트너 알림은 이 화면에 없습니다(3차 또는 NOTI-006).
+// 아래에 파트너 알림 칸(NOTI-006, PartnerSection)이 있습니다. 재알림·알림 센터는 3차.
 
 const CARD = "rounded-2xl bg-white p-5 shadow-sm";
 const PRIMARY = "tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]";
@@ -52,6 +53,7 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="space-y-4 px-5 pt-2 pb-10">
+      <h2 className="text-xl font-bold">이 기기 알림</h2>
       {state === "on" && (
         <Notice title="알림이 켜져 있어요">
           <p>복용 시간이 되면 이 기기로 알려 드려요.</p>
@@ -106,6 +108,7 @@ export default function NotificationSettingsPage() {
           {error}
         </p>
       )}
+      <PartnerSection />
     </div>
   );
 }
