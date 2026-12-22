@@ -174,7 +174,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
     />
   ) : (
-    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#EFF5EA] inset-ring-1 inset-ring-[#D5E6CB]" aria-hidden>
+    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-olive-soft inset-ring-1 inset-ring-olive/15" aria-hidden>
       <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
     </div>
   );

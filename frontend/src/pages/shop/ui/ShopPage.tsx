@@ -35,16 +35,16 @@ function HolidayTrim() {
       {[false, true].map((right) => (
         <svg key={String(right)} viewBox="0 0 64 84" className={`w-[30%] max-w-16 ${right ? "-scale-x-100" : ""}`}>
           <g fill="none" strokeLinecap="round">
-            <path d="M0 0Q8 19 6 44M0 0Q24 12 46 6" stroke="#47795e" strokeWidth="3" />
-            <path d="M8 23l7 10M7 32l-6 7M6 39l3 7M20 6l10 9M30 8l7-6M40 7l8 4" stroke="#79a378" strokeWidth="4" />
-            <path d="M5 17l-4 9M8 14l13 12M13 5l12-4M12 8l14 10" stroke="#376e55" strokeWidth="4" />
-            <path d="M23 43v12m-5-9 10 6m0-6-10 6" stroke="#c7ddda" strokeWidth="1.8" />
+            <path d="M0 0Q8 19 6 44M0 0Q24 12 46 6" stroke="var(--color-olive)" strokeWidth="3" />
+            <path d="M8 23l7 10M7 32l-6 7M6 39l3 7M20 6l10 9M30 8l7-6M40 7l8 4" stroke="#97a65e" strokeWidth="4" />
+            <path d="M5 17l-4 9M8 14l13 12M13 5l12-4M12 8l14 10" stroke="var(--color-olive-ink)" strokeWidth="4" />
+            <path d="M23 43v12m-5-9 10 6m0-6-10 6" stroke="#d3dbaf" strokeWidth="1.8" />
           </g>
           <circle cx="12" cy="12" r="5" fill="#b63e42" />
           <circle cx="21" cy="12" r="4" fill="#e46459" />
           <circle cx="16" cy="19" r="4.5" fill="#d74b49" />
           <circle cx="42" cy="24" r="2" fill="#dfbd73" />
-          <circle cx="10" cy="70" r="2.5" fill="#d7e6e2" />
+          <circle cx="10" cy="70" r="2.5" fill="var(--color-olive-soft)" />
         </svg>
       ))}
     </div>
@@ -129,7 +129,7 @@ export default function ShopPage() {
         <CoinIcon className="size-16 shrink-0 sm:size-20" />
         <div className="min-w-0 flex-1 break-words">
           <p className="text-[15px] text-ink-sub">내 포인트</p>
-          <p className={`text-2xl font-bold ${shop.point_balance < 0 ? "text-sun-ink" : "text-leaf"}`}>{shop.point_balance}P</p>
+          <p className={`text-2xl font-bold ${shop.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{shop.point_balance}P</p>
         </div>
         <Link to="/points" className="tap flex shrink-0 items-center rounded-xl border-[1.5px] border-line px-3 text-[15px] font-bold">
           포인트 내역
@@ -138,7 +138,7 @@ export default function ShopPage() {
       <p className="mt-3 text-[15px] text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
 
       {notice && (
-        <p role="status" className="mt-3 rounded-xl bg-leaf-soft px-4 py-3 text-[15px] text-ink">
+        <p role="status" className="mt-3 rounded-xl bg-olive-soft px-4 py-3 text-[15px] text-ink">
           {notice}
         </p>
       )}
@@ -167,11 +167,11 @@ export default function ShopPage() {
             <div className="mt-auto pt-3">
               {item.owned ? (
                 isNext(item) ? (
-                  <p className="tap flex items-center justify-center rounded-xl bg-leaf-soft text-[15px] font-bold text-leaf">키우는 중</p>
+                  <p className="tap flex items-center justify-center rounded-xl bg-olive-soft text-[15px] font-bold text-olive-ink">키우는 중</p>
                 ) : (
                   <button
                     type="button"
-                    className="tap w-full rounded-xl border-[1.5px] border-leaf text-[15px] font-bold text-leaf"
+                    className="tap w-full rounded-xl border-[1.5px] border-olive text-[15px] font-bold text-olive-ink"
                     disabled={sending}
                     onClick={() => pick(item)}
                   >
@@ -188,7 +188,7 @@ export default function ShopPage() {
                   )}
                   <button
                     type="button"
-                    className="tap w-full rounded-xl bg-leaf text-[15px] font-bold text-white disabled:bg-line disabled:text-ink-sub"
+                    className="tap w-full rounded-xl bg-olive text-[15px] font-bold text-white disabled:bg-line disabled:text-ink-sub"
                     disabled={!item.purchasable || sending}
                     onClick={() => setConfirm(item)}
                   >
@@ -219,7 +219,7 @@ export default function ShopPage() {
               <button type="button" className="tap rounded-xl border-[1.5px] border-line bg-white text-lg font-bold" onClick={() => setConfirm(null)} disabled={sending}>
                 취소
               </button>
-              <button type="button" className="tap rounded-xl bg-leaf text-lg font-bold text-white" onClick={buy} disabled={sending}>
+              <button type="button" className="tap rounded-xl bg-olive text-lg font-bold text-white" onClick={buy} disabled={sending}>
                 {sending ? "사는 중..." : "살게요"}
               </button>
             </div>
