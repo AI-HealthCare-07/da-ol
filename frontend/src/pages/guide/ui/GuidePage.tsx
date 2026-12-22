@@ -9,6 +9,7 @@ import {
   type DatedSource,
   type GuideResponse,
 } from "../api/guide";
+import fairyFace from "../assets/fairy-face.png";
 import GuideFeedback from "./GuideFeedback";
 import GuideFooter from "./GuideFooter";
 import GuideRegenerate from "./GuideRegenerate";
@@ -121,7 +122,11 @@ export default function GuidePage() {
           <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
         </>
       )}
-      <Link to="/chat" className="tap mt-6 flex w-full items-center justify-center rounded-xl border-[1.5px] border-leaf bg-white text-lg font-bold text-leaf">
+      <Link to="/chat" className="tap mx-auto mt-6 flex w-fit items-center gap-2 rounded-lg text-lg font-bold text-[#426638] hover:underline focus-visible:underline">
+        {/* 삼면도의 첫 번째 얼굴만 표시 */}
+        <span aria-hidden="true" className="h-12 w-10 shrink-0 overflow-hidden">
+          <img src={fairyFace} alt="" loading="lazy" className="h-16 w-auto max-w-none -translate-x-4 -translate-y-2" />
+        </span>
         챗봇에게 더 물어보기
       </Link>
     </div>

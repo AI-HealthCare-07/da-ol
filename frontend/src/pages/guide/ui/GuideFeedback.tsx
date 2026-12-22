@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import guideFairy from "@/shared/assets/fairy-guide.webp";
+import wavingFairy from "@/shared/assets/fairy-wave.webp";
+import sadFairy from "../assets/fairy-sad.webp";
 import { ApiError } from "@/shared/api/client";
 import {
   getGuideFeedback,
@@ -56,6 +59,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
   };
 
   const startEdit = () => {
+    setError("");
     setReason(saved?.reason ?? null);
     setText(saved?.reason_text ?? "");
     setNotHelpful(saved?.rating === "not_helpful");
@@ -64,98 +68,106 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
 
   if (!saved) return null; // 불러오는 중에는 자리를 비워 둠
 
-  if (saved.rating && !editing) {
-    return (
-      <section className="mt-6 rounded-2xl bg-white p-4 text-center shadow-sm">
-        <p className="text-lg font-bold">의견 고마워요</p>
-        <p className="mt-2 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
-        <p className="mt-2 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
-        <button type="button" className="tap mt-2 text-[15px] font-bold text-leaf underline" onClick={startEdit}>
-          바꾸기
-        </button>
-      </section>
-    );
-  }
-
+  const done = saved.rating !== null && !editing;
+  // 투명 여백을 제외한 새싹 끝~발끝이 세 자세 모두 이미지 칸 높이의 약 87.5%가 되도록 맞춥니다.
+  const fairy = done
+    ? { src: wavingFairy, size: "h-[92.1%] -translate-y-[0.8%]" }
+    : notHelpful
+      ? { src: sadFairy, size: "h-[107.7%]" }
+      : { src: guideFairy, size: "h-[95.6%]" };
   const choice = (selected: boolean) =>
-    `tap rounded-xl border-[1.5px] ${selected ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+    `tap rounded-xl border-[1.5px] px-1 py-2 text-[15px] leading-snug break-keep ${selected ? "border-leaf bg-leaf-soft font-bold text-[#426638]" : "border-line bg-white"}`;
 
   return (
-    <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
-      <p className="text-center text-lg font-bold">이 가이드가 도움이 되었나요?</p>
-      <div className="mt-6 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          className={choice(false)}
-          disabled={sending}
-          onClick={() => void send({ rating: "helpful", reason: null, reason_text: null })}
-        >
-          도움됨
-        </button>
-        <button type="button" aria-pressed={notHelpful} className={choice(notHelpful)} onClick={() => setNotHelpful(true)}>
-          아쉬움
-        </button>
+    <section aria-label="가이드 평가" className="mt-6 flex items-start gap-3 rounded-2xl bg-leaf-soft p-3 sm:gap-4 sm:p-4">
+      <div className="mt-2 flex h-16 w-12 shrink-0 items-center justify-center min-[360px]:h-20 min-[360px]:w-16 sm:h-24 sm:w-20">
+        <img src={fairy.src} alt="" className={`w-auto max-w-none shrink-0 ${fairy.size}`} />
       </div>
-
-      {notHelpful && (
-        <div className="mt-6 space-y-2">
-          <p className="text-[15px] text-ink-sub">어떤 점이 아쉬웠나요? (고르지 않아도 돼요)</p>
-          <div className="grid grid-cols-2 gap-2">
-            {REASONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={reason === r}
-                className={`${choice(reason === r)} px-2 text-[15px]`}
-                onClick={() => setReason(reason === r ? null : r)}
-              >
-                {REASON_LABELS[r]}
-              </button>
-            ))}
-          </div>
-          {reason === "etc" && (
-            <label className="block">
-              <span className="sr-only">아쉬운 점 적기</span>
-              <textarea
-                value={text}
-                maxLength={REASON_TEXT_MAX}
-                rows={3}
-                placeholder="아쉬운 점을 적어 주세요"
-                onChange={(e) => setText(e.target.value)}
-                className="w-full rounded-xl border-[1.5px] border-line p-4 text-[16px]"
-              />
-              <span className="block text-right text-[13px] text-ink-sub">
-                {text.length}/{REASON_TEXT_MAX}
-              </span>
-            </label>
-          )}
-          <button
-            type="button"
-            className="tap w-full rounded-xl bg-leaf py-4 text-lg font-bold text-white"
-            disabled={sending}
-            onClick={() =>
-              void send({
-                rating: "not_helpful",
-                reason,
-                reason_text: reason === "etc" && text.trim() ? text.trim() : null,
-              })
-            }
-          >
-            {sending ? "보내는 중..." : "보내기"}
-          </button>
-        </div>
-      )}
-
-      {editing && (
-        <button type="button" className="tap mt-2 w-full text-[15px] text-ink-sub" onClick={() => setEditing(false)}>
-          그대로 두기
-        </button>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 text-center text-[15px] text-sun-ink">
-          {error}
-        </p>
-      )}
+      <div className="relative min-w-0 flex-1 rounded-2xl bg-white p-3 text-center sm:p-4 before:absolute before:top-9 before:-left-1.5 before:size-3 before:rotate-45 before:bg-white">
+        {done ? (
+          <>
+            <div role="status" className="break-keep">
+              <p className="text-lg font-bold">의견 감사합니다!</p>
+              <p className="mt-1 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
+            </div>
+            <p className="mt-3 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
+            <button type="button" className="tap font-bold text-[#426638] underline" onClick={startEdit}>
+              바꾸기
+            </button>
+          </>
+        ) : (
+          <fieldset disabled={sending} className="min-w-0">
+            <legend className="w-full text-lg leading-snug font-bold break-keep text-balance">
+              {notHelpful ? "어떤 점이 아쉬웠나요?" : "이 가이드가 도움이 되었나요?"}
+            </legend>
+            {notHelpful ? (
+              <>
+                <p className="mt-1 text-[15px] text-ink-sub">(고르지 않아도 돼요)</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {REASONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={reason === r}
+                      className={choice(reason === r)}
+                      onClick={() => setReason(reason === r ? null : r)}
+                    >
+                      {REASON_LABELS[r]}
+                    </button>
+                  ))}
+                </div>
+                {reason === "etc" && (
+                  <label className="mt-3 block">
+                    <span className="sr-only">아쉬운 점 적기</span>
+                    <textarea
+                      value={text}
+                      maxLength={REASON_TEXT_MAX}
+                      rows={3}
+                      placeholder="아쉬운 점을 적어 주세요"
+                      onChange={(e) => setText(e.target.value)}
+                      className="w-full rounded-xl border-[1.5px] border-line p-3"
+                    />
+                    <span className="block text-right text-[13px] text-ink-sub">{text.length}/{REASON_TEXT_MAX}</span>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="tap mt-3 w-full rounded-xl bg-leaf text-lg font-bold text-white"
+                  onClick={() => void send({
+                    rating: "not_helpful",
+                    reason,
+                    reason_text: reason === "etc" && text.trim() ? text.trim() : null,
+                  })}
+                >
+                  {sending ? "보내는 중..." : "보내기"}
+                </button>
+              </>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" className={choice(false)} onClick={() => void send({ rating: "helpful", reason: null, reason_text: null })}>
+                  도움됨
+                </button>
+                <button type="button" className={choice(false)} onClick={() => { setError(""); setNotHelpful(true); }}>
+                  아쉬움
+                </button>
+              </div>
+            )}
+            {error && <p role="alert" className="mt-2 text-[15px] text-sun-ink">{error}</p>}
+            <div className="flex justify-center gap-3 text-[15px] text-ink-sub">
+              {notHelpful && (
+                <button type="button" className="tap" onClick={() => { setError(""); setNotHelpful(false); }}>
+                  이전
+                </button>
+              )}
+              {editing && (
+                <button type="button" className="tap" onClick={() => setEditing(false)}>
+                  그대로 두기
+                </button>
+              )}
+            </div>
+          </fieldset>
+        )}
+      </div>
     </section>
   );
 }
