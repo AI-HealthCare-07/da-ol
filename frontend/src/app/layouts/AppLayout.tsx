@@ -17,7 +17,8 @@ const TABS = [
   { to: "/register", label: "+ 처방 등록", center: true },
   { to: "/guides", label: "가이드" },
   { to: "/my", label: "마이페이지", desktopOnly: true },
-  { to: "/shop", label: "꽃 상점" },
+  { to: "/shop", label: "꽃 상점", desktopOnly: true },
+  { to: "/chat", label: "상담", mobileOnly: true },
 ];
 
 // 360px 모바일 기준. 1024px(lg) 이상은 하단 탭 대신 왼쪽 세로 탭, 본문은 남은 영역 가운데 최대 720px(두 칸 화면은 1120px) (REQ-NFR-008).
@@ -47,7 +48,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           {register.label}
         </NavLink>
         <nav aria-label="주요 메뉴" className="flex flex-col gap-2">
-          {TABS.filter((t) => !t.center).map((t) => (
+          {TABS.filter((t) => !t.center && !t.mobileOnly).map((t) => (
             <NavLink
               key={t.to}
               to={t.to}
@@ -83,9 +84,9 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               {isHome && (
                 <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
                   <Link
-                    to="/points"
+                    to="/shop"
                     className="tap flex min-w-0 flex-1 items-center justify-end gap-1 text-lg font-semibold tabular-nums text-[#786B5B]"
-                    aria-label={points === null ? "포인트 내역" : `포인트 ${points}P, 내역 보기`}
+                    aria-label={points === null ? "꽃 상점" : `포인트 ${points}P, 꽃 상점 열기`}
                   >
                     <CoinIcon className="size-[22px] shrink-0" />
                     <span className="translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
@@ -120,7 +121,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       {!handle.hideChat && (
         <Link
           to="/chat"
-          className={`app-fab ${sub ? "bottom-6" : "bottom-24 lg:bottom-6"} flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
+          className={`app-fab bottom-6 ${showTabs ? "hidden lg:flex" : "flex"} h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
           aria-label="AI 복약 상담"
         >
           상담

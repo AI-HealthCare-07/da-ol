@@ -61,8 +61,8 @@ export const router = createBrowserRouter([
           { path: "/my/notifications", element: <NotificationSettingsPage />, handle: { title: "알림 설정", hideChat: true } }, // E-3 (2차, REQ-NOTI-002)
           { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
-          { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true } }, // A-5 (2차, REQ-MED-023). 모바일 하단 탭, 데스크톱 세로 탭
-          { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true } }, // A-6 (2차, REQ-MED-022). 홈 헤더 오른쪽 `포인트`
+          { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true } }, // A-5 (2차, REQ-MED-023). 홈·내 화단 포인트, 데스크톱 세로 탭
+          { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true } }, // A-6 (2차, REQ-MED-022). 꽃 상점의 `포인트 내역`
         ],
       },
     ],
