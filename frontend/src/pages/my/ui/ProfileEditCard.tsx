@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import type { Me } from "@/shared/api/types";
+import fairyFace from "@/shared/assets/fairy-face.png";
 import { fetchProfileImage, updateMe } from "../api/profile";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
@@ -173,11 +174,8 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
     />
   ) : (
-    <div
-      className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-leaf-soft text-2xl font-bold text-leaf"
-      aria-hidden
-    >
-      {Array.from(profile.nickname)[0]}
+    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#EFF5EA] inset-ring-1 inset-ring-[#D5E6CB]" aria-hidden>
+      <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
     </div>
   );
 
