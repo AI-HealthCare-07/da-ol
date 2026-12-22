@@ -362,6 +362,7 @@ export default function HomePage() {
   }
 
   const noSlots = slots.length === 0;
+  const fourSlots = slots.length === 4;
   const cur = current === DONE ? null : slots[current];
   const curDone = current !== DONE && slotDone[current];
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
@@ -379,18 +380,20 @@ export default function HomePage() {
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
       <div>
       <section className="px-4">
-        {dateLabel}
-        <h2 className="mt-2 text-[28px] font-bold">
-          {noSlots ? (
-            <span>정해진 복용 시간이 없어요</span>
-          ) : allDone ? (
-            <span className="text-leaf">{dayWord} 약을 다 먹었어요</span>
-          ) : (
-            <>
-              {slots.length}번 중 <span className="text-leaf">{doneCount}번</span> 완료
-            </>
-          )}
-        </h2>
+        <div className="short-screen:flex short-screen:flex-wrap short-screen:items-center short-screen:justify-between">
+          {dateLabel}
+          <h2 className="mt-2 text-[28px] font-bold short-screen:mt-0 short-screen:text-xl">
+            {noSlots ? (
+              <span>정해진 복용 시간이 없어요</span>
+            ) : allDone ? (
+              <span className="text-leaf">{dayWord} 약을 다 먹었어요</span>
+            ) : (
+              <>
+                {slots.length}번 중 <span className="text-leaf">{doneCount}번</span> 완료
+              </>
+            )}
+          </h2>
+        </div>
         {weekRow}
       </section>
 
@@ -403,37 +406,50 @@ export default function HomePage() {
         </section>
       ) : (
       <>
-      <Suspense fallback={<div className="mx-auto aspect-[10/9] w-full max-w-[480px]" />}>
-      <PillBox3D
-        slotDone={slotDone}
-        current={current}
-        rotate={rotate}
-        bloomed={home.flower.bloomed}
-        animateBloom={bloomAnim}
-        flowerCode={home.flower.flower_code}
-        onPress={onPressBox}
-        label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
-      />
-      </Suspense>
+      {/* 날짜·회차·카드·탭 공간을 뺀 높이를 장면 비율(10:9)로 환산한다.
+          약통 로딩 중에도 같은 공간을 확보하고, 아주 낮은 화면은 스크롤을 허용한다. */}
+      <div className="mx-auto aspect-[10/9] w-full max-w-[clamp(160px,calc(111svh_-_630px),480px)] lg:max-w-[clamp(276px,calc(111svh_-_500px),480px)]">
+        <Suspense fallback={null}>
+          <PillBox3D
+            slotDone={slotDone}
+            current={current}
+            rotate={rotate}
+            bloomed={home.flower.bloomed}
+            animateBloom={bloomAnim}
+            flowerCode={home.flower.flower_code}
+            onPress={onPressBox}
+            label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
+          />
+        </Suspense>
+      </div>
 
       {/* 회차 버튼 */}
-      <div className="flex flex-wrap justify-center gap-2 px-4">
+      <div className={`gap-2 px-4 ${fourSlots ? "grid grid-cols-4" : "flex flex-wrap justify-center"}`}>
         {slots.map((s, k) => (
           <button
             key={`${s.scheduled_time}-${k}`} // 식전·식후 칸은 시각이 같을 수 있음
             onClick={() => goTo(k)}
-            className={`tap rounded-full border-[1.5px] px-4 text-[15px] ${
-              slotDone[k] ? "border-[#cfe0c5] bg-leaf-soft text-leaf" : "border-line bg-white"
+            aria-pressed={k === current}
+            aria-label={slotDone[k] ? `${slotName(s)} 완료` : undefined}
+            className={`tap relative rounded-2xl border-[1.5px] break-keep text-base leading-5 ${fourSlots ? "" : "px-4"} ${
+              slotDone[k] ? "border-[#cfe0c5] bg-leaf-soft text-[#426638]" : "border-line bg-white"
             } ${k === current ? "border-sun font-bold ring-2 ring-sun/20" : ""}`}
           >
-            {slotDone[k] ? "✓ " : ""}
+            {slotDone[k] && (
+              <span
+                aria-hidden="true"
+                className={fourSlots ? "absolute -top-2 right-0 grid size-5 place-items-center rounded-full bg-leaf-action text-sm font-bold text-white" : "mr-2"}
+              >
+                ✓
+              </span>
+            )}
             {slotName(s)}
           </button>
         ))}
       </div>
 
       {/* 지금 칸 카드 */}
-      <section className="mx-4 mt-6 rounded-2xl bg-white p-4 shadow-sm">
+      <section className="mx-4 mt-4 rounded-2xl bg-white p-4 shadow-sm short-screen:py-2">
         {cur ? (
           <>
             <p className="text-xl font-bold">
@@ -451,7 +467,7 @@ export default function HomePage() {
               <button
                 onClick={toggleSlot}
                 disabled={saving}
-                className={`tap w-full rounded-xl py-4 text-lg font-bold ${curDone ? "bg-[#efe9de] text-ink" : "bg-leaf text-white"}`}
+                className={`tap w-full rounded-xl py-4 text-lg font-bold short-screen:py-2 ${curDone ? "bg-[#efe9de] text-ink" : "bg-leaf text-white"}`}
               >
                 {saving ? "저장 중…" : curDone ? "체크 취소" : "먹었어요"}
               </button>
@@ -494,6 +510,7 @@ export default function HomePage() {
                 <button
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
+                  aria-pressed={on}
                   className={`flex min-h-[52px] w-full flex-1 items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
@@ -507,11 +524,9 @@ export default function HomePage() {
                     }`}
                     aria-label={on ? "먹음" : "안 먹음"}
                   >
-                    {on && (
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M3.5 12.5 9.5 18 20.5 6.5" />
-                      </svg>
-                    )}
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path className="intake-check" d="M3.5 12.5 9.5 18 20.5 6.5" pathLength="1" strokeDasharray="1 2" strokeDashoffset={on ? 0 : 1.2} />
+                    </svg>
                   </span>
                 </button>
                 {canEditTime && (
