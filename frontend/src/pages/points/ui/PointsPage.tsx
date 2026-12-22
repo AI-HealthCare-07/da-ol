@@ -1,0 +1,94 @@
+import CoinIcon from "@/shared/ui/CoinIcon";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
+import { getPoints } from "@/shared/api/points";
+import type { PointReason, PointsResponse } from "@/shared/api/types";
+import { setHeaderPoints } from "@/shared/lib/headerPoints";
+
+// A-6 포인트 내역 (REQ-MED-022, 명세 7-H). 홈 헤더 오른쪽 `포인트`로 들어옵니다.
+// 지금 포인트 + 적립(하루 꽃 5P)·사용(상점) 내역 최근 50개. 문구는 숫자와 사실만 쓰고 복용을 다그치지 않습니다.
+const REASON_LABEL: Record<PointReason, string> = {
+  flower_complete: "꽃 완성",
+  flower_cancel: "꽃 취소",
+  streak_bonus: "연속 기록 보너스",
+  shop_purchase: "상점 구매",
+  demo_grant: "둘러보기 시작 포인트",
+};
+
+function dateLabel(ymd: string): string {
+  const [, m, d] = ymd.split("-").map(Number);
+  return `${m}월 ${d}일`;
+}
+
+export default function PointsPage() {
+  const [points, setPoints] = useState<PointsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    getPoints()
+      .then((p) => {
+        setPoints(p);
+        setHeaderPoints(p.point_balance);
+        setError(null);
+      })
+      .catch(() => setError("포인트 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
+  }, []);
+
+  useEffect(load, [load]);
+
+  if (error) {
+    return (
+      <div className="px-4 py-10 text-center">
+        <p className="text-ink-sub">{error}</p>
+        <button type="button" className="tap mt-4 rounded-xl border-[1.5px] border-line bg-white px-6 font-bold" onClick={load}>
+          다시 시도
+        </button>
+      </div>
+    );
+  }
+  if (!points) return <p className="px-4 py-10 text-center text-ink-sub">불러오는 중...</p>;
+
+  return (
+    <div className="px-4 pt-2">
+      <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4">
+        <CoinIcon className="size-16 shrink-0 sm:size-20" />
+        <div className="min-w-0 flex-1 break-words">
+          <p className="text-[15px] text-ink-sub">내 포인트</p>
+          <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-leaf"}`}>{points.point_balance}P</p>
+        </div>
+        <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
+          꽃 상점
+        </Link>
+      </section>
+      <p className="mt-3 text-[15px] text-ink-sub">
+        하루 약을 다 먹어 꽃이 피면 5P가 쌓이고, 체크를 풀어 꽃이 지면 받은 5P가 빠져요. 지난 날짜를 고쳐 핀 꽃은 포인트가 없어요.
+      </p>
+
+      <h2 className="mt-6 text-lg font-bold">내역</h2>
+      {points.logs.length === 0 ? (
+        <p className="mt-2 text-ink-sub">아직 내역이 없어요</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-line rounded-2xl bg-white">
+          {points.logs.map((log) => (
+            <li key={log.point_log_id} className="flex items-center justify-between gap-2 px-4 py-3">
+              <div>
+                <p className="font-bold">
+                  {REASON_LABEL[log.reason]}
+                  {log.item_name ? ` · ${log.item_name}` : ""}
+                </p>
+                <p className="text-[15px] text-ink-sub">{dateLabel(log.date)}</p>
+              </div>
+              <div className="text-right">
+                <p className={`font-bold ${log.amount > 0 ? "text-leaf" : "text-ink"}`}>
+                  {log.amount > 0 ? "+" : ""}
+                  {log.amount}P
+                </p>
+                <p className="text-[13px] text-ink-sub">남은 {log.balance_after}P</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -304,9 +304,10 @@ class TestChatApis(TestCase):
         norvasc, _ = await self.add_two_drugs()
         drug_ids, _, content = await self.ask_sources("노바스크정 먹고 나서 어지러워요", "천천히 일어나 보세요.")
         assert drug_ids == [norvasc.id]
-        # LLM에는 상호작용 판단을 위해 복용 중인 약을 모두 넣음
+        # [약 정보 근거]에는 질문에 나온 약만, [복용 중인 약]에는 모두 넣음 (7-6 ④)
         assert "## 노바스크정5밀리그람(암로디핀베실산염)" in content
-        assert "## 리피토정10밀리그램(아토르바스타틴칼슘삼수화물)" in content
+        assert "## 리피토정10밀리그램(아토르바스타틴칼슘삼수화물)" not in content
+        assert "리피토정10밀리그램" in content.split("[약 정보 근거]")[0]
 
     async def test_sources_only_drug_in_answer(self):
         _, lipitor = await self.add_two_drugs()
@@ -324,6 +325,26 @@ class TestChatApis(TestCase):
         assert drug_ids == [norvasc.id]
         drug_ids, _, _ = await self.ask_sources("고지혈증 약 성분이 뭐예요?", "아토르바스타틴 성분이에요.")
         assert drug_ids == [lipitor.id]
+
+    async def test_evidence_all_drugs_without_drug_name(self):
+        # 질문에 복용 중인 약 이름이 없으면 [약 정보 근거]에 모두 넣음 (7-6 ④)
+        await self.add_two_drugs()
+        _, _, content = await self.ask_sources("콜레스테롤 약은 언제 먹어요?", "저녁에 드셔도 돼요.")
+        assert "## 노바스크정5밀리그람(암로디핀베실산염)" in content
+        assert "## 리피토정10밀리그램(아토르바스타틴칼슘삼수화물)" in content
+
+    async def test_evidence_ignores_earlier_question(self):
+        # 앞 질문의 약은 기준에서 제외. 다음 질문에 약 이름이 없으면 모두 넣음 (7-6 ④)
+        await self.add_two_drugs()
+        await self.ask_sources("노바스크정 먹고 어지러워요", "천천히 일어나 보세요.")
+        _, _, content = await self.ask_sources("내 약 중에 자몽 조심할 거 있어?", "약사에게 물어봐 주세요.")
+        assert "## 리피토정10밀리그램(아토르바스타틴칼슘삼수화물)" in content
+
+    async def test_sources_skip_drug_not_in_evidence(self):
+        # 답변에 이름이 나와도 근거로 넣지 않은 약은 sources에서 제외 (7-6 ⑧)
+        norvasc, _ = await self.add_two_drugs()
+        drug_ids, _, _ = await self.ask_sources("노바스크정 먹고 어지러워요", "리피토정은 ", "상관없어요.")
+        assert drug_ids == [norvasc.id]
 
     async def test_current_drug_name_without_dose_is_in_scope(self):
         # 건강 관련 낱말 없이 복용 중인 약 이름만 있는 질문. 이름은 괄호·용량을 뗀 제품명·성분명으로 찾음

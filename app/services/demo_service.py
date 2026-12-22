@@ -220,7 +220,7 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: da
         await IntakeLog.bulk_create(logs, using_db=conn)
         await User.filter(id=user_id).using_db(conn).select_for_update().get()  # judge_flower는 회원 행을 잠근 뒤(4장)
         for days_ago in range(DEMO_PAST_DAYS, -1, -1):
-            await judge_flower(conn, user_id, today - timedelta(days=days_ago))
+            await judge_flower(conn, user_id, today - timedelta(days=days_ago), today=today)
     await _copy_guides(conn, user_id, prescription_ids, item_ids)
     return item_ids
 

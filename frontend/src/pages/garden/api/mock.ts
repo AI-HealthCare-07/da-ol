@@ -1,3 +1,4 @@
+import { mockGetPoints } from "@/shared/api/mock";
 import type { AdherenceWindow, DayState, GardenResponse } from "./garden";
 
 // VITE_USE_MOCK=true일 때 쓰는 내 화단 가짜 데이터. 날짜 칸을 누르면 홈 목업으로 가므로 오늘(11/20)과 11/14~11/19 기록을
@@ -38,15 +39,21 @@ function adherence(days: number): AdherenceWindow {
   return { percent: Math.round((taken / scheduled) * 100), taken_count: taken, scheduled_count: scheduled };
 }
 
-export function mockGetGarden(month: string = THIS_MONTH): Promise<GardenResponse> {
+// 꽃 종류: 11월 1~10일은 튤립, 그 밖은 기본 꽃(데이지). 상점에서 고른 꽃이 화단에 어떻게 보이는지 확인용 (MED-023)
+function flowerCodeOf(date: string): string | null {
+  return date >= "2026-11-01" && date <= "2026-11-10" ? "tulip" : null;
+}
+
+export async function mockGetGarden(month: string = THIS_MONTH): Promise<GardenResponse> {
   // 범위 밖 달은 가장 가까운 달로 맞춤(실제 서버는 422)
   const view = month < JOINED_MONTH ? JOINED_MONTH : month > THIS_MONTH ? THIS_MONTH : month;
   const [y, m] = view.split("-").map(Number);
   const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
     const date = `${view}-${String(i + 1).padStart(2, "0")}`;
-    return { date, state: stateOf(date) };
+    const state = stateOf(date);
+    return { date, state, flower_code: state === "flower" ? flowerCodeOf(date) : null };
   });
-  return Promise.resolve({
+  return {
     month: view,
     today: TODAY,
     prev_month: view > JOINED_MONTH ? shift(view, -1) : null,
@@ -54,5 +61,6 @@ export function mockGetGarden(month: string = THIS_MONTH): Promise<GardenRespons
     streak: 1, // 11/18을 다 못 먹어서 11/19부터 1일
     days,
     adherence: { last_7_days: adherence(7), last_30_days: adherence(30) },
-  });
+    point_balance: (await mockGetPoints()).point_balance,
+  };
 }

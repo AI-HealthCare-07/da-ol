@@ -19,7 +19,7 @@ from app.core.jwt.tokens import AccessToken
 from app.dtos.intake import IntakeItem, IntakeSlot
 from app.main import app
 from app.models.enums import DayType, GuideStatus, GuideType, IntakeStatus
-from app.models.garden import DailyFlower
+from app.models.garden import DailyFlower, FlowerType, GardenProfile
 from app.models.guides import Guide
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
@@ -51,7 +51,7 @@ def test_slot_label():
 def _item(intake_id: int) -> IntakeItem:
     return IntakeItem(
         intake_id=intake_id, prescription_id=1, prescription_item_id=intake_id, drug_name=f"약{intake_id}",
-        dose_text="1정", condition_label="", status="pending", taken_at=None,
+        dose_text="1정", condition_label="", status="pending", taken_at=None, schedule_id=None, is_adjusted=False,
     )  # fmt: skip
 
 
@@ -377,10 +377,24 @@ class HomeTest(TestCase):
         assert response.status_code == status.HTTP_200_OK
         assert set(response.json()) == {
             "date", "is_today", "is_editable", "uses_default_routine", "has_active_prescription", "week",
-            "day_summary", "flower", "next_dose", "slots", "as_needed_items", "schedule_check_items",
-            "generating_guides",
+            "day_summary", "flower", "point_balance", "next_dose", "slots", "as_needed_items",
+            "schedule_check_items", "generating_guides",
         }  # fmt: skip
         assert len(response.json()["week"]) == 7
+        assert set(response.json()["flower"]) == {"bloomed", "flower_code"}
+
+    async def test_point_balance_and_flower_code(self):
+        """홈 헤더 포인트(잔액)와 그날 핀 꽃 종류 (명세 5장 2차, MED-022·023)."""
+        tulip = await FlowerType.create(code="tulip", name="튤립", image_path="/flowers/tulip.svg", price_points=100)
+        await self.create([drug_line("다올정 10mg")])
+
+        empty = await self.home()
+        assert (empty.point_balance, empty.flower.bloomed, empty.flower.flower_code) == (0, False, None)
+
+        await GardenProfile.create(user_id=self.user.id, point_balance=35)
+        await DailyFlower.create(user_id=self.user.id, log_date=TODAY, flower_type_id=tulip.id)
+        result = await self.home()
+        assert (result.point_balance, result.flower.bloomed, result.flower.flower_code) == (35, True, "tulip")
 
     async def test_api_without_date_before_boundary(self):
         """11/22(일) 02:00에 date 없이 부르면 422가 아니라 11/21(토) 홈(명세 4-10, 설아 디코 답 [1])."""

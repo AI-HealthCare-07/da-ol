@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
+import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
@@ -8,6 +8,7 @@ import { pickSlotIndex } from "../lib/pickSlot";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
+import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -24,10 +25,14 @@ export default function HomePage() {
   const [current, setCurrent] = useState(0);
   const [rotate, setRotate] = useState<"advance" | "nearest">("nearest");
   const [saving, setSaving] = useState(false);
+  // [시각 수정]으로 연 회차 (REQ-MED-010). 저장하면 홈을 다시 불러와 기록 id가 바뀔 수 있어 연 때의 값을 따로 들고 있음
+  const [timeEdit, setTimeEdit] = useState<EditableDose | null>(null);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
   // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2). 저장 중에 넘어가면 화단이 저장 전 순응도를 보여 줄 수 있어 막음(위쪽 링크도 같음)
+  // PC 사이드바에서도 저장 중 화단 이동을 막습니다.
+  useBlocker(({ nextLocation }) => saving && nextLocation.pathname === "/garden");
   const swipe = useSwipe({ onSwipeRight: () => !saving && navigate("/garden") });
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
@@ -101,6 +106,12 @@ export default function HomePage() {
         else setError("홈 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
       });
   }, [date, setParams]);
+
+  // 헤더 오른쪽 `포인트 N P` (명세 7-H, REQ-MED-022)
+  const pointBalance = home?.point_balance;
+  useEffect(() => {
+    if (pointBalance !== undefined) setHeaderPoints(pointBalance);
+  }, [pointBalance]);
 
   useEffect(() => {
     loadHome();
@@ -192,7 +203,7 @@ export default function HomePage() {
         h && {
           ...h,
           day_summary: summary,
-          flower: { bloomed: flower.bloomed },
+          flower: { bloomed: flower.bloomed, flower_code: flower.bloomed ? h.flower.flower_code : null },
           week: h.week.map((w) =>
             w.date === summary.log_date
               ? { ...w, done_count: summary.done_count, total_count: summary.total_count, bloomed: flower.bloomed }
@@ -208,6 +219,16 @@ export default function HomePage() {
         },
     );
     if (results.some((r) => r.flower.just_bloomed)) setBloomAnim(true);
+    // 꽃이 피거나 지면 포인트(±5P, 명세 7-H)와 핀 꽃 종류가 바뀌는데 PATCH 응답에는 없어서, 그 두 값만 홈에서 다시 읽음
+    if (home && flower.bloomed !== home.flower.bloomed) refreshFlowerAndPoints();
+  };
+
+  const refreshFlowerAndPoints = () => {
+    getHome(date)
+      .then((h) =>
+        setHome((cur) => cur && cur.date === h.date ? { ...cur, flower: { ...cur.flower, flower_code: h.flower.flower_code }, point_balance: h.point_balance } : cur),
+      )
+      .catch(() => {});
   };
 
   // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
@@ -288,16 +309,23 @@ export default function HomePage() {
             type="button"
             onClick={() => selectDate(w.date)}
             disabled={saving || future}
-            aria-label={`${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
+            aria-label={`${w.date === today ? "오늘, " : ""}${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
             aria-pressed={w.date === home.date}
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
             className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
           >
             {WEEKDAYS[wd.getDay()]}
+            {/* 고른 날: 기존 노란 테두리 + 1.15배. 0.2초 동안 커지고 작아져 선택이 옮겨 가는 게 보임 (테두리 굵기·글자 굵기는 그대로 두어 다른 칸이 들썩이지 않게) */}
             <span
-              className={`h-7 w-7 rounded-full border-2 ${w.date === home.date ? "border-sun" : "border-line"}`}
+              className={`h-7 w-7 rounded-full border-2 transition-transform duration-200 motion-reduce:transition-none ${
+                w.date === home.date ? "scale-115 border-sun" : "border-line"
+              }`}
               style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
             />
+            {/* 오늘 칸 아래 작은 점. 모든 칸에 같은 높이 자리를 두어, 오늘을 늦게 알아도 줄 높이가 바뀌지 않게 함 (화면 읽기용 이름은 버튼 aria-label에) */}
+            <span className="flex h-2 items-center">
+              {w.date === today && <span className="h-1.5 w-1.5 rounded-full bg-sun" />}
+            </span>
           </button>
         );
       })}
@@ -376,6 +404,7 @@ export default function HomePage() {
         rotate={rotate}
         bloomed={home.flower.bloomed}
         animateBloom={bloomAnim}
+        flowerCode={home.flower.flower_code}
         onPress={onPressBox}
         label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
       />
@@ -452,12 +481,14 @@ export default function HomePage() {
             </p>
             {s.items.map((it) => {
               const on = it.status === "taken";
+              // 시각 수정은 오늘 칸이고 아직 안 먹은 약만 (와이어프레임 A-2). 버튼 안에 버튼을 둘 수 없어 줄 옆에 따로 둠
+              const canEditTime = home.is_today && !on && it.schedule_id !== null;
               return (
+                <div key={it.intake_id} className="mt-2 flex items-center gap-2">
                 <button
-                  key={it.intake_id}
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
-                  className={`mt-2 flex min-h-[52px] w-full items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
+                  className={`flex min-h-[52px] w-full flex-1 items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
                   <span className="flex-1">
@@ -473,11 +504,38 @@ export default function HomePage() {
                     {on ? "✓" : ""}
                   </span>
                 </button>
+                {canEditTime && (
+                  <button
+                    type="button"
+                    className="tap flex-none rounded-xl border-[1.5px] border-line px-4 text-[14px]"
+                    onClick={() =>
+                      setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
+                    }
+                  >
+                    시각 수정
+                  </button>
+                )}
+                </div>
               );
             })}
           </section>
         );
       })}
+      {/* 시각 수정 (C-2와 같은 화면, 회차 하나). 저장할 때마다 홈을 다시 불러오고, 열린 칸은 저장 결과로 맞춤 */}
+      {timeEdit && home.is_today && (
+        <section className="mx-4 mb-2">
+          <DoseTimeEditor
+            key={timeEdit.scheduleId}
+            doses={[timeEdit]}
+            today={home.date}
+            onSaved={(r) => {
+              setTimeEdit((t) => t && { ...t, time: r.dose_time ?? t.time, isAdjusted: r.adjusted_time !== null });
+              loadHome();
+            }}
+            onClose={() => setTimeEdit(null)}
+          />
+        </section>
+      )}
       </>
       )}
 

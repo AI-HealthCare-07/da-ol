@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
-import { withdrawMe, type MyProfile } from "../api/profile";
+import type { Me } from "@/shared/api/types";
+import { withdrawMe } from "../api/profile";
 
 interface Props {
-  profile: MyProfile;
+  profile: Me;
   onSignOut: () => Promise<void>;
   onStartKakao: () => void;
 }

@@ -24,11 +24,12 @@ from app.dtos.intake import (
     IntakeUpdated,
     ScheduleCheckItem,
 )
-from app.models.enums import DoseConditionType, IntakeStatus, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
 from app.models.users import User
+from app.services import point_service
 from app.services.daily_routine import RoutineDay, dose_datetime, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines, routine_today
 from app.services.prescription_query import (
@@ -41,6 +42,7 @@ from app.services.prescription_query import (
     format_condition_label,
     format_condition_summary,
     item_end_date,
+    schedule_for,
 )
 
 VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (이번 주 일~토 요일 미니 약통의 지난 날짜가 모두 들어감)
@@ -105,12 +107,13 @@ async def get_daily_intakes(
     logs = await (
         IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
         .using_db(conn)
-        .prefetch_related("prescription_item__drug", "dose_condition")
+        .prefetch_related("prescription_item__drug", "dose_condition__schedules")
     )
+    day_type = routine_of_day(routines, log_date).day_type  # 시각 수정 칸이 가리킬 시간표 행 종류(4-10)
     # 실제 복용 일시 순: 같은 하루의 00:10 회차는 그날 마지막 칸(명세 4-10)
     logs.sort(key=lambda log: (dose_datetime(routines, log_date, log.scheduled_time), log.prescription_item_id, log.id))  # type: ignore[attr-defined]
     slots = [
-        IntakeSlot(scheduled_time=at.strftime("%H:%M"), items=[_intake_item(log) for log in group])
+        IntakeSlot(scheduled_time=at.strftime("%H:%M"), items=[_intake_item(log, day_type) for log in group])
         for at, group in groupby(logs, key=lambda log: log.scheduled_time)
     ]
 
@@ -126,9 +129,11 @@ async def get_daily_intakes(
     )
 
 
-def _intake_item(log: IntakeLog) -> IntakeItem:
+def _intake_item(log: IntakeLog, day_type: DayType) -> IntakeItem:
     item: PrescriptionItem = log.prescription_item
     condition: DoseCondition | None = log.dose_condition
+    # 그날 일과 종류의 시간표 행 (명세 4-10 '기존 API에 더하는 칸', REQ-MED-010). 회차가 지워진 기록은 행이 없음
+    schedule = schedule_for(condition, day_type) if condition else None
     label = (
         format_condition_label(
             condition.condition_type, condition.meal, condition.offset_minutes, condition.interval_hours
@@ -145,6 +150,8 @@ def _intake_item(log: IntakeLog) -> IntakeItem:
         condition_label=label,
         status=log.status.value,
         taken_at=log.taken_at.astimezone(config.TIMEZONE) if log.taken_at else None,
+        schedule_id=schedule.id if schedule else None,
+        is_adjusted=bool(schedule and schedule.adjusted_time),
     )
 
 
@@ -244,11 +251,13 @@ async def get_day_summary(conn: BaseDBAsyncClient, user_id: int, log_date: date)
     )
 
 
-async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> FlowerJudged:
+async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date, *, today: date) -> FlowerJudged:
     """그날 복용 기록을 보고 daily_flowers를 피우거나 지웁니다(명세 4장, 담당: 재경).
 
     - 대상 기록(is_as_needed=False) 0건이거나 미복용이 있으면 행 삭제 후 bloomed=False.
     - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
+    - 꽃 포인트(명세 7-H): 새로 필 때 '다음에 키울 꽃'을 적고 오늘(`today`) 꽃이면 5P, 질 때 받은 만큼 뺌.
+      `today`는 부르는 쪽의 오늘(회원 일과 기준, 4-10)이고 함수 안에서 시계를 읽지 않습니다.
     - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
     - 부르는 쪽이 회원 행을 잠근 뒤 부릅니다.
     """
@@ -257,14 +266,23 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date) ->
         .using_db(conn)
         .values_list("status", flat=True)
     )
+    flower = await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).first()
     if not statuses or any(status != IntakeStatus.TAKEN for status in statuses):
-        await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).delete()
+        if flower is not None:
+            await point_service.flower_wilted(conn, user_id, flower)
+            await flower.delete(using_db=conn)
         return FlowerJudged(bloomed=False, just_bloomed=False)
 
-    exists = await DailyFlower.filter(user_id=user_id, log_date=log_date).using_db(conn).exists()
-    if not exists:
-        await DailyFlower.create(user_id=user_id, log_date=log_date, using_db=conn)
-    return FlowerJudged(bloomed=True, just_bloomed=not exists)
+    if flower is not None:
+        return FlowerJudged(bloomed=True, just_bloomed=False)
+    flower = await DailyFlower.create(
+        user_id=user_id,
+        log_date=log_date,
+        flower_type_id=await point_service.next_flower_type_id(conn, user_id),
+        using_db=conn,
+    )
+    await point_service.flower_bloomed(conn, user_id, flower, today=today)
+    return FlowerJudged(bloomed=True, just_bloomed=True)
 
 
 async def update_intake(
@@ -312,7 +330,7 @@ async def update_intake(
         await log.save(using_db=conn, update_fields=["status", "taken_at"])
 
     # 4. 꽃 판정·집계 (둘 다 필요시 약 제외)
-    flower = await judge_flower(conn, user_id, log.log_date)
+    flower = await judge_flower(conn, user_id, log.log_date, today=today)
     return IntakeUpdated(
         intake_id=log.id,
         status=log.status.value,
