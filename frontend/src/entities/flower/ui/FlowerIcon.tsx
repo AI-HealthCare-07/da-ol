@@ -1,6 +1,6 @@
 import FlowerHead from "./FlowerHead";
 
-// 줄기·잎이 있는 꽃 아이콘 (글자 옆 장식). 헤더 `상점`, 내 화단 `다음에 키울 꽃` 줄에서 씀. 화면 읽기에서는 숨김
+// 줄기·잎이 있는 꽃 아이콘 (글자 옆 장식). 헤더 `꽃 상점`, 내 화단 `다음에 키울 꽃` 줄에서 씀. 화면 읽기에서는 숨김
 export default function FlowerIcon({ code, className = "h-6 w-6" }: { code: string | null | undefined; className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">

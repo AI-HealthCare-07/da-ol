@@ -17,7 +17,7 @@ const TABS = [
   { to: "/register", label: "+ 처방 등록", center: true },
   { to: "/guides", label: "가이드" },
   { to: "/my", label: "마이페이지" },
-  { to: "/shop", label: "꽃 상점", desktopOnly: true }, // 2차 MED-023. 하단 탭은 5칸이 차 있어 데스크톱 세로 탭에만, 휴대폰은 홈 헤더 `상점`
+  { to: "/shop", label: "꽃 상점", desktopOnly: true }, // 2차 MED-023. 하단 탭은 5칸이 차 있어 데스크톱 세로 탭에만, 휴대폰은 홈 헤더 오른쪽 `꽃 상점`
 ];
 
 // 360px 모바일 기준. 1024px(lg) 이상은 하단 탭 대신 왼쪽 세로 탭, 본문은 남은 영역 가운데 최대 720px(두 칸 화면은 1120px) (REQ-NFR-008).
