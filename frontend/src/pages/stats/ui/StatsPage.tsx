@@ -14,6 +14,43 @@ const TABS = [
 
 export default function StatsPage() {
   const [period, setPeriod] = useState<StatPeriod>("week");
+  return (
+    <div className="px-4 pt-2 pb-6">
+      <div className="mb-4 grid grid-cols-3 rounded-[18px] bg-[#eeeade] p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => setPeriod(t.value)}
+            aria-pressed={period === t.value}
+            className={`tap rounded-[15px] ${
+              period === t.value ? "bg-white font-bold text-olive-ink shadow-sm" : "text-ink-sub"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <PeriodStats key={period} period={period} />
+    </div>
+  );
+}
+
+export function GardenStats() {
+  return (
+    <section aria-label="복약 통계" className="flex min-w-0 flex-col gap-6">
+      <h2 className="sr-only">복약 통계</h2>
+      {TABS.map(({ value, label }) => (
+        <section key={value} aria-label={label}>
+          <PeriodStats period={value} stacked />
+        </section>
+      ))}
+    </section>
+  );
+}
+
+function PeriodStats({ period, stacked = false }: { period: StatPeriod; stacked?: boolean }) {
   const [data, setData] = useState<StatsResponse | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0); // [다시 시도]를 누르면 바뀌어서 아래 effect가 다시 부름
@@ -29,36 +66,13 @@ export default function StatsPage() {
     };
   }, [period, retry]);
 
-  const changeTab = (next: StatPeriod) => {
-    if (next === period) return;
-    setData(null);
-    setError("");
-    setPeriod(next);
-  };
-
   const again = () => {
     setError("");
     setRetry((n) => n + 1);
   };
 
   return (
-    <div className="px-4 pt-2 pb-6">
-      <div className="mb-4 grid grid-cols-3 rounded-[18px] bg-[#eeeade] p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            onClick={() => changeTab(t.value)}
-            aria-pressed={period === t.value}
-            className={`tap rounded-[15px] ${
-              period === t.value ? "bg-white font-bold text-olive-ink shadow-sm" : "text-ink-sub"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
+    <div className={stacked ? "space-y-2" : "max-lg:space-y-2 lg:split-layout lg:[&>:first-child]:sticky-summary"}>
       {error && <LoadStatus error={error} onRetry={again} />}
       {!error && !data && <LoadStatus />}
       {data?.week && <WeekTab week={data.week} />}

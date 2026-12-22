@@ -63,6 +63,20 @@
 /* 앱 화면 폭 (REQ-NFR-008). AppLayout이 --app-w(본문 폭)·--app-side(왼쪽 세로 탭 폭)를 정하고,
    AppLayout 밖 화면은 기본값(모바일 480px, 세로 탭 없음)을 씁니다. */
 
+@utility split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 24px;
+}
+
+@utility sticky-summary {
+  position: sticky;
+  top: 4.5rem;
+  max-height: calc(100dvh - 5.5rem);
+  overflow-y: auto;
+}
+
 /* 화면 아래 고정 버튼 줄: 본문 폭·가운데에 맞춤 */
 @utility app-bar {
   position: fixed;

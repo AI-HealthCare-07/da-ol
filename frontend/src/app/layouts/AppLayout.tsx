@@ -120,7 +120,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
                     aria-label={points === null ? "꽃 상점" : `포인트 ${points}P, 꽃 상점 열기`}
                   >
                     <CoinIcon className="size-6 shrink-0 lg:size-7" />
-                    <span className="translate-y-[4px] lg:translate-y-[6px]">{points === null ? "포인트" : `${points}P`}</span>
+                    <span className="translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
                   </Link>
                   <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-white drop-shadow-[0_1px_2px_#4a592a42] lg:hidden">
                     <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6 fill-current">

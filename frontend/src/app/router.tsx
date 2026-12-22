@@ -3,7 +3,7 @@ import { ChatPage } from "@/pages/chat";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
 import ListDetail from "@/app/layouts/ListDetail";
-import { GardenPage } from "@/pages/garden";
+import GardenLayout from "./layouts/GardenLayout";
 import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
@@ -36,20 +36,20 @@ export const router = createBrowserRouter([
         element: <AppLayout />, // 헤더 + 하단 탭 + 챗봇 버튼
         children: [
           { path: "/", element: <HomePage />, handle: { tab: "home", wide: true } }, // A-2 (데스크톱은 약통·약 목록 두 칸)
-          { path: "/garden", element: <GardenPage />, handle: { tab: "home" } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
+          { path: "/garden", element: <GardenLayout />, handle: { tab: "home", wide: true } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
           { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
-          { path: "/my", element: <MyPage />, handle: { tab: "my" } }, // E-1
+          { path: "/my", element: <MyPage />, handle: { tab: "my", wide: true } }, // E-1
         ],
       },
       {
         element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 모바일 하단 탭 유지
         children: [
-          { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true } }, // B-1-1
-          { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true } }, // B-1-3
-          { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true } }, // B-1-2 읽는 중·실패, B-2
+          { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true, wide: true } }, // B-1-1
+          { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true, wide: true } }, // B-1-3
+          { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true, wide: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
-          { path: "/meds/items/:itemId", element: <MedItemPage />, handle: { title: "약 상세" } },  // C-2
+          { path: "/meds/items/:itemId", element: <ListDetail list={<MedsPage />} detail={<MedItemPage />} />, handle: { title: "약 상세", wide: true } },  // C-2
           // C-1 [가이드 보기] → D-2. 데스크톱은 왼쪽 내 약 목록 + 오른쪽 가이드 (세로 탭은 `내 약`에 표시)
           {
             path: "/meds/guides/:prescriptionId",
@@ -57,12 +57,12 @@ export const router = createBrowserRouter([
             handle: { title: "가이드", hideChat: true, wide: true },
           },
           { path: "/guides/:prescriptionId", element: <ListDetail list={<GuideListPage />} detail={<GuidePage />} />, handle: { title: "가이드", hideChat: true, wide: true } }, // D-2. 데스크톱은 왼쪽 가이드 목록 + 오른쪽 가이드 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
-          { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true } }, // E-2
+          { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true, wide: true } }, // E-2
           { path: "/my/notifications", element: <NotificationSettingsPage />, handle: { title: "알림 설정", hideChat: true } }, // E-3 (2차, REQ-NOTI-002)
-          { path: "/chat", element: <ChatPage />, handle: { title: "AI 건강 상담", hideChat: true } }, // F-1
-          { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
-          { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true } }, // A-5 (2차, REQ-MED-023). 홈·내 화단 포인트, 데스크톱 세로 탭
-          { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true } }, // A-6 (2차, REQ-MED-022). 꽃 상점의 `포인트 내역`
+          { path: "/chat", element: <ChatPage />, handle: { title: "AI 건강 상담", hideChat: true, wide: true } }, // F-1
+          { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계", wide: true } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
+          { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true, wide: true } }, // A-5 (2차, REQ-MED-023). 홈·내 화단 포인트, 데스크톱 세로 탭
+          { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true, wide: true } }, // A-6 (2차, REQ-MED-022). 꽃 상점의 `포인트 내역`
         ],
       },
     ],

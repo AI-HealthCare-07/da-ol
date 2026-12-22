@@ -9,16 +9,16 @@ export default function MonthTab({ month }: { month: MonthStats }) {
     { title: "최장 연속 복약", value: `${month.longest_flower_run}일` }, // 전체 기간 최장 기록(MED-018)과 다른 숫자
   ];
   return (
-    <div className="space-y-4">
-      <FlowerSummary title={`${Number(month.month.slice(5))}월 복약률`} value={percentLabel(month.adherence)} />
-      <dl className="grid grid-cols-2 gap-3">
+    <>
+      <FlowerSummary hasFlowers={month.flower_count > 0} flowerCode={month.representative_flower_code} title={`${Number(month.month.slice(5))}월 복약률`} value={percentLabel(month.adherence)} />
+      <dl className="grid grid-cols-2 gap-2">
         {cards.map((c) => (
-          <div key={c.title} className="rounded-[26px] bg-white p-5 shadow-[0_5px_20px_#493b2108] max-[360px]:p-3">
+          <div key={c.title} className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b2108]">
             <dt className="text-base text-ink-sub">{c.title}</dt>
-            <dd className="mt-3 text-[26px] font-bold text-ink">{c.value}</dd>
+            <dd className="mt-2 text-[26px] font-bold text-ink">{c.value}</dd>
           </div>
         ))}
       </dl>
-    </div>
+    </>
   );
 }
