@@ -1,3 +1,5 @@
+import DoneCheck from "@/shared/ui/DoneCheck";
+import fairyCamera from "../assets/fairy-camera.png";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
@@ -85,12 +87,12 @@ export default function ScanUploadPage() {
   };
 
   const chip = (on: boolean) =>
-    `tap flex-1 rounded-2xl border-[1.5px] px-4 py-2 text-left ${on ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`;
+    `tap flex-1 rounded-[20px] px-2 py-3.5 text-center shadow-[0_5px_20px_#493b210a] ${on ? "bg-olive-soft ring-2 ring-inset ring-olive" : "bg-white"}`;
 
   // 데모 회원은 사진 업로드가 막혀 있어요(403 DEMO_NOT_ALLOWED). 올리기 영역 대신 안내, 직접 입력은 그대로 (USER-014)
   if (me?.is_demo) {
     return (
-      <div className="px-4 pt-2 pb-6">
+      <div className="mx-auto max-w-[720px] px-4 pt-2 pb-6">
         <DemoKakaoNotice message="사진으로 등록하기는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
         <Link to="/register/manual" className="tap mt-6 block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
           직접 입력하기
@@ -100,121 +102,135 @@ export default function ScanUploadPage() {
   }
 
   return (
-    <div className="px-4 pt-2 pb-36">
-      {/* 문서 종류 */}
-      <h2 className="text-lg font-bold">어떤 문서인가요?</h2>
-      <div className="mt-2 flex gap-2">
-        {DOC_TYPES.map((t) => (
-          <button key={t.value} type="button" className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => setDocType(t.value)}>
-            <span className={`block text-lg font-bold ${docType === t.value ? "text-leaf" : ""}`}>{t.label}</span>
-            <span className="text-[15px] text-ink-sub">{t.hint}</span>
-          </button>
-        ))}
-      </div>
+    <div className="px-4 pt-2 pb-36 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:pb-6">
+      <div className="min-w-0">
+        {/* 문서 종류 */}
+        <h2 className="text-2xl font-black">어떤 문서인가요?</h2>
+        <div className="mt-4 flex gap-2">
+          {DOC_TYPES.map((t) => (
+            <button key={t.value} type="button" className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => setDocType(t.value)}>
+              <span className={`flex items-center justify-center gap-1.5 text-lg font-bold ${docType === t.value ? "text-olive-ink" : ""}`}>
+                {docType === t.value && <DoneCheck />}
+                {t.label}
+              </span>
+              <span className="text-[15px] text-ink-sub">{t.hint}</span>
+            </button>
+          ))}
+        </div>
 
-      {/* 촬영 가이드 */}
-      <section className="mt-6 rounded-2xl bg-whitegold-light p-4">
-        <h3 className="font-bold">이렇게 찍어 주세요</h3>
-        <ul className="mt-2 list-disc space-y-2 pl-4 text-[15px] text-ink-sub">
-          <li>평평한 곳에 놓고</li>
-          <li>글자가 똑바로 서 있게 (종이를 옆으로·거꾸로 돌리지 말고)</li>
-          <li>그림자나 빛 반사 없이</li>
-          <li>글자 전체가 보이게</li>
-        </ul>
-      </section>
-
-      {/* 올리기 */}
-      <div className="mt-6 grid gap-2">
-        <button type="button" onClick={() => cameraInput.current?.click()} className="tap rounded-2xl bg-leaf py-4 text-lg font-bold text-white">
-          카메라로 촬영하기
-        </button>
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            addFiles(e.dataTransfer.files);
-          }}
-          className="tap rounded-2xl border-[1.5px] border-dashed border-leaf bg-white px-4 py-6 text-center"
-        >
-          <span className="block text-lg font-bold text-leaf">파일 선택하기</span>
-          <span className="mt-2 block text-[15px] text-ink-sub">JPG·PNG·PDF / 한 개 10MB, 모두 합쳐 30MB, 여러 장 가능</span>
-        </button>
-        <input
-          ref={cameraInput}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(e) => {
-            addFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".jpg,.jpeg,.png,.pdf"
-          multiple
-          hidden
-          onChange={(e) => {
-            addFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      </div>
-
-      {notice && <p className="mt-2 rounded-xl bg-[#fbeee8] p-4 text-[15px] text-[#c0502a]">{notice}</p>}
-
-      {/* 고른 파일 */}
-      {files.length > 0 && (
-        <section className="mt-6">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold">고른 파일 {files.length}개</h3>
-            <span className={`text-[15px] ${overTotal ? "font-bold text-[#c0502a]" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
+        {/* 촬영 가이드 */}
+        <section className="mt-4 flex items-center gap-2 rounded-[22px] bg-olive-soft py-3.5 pr-3.5 pl-2 lg:pl-3 xl:pl-5">
+          <img src={fairyCamera} alt="" className="w-20 shrink-0 lg:w-20 xl:w-24" />
+          <div className="flex flex-1 flex-col justify-center self-stretch rounded-2xl bg-white px-3.5 py-3 lg:px-4">
+            <h3 className="text-[17px] font-bold leading-tight text-olive-ink">이렇게 찍어 주세요</h3>
+            <p className="mt-1 text-[15px] break-keep">평평한 곳에 문서를 똑바로 놓고, 그림자나 빛 반사 없이 <br className="hidden lg:block" />글자가 모두 보이게 찍어 주세요.</p>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#efe9de]">
-            <div className={`h-full ${overTotal ? "bg-[#c0502a]" : "bg-leaf"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
-          </div>
-          {overTotal && <p className="mt-2 text-[15px] text-[#c0502a]">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
-          <ul className="mt-2 grid gap-2">
-            {files.map((f, i) => (
-              <li key={f.key} className="rounded-xl bg-white p-4 shadow-sm">
-                <div className="flex items-center gap-2">
-                <span className="flex-none font-bold text-ink-sub">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{f.file.name}</span>
-                <span className="flex-none text-[14px] text-ink-sub">{fmt(f.file.size)}</span>
-                </div>
-                <div className="mt-2 flex justify-end gap-2">
-                <button type="button" className="tap disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
-                  ↑
-                </button>
-                <button type="button" className="tap disabled:opacity-30" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
-                  ↓
-                </button>
-                <button type="button" className="tap" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
-                  ×
-                </button>
-                </div>
-              </li>
-            ))}
-          </ul>
         </section>
-      )}
+      </div>
+      <div className="min-w-0">
+        <h2 className="hidden text-2xl font-black lg:block">문서 올리기</h2>
+        {/* 올리기 */}
+        <div className="mt-4 grid gap-2.5">
+          <button type="button" onClick={() => cameraInput.current?.click()} className="tap flex items-center justify-center gap-2 rounded-[18px] bg-olive py-3.5 text-lg font-bold text-white">
+            <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+            카메라로 촬영하기
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              addFiles(e.dataTransfer.files);
+            }}
+            className="tap rounded-[18px] bg-white p-3.5 text-center shadow-[0_5px_20px_#493b210a]"
+          >
+            <span className="flex items-center justify-center gap-2 text-lg font-bold text-olive-ink">
+              <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                <path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm0 4h18" />
+              </svg>
+              파일 선택하기
+            </span>
+            <span className="mt-1 block text-[15px] text-ink-sub">JPG · PNG · PDF&emsp;여러 장 선택 가능<br />파일당 10MB, 전체 30MB까지</span>
+          </button>
+          <input
+            ref={cameraInput}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".jpg,.jpeg,.png,.pdf"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </div>
 
-      {/* 보안·삭제 안내 */}
-      <p className="mt-6 text-[14px] leading-relaxed text-ink-sub">
-        주민번호·이름·면허번호·연락처는 가린 뒤에 읽어요. 원본 사진은 저장하면 바로 지우고, 저장하지 않으면 3시간 뒤에 자동으로 지워져요.
-      </p>
+        {notice && <p className="mt-2 rounded-xl bg-[#fbeee8] p-4 text-[15px] text-[#c0502a]">{notice}</p>}
 
-      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
-          {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
-        </button>
-        <Link to="/register/manual" className="tap mt-2 flex items-center justify-center text-[15px] text-ink-sub underline">
-          직접 입력하기
-        </Link>
+        {/* 고른 파일 */}
+        {files.length > 0 && (
+          <section className="mt-6">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold">고른 파일 {files.length}개</h3>
+              <span className={`text-[15px] ${overTotal ? "font-bold text-[#c0502a]" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#efe9de]">
+              <div className={`h-full ${overTotal ? "bg-[#c0502a]" : "bg-leaf"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
+            </div>
+            {overTotal && <p className="mt-2 text-[15px] text-[#c0502a]">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
+            <ul className="mt-2 grid gap-2">
+              {files.map((f, i) => (
+                <li key={f.key} className="rounded-xl bg-white p-4 shadow-sm">
+                  <div className="flex items-center gap-2">
+                  <span className="flex-none font-bold text-ink-sub">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate">{f.file.name}</span>
+                  <span className="flex-none text-[14px] text-ink-sub">{fmt(f.file.size)}</span>
+                  </div>
+                  <div className="mt-2 flex justify-end gap-2">
+                  <button type="button" className="tap disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
+                    ↑
+                  </button>
+                  <button type="button" className="tap disabled:opacity-30" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
+                    ↓
+                  </button>
+                  <button type="button" className="tap" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
+                    ×
+                  </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* 보안·삭제 안내 */}
+        <p className="mt-4 text-[14px] leading-relaxed break-keep text-ink-sub">
+          주민번호·이름·면허번호·연락처는 가린 뒤에 읽어요. 원본 사진은 저장하면 바로 지우고, 저장하지 않으면 3시간 뒤에 자동으로 지워져요.
+        </p>
+
+        <div className="max-lg:app-bar bg-cream pt-4 max-lg:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
+          <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
+            {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
+          </button>
+          <Link to="/register/manual" className="tap flex items-center justify-center text-[15px] font-bold text-olive-ink underline">
+            직접 입력하기
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import { changeDocType, deleteScan, getScan, type DocType, type ScanStatus } from "../api/scan";
+import fairySearch from "../assets/fairy-search.png";
+import "./ScanPage.css";
 import ScanReviewForm from "./ScanReviewForm";
 
 // /scans/:scanId 한 주소에서 상태에 따라 화면을 바꿉니다(명세 6-1).
@@ -105,7 +107,7 @@ export default function ScanPage() {
     const text = scan?.status === "uploaded" ? STEP_TEXT[scan.step] : STEP_TEXT.reading;
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
-        <div className="h-14 w-14 animate-spin rounded-full border-4 border-leaf-soft border-t-leaf" aria-hidden />
+        <img src={fairySearch} alt="" className="scan-fairy h-36 w-auto lg:h-40" />
         <p className="mt-6 text-xl font-bold" aria-live="polite">
           {text}…
         </p>

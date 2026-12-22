@@ -189,48 +189,65 @@ export default function ManualEntryPage() {
   };
 
   return (
-    <div className="px-4 pt-2 pb-32">
-      <p className="text-ink-sub">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
-
-      {drugs.map((d, i) => (
-        <DrugCard
-          key={d.key}
-          index={i}
-          draft={d}
-          errors={errors[i]}
-          serverErrors={pickServerErrors(serverErrors, i)}
-          canRemove={drugs.length > 1}
-          onChange={(patch) => update(d.key, patch)}
-          onRemove={() => setDrugs((list) => list.filter((x) => x.key !== d.key))}
-        />
-      ))}
-
-      {drugs.length < 20 && (
-        <button
-          type="button"
-          onClick={() => {
-            const added = newDrug(today);
-            setDrugs((list) => [...list, added]);
-            setScrollKey(added.key);
-          }}
-          className="tap mt-6 w-full rounded-2xl border-[1.5px] border-dashed border-leaf py-2 text-lg font-bold text-leaf"
-        >
-          + 약 추가하기
-        </button>
-      )}
-
-      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
-        {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
-        <button
-          onClick={onSubmitClick}
-          disabled={!canSubmit}
-          className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
-        >
-          {saving ? "등록 중…" : `등록 완료 (${drugs.length}개)`}
-        </button>
+    <div className="px-4 pt-2 max-lg:pb-32 lg:split-layout">
+      <div className="lg:sticky-summary lg:rounded-[24px] lg:bg-olive-soft lg:p-5">
+        <h2 className="hidden text-xl font-bold lg:block">입력 중인 약 {drugs.length}개</h2>
+        <p className="text-ink-sub lg:mt-2">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
+        <ol className="mt-4 hidden space-y-2 lg:block">
+          {drugs.map((d, i) => (
+            <li key={d.key}>
+              <button
+                type="button"
+                className="tap w-full rounded-2xl bg-white p-3 text-left font-bold text-olive-ink [overflow-wrap:anywhere]"
+                onClick={() => document.getElementById(`drug-${d.key}`)?.scrollIntoView({ block: "start" })}
+              >
+                {i + 1}. {d.drug?.drug_name ?? "약 이름 검색하기"}
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
+      <div className="min-w-0 lg:[&>section:first-child]:mt-0">
+        {drugs.map((d, i) => (
+          <DrugCard
+            key={d.key}
+            index={i}
+            draft={d}
+            errors={errors[i]}
+            serverErrors={pickServerErrors(serverErrors, i)}
+            canRemove={drugs.length > 1}
+            onChange={(patch) => update(d.key, patch)}
+            onRemove={() => setDrugs((list) => list.filter((x) => x.key !== d.key))}
+          />
+        ))}
 
+        {drugs.length < 20 && (
+          <button
+            type="button"
+            onClick={() => {
+              const added = newDrug(today);
+              setDrugs((list) => [...list, added]);
+              setScrollKey(added.key);
+            }}
+            className="tap mt-6 w-full rounded-2xl border-[1.5px] border-dashed border-leaf py-2 text-lg font-bold text-leaf"
+          >
+            + 약 추가하기
+          </button>
+        )}
+
+        <div className="max-lg:app-bar bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+          {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
+          {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
+          <button
+            onClick={onSubmitClick}
+            disabled={!canSubmit}
+            className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
+          >
+            {saving ? "등록 중…" : `등록 완료 (${drugs.length}개)`}
+          </button>
+        </div>
+
+      </div>
       <ProfilePrompt step={profileStep} onStep={setProfileStep} onContinue={() => void submit()} isFemale={me?.gender === "female"} />
     </div>
   );
