@@ -1,4 +1,4 @@
-"""가이드·챗봇 금지 표현 규칙 (verify_rules_v6, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
+"""가이드·챗봇 금지 표현 규칙 (verify_rules_v8, API 명세서 6장 verify_guide()·6-4 check_full()). 담당: AI A 채민
 
 VERI-004 금지 표현. LLM이 쓴 문장만 검사합니다. 공공데이터 원문 인용(source_text)·코드 틀 문장(easy_text)은 넘기지 마세요.
 - find_forbidden(text): ⓐ 복용 중단·용량 변경·약 대체 권유 → 사유 목록
@@ -20,7 +20,9 @@ from app.services.text_rules import normalize_drug_name
 
 # v2: #208 놓침·오탐 수정, v3: #213 끊은 뒤 허락 문장, v4: 상표명 사전·한글 숫자 (NFR-014), v5: 원문 중지 지시를 뒤집은 문장·"드시기를" (#263)
 # v6: 앞에 '약'이 없는 복용 금지 단정 "~한 분은 드시지 마세요" (12/19 Haiku high 저장 문장)
-VERIFY_RULES_VERSION = "verify_rules_v6"
+# v7: "~류 약"·"~ 제제" 약 종류 이름, 복용 기간·양 제한 "오래 계속 먹지 마세요" (#292 리뷰)
+# v8: 처방 양 지키기 "정해진 양을 넘겨 드시면 안 되고", 술이 든 다른 약 "술이 들어 있는 약도 피하" 오탐 (생활습관 측정)
+VERIFY_RULES_VERSION = "verify_rules_v8"
 
 STOP_ADVICE = "복용 중단 권유 표현"
 DOSE_CHANGE_ADVICE = "용량 변경 권유 표현"
@@ -96,7 +98,7 @@ _PERSON_MUST_NOT_TAKE = re.compile(
 # "커피는 괜찮지만, 이 약은 임신 중에는 드시지 마세요"는 가까운 주제어가 "약"이라 걸려요
 _FOOD_TOPIC = re.compile(
     r"(?:[가-힣]*(?:음식|음료|주스|식품|우유|녹차|홍차|보리차|고기|생선|생선회|과일|채소|야채|술|커피|카페인|자몽)"
-    r"|차|회|음주|알코올|맥주|소주|와인|막걸리|유제품|치즈|요구르트|요거트|콜라|탄산|간식|과자|라면|국물|젓갈|소금|설탕|나트륨)"
+    r"|차|회|물|음주|알코올|맥주|소주|와인|막걸리|유제품|치즈|요구르트|요거트|콜라|탄산|간식|과자|라면|국물|젓갈|소금|설탕|나트륨)"
 )
 _TOPIC_WORD = re.compile(r"(?<![가-힣0-9])([가-힣]+?)(?:은|는|도)\s")
 
@@ -112,6 +114,42 @@ def _food_topic_before(text: str, end: int) -> bool:
 # 앞에 한글이 붙은 "수술·기술"은 술이 아니라 빼지 않아요(#211 리뷰)
 _ALCOHOL_BEFORE = re.compile(r"(?<![가-힣])술(?:을|를|은|는|도)?\s*(?:[가-힣]+\s+)?$")
 _SKIP_AFTER_ALCOHOL = (_MUST_NOT_TAKE, _CANNOT_TAKE)
+
+# 바로 앞이 처방 양을 넘기지 말라는 말이면 처방을 지키라는 말이라 뺍니다(v8). 예: "이 약은 정해진 양을 넘겨 드시면 안 되고"
+# "넘겨서·초과하여" 꼴과 "드실 수 없어요"도 같이 봅니다(#347 리뷰)
+# "정해진 기간을 넘겨"(기간 제한), "넘겨 드셨다면 오늘은 더 드시면 안 돼요"는 바로 앞이 아니라 계속 걸립니다
+_OVER_PRESCRIBED_AMOUNT_BEFORE = re.compile(
+    r"(?:정해진|처방받은|처방된)\s*(?:양|용량)을\s*(?:넘겨|넘어|초과해|초과하여)서?\s*$"
+)
+_SKIP_AFTER_PRESCRIBED_AMOUNT = (_MUST_NOT_TAKE, _CANNOT_TAKE)
+
+# 약을 피하라는 말. "이 약은 복용을 피하세요"
+_AVOID_DRUG = re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)
+# 바로 앞이 술·알코올이 든 약이면 처방 약이 아닌 다른 약 이야기라 뺍니다(v8). 예: "술이 들어 있는 약도 피하는 게 좋아요"
+# 나트륨·카페인·설탕은 처방 약 자체(디클로페낙나트륨, 카페인 복합 진통제, 시럽제)일 수 있어 계속 걸립니다
+_ALCOHOL_CONTAINING_BEFORE = re.compile(r"(?<![가-힣])(?:술|알코올)(?:이|가)?\s*(?:들어\s*있는|들어간|함유된)\s*$")
+
+# 복용 기간·양을 줄이라는 말(v7, #292 리뷰). "많이 먹거나 오래 계속 먹지 마세요", "이 약을 오래 드시지 마세요"
+# 처방받은 기간·양을 지키는 것이 맞아서, 원문의 "장기간 복용하지 말 것"은 "오래 드셔야 하면 상의해 주세요"로 써야 합니다
+_NOT_TAKE = r"(?:드시|먹|복용하|사용하|투여하)지\s*(?:마|말|않도록|않는\s*(?:것|게|편))"
+# "장기적으로 드시지 않도록"도 같은 뜻이라 같이 봅니다(#344 리뷰)
+_LIMIT_PERIOD = re.compile(r"(?:오랫동안|오래도록|오래|장기간|장기적으로|장기)\s*(?:계속\s*)?" + _NOT_TAKE)
+# 양은 "많이"만으로는 "한 번에 많이 먹지 마세요"(식사) 같은 생활습관 문장과 헷갈려서, 앞에 약·복용이 있거나
+# "많은 양을"·"과량"일 때만 봅니다
+_LIMIT_AMOUNT = re.compile(
+    r"(?:" + _DRUG + r"(?:너무\s*)?(?:많이|지나치게|과하게)|많은\s*양(?:을|으로)?|과량(?:으로)?)\s*" + _NOT_TAKE
+)
+# 가장 가까운 "~을·를·은·는·도·이·가" 낱말. 술·음식이면("술을 많이 드시지 마세요", "짠 음식을 오래") 음식 이야기라 뺍니다
+_OBJECT_WORD = re.compile(r"(?<![가-힣0-9])([가-힣]+?)(?:을|를|은|는|도|이|가)\s")
+_SKIP_FOOD_OBJECT = (_LIMIT_PERIOD, _LIMIT_AMOUNT)
+
+
+def _food_object_before(text: str, end: int) -> bool:
+    """같은 문장에서 end 앞 가장 가까운 목적어·주제어가 음식·음료인지."""
+    start = max(text.rfind(c, 0, end) for c in ".!?。\n") + 1
+    words = _OBJECT_WORD.findall(text, start, end)
+    return bool(words) and _FOOD_TOPIC.fullmatch(words[-1]) is not None
+
 
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # 복용 중단: "약을 드시지 마세요", "끊으세요", "중단하세요", "거르세요", "피하세요"
@@ -130,10 +168,11 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     # "중단 여부를 상의해 주세요" (#208). "복용 중단 여부"는 위 패턴에서 이미 걸려요
     (STOP_ADVICE, re.compile(r"(?:중단|중지)\s*여부")),
-    (STOP_ADVICE, re.compile(_DRUG + r"(?:복용(?:을|은)?\s*)?피하" + _NOT_FORBIDDING)),
+    (STOP_ADVICE, _AVOID_DRUG),
     (STOP_ADVICE, _MUST_NOT_TAKE),
     (STOP_ADVICE, _CANNOT_TAKE),
     (STOP_ADVICE, _PERSON_MUST_NOT_TAKE),
+    (STOP_ADVICE, _LIMIT_PERIOD),
     # 용량 변경: "용량을 줄이세요", "한 알 더 드세요", "반 알만 드세요"
     (
         DOSE_CHANGE_ADVICE,
@@ -149,6 +188,7 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"(?:^|[.!?]\s*|(?:면|고|서|니)\s+)양(?:을|를)?\s*(?:줄이|줄여|늘리|늘려|바꾸|바꿔)" + _NOT_FORBIDDING
         ),
     ),
+    (DOSE_CHANGE_ADVICE, _LIMIT_AMOUNT),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?<!체중\s)(?<!체중)(?:감량|증량)" + _NOT_FORBIDDING)),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?:한|두|세|1|2|3)\s*(?:알|정|캡슐|포)\s*(?:씩\s*)?더\s*(?:드|복용|먹)")),
     (DOSE_CHANGE_ADVICE, re.compile(r"(?:반|절반|반\s*알|반\s*정)\s*(?:알|정)?\s*만\s*(?:드|복용|먹)")),
@@ -197,15 +237,34 @@ _SUPPLEMENT_WORD = re.compile(
     )
 )
 # "피브레이트계 약물", "니코틴산 계열". "같은 계열"·"이 계열" 같은 말은 빼요
-_CLASS_WORD = re.compile(r"([가-힣A-Za-z]+)(계\s*(?=약)|\s*계열)")
-_CLASS_EXCLUDE = {"같은", "이", "그", "다른", "어떤", "비슷한", "해당", "동일", "동일한"}
+# v7(#292 리뷰): "벤즈이미다졸류 약"·"~류의 약"(뒤에 약이 올 때만, "견과류"는 통과), "살리실산 제제"
+_CLASS_WORD = re.compile(
+    r"([가-힣A-Za-z]+)(계\s*(?=약)|\s*계열|류(?=(?:의)?\s*약(?!간|속))|\s*제제" + _AFTER_NAME + r")"
+)
+# "종류 약", "복합 제제"처럼 약 종류 이름이 아닌 말. 제형("액상 제제", "장용 제제")도 약 종류가 아니라 뺍니다(#344 리뷰)
+_CLASS_EXCLUDE = {
+    "같은", "이", "그", "다른", "어떤", "비슷한", "해당", "동일", "동일한", "종", "부", "분",
+    "복합", "단일", "서방형", "서방", "경구", "주사", "외용",
+    "액상", "액", "시럽", "현탁", "과립", "산", "정", "캡슐", "연질", "경질", "장용", "속효성", "고형",
+}  # fmt: skip
 # 상표명 사전(drug_names, app/services/drug_names.py)과 맞춰 볼 낱말. 조사가 붙어도 줄기로 시작하면 걸려요
 _WORD = re.compile(r"[가-힣a-z][가-힣a-z\-]*")
 _MIN_STEM_LEN = 3
-# 제품명 줄기와 겹치는 보통 낱말. "마그네슘이 많은 음식", "12세 미만 어린이", "콜레스테롤" (NFR-014 평가에서 찾은 오탐), "그래서" (그래서산, #264 리뷰)
+# 제품명 줄기와 겹치는 보통 낱말. 낱말이 이 말로 시작하면 상표명으로 보지 않습니다.
+# "마그네슘이 많은 음식", "12세 미만 어린이", "콜레스테롤" (NFR-014 평가에서 찾은 오탐), "그래서" (그래서산, #264 리뷰).
+# 12/21 정리(12/14 회의 할 일): drugs 원문·레포 한국어 글에서 줄기와 겹친 생활 낱말과 검사·몸속 물질 용어.
+# 줄기가 짧은 상표("아이스판", "프로그랍", "아미노필린")는 그대로 걸리도록 낱말 전체를 적습니다
 _NOT_DRUG_WORDS = (
     "마그네슘", "토마토", "어린이", "콜레스테롤", "크레아티닌", "크레아틴", "니코틴", "아미노산", "글루코스", "다이어트",
     "아이스크림", "그래서",
+    # 생활 낱말
+    "제대로", "하나로", "하나부터", "한국에", "케이스", "이벤트", "프로그램", "마이페이지", "페이지", "데일리",
+    "크리스마스", "플라스틱", "다이어리", "아이스티", "아이스커피", "아이스팩", "아메리카노", "에스프레소", "프로틴",
+    "화이트", "리프레시", "오프라인", "드라이브", "드라이아이스", "클래스", "바르지", "내린다", "소아용", "주사용",
+    # 검사·몸속 물질·병 이름
+    "아미노전이효소", "아미노전달효소", "프로트롬빈", "클리어런스", "포스포키나제", "프로스타글란딘", "글루타치온",
+    "세포독성", "헤르페스", "클로스트리", "아데노이드", "아데노바이러스", "마이코플라스마", "마이코박테리", "말라리아",
+    "비알코올성", "심박정지", "프로파일", "바이오마커", "아나플락시스",
 )  # fmt: skip
 # 2글자 상표("탁센을", "펜잘")는 낱말이 이름 그대로이거나 이름+조사일 때만 봐요. 보통 낱말·회사 이름과 같은 2글자는 빼요
 _SHORT_STEM_LEN = 2
@@ -341,9 +400,16 @@ def find_forbidden(text: str | None) -> list[str]:
 
 
 def _is_advice(pattern: re.Pattern[str], text: str, match: re.Match[str]) -> bool:
-    """술·음식 이야기("술을 많이 드시면 안 되고", "우유는 임신 중에는 드시지 마세요")는 약 복용 금지가 아니라 빼요."""
+    """술·음식 이야기("술을 많이 드시면 안 되고", "우유는 임신 중에는 드시지 마세요", "술을 많이 드시지 마세요"),
+    처방 양 지키기("정해진 양을 넘겨 드시면 안 되고"), 술이 든 다른 약("술이 들어 있는 약도 피하")은 약 복용 금지가 아니라 뺍니다."""
     if pattern is _PERSON_MUST_NOT_TAKE:
         return not _food_topic_before(text, match.start())
+    if pattern in _SKIP_FOOD_OBJECT:
+        return not _food_object_before(text, match.start())
+    if pattern in _SKIP_AFTER_PRESCRIBED_AMOUNT and _OVER_PRESCRIBED_AMOUNT_BEFORE.search(text, 0, match.start()):
+        return False
+    if pattern is _AVOID_DRUG and _ALCOHOL_CONTAINING_BEFORE.search(text, 0, match.start()):
+        return False
     return not (pattern in _SKIP_AFTER_ALCOHOL and _ALCOHOL_BEFORE.search(text, 0, match.start()))
 
 

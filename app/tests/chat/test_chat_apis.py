@@ -340,6 +340,87 @@ class TestChatApis(TestCase):
         drug_ids, _, _ = await self.ask_sources("울트라셋ER세미정이랑 타이레놀 같이 돼?", "함께 드셔도 돼요.")
         assert drug_ids == [drug.id]
 
+    async def add_other_drug(
+        self,
+        item_name: str,
+        item_name_norm: str,
+        item_seq: str,
+        is_oral: bool | None = None,
+        ingredient_name: str | None = None,
+    ) -> Drug:
+        """복용 중이 아닌 약 1개(처방 없이 drugs 행만)."""
+        return await Drug.create(
+            item_seq=item_seq, item_name=item_name, item_name_norm=item_name_norm, efficacy="열을 내립니다.",
+            is_oral=is_oral, ingredient_name=ingredient_name, data_fetched_at=date(2026, 12, 1),
+            data_source=DrugDataSource.EASY_DRUG,
+        )  # fmt: skip
+
+    async def test_asked_drug_goes_to_evidence_and_sources(self):
+        # 질문에 나온 복용 중이 아닌 약: 같은 상표 중 이름이 가장 짧은 1개를 근거·sources에 넣음 (7-6 ④⑧)
+        current = await self.add_drug()
+        tylenol = await self.add_other_drug(
+            "타이레놀정500밀리그람(아세트아미노펜)", "타이레놀정500mg", "300000001", ingredient_name="아세트아미노펜"
+        )
+        await self.add_other_drug("타이레놀8시간이알서방정(아세트아미노펜)", "타이레놀8시간이알서방정", "300000002")
+        names = frozenset({"가상정", "타이레놀", "타이레놀정"})
+        answer_text = "타이레놀정500밀리그람은 아세트아미노펜 성분이라 물어보세요."
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            drug_ids, _, content = await self.ask_sources("가상정이랑 타이레놀 같이 먹어도 돼요?", answer_text)
+        assert drug_ids == [current.id, tylenol.id]
+        assert "## 타이레놀정500밀리그람(아세트아미노펜) (복용 중이 아닌 약)\n효능: 열을 내립니다." in content
+        assert "타이레놀" not in content.split("[약 정보 근거]")[0]  # [복용 중인 약]에는 넣지 않음
+        answer, _ = await self.rows()
+        assert answer.verify_status == ChatVerifyStatus.PASSED  # 근거로 준 제품명·성분명이라 unknown_drug 아님
+
+    async def test_asked_drug_only_question_is_in_scope(self):
+        # 건강 관련 낱말 없이 복용 중이 아닌 약 이름만 있는 질문도 범위 안. 최대 2개, 질문에 나온 순서
+        tylenol = await self.add_other_drug("타이레놀정500밀리그람(아세트아미노펜)", "타이레놀정500mg", "300000001")
+        advil = await self.add_other_drug("애드빌정200밀리그램(이부프로펜)", "애드빌정200mg", "300000003")
+        await self.add_other_drug("게보린정", "게보린정", "300000004")
+        names = frozenset({"타이레놀", "애드빌", "게보린"})
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            drug_ids, _, content = await self.ask_sources("타이레놀이랑 애드빌, 게보린 같이 돼?", "물어보세요.")
+        assert drug_ids == [tylenol.id, advil.id]
+        assert "## 게보린정" not in content
+
+    async def test_asked_stems_skip_nested_and_current(self):
+        names = frozenset({"타이레놀", "타이레놀정", "가상정", "애드빌", "비타"})
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            stems = await chat_service.find_asked_stems("애드빌이랑 타이레놀정, 가상정 비타민", ["가상정", "가상성분"])
+        assert stems == ["애드빌", "타이레놀정"]  # 긴 줄기 안의 줄기·복용 중인 약·2글자 줄기 제외
+
+    async def test_asked_stems_need_word_start_and_josa(self):
+        # 실제 drugs 사전에 있는 공통 앞부분·줄기. 낱말 중간·다른 낱말의 앞부분·일상 낱말은 약으로 보지 않음
+        names = frozenset({"프로그", "다이어", "로이드", "크레아", "어린이", "타이레놀", "이지엔"})
+        question = "다이어트 프로그램이랑 스테로이드 연고, 크레아틴, 어린이도 타이레놀이랑 이지엔6 같이 돼?"
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            stems = await chat_service.find_asked_stems(question, [])
+        assert stems == ["타이레놀", "이지엔"]
+
+    async def test_asked_drug_skips_non_oral(self):
+        # 먹는 약이 아닌 제품(is_oral = False)은 이름이 더 짧아도 근거에 넣지 않음, 모르는 값(NULL)은 넣음
+        await self.add_other_drug("타이레놀주(아세트아미노펜)", "타이레놀주", "300000005", is_oral=False)
+        tylenol = await self.add_other_drug("타이레놀정500밀리그람(아세트아미노펜)", "타이레놀정500mg", "300000001")
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"타이레놀"}))):
+            drug_ids, _, _ = await self.ask_sources("타이레놀 먹어도 돼요?", "물어보세요.")
+        assert drug_ids == [tylenol.id]
+
+    async def test_asked_drug_prefers_domestic(self):
+        # 이름이 더 짧아도 수출용 제품은 국내 제품 뒤. 수출용 제품만 있는 줄기는 수출용 제품을 넣음
+        await self.add_other_drug("까스활명수액(Gas Whal Myung Su) (수출용)", "까스활명수액", "300000006")
+        domestic = await self.add_other_drug("까스활명수큐액", "까스활명수큐액", "300000007")
+        export_only = await self.add_other_drug("탐부틴정(말레인산트리메부틴)(수출용)", "탐부틴정", "300000008")
+        names = frozenset({"까스활명수", "탐부틴"})
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            drug_ids, _, _ = await self.ask_sources("까스활명수랑 탐부틴 같이 먹어도 돼요?", "물어보세요.")
+        assert drug_ids == [domestic.id, export_only.id]
+
+    async def test_asked_drug_names_failure_keeps_current_drugs(self):
+        drug = await self.add_drug()
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(side_effect=RuntimeError("db"))):
+            drug_ids, _, _ = await self.ask_sources("가상정이랑 타이레놀 같이 먹어도 돼요?", "약사에게 물어보세요.")
+        assert drug_ids == [drug.id]
+
     async def test_history_has_completed_normal_turns_only(self):
         rows = [
             (ChatRole.USER, "이전 질문", ChatMessageType.NORMAL, ChatMessageStatus.COMPLETED),
