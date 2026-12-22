@@ -8,7 +8,7 @@ export interface UpdateMeParams {
   removeProfileImage?: boolean;
 }
 
-// client.ts가 BASE(/api/v1)를 붙이므로 서버가 내려준 경로의 접두사를 뺍니다.
+// client.ts가 BASE(/api/v1)를 붙이므로 서버가 내려준 경로의 접두사를 뗍니다.
 export function fetchProfileImage(url: string, signal?: AbortSignal): Promise<Blob> {
   const path = url.replace(/^\/api\/v1/, "");
   return apiBlob(path, { signal });

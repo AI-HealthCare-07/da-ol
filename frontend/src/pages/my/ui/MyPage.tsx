@@ -41,8 +41,8 @@ function TabItem({ tab }: { tab: MyTab }) {
       </span>
     );
   }
-  const active = tab.to === "/my";
   
+  const active = tab.to === "/my";
   return (
     <Link
       to={tab.to}
