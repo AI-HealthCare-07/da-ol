@@ -503,8 +503,8 @@ function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: Doc
       </button>
       {asking && (
         <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsking(false)}>
-          <div className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-xl font-bold">{label(other)}(으)로 다시 읽을까요?</h2>
+          <div role="dialog" aria-modal="true" aria-labelledby="rescan-title" className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <h2 id="rescan-title" className="text-xl font-bold">{label(other)}(으)로 다시 읽을까요?</h2>
             <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
             <div className="mt-6 grid gap-2">
               <button

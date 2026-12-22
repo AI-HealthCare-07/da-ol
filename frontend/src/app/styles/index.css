@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant short-screen (@media (max-height: 700px));
+
 /* 팀 색 (화이트골드 · 웜옐로우 · 웜그린). 피그마 값이 정해지면 여기만 바꾸면 됩니다. */
 @theme {
   --color-cream: #fbf8f2;
@@ -8,6 +10,7 @@
   --color-sun: #f4c24d; /* 웜옐로우: 먹을 차례 */
   --color-sun-ink: #b77e12;
   --color-leaf: #6f9f5c; /* 웜그린: 복용 완료 */
+  --color-leaf-action: #507b42;
   --color-leaf-soft: #f1f7ec;
   --color-ink: #2b2b2b;
   --color-ink-sub: #6b6b6b;
@@ -23,6 +26,13 @@
   body { @apply bg-cream text-ink antialiased; min-width: min(320px, 100%); }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.7; }
+}
+
+/* 흰 글자를 쓰는 기본 동작만 명암을 높인다. 상태 표시와 비활성 색은 유지한다. */
+@layer utilities {
+  :where(button:enabled, a).bg-leaf.text-white {
+    background-color: var(--color-leaf-action);
+  }
 }
 
 /* 누를 수 있는 것은 최소 48×48, 나란히 놓으면 사이를 8px 이상 (Material Design 권장) */
@@ -48,4 +58,40 @@
 @utility app-fab {
   position: fixed;
   right: max(16px, calc((100% - var(--app-side, 0px) - var(--app-w, 480px)) / 2 + 16px));
+}
+
+/* 탭과 버튼은 누르는 중에도 다시 방향을 바꿀 수 있도록 전환으로 처리한다. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a).tap,
+  button[aria-pressed],
+  nav[aria-label="주요 메뉴"] a > span {
+    transition: scale 120ms ease-out, color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+
+  :where(button:enabled, a).tap:active {
+    scale: 0.98;
+  }
+
+  /* 일부 확인창은 배경에 dialog 역할이 있어 안쪽 패널에만 적용한다. */
+  [role="dialog"]:not(.fixed),
+  [role="dialog"].fixed > div {
+    animation: dialog-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .intake-check {
+    transition: stroke-dashoffset 180ms ease-out;
+  }
+
+  .flower-purchased {
+    animation: flower-lift 420ms ease-out;
+  }
+}
+
+@keyframes dialog-enter {
+  from { opacity: 0; scale: 0.96; }
+}
+
+@keyframes flower-lift {
+  0%, 100% { translate: 0 0; }
+  42% { translate: 0 -8px; }
 }
