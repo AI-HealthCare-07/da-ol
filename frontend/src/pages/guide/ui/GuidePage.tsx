@@ -9,7 +9,7 @@ import {
   type DatedSource,
   type GuideResponse,
 } from "../api/guide";
-import fairyFace from "../assets/fairy-face.png";
+import fairyFace from "@/shared/assets/fairy-face.png";
 import GuideFeedback from "./GuideFeedback";
 import GuideFooter from "./GuideFooter";
 import GuideRegenerate from "./GuideRegenerate";
