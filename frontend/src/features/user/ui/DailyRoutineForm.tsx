@@ -9,6 +9,7 @@ import {
   type RoutineChange,
   type RoutinesInput,
 } from "@/shared/api/dailyRoutines";
+import ProfileHeading, { ProfileIcon } from "./ProfileHeading";
 import RoutineChangePopup from "./RoutineChangePopup";
 
 // E-2 생활 일과 섹션 (REQ-USER-013·MED-011, 명세 4-10 GET·PUT /users/me/daily-routines)
@@ -28,7 +29,7 @@ const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
 
 const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-2 text-lg outline-none focus:border-leaf";
 const chip = (on: boolean) =>
-  `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  `tap rounded-full border-[1.5px] px-2.5 ${on ? "border-leaf bg-olive font-bold text-white" : "border-line bg-white"}`;
 
 function RoutineFields({
   title,
@@ -44,13 +45,16 @@ function RoutineFields({
   return (
     <fieldset className="mt-4">
       <legend className="mb-2 font-bold">{title}</legend>
-      <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 max-[380px]:grid-cols-[3rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-2 max-[378px]:grid-cols-[4rem_minmax(0,1fr)]">
         {FIELDS.map(({ key, label, meal }) => {
           const skipped = value[key] === null; // 끼니 null = 먹지 않음 → 그 끼니에 기대는 회차는 '확인 필요'가 됨
           const err = errors[key];
           return (
             <div key={key} className="contents">
-              <span>{label}</span>
+              <span className="flex items-center gap-1.5 font-medium">
+                <ProfileIcon name={meal ? "식사" : key === "wake_time" ? "기상" : "취침"} />
+                {label}
+              </span>
               <input
                 type="time"
                 className={`${field} disabled:bg-[#f1efe8] disabled:text-ink-sub aria-invalid:border-[#c0502a]`}
@@ -63,14 +67,14 @@ function RoutineFields({
               {meal ? (
                 <button
                   type="button"
-                  className={`${chip(skipped)} max-[380px]:col-start-2`}
+                  className={`${chip(skipped)} max-[378px]:col-start-2`}
                   aria-pressed={skipped}
                   onClick={() => onChange({ ...value, [key]: skipped ? meal : null })}
                 >
                   먹지 않음
                 </button>
               ) : (
-                <span className="max-[380px]:hidden" />
+                <span className="max-[378px]:hidden" />
               )}
               {err && <p className="col-span-full text-[15px] text-[#c0502a]">{err}</p>}
             </div>
@@ -210,17 +214,16 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   }, []);
 
   return (
-    <section className="mt-4 rounded-[24px] bg-white px-4 pb-5 shadow-[0_5px_20px_#493b210a]">
-      <h2 className="-mx-4 rounded-t-[24px] bg-olive-soft px-4 py-4 text-lg font-bold text-olive-ink">생활 일과</h2>
-      <p className="mt-2 text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
+    <section className="mt-4 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]">
+      <ProfileHeading title="생활 일과" />
+      <p className="break-keep text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
       {error && <p className="mt-4 text-[#c0502a]">{error}</p>}
       {!error && !weekday && <p className="mt-4 text-ink-sub">불러오는 중…</p>}
       {weekday && (
         <>
           {usesDefault && (
-            <p className="mt-4 rounded-xl bg-leaf-soft px-4 py-4">
-              아직 기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 복용 시각을 계산하고 있어요. 내 일과로 바꿔
-              주세요.
+            <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3 break-keep text-olive-ink">
+              지금은 기본 일과를 사용하고 있어요. 아래 시간을 내 일과에 맞게 바꿔 주세요.
             </p>
           )}
           <button
@@ -233,7 +236,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             <span>평일과 주말 일과가 달라요</span>
             <span
               aria-hidden
-              className={`relative h-7 w-12 rounded-full transition-colors ${weekend ? "bg-leaf" : "bg-olive-line"}`}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${weekend ? "bg-leaf" : "bg-olive-line"}`}
             >
               <span
                 className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${weekend ? "left-6" : "left-1"}`}

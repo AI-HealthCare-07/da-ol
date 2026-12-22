@@ -1,4 +1,6 @@
 import { type ReactNode, useState } from "react";
+import ProfileHeading from "./ProfileHeading";
+import fairyFace from "@/shared/assets/fairy-face.png";
 import { ApiError } from "@/shared/api/client";
 import {
   saveHealthProfile,
@@ -21,6 +23,29 @@ const CONDITIONS: { code: Exclude<ConditionCode, "other">; label: string }[] = [
 ];
 const MAX_OTHERS = 5;
 const WEEK = [0, 1, 2, 3, 4, 5, 6, 7];
+
+function WeeklyCount({ label, value, set }: {
+  label: string;
+  value: number | null;
+  set: (value: number | null) => void;
+}) {
+  const step = "tap rounded-full bg-white text-2xl text-olive-ink shadow-sm disabled:opacity-40";
+  return (
+    <div role="group" aria-label={label} className="flex items-center justify-between rounded-full bg-cream p-1">
+      <button type="button" className={step} aria-label={`${label} 줄이기`} disabled={!value} onClick={() => set(Math.max(0, (value ?? 0) - 1))}>−</button>
+      <select
+        aria-label={label}
+        className="tap min-w-0 bg-transparent px-2 text-center font-bold text-olive-ink"
+        value={value ?? ""}
+        onChange={(e) => set(e.target.value === "" ? null : Number(e.target.value))}
+      >
+        <option value="">미선택</option>
+        {WEEK.map((n) => <option key={n} value={n}>주 {n}회</option>)}
+      </select>
+      <button type="button" className={step} aria-label={`${label} 늘리기`} disabled={value === 7} onClick={() => set((value ?? 0) + 1)}>+</button>
+    </div>
+  );
+}
 
 interface Props {
   grouped?: boolean;
@@ -115,11 +140,12 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
 
   const card = grouped ? "mt-4 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]" : "";
   const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
-  const chip = (on: boolean) =>
-    `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  const chip = (on: boolean) => grouped
+    ? `tap rounded-full px-3.5 font-medium ${on ? "bg-olive text-white" : "bg-cream text-ink"}`
+    : `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
   const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
   const yesNo = (value: boolean | null, set: (v: boolean | null) => void, labels: [string, string]) => (
-    <div className="grid grid-cols-2 gap-2">
+    <div className={grouped ? "grid grid-cols-2 gap-1 rounded-full bg-cream p-1" : "grid grid-cols-2 gap-2"}>
       {([true, false] as const).map((v, i) => (
         <button key={i} type="button" className={chip(value === v)} aria-pressed={value === v} onClick={() => set(value === v ? null : v)}>
           {labels[i]}
@@ -127,7 +153,9 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
       ))}
     </div>
   );
-  const weekChips = (value: number | null, set: (v: number | null) => void, label: string) => (
+  const weekChips = (value: number | null, set: (v: number | null) => void, label: string) => grouped ? (
+    <WeeklyCount value={value} set={set} label={label} />
+  ) : (
     <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
       {WEEK.map((n) => (
         <button key={n} type="button" className={`${chip(value === n)} w-12 px-0`} aria-pressed={value === n} onClick={() => set(value === n ? null : n)}>
@@ -139,23 +167,44 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
 
   return (
     <div className="pb-32">
-      <p className={grouped ? "rounded-[20px] bg-olive-soft p-4 leading-6 break-keep text-olive-ink" : "text-ink-sub"}>모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>
+      {grouped ? (
+        <div className="flex items-center justify-center gap-2 rounded-[24px] bg-olive-soft px-3 py-4">
+          <div className="size-16 shrink-0 overflow-hidden" aria-hidden="true">
+            <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
+          </div>
+          <div className="relative rounded-2xl bg-white px-4 py-3 before:absolute before:top-1/2 before:-left-1.5 before:size-3 before:-translate-y-1/2 before:rotate-45 before:bg-white">
+            <p className="font-fairy text-[22px] max-[360px]:text-[19px] leading-tight text-olive-ink">모두 선택 항목이에요.</p>
+            <p className="mt-1 break-keep text-[15px] text-ink-sub">입력한 정보에 맞춰 가이드를 만들어요.</p>
+          </div>
+        </div>
+      ) : <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>}
 
       <div className={card}>
-        <section className={`grid grid-cols-2 gap-2 ${grouped ? "" : "mt-6"}`}>
+        {grouped && <ProfileHeading title="기본 정보" />}
+        <section className={`grid grid-cols-2 gap-2 ${grouped ? "max-[345px]:grid-cols-1" : "mt-6"}`}>
           <label>
-            <span className="mb-2 block font-bold">키 (cm)</span>
-            <input className={field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
+            <span className="mb-2 block font-bold">키{!grouped && " (cm)"}</span>
+            <span className="relative block">
+              <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
+              {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">cm</span>}
+            </span>
             {err(h.error || serverErrors.height_cm)}
           </label>
           <label>
-            <span className="mb-2 block font-bold">몸무게 (kg)</span>
-            <input className={field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
+            <span className="mb-2 block font-bold">몸무게{!grouped && " (kg)"}</span>
+            <span className="relative block">
+              <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
+              {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">kg</span>}
+            </span>
             {err(w.error || serverErrors.weight_kg)}
           </label>
         </section>
 
-        <section className="mt-6">
+      </div>
+
+      <div className={card}>
+        {grouped && <ProfileHeading title="건강 상태" />}
+        <section className={grouped ? "" : "mt-6"}>
           <span className="mb-2 block font-bold">기저질환</span>
           <div className="flex flex-wrap gap-2">
             {CONDITIONS.map((c) => (
@@ -202,9 +251,6 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
           <input className={field} value={allergies} maxLength={200} onChange={(e) => setAllergies(e.target.value)} placeholder="예: 페니실린, 땅콩" />
           {err(serverErrors.allergies)}
         </label>
-      </div>
-
-      <div className={grouped ? `${card} [&>section:first-child]:mt-0` : ""}>
         {isFemale && (
           <section className="mt-6">
             <span className="mb-2 block font-bold">임신·수유 중인가요?</span>
@@ -213,7 +259,11 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
           </section>
         )}
 
-        <section className="mt-6">
+      </div>
+
+      <div className={grouped ? `${card} sm:grid sm:grid-cols-2 sm:gap-x-6 [&>h2]:col-span-full [&>section:first-of-type]:col-span-full` : ""}>
+        {grouped && <ProfileHeading title="생활 습관" />}
+        <section className={grouped ? "" : "mt-6"}>
           <span className="mb-2 block font-bold">담배를 피우나요?</span>
           {yesNo(smoker, setSmoker, ["예", "아니요"])}
         </section>
