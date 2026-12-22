@@ -14,8 +14,8 @@ export default function WeekTab({ week }: { week: WeekStats }) {
   return (
     <>
       <section className="rounded-[24px] bg-olive-soft p-4 text-olive-ink">
-        <h2 className="font-bold">최근 7일 복약률</h2>
-        <p className={week.adherence.percent === null ? "mt-2 text-xl font-bold" : "mt-2 text-[42px] leading-tight font-extrabold tracking-tight"}>
+        <h2 className="text-lg font-bold">최근 7일 복약률</h2>
+        <p className={week.adherence.percent === null ? "mt-2 text-xl font-bold" : "mt-2 text-[42px] leading-tight font-extrabold tabular-nums tracking-tight"}>
           {percentLabel(week.adherence)}
         </p>
         <p className="mt-2 text-base text-ink-sub">
@@ -27,17 +27,17 @@ export default function WeekTab({ week }: { week: WeekStats }) {
         <ul className="mt-6 grid grid-cols-7">
           {week.days.map((d) => (
             <li key={d.date} className="flex flex-col items-center gap-2">
-              <span className="text-sm tabular-nums tracking-tight max-[360px]:text-[13px]">
+              <span className="text-sm font-semibold tabular-nums tracking-tight">
                 {d.adherence.percent === null ? "-" : `${d.adherence.percent}%`}
               </span>
               <div
-                className="flex w-[18px] items-end overflow-hidden rounded-full bg-white/60"
+                className="flex w-[18px] items-end overflow-hidden rounded-full bg-leaf-soft"
                 style={{ height: BAR_HEIGHT }}
                 role="img"
                 aria-label={`${WEEKDAY_LABEL[d.weekday]}요일 ${percentLabel(d.adherence)}`}
               >
                 {d.adherence.percent !== null && (
-                  <div className="w-full rounded-full bg-olive/90" style={{ height: `${d.adherence.percent}%` }} />
+                  <div className="w-full rounded-full bg-olive" style={{ height: `${d.adherence.percent}%` }} />
                 )}
               </div>
               <span className="text-base">{WEEKDAY_LABEL[d.weekday]}</span>
@@ -47,7 +47,7 @@ export default function WeekTab({ week }: { week: WeekStats }) {
       </section>
 
       <section className="rounded-[24px] bg-white p-4 shadow-card">
-        <h2 className="text-lg font-bold">시간대별 복약률</h2>
+        <h2 className="text-lg font-bold text-olive-ink">시간대별 복약률</h2>
         <div className="relative mt-4 pt-24">
           <svg aria-hidden="true" className="absolute top-24 h-24 w-full text-olive" viewBox="0 0 400 100" preserveAspectRatio="none">
             <defs>

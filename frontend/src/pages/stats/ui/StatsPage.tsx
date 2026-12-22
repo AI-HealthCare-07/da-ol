@@ -24,7 +24,7 @@ export default function StatsPage() {
             onClick={() => setPeriod(t.value)}
             aria-pressed={period === t.value}
             className={`tap rounded-[15px] ${
-              period === t.value ? "bg-white font-bold text-olive-ink shadow-sm" : "text-ink-sub"
+              period === t.value ? "bg-olive font-bold text-white" : "text-ink-sub hover:bg-cream"
             }`}
           >
             {t.label}

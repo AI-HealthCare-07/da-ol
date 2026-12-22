@@ -15,7 +15,7 @@ export default function MonthTab({ month }: { month: MonthStats }) {
         {cards.map((c) => (
           <div key={c.title} className="rounded-[24px] bg-white p-4 shadow-card">
             <dt className="text-base text-ink-sub">{c.title}</dt>
-            <dd className="mt-2 text-[26px] font-bold text-ink">{c.value}</dd>
+            <dd className="mt-2 text-[26px] font-extrabold tabular-nums text-olive-ink">{c.value}</dd>
           </div>
         ))}
       </dl>
