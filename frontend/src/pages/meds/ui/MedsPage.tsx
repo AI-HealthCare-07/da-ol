@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
@@ -37,35 +38,42 @@ export default function MedsPage() {
   // 불러온 처방 상세 (처방 번호 → 상세). 한 번 불러온 처방은 다시 펼쳐도 또 부르지 않으려고 모아 둠
   const [details, setDetails] = useState<Record<number, PrescriptionDetail>>({});
 
-  // [tab]: 탭 버튼이 setTab으로 tab을 바꾸면 이 effect가 다시 실행돼서 그 탭의 목록을 새로 불러옵니다.
-  useEffect(() => {
-    getPrescriptions(tab)
-      .then(setData)
-      .catch(() => setError("내 약을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
-  }, [tab]);
+  const [retry, setRetry] = useState(0);
+  const [detailError, setDetailError] = useState("");
+  const [detailRetry, setDetailRetry] = useState(0);
 
-  /** 탭 버튼: 이전 탭의 목록이 잠깐 보이지 않게 비우고 "불러오는 중"부터 보여 줌 */
+  useEffect(() => {
+    let active = true;
+    getPrescriptions(tab)
+      .then((response) => { if (active) setData(response); })
+      .catch(() => { if (active) setError("내 약을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
+    return () => { active = false; };
+  }, [tab, retry]);
+
+  // 탭을 바꾸거나 다른 처방을 펼치면 이전 조회가 늦게 끝나도 무시한다.
+  useEffect(() => {
+    if (openId === null || details[openId]) return;
+    let active = true;
+    getPrescription(openId)
+      .then((detail) => {
+        if (active) setDetails((prev) => ({ ...prev, [openId]: detail }));
+      })
+      .catch(() => { if (active) setDetailError("처방 상세를 불러오지 못했어요"); });
+    return () => { active = false; };
+  }, [openId, details, detailRetry]);
+
   const changeTab = (next: PrescriptionTab) => {
     if (next === tab) return;
     setData(null);
     setError("");
+    setOpenId(null);
+    setDetailError("");
     setTab(next);
   };
 
-  /** 처방 묶음 헤더를 눌렀을 때: 펼친 걸 또 누르면 접고, 처음 펼칠 때만 GET /prescriptions/{id} */
   const toggle = (id: number) => {
-    if (openId === id) {
-      setOpenId(null);
-      return;
-    }
-    setOpenId(id);
-    if (!details[id]) {
-      getPrescription(id)
-      // { ...prev, [id]: d }: 기존 사전을 복사하고 id 칸만 더한 새 객체.
-      // 상태를 직접 고치면(details[id] = d) React가 바뀐 걸 알아채지 못해서 항상 새 객체로 바꿔 넣음
-      .then((d) => setDetails((prev) => ({ ...prev, [id]: d })))
-      .catch(() => setError("처방 상세를 불러오지 못했어요"));
-    }
+    setDetailError("");
+    setOpenId(openId === id ? null : id);
   };
 
   return (
@@ -90,8 +98,11 @@ export default function MedsPage() {
         </button>
       ))}
     </div>
-      {error && <p className="py-6 text-center text-ink-sub">{error}</p>}
-      {!error && !data && <p className="py-6 text-center text-ink-sub">불러오는 중...</p>}
+      {error && <LoadStatus error={error} onRetry={() => {
+        setError("");
+        setRetry((n) => n + 1);
+      }} />}
+      {!error && !data && <LoadStatus />}
       {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
       {data && data.items.length === 0 && (
       <div className="py-6 text-center">
@@ -125,6 +136,12 @@ export default function MedsPage() {
               가이드 보기
             </Link>
           </div>
+        {openId === p.prescription_id && !details[openId] && (
+          detailError ? <LoadStatus error={detailError} onRetry={() => {
+            setDetailError("");
+            setDetailRetry((n) => n + 1);
+          }} /> : <LoadStatus />
+        )}
         {p.needs_check_count > 0 && <p className="mt-2 text-[14px] text-sun-ink">복용 조건 확인 필요</p>}
 
         {/* 약 카드: 누르면 C-2 약 상세 */}

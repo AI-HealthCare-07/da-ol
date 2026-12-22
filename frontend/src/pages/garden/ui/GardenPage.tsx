@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
@@ -102,20 +103,15 @@ export default function GardenPage() {
       </header>
 
       {error ? (
-        <div className="px-4 py-6 text-center">
-          <p className="text-ink-sub">{error}</p>
-          <button
-            type="button"
-            onClick={() => setRetry((n) => n + 1)}
-            className="tap mt-6 rounded-xl border-[1.5px] border-line bg-white px-4"
-          >
-            다시 시도
-          </button>
-        </div>
+        <LoadStatus error={error} onRetry={() => {
+          setError(null);
+          setGarden(null);
+          setRetry((n) => n + 1);
+        }} />
       ) : garden ? (
         <GardenContent garden={garden} onChangeMonth={changeMonth} />
       ) : (
-        <p className="px-4 py-6 text-center text-ink-sub">불러오는 중…</p>
+        <LoadStatus />
       )}
     </div>
   );

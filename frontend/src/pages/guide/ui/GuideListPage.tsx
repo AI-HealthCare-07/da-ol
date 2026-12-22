@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
@@ -27,14 +28,20 @@ export default function GuideListPage() {
   const [data, setData] = useState<GuideListResponse | null>(null);
   const [error, setError] = useState("");
 
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
+    let active = true;
     getGuides()
-      .then(setData)
-      .catch(() => setError("가이드 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
-  }, []);
+      .then((response) => { if (active) setData(response); })
+      .catch(() => { if (active) setError("가이드 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
+    return () => { active = false; };
+  }, [retry]);
 
-  if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
-  if (!data) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
+  if (error) return <LoadStatus error={error} onRetry={() => {
+    setError("");
+    setRetry((n) => n + 1);
+  }} />;
+  if (!data) return <LoadStatus />;
 
   if (data.items.length === 0) {
     return (

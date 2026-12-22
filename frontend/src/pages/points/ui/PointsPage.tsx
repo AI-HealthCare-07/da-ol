@@ -1,5 +1,6 @@
 import CoinIcon from "@/shared/ui/CoinIcon";
 import { useCallback, useEffect, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link } from "react-router";
 import { getPoints } from "@/shared/api/points";
 import type { PointReason, PointsResponse } from "@/shared/api/types";
@@ -37,16 +38,13 @@ export default function PointsPage() {
   useEffect(load, [load]);
 
   if (error) {
-    return (
-      <div className="px-4 py-10 text-center">
-        <p className="text-ink-sub">{error}</p>
-        <button type="button" className="tap mt-4 rounded-xl border-[1.5px] border-line bg-white px-6 font-bold" onClick={load}>
-          다시 시도
-        </button>
-      </div>
-    );
+    return <LoadStatus error={error} onRetry={() => {
+      setError(null);
+      setPoints(null);
+      load();
+    }} />;
   }
-  if (!points) return <p className="px-4 py-10 text-center text-ink-sub">불러오는 중...</p>;
+  if (!points) return <LoadStatus />;
 
   return (
     <div className="px-4 pt-2">

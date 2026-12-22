@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { getStats, type StatPeriod, type StatsResponse } from "../api/stats";
 import MonthTab from "./MonthTab";
 import WeekTab from "./WeekTab";
@@ -58,15 +59,8 @@ export default function StatsPage() {
         ))}
       </div>
 
-      {error && (
-        <div className="py-6 text-center">
-          <p className="text-ink-sub">{error}</p>
-          <button type="button" onClick={again} className="tap mt-6 rounded-xl border-[1.5px] border-line bg-white px-4">
-            다시 시도
-          </button>
-        </div>
-      )}
-      {!error && !data && <p className="py-6 text-center text-ink-sub">불러오는 중...</p>}
+      {error && <LoadStatus error={error} onRetry={again} />}
+      {!error && !data && <LoadStatus />}
       {data?.week && <WeekTab week={data.week} />}
       {data?.month && <MonthTab month={data.month} />}
       {data?.year && <YearTab year={data.year} today={data.today} />}

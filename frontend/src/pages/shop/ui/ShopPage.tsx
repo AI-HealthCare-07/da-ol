@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link } from "react-router";
 import CoinIcon from "@/shared/ui/CoinIcon";
 import { ApiError } from "@/shared/api/client";
@@ -110,16 +111,13 @@ export default function ShopPage() {
   };
 
   if (error) {
-    return (
-      <div className="px-4 py-10 text-center">
-        <p className="text-ink-sub">{error}</p>
-        <button type="button" className="tap mt-4 rounded-xl border-[1.5px] border-line bg-white px-6 font-bold" onClick={load}>
-          다시 시도
-        </button>
-      </div>
-    );
+    return <LoadStatus error={error} onRetry={() => {
+      setError(null);
+      setShop(null);
+      load();
+    }} />;
   }
-  if (!shop) return <p className="px-4 py-10 text-center text-ink-sub">불러오는 중...</p>;
+  if (!shop) return <LoadStatus />;
 
   const isNext = (item: ShopItem) => (shop.next_flower_type_id === null ? item.is_default : item.flower_type_id === shop.next_flower_type_id);
 

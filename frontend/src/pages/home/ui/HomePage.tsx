@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
 import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
@@ -82,6 +83,7 @@ export default function HomePage() {
             .then((t) => setServerToday(t.date))
             .catch(() => {});
         }
+        setError(null);
         setHome(h);
         setBloomAnim(false);
         setRotate("nearest");
@@ -285,8 +287,12 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, DONE, slotDone, saving, editable, home]);
 
-  if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
-  if (!home) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중…</p>;
+  if (error) return <LoadStatus error={error} onRetry={() => {
+    setError(null);
+    setHome(null);
+    loadHome();
+  }} />;
+  if (!home) return <LoadStatus />;
 
   const d = new Date(`${home.date}T00:00:00+09:00`);
   const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
