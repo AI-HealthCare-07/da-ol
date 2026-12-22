@@ -3806,7 +3806,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     | `daisy` | 데이지 | 없음(기본 꽃, `is_default`) | 처음부터 가짐 |
     | `tulip` | 튤립 | 100P | |
     | `sunflower` | 해바라기 | 200P | |
-    | `poinsettia` | 포인세티아 | 200P | 12/1~12/31만 보임(계절 한정) |
+    | `poinsettia` | 포인세티아 | 200P | 11월 판매 예고, 12/1~12/31 한정 판매 |
     | `pine_bonsai` | 소나무 분재 | 1000P | 연속 기록 7일(`unlock_streak_days`), 꾸미기 공간 10칸 |
 
 - 에러 코드
@@ -3865,9 +3865,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     ]
   }
   ```
-  - 계절 한정 상품은 오늘이 `available_from` ~ `available_to` 안일 때만 목록에 나옵니다. 이미 산 상품은 기간이 지나도 나옵니다(다음에 키울 꽃으로 고를 수 있게).
+  - 계절 한정 상품은 오늘이 `available_from` ~ `available_to` 안일 때 목록에 나옵니다. 포인세티아는 판매 직전 11월에도 목록에 표시하며 `purchasable=false`, `lock_reason="12월 판매 예정"`으로 응답합니다. 이때 구매 요청은 409 `ITEM_NOT_AVAILABLE`입니다. 이미 산 상품은 기간이 지나도 나옵니다(다음에 키울 꽃으로 고를 수 있게).
   - `owned`: 기본 꽃이거나 `user_items`에 있음. `points_short`: 가격 − 잔액(0 이상). `purchasable`: 안 가졌고, 잠금이 없고, `points_short = 0`.
-  - `lock_reason`: 해금 조건을 못 채웠을 때 화면에 보일 문장. 연속 기록(MED-018)이 생기기 전에는 `unlock_streak_days`가 있는 상품은 늘 잠겨 있습니다.
+  - `lock_reason`: 판매 예정이거나 해금 조건을 못 채웠을 때 화면에 보일 문장. 연속 기록(MED-018)이 생기기 전에는 `unlock_streak_days`가 있는 상품은 늘 잠겨 있습니다.
   - 순서: 기본 꽃 → 가격 오름차순 → `flower_type_id`.
 
 ### [POST] /api/v1/shop/items/{flower_type_id}/purchase
@@ -4102,3 +4102,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-21 | 유정 | 7-6 ④ 질문 속 약 찾기를 낱말 맨 앞·조사 기준으로 좁히고 일상 낱말 4개 제외, 먹는 약만 근거, ③ 건강 관련 낱말에 연고·파스·접종·백신 추가(실제 `drugs` 사전으로 질문 114개 점검) |
 | 2026-12-21 | 유정 | 7-6 ④ 근거로 넣은 복용 중이 아닌 약의 제품명·성분명을 ⑥ `check_full()` 허용 약으로 넘김, 수출용 제품은 국내 제품이 없을 때만 선택, 6-4 `check_full()` 표 같은 내용(#345 리뷰) |
 | 2026-12-21 | 설아 | 7-H 포인트·꽃 상점 추가(REQ-MED-022·023): 꽃 포인트 규칙(오늘 꽃만 5P, 지면 받은 만큼 빼기, 잔액 음수 허용), `GET /points/me`, `GET /shop/items`, `POST /shop/items/{flower_type_id}/purchase`, `PUT /gardens/me/next-flower`, 에러 `POINTS_NOT_ENOUGH`·`ITEM_ALREADY_OWNED`·`ITEM_NOT_AVAILABLE`. 5장 `GET /home`·7-A `GET /gardens/me`에 `point_balance`·꽃 종류(`flower_code`). 4장 `judge_flower()` `today` 인자는 8장 6번으로 민정·재경 확인 요청 |
+| 2026-12-22 | 설아 | 7-H 포인세티아 11월 판매 예고와 구매 제한 반영 (#354) |

@@ -173,7 +173,7 @@ def _now(now: datetime | None) -> datetime:
 async def list_shop_items(
     conn: BaseDBAsyncClient | None, user_id: int, *, now: datetime | None = None
 ) -> ShopItemsResponse:
-    """상점 목록 (GET /shop/items, A-5). 계절 상품은 기간 안이거나 이미 산 것만. 기본 꽃 → 가격 → id 순."""
+    """상점 목록 (GET /shop/items, A-5). 포인세티아는 판매 전 11월부터 예고합니다. 기본 꽃 → 가격 → id 순."""
     today = await routine_today(conn, user_id, _now(now))
     balance, next_id = await _profile_values(conn, user_id)
     owned_ids = await _owned_ids(conn, user_id)
@@ -183,9 +183,11 @@ async def list_shop_items(
     items: list[ShopItem] = []
     for flower in flowers:
         owned = flower.is_default or flower.id in owned_ids
-        if not owned and not _in_season(flower, today):
-            continue
         lock_reason = None if owned else _lock_reason(flower)
+        if not owned and not _in_season(flower, today):
+            if flower.code != "poinsettia" or today.month != 11 or flower.available_from != date(today.year, 12, 1):
+                continue
+            lock_reason = "12월 판매 예정"
         short = 0 if owned else max(0, (flower.price_points or 0) - balance)
         items.append(
             ShopItem(

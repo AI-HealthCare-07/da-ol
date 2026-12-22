@@ -115,6 +115,23 @@ class PointsShopTest(TestCase):
         assert rows["pine_bonsai"].purchasable is False
         assert rows["tulip"].lock_reason is None
 
+    async def test_poinsettia_preview_before_december(self) -> None:
+        await self.give(500)
+        for month, day in [(10, 31), (11, 1), (11, 30), (12, 1), (12, 31)]:
+            now = datetime(2026, month, day, 12, tzinfo=KST)
+            shop = await point_service.list_shop_items(None, self.user.id, now=now)
+            rows = {item.code: item for item in shop.items}
+            if month == 10:
+                assert "poinsettia" not in rows
+                continue
+            item = rows["poinsettia"]
+            assert item.purchasable == (month == 12)
+            assert item.lock_reason == ("12월 판매 예정" if month == 11 else None)
+            if month == 11:
+                with self.assertRaises(point_service.ItemNotAvailableError):
+                    await point_service.purchase(None, self.user.id, self.poinsettia.id, now=now)
+                assert await self.balance() == 500
+
     async def test_seasonal_item_hidden_outside_window_unless_owned(self) -> None:
         january = datetime(2027, 1, 5, 12, tzinfo=KST)
 
