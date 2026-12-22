@@ -429,6 +429,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
     "profile_image_url": null,
     "is_profile_completed": true,
     "is_demo": false,
+    "is_partner": false,
     "created_at": "2026-11-20T10:12:00+09:00"
   }
   ```
@@ -440,6 +441,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 내 정보 화면(REQ-USER-008)은 2차지만, 라우팅에 필요해서 API는 1차에 만듭니다.
   - [2차] `profile_image_url`: 사진이 없으면 `null`, 있으면 `/api/v1/users/me/profile-image?v=...` (7-F). 프론트는 `apiBlob()`으로 받아서 보여 줌
   - `is_demo`(2차, USER-014)는 `users.signup_type = demo`이면 `true`입니다. 프론트는 `true`면 화면 위쪽에 둘러보는 중 안내를 띄우고, 사진 업로드·가이드 다시 만들기 버튼 대신 '카카오로 시작하면 쓸 수 있어요'를 보여 줍니다.
+  - `is_partner`(2차, NOTI-006)는 `users.signup_type = partner`(파트너 초대 링크로 간단 가입)이면 `true`입니다. 프론트는 `true`이고 추가 정보 입력 전이면 A-1-2 대신 파트너 화면(`/partner`)으로 보냅니다. 추가 정보를 입력해 회원이 되면 일반 화면을 씁니다.
 
 ### [POST] /api/v1/users/me/profile
 - 설명: 최초 로그인 직후 추가 정보(이름·생년월일·성별)와 필수 약관 동의를 받습니다. 성공하면 서비스 화면으로 들어갈 수 있습니다.
@@ -4212,3 +4214,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 7-G 파트너 미복용 알림(NOTI-006): 공통 규칙·에러 코드 7개, `POST /kakao-consents`, `POST /partner-invites`, `GET /partner-invites/{token}`, `POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`, `[내부] send_partner_alerts()`. 8장 7번에 파트너 쪽 API 예외 목록·워커 cron 확인 요청(민정) |
 | 2026-12-22 | 설아 | 1-1 `PROFILE_REQUIRED` 예외 API에 파트너 쪽 API 3개 추가(민정 구역, 12/22 팀장 결정으로 고치고 8장 7번 리뷰 요청). 7-G 친구 찾기에서 `allowed_msg` 조건 빼기(카카오가 더 이상 쓰지 않음), 받는 사람 한 명일 때 실패가 에러 응답으로 오는 경우 추가(카카오 공식 문서) |
 | 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
+| 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |

@@ -254,3 +254,24 @@ class PartnerInvitesApiTest(TestCase):
             response = await client.post(f"/api/v1/partner-invites/{link.invite_token}/accept", json=AGREE_ALL)
 
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+class MeIsPartnerTest(TestCase):
+    """GET /users/me의 is_partner: 파트너 간단 가입 회원이면 true (화면이 추가 정보 입력 대신 /partner로 보냄)"""
+
+    async def me(self, user: User) -> dict:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/users/me", headers={"Authorization": f"Bearer {AccessToken.for_user(user)}"}
+            )
+        return response.json()
+
+    async def test_partner_signup_is_partner(self) -> None:
+        user = await User.create(kakao_id="7001", nickname="딸p1", signup_type=SignupType.PARTNER)
+
+        assert (await self.me(user))["is_partner"] is True
+
+    async def test_general_member_is_not_partner(self) -> None:
+        user = await User.create(kakao_id="7002", nickname="엄마g1", is_profile_completed=True)
+
+        assert (await self.me(user))["is_partner"] is False
