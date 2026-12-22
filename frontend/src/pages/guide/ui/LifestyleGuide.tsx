@@ -28,17 +28,17 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
     case "completed_with_replacements": {
       const { topics, items } = guide.content;
       if (items.length === 0) {
-        return <p className="rounded-2xl bg-white p-4 text-center text-ink-sub shadow-sm">{EMPTY_TEXT[guide.status]}</p>;
+        return <p className="rounded-[24px] bg-white p-5 text-center text-ink-sub shadow-[0_5px_20px_#493b210a]">{EMPTY_TEXT[guide.status]}</p>;
       }
       const groups = topics
         .map((topic) => ({ topic, items: items.filter((i) => i.topic === topic) }))
         .filter((g) => g.items.length > 0);
       return (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {groups.map((g) => (
-            <section key={g.topic}>
-              <h2 className="mb-2 text-lg font-bold">{g.topic}</h2>
-              <div className="space-y-2">
+            <section key={g.topic} className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b210a]">
+              <h2 className="-mx-4 -mt-4 mb-4 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere]">{g.topic}</h2>
+              <div className="divide-y divide-line">
                 {g.items.map((item) => (
                   <LifestyleCard key={item.item_id} item={item} />
                 ))}
@@ -55,12 +55,12 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
 
 function LifestyleCard({ item }: { item: LifestyleItem }) {
   return (
-    <article className="rounded-2xl bg-white p-4 shadow-sm">
+    <article className="py-3 first:pt-0 last:pb-0 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2">
         {item.is_contraindication && (
-          <strong className="rounded-full bg-whitegold-light px-2 leading-6 text-[14px] text-sun-ink">금기 사항</strong>
+          <strong className="shrink-0 rounded-full bg-whitegold-light px-2 leading-6 text-[14px] text-sun-ink">금기 사항</strong>
         )}
-        <h3 className="text-[15px] text-ink-sub">{item.drug_name}</h3>
+        <h3 className="font-bold text-olive-ink">{item.drug_name}</h3>
       </div>
       <p className="mt-2 leading-7">{item.text}</p>
       {item.my_situation && <p className="mt-2 text-[14px] text-leaf">{item.my_situation}</p>}

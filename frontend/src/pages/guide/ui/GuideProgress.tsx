@@ -39,15 +39,15 @@ export default function GuideProgress({ status, messages }: Props) {
       <p className="mt-2 text-xl font-bold break-keep" aria-live="polite">
         {text}…
       </p>
-      <p className="mt-2 break-keep text-balance text-ink-sub">다른 화면을 보고 와도 계속 만들어요.</p>
-      <ol className="mt-6 flex items-center justify-center gap-2 text-base max-[360px]:gap-1">
+      <p className="mt-2 break-keep text-balance text-ink-sub">다른 화면을 봐도 계속 만들어요.</p>
+      <ol className="@container mx-auto mt-6 flex max-w-[400px] items-center gap-1">
         {STEPS.map((s, i) => (
-          <li key={s.status} className="flex items-center gap-2 max-[360px]:gap-1">
+          <li key={s.status} className="flex flex-1 items-center gap-1 @min-[320px]:gap-2">
             {i > 0 && <span aria-hidden className="text-ink-sub">→</span>}
             <span
               aria-current={i === current ? "step" : undefined}
-              className={`rounded-full px-2 leading-9 break-keep max-[360px]:px-1 ${
-                i === current ? "bg-whitegold-light font-bold text-[#76510c]" : i < current ? "bg-leaf-soft text-leaf" : "text-ink-sub"
+              className={`flex min-h-[50px] flex-1 items-center justify-center rounded-full px-1 py-2 text-base break-keep @min-[320px]:text-[17px] ${
+                i === current ? "bg-whitegold-light font-bold text-[#76510c]" : i < current ? "bg-leaf-soft text-leaf" : "bg-cream text-ink-sub"
               }`}
             >
               {s.label}

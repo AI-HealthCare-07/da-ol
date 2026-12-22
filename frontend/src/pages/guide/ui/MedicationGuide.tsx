@@ -33,7 +33,7 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
     case "completed":
     case "completed_with_replacements":
       return (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {guide.content.drugs.some(hasVerified) && <VerifiedLegend />}
           {guide.content.drugs.map((d) => (
             <DrugCard key={d.prescription_item_id} drug={d} />
@@ -52,8 +52,8 @@ function hasVerified(drug: MedicationDrug): boolean {
 
 function DrugCard({ drug }: { drug: MedicationDrug }) {
   return (
-    <article className="rounded-2xl bg-white p-4 shadow-sm">
-      <h2 className="text-xl font-bold">{drug.drug_name}</h2>
+    <article className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b210a]">
+      <h2 className="-mx-4 -mt-4 mb-4 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere]">{drug.drug_name}</h2>
       <section className="mt-2">
         <h3 className="font-bold">먹는 법</h3>
         <HowToTakeText how={drug.how_to_take} />

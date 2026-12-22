@@ -87,7 +87,7 @@ export default function GuidePage() {
       ) : (
         <>
           {data.used_default_profile === true && <ProfileBanner />}
-          <div className="mb-6 grid grid-cols-2 gap-2">
+          <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-[#eeeade] p-1">
             {([
               { value: "medication", label: "복약 가이드" },
               { value: "lifestyle", label: "생활습관 가이드" },
@@ -97,8 +97,8 @@ export default function GuidePage() {
                 type="button"
                 aria-pressed={tab === t.value}
                 onClick={() => setTab(t.value)}
-                className={`tap rounded-xl border-[1.5px] ${
-                  tab === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
+                className={`tap rounded-[15px] ${
+                  tab === t.value ? "bg-white font-bold text-olive-ink shadow-sm" : "text-ink-sub"
                 }`}
               >
                 {t.label}
