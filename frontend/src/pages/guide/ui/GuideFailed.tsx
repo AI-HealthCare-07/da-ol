@@ -3,6 +3,7 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { retryGuides, type FallbackDrug } from "../api/guide";
+import sadFairy from "../assets/fairy-sad.webp";
 import Fold, { FOLD_OVER } from "./Fold";
 
 // D-2 실패 화면: 공공데이터 기본 약 정보(복약 가이드만) + 지연 안내 + [다시 시도] (명세 7-1 비고, 7-2, REQ-GUIDE-007)
@@ -45,6 +46,7 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
   return (
     <div className="space-y-6">
       <section className="rounded-2xl bg-white p-4 text-center shadow-sm">
+        <img src={sadFairy} alt="" width={128} height={128} className="mx-auto mb-4" />
         <p className="text-lg font-bold">가이드 생성이 지연되고 있어요</p>
         <p className="mt-2 text-ink-sub">잠시 후 다시 시도해 주세요</p>
         <button
