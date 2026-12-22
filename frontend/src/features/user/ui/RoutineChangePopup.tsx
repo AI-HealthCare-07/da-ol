@@ -30,17 +30,17 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
 
   return (
     <div
-      className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center"
+      className="fixed inset-0 z-20 flex items-end justify-center bg-ink/40 sm:items-center"
       onClick={() => !saving && onCancel()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="복용 시각 변경 확인"
-        className="w-full max-w-[480px] rounded-t-3xl bg-white p-6 sm:rounded-3xl"
+        className="max-h-[95dvh] w-full max-w-[480px] overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold">복용 시각이 이렇게 바뀌어요</h2>
+        <h2 className="text-xl font-extrabold text-olive-ink">복용 시각이 이렇게 바뀌어요</h2>
         <p className="mt-2 text-ink-sub">오늘 아직 지나지 않은 회차는 오늘부터, 이미 지난 회차는 내일부터 바뀌어요.</p>
 
         <ul className="mt-4 max-h-[55vh] space-y-2 overflow-y-auto">
@@ -52,9 +52,9 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
             const linked = id !== null && id !== c.schedule_id; // 평일 행 id로 고르는 주말 회차
             const after = needsCheck ? "시각 확인 필요" : c.after_time;
             return (
-              <li key={rowKey(c)} className="rounded-xl bg-cream px-4 py-4">
+              <li key={rowKey(c)} className="rounded-2xl bg-cream p-4 [overflow-wrap:anywhere]">
                 <p className="font-bold">{c.drug_name}</p>
-                <p className="text-[15px] text-ink-sub">
+                <p className="text-base text-ink-sub">
                   {c.dose_no}회차 · {DAY[c.day_type]}
                 </p>
                 {adjusted && id !== null ? (
@@ -73,10 +73,10 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
                         role="radio"
                         aria-checked={o.on}
                         aria-label={`${o.caption} ${o.time}`}
-                        className={`tap rounded-xl border-[1.5px] px-2 py-2 break-keep ${o.on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`}
+                        className={`tap rounded-xl border-[1.5px] px-2 py-2 break-keep ${o.on ? "border-olive bg-olive font-bold text-white" : "border-line bg-white"}`}
                         onClick={() => choose(id, o.next)}
                       >
-                        <span className="block text-[15px]">{o.caption}</span>
+                        <span className="block text-base">{o.caption}</span>
                         <span className="block text-lg">{o.time}</span>
                       </button>
                     ))}
@@ -87,10 +87,10 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
                   </p>
                 )}
                 {adjusted && linked && id !== null && (
-                  <p className="mt-2 text-[15px] text-ink-sub">평일 {c.dose_no}회차와 같이 정해져요</p>
+                  <p className="mt-2 text-base text-ink-sub">평일 {c.dose_no}회차와 같이 정해져요</p>
                 )}
                 {needsCheck && (
-                  <p className="mt-2 text-[15px] text-sun-ink">
+                  <p className="mt-2 text-base text-sun-ink">
                     {c.reason === "meal_skipped" ? "드시지 않는 끼니라 복용 시간을 정하지 못해요. " : ""}
                     약사·의사에게 복용 시간을 확인해 주세요
                   </p>
@@ -103,7 +103,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
         <div className="mt-6 grid grid-cols-2 gap-2">
           <button
             type="button"
-            className="tap rounded-xl border-[1.5px] border-line bg-white text-lg font-bold"
+            className="tap rounded-2xl bg-surface-muted text-lg font-bold"
             onClick={onCancel}
             disabled={saving}
           >
@@ -111,7 +111,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
           </button>
           <button
             type="button"
-            className="tap rounded-xl bg-olive text-lg font-bold text-white"
+            className="tap rounded-2xl bg-olive text-lg font-bold text-white"
             onClick={() => onApply([...useNew])}
             disabled={saving}
           >

@@ -22,8 +22,8 @@ export default function HealthProfilePage() {
       .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "불러오지 못했어요. 다시 시도해 주세요"));
   }, []);
 
-  if (error) return <p className="px-4 pt-6 text-error">{error}</p>;
-  if (!profile) return <p className="px-4 pt-6 text-ink-sub">불러오는 중…</p>;
+  if (error) return <p className="mx-4 mt-4 rounded-2xl bg-error-soft p-4 text-center text-error">{error}</p>;
+  if (!profile) return <p className="px-4 pt-6 text-center text-ink-sub">불러오는 중…</p>;
 
   return (
     <div className="px-4 pt-2">

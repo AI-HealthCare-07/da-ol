@@ -18,8 +18,8 @@ export function ProfileIcon({ name }: { name: keyof typeof paths }) {
 
 export default function ProfileHeading({ title }: { title: Exclude<keyof typeof paths, "기상" | "식사" | "취침"> }) {
   return (
-    <h2 className="mb-4 flex items-center gap-2.5 text-xl font-bold">
-      <span className="grid size-9 place-items-center rounded-xl bg-leaf-soft"><ProfileIcon name={title} /></span>
+    <h2 className="-mx-4 -mt-4 mb-4 flex items-center gap-2 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-olive-ink">
+      <ProfileIcon name={title} />
       {title}
     </h2>
   );

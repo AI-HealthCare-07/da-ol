@@ -29,9 +29,9 @@ function WeeklyCount({ label, value, set }: {
   value: number | null;
   set: (value: number | null) => void;
 }) {
-  const step = "tap rounded-full bg-white text-2xl text-olive-ink shadow-sm disabled:opacity-40";
+  const step = "tap rounded-[15px] bg-white text-2xl text-olive-ink shadow-card disabled:bg-olive-muted";
   return (
-    <div role="group" aria-label={label} className="flex items-center justify-between rounded-full bg-cream p-1">
+    <div role="group" aria-label={label} className="flex items-center justify-between rounded-[18px] bg-surface-muted p-1">
       <button type="button" className={step} aria-label={`${label} 줄이기`} disabled={!value} onClick={() => set(Math.max(0, (value ?? 0) - 1))}>−</button>
       <select
         aria-label={label}
@@ -138,16 +138,18 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
     }
   };
 
-  const card = grouped ? "mt-4 rounded-[24px] bg-white px-4 py-5 shadow-card" : "";
-  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
+  const card = grouped ? "mt-6 rounded-3xl bg-white p-4 shadow-card" : "";
+  const field = grouped
+    ? "tap w-full min-w-0 rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg tabular-nums outline-none focus:border-olive"
+    : "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
   const chip = (on: boolean) => grouped
-    ? `tap rounded-full px-3.5 font-medium ${on ? "bg-olive text-white" : "bg-cream text-ink"}`
+    ? `tap rounded-full px-4 font-bold ${on ? "bg-olive text-white" : "bg-leaf-soft text-olive-ink"}`
     : `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-error">{msg}</p> : null);
+  const err = (msg?: string) => (msg ? <p className={grouped ? "mt-2 text-error" : "mt-2 text-[15px] text-error"}>{msg}</p> : null);
   const yesNo = (value: boolean | null, set: (v: boolean | null) => void, labels: [string, string]) => (
-    <div className={grouped ? "grid grid-cols-2 gap-1 rounded-full bg-cream p-1" : "grid grid-cols-2 gap-2"}>
+    <div className={grouped ? "grid grid-cols-2 gap-2 rounded-[18px] bg-surface-muted p-1" : "grid grid-cols-2 gap-2"}>
       {([true, false] as const).map((v, i) => (
-        <button key={i} type="button" className={chip(value === v)} aria-pressed={value === v} onClick={() => set(value === v ? null : v)}>
+        <button key={i} type="button" className={grouped ? "tap rounded-[15px] text-ink-sub aria-pressed:bg-olive aria-pressed:font-bold aria-pressed:text-white" : chip(value === v)} aria-pressed={value === v} onClick={() => set(value === v ? null : v)}>
           {labels[i]}
         </button>
       ))}
@@ -168,13 +170,13 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
   return (
     <div className="pb-32">
       {grouped ? (
-        <div className="flex items-center justify-center gap-2 rounded-[24px] bg-olive-soft px-3 py-4">
+        <div className="flex items-center justify-center gap-2 rounded-3xl bg-leaf-soft p-4">
           <div className="size-16 shrink-0 overflow-hidden" aria-hidden="true">
             <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
           </div>
-          <div className="relative rounded-2xl bg-white px-4 py-3 before:absolute before:top-1/2 before:-left-1.5 before:size-3 before:-translate-y-1/2 before:rotate-45 before:bg-white">
+          <div className="relative min-w-0 rounded-2xl bg-white px-4 py-2 shadow-card before:absolute before:top-1/2 before:-left-1.5 before:size-3 before:-translate-y-1/2 before:rotate-45 before:bg-white">
             <p className="font-fairy text-[22px] max-[360px]:text-[19px] leading-tight text-olive-ink">모두 선택 항목이에요.</p>
-            <p className="mt-1 break-keep text-[15px] text-ink-sub">입력한 정보에 맞춰 가이드를 만들어요.</p>
+            <p className="mt-1 text-balance break-keep text-base text-ink-sub">입력한 정보에 맞춰 가이드를 만들어요.</p>
           </div>
         </div>
       ) : <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>}
@@ -240,7 +242,7 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
                     placeholder="예: 갑상선 질환"
                     aria-label={`기타 질환 ${i + 1}`}
                   />
-                  <button type="button" className="tap text-[15px] text-ink-sub underline" onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
+                  <button type="button" className={grouped ? "tap text-error underline" : "tap text-[15px] text-ink-sub underline"} onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
                     삭제
                   </button>
                 </div>

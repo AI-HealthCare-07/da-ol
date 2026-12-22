@@ -27,9 +27,9 @@ const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
   { key: "sleep_time", label: "취침" },
 ];
 
-const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-2 text-lg outline-none focus:border-olive";
+const field = "tap w-full min-w-0 rounded-2xl border-[1.5px] border-olive-line bg-white px-2 text-lg tabular-nums outline-none focus:border-olive";
 const chip = (on: boolean) =>
-  `tap rounded-full border-[1.5px] px-2.5 ${on ? "border-olive bg-olive font-bold text-white" : "border-line bg-white"}`;
+  `tap rounded-full px-2 font-bold ${on ? "bg-olive text-white" : "bg-leaf-soft text-olive-ink"}`;
 
 function RoutineFields({
   title,
@@ -43,8 +43,8 @@ function RoutineFields({
   errors: Record<string, string>; // 이 일과 종류의 서버 422 사유. 키는 칸 이름(lunch_time), 일과 전체는 ""
 }) {
   return (
-    <fieldset className="mt-4">
-      <legend className="mb-2 font-bold">{title}</legend>
+    <fieldset className="mt-6 min-w-0">
+      <legend className="mb-2 text-lg font-extrabold text-olive-ink">{title}</legend>
       <div className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-2 max-[378px]:grid-cols-[4rem_minmax(0,1fr)]">
         {FIELDS.map(({ key, label, meal }) => {
           const skipped = value[key] === null; // 끼니 null = 먹지 않음 → 그 끼니에 기대는 회차는 '확인 필요'가 됨
@@ -76,12 +76,12 @@ function RoutineFields({
               ) : (
                 <span className="max-[378px]:hidden" />
               )}
-              {err && <p className="col-span-full text-[15px] text-error">{err}</p>}
+              {err && <p className="col-span-full text-base text-error">{err}</p>}
             </div>
           );
         })}
       </div>
-      {errors[""] && <p className="mt-2 text-[15px] text-error">{errors[""]}</p>}
+      {errors[""] && <p className="mt-2 text-base text-error">{errors[""]}</p>}
     </fieldset>
   );
 }
@@ -220,7 +220,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   }, []);
 
   return (
-    <section ref={section} id="routine" className="mt-4 scroll-mt-20 rounded-[24px] bg-white px-4 py-5 shadow-card">
+    <section ref={section} id="routine" className="mt-6 scroll-mt-20 rounded-3xl bg-white p-4 shadow-card">
       <ProfileHeading title="생활 일과" />
       <p className="break-keep text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
       {error && <p className="mt-4 text-error">{error}</p>}
@@ -228,7 +228,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
       {weekday && (
         <>
           {usesDefault && (
-            <p className="mt-3 rounded-xl bg-leaf-soft px-4 py-3 break-keep text-olive-ink">
+            <p className="mt-2 rounded-xl bg-whitegold-light px-4 py-2 leading-7 break-keep text-sun-ink">
               지금은 기본 일과를 사용하고 있어요. 아래 시간을 내 일과에 맞게 바꿔 주세요.
             </p>
           )}
@@ -237,15 +237,15 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             role="switch"
             aria-checked={weekend !== null}
             onClick={toggleWeekend}
-            className="tap mt-4 flex w-full items-center justify-between rounded-xl border-[1.5px] border-line bg-white px-4"
+            className="tap mt-4 flex w-full items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-2 text-left font-bold break-keep aria-checked:bg-leaf-soft aria-checked:text-olive-ink"
           >
             <span>평일과 주말 일과가 달라요</span>
             <span
               aria-hidden
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${weekend ? "bg-olive" : "bg-olive-line"}`}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${weekend ? "bg-olive" : "bg-olive-line"}`}
             >
               <span
-                className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${weekend ? "left-6" : "left-1"}`}
+                className={`absolute top-1 h-5 w-5 rounded-full bg-white left-1 transition-transform motion-reduce:transition-none ${weekend ? "translate-x-5" : ""}`}
               />
             </span>
           </button>
@@ -259,7 +259,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} errors={errorsFor("weekend")} />
           )}
           {notice && (
-            <p role="alert" className="mt-4 text-[15px] text-error">
+            <p role="alert" className="mt-4 text-base text-error">
               {notice}
             </p>
           )}
