@@ -83,6 +83,8 @@ class Config(BaseSettings):
     KAKAO_ADMIN_KEY: str = ""
     KAKAO_REDIRECT_URI: str = "http://localhost:5173/auth/kakao/callback"
     KAKAO_TIMEOUT_SECONDS: float = 5.0
+    # 파트너 초대 링크·알림 버튼 주소의 앞부분 (명세 7-G, NOTI-006). 카카오 콘솔 [제품 링크 관리] > [웹 도메인]에 등록된 도메인
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
 
     # 처방전·약봉투 파일 저장소 (local / s3)
     FILE_STORE_BACKEND: str = "local"
