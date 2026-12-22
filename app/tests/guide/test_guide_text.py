@@ -155,3 +155,13 @@ def test_how_to_take_as_needed():
     assert how_to_take["as_needed"] is True
     assert how_to_take["dose_times"] == []
     assert _how_to_take(drug([dose(1, "bedtime")]))["as_needed"] is False
+
+
+def test_how_to_take_skipped_meals():
+    # 점심을 먹지 않는 일과: 점심 회차는 시각 없이 skipped_meals로, 끼니를 모르는 회차는 제외 (7-1 비고)
+    breakfast = dose(1, "after_meal", "breakfast", 30) | {"dose_time": "08:30"}
+    lunch = dose(2, "after_meal", "lunch", 30) | {"schedule_status": "needs_check", "reason": "meal_skipped"}
+    unknown = dose(3, None) | {"schedule_status": "needs_check", "reason": "timing_unknown"}
+    how_to_take = _how_to_take(drug([breakfast, lunch, unknown]))
+    assert (how_to_take["dose_times"], how_to_take["skipped_meals"]) == (["08:30"], ["lunch"])
+    assert _how_to_take(drug([dose(1, "bedtime")]))["skipped_meals"] == []
