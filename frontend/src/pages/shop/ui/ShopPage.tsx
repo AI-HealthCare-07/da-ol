@@ -56,6 +56,7 @@ export default function ShopPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // 구매·고르기 결과 한 줄
   const [confirm, setConfirm] = useState<ShopItem | null>(null); // 구매 확인 팝업에 띄운 상품
+  const [purchasedId, setPurchasedId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
   const load = useCallback(() => {
@@ -86,6 +87,7 @@ export default function ShopPage() {
     try {
       const result = await purchaseItem(confirm.flower_type_id);
       setNotice(`${josa(confirm.name, "을", "를")} 샀어요. [다음에 키우기]를 누르면 다음 꽃부터 이 꽃이 피어요`);
+      setPurchasedId(confirm.flower_type_id);
       setHeaderPoints(result.point_balance);
     } catch (err) {
       // 그사이 포인트가 바뀌었거나 이미 산 경우 등(409): 서버 문구를 보여 주고 목록을 새로 받음
@@ -151,7 +153,7 @@ export default function ShopPage() {
           >
             {item.code === "poinsettia" && <HolidayTrim />}
             <div className="relative">
-              <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.lock_reason && item.code !== "poinsettia" ? "opacity-40" : ""}`} />
+              <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.flower_type_id === purchasedId ? "flower-purchased" : ""} ${item.lock_reason && item.code !== "poinsettia" ? "opacity-40" : ""}`} />
               {item.lock_reason && item.code !== "poinsettia" && (
                 <span className="absolute right-0 top-0 rounded-full bg-cream px-2 text-[13px] font-bold text-ink-sub">잠금</span>
               )}
