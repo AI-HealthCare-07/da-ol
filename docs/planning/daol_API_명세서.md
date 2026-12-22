@@ -3870,11 +3870,11 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 비고: `status = ended`, `ended_at`, `ended_by`, `invite_token = NULL`. 내가 회원도 파트너도 아닌 연결이거나 이미 `ended`면 `NOT_FOUND`(404). 끊은 뒤 다음 분부터 워커가 보내지 않습니다.
 
 ### [내부] send_partner_alerts()
-- 설명: arq 워커가 1분마다 실행해 파트너에게 미복용·체크 알림을 보냅니다(NOTI-006). VAPID 키와 상관없는 따로 된 cron입니다.
+- 설명: arq 워커가 1분마다(매분 30초, 웹 푸시와 겹치지 않게) 실행해 파트너에게 미복용·체크 알림을 보냅니다(NOTI-006). VAPID 키와 상관없는 따로 된 cron입니다. 체크 알림을 먼저 보내고, 한 실행에서 연결이 잠시 꺼지면 그 연결의 남은 알림은 보내지 않습니다.
 - 미복용 알림(`type = partner_missed`, `channel = kakao`)
   - 회원·파트너 모두 `users.status = active`인 `active` 연결만, 회원 `partner_share`·파트너 `partner_receive` 동의가 `true`일 때만.
   - 복용 시각(`dose_datetime()`) + 30분(`wait_minutes`)이 지금부터 10분 전 사이이고, 그 날짜가 회원의 `routine_today()`이며, 그 회차에 `pending`이 1개 이상. 필요시 약(`scheduled_time` NULL) 제외. **알림 시각(복용 + 30분)**이 그날 취침 시각 뒤면 보내지 않습니다.
-  - 문구: "{회원 닉네임}님이 아직 {아침·점심·저녁·자기 전} 약을 체크하지 않았어요. 한번 챙겨 주세요." 시간대는 복용 시각으로 정하고 약 이름은 넣지 않습니다. 메시지 버튼 링크는 `FRONTEND_BASE_URL/partner`.
+  - 문구: "{회원 닉네임}님이 아직 {아침·점심·저녁·자기 전} 약을 체크하지 않았어요. 한번 챙겨 주세요." 시간대는 복용 시각에 가장 가까운 그날 끼니·취침 시각으로 정하고(예: 기본 일과 22:00 → 자기 전) 약 이름은 넣지 않습니다. 메시지 버튼 링크는 `FRONTEND_BASE_URL/partner`.
 - 체크 알림(`type = partner_checked`)
   - `partner_missed`를 보낸(`sent_at` 있음) 회차의 약이 **모두 `taken`**이고, 아직 그 회원의 같은 `routine_today()`일 때 한 번. 조회 때 지난 `pending`이 `missed`로 바뀌므로(4장) 'pending 없음'으로 보지 않습니다.
   - 문구: "{회원 닉네임}님이 약을 체크했어요."
