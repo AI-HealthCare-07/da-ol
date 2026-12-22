@@ -2714,7 +2714,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
       "status": "completed",
       "created_at": "2026-11-20T09:01:10+09:00",
       "content": {
-        "rules_version": "lifestyle_rules_v1",
+        "rules_version": "lifestyle_rules_v2",
         "topics": ["음주", "신장", "공통"],
         "items": [
           {
@@ -2839,7 +2839,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
     | 칸 | 값을 만드는 곳 | 설명 |
     | --- | --- | --- |
-    | `rules_version` | 코드 | 줄 고르기 규칙 버전(`lifestyle_rules_v1`, `app/services/lifestyle_rules.py`) |
+    | `rules_version` | 코드 | 줄 고르기 규칙 버전(`lifestyle_rules_v2`, `app/services/lifestyle_rules.py`) |
     | `topics` | 코드 | 이번에 본 주제. 건강 프로필로 정해요(음주: `drinks_per_week` 1 이상, 흡연: `is_smoker`, 임신·수유: `is_pregnant_or_nursing`, 신장·간: `user_conditions.condition_code`의 `kidney`·`liver`, 65세 이상: `users.birth_date`로 KST 만 나이). `공통`(자몽·우유·카페인·운전·졸음·햇빛)은 항상 들어가고, 건강 프로필이 없으면 `공통`만 봅니다 |
     | `items[]` | 코드 + LLM | 카드 하나 = 약 하나 × 주제 하나. 그 약에서 그 주제로 고른 줄을 묶습니다. 한 줄이 여러 주제에 걸리면 `topics` 순서로 앞 주제 카드에만 넣습니다 |
     | `topic`, `prescription_item_id`, `drug_id`, `drug_name` | 코드 | 어느 약의 어느 주제 카드인지. `drug_name`은 5장 `get_confirmed_prescription()`의 값 |
@@ -3150,7 +3150,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
        - 공공데이터에 없는 약(`has_public_data: false`)은 LLM에 보내지 않고 세 칸을 빈 목록으로 둡니다.
        - LLM에 보낼 약이 3개 이상이면 한 번에 최대 2개씩 비슷한 크기로 나눠 동시에 부르고 하나로 합칩니다(5개면 1개·2개·2개). 호출마다 `llm_call_logs`에 한 줄씩 남고, 하나라도 실패하면 그 가이드는 `failed`입니다. Haiku high로 약 4개를 한 번에 부르면 52.7~66.6초이고 3번 중 1번은 답이 잘립니다(12/19 측정). 모델은 Haiku, effort `high`, `max_tokens` 16,000(생각 토큰 포함), 호출 한 번 제한 60초입니다.
      - 근거 검색(GUIDE-003, `rag_chunks`)은 1차 가이드에 쓰지 않습니다. 1차 자료는 약과 연결되지 않은 생활 지침이고, 질환 관리 근거는 2차입니다(7-1 `sources`).
-     - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(`lifestyle_rules_v1`, #113).
+     - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(#113). 65세 이상 주제는 주의하라는 말 없이 고령자의 용량·시험 결과만 적은 줄과 "노인성 난청"처럼 나이 조건이 아닌 줄도 뺍니다. "감량하는 등 주의한다"처럼 주의 문장이 함께 있는 줄과 '신중히 투여' 문단의 줄은 남깁니다(`lifestyle_rules_v2`, #264 리뷰).
   4. 숫자 칸과 `easy_text`는 확정 처방 값으로 코드 틀을 채우고, LLM은 설명 칸만 씁니다. 생활습관은 카드마다 `text`·`my_situation`만 LLM이 쓰고 나머지 칸은 코드가 채웁니다. 생활습관 프롬프트(`guide_lifestyle_v2`)에는 아래를 넣습니다.
      - 고른 줄을 쉬운 말로 풀되 새로운 의학 정보를 더하지 않기
      - '투여하지 말 것' 같은 금기는 "이 약을 드시면 안 돼요"가 아니라 "의사·약사에게 꼭 알려 주세요"로만 쓰기(VERI-004 ⓐ)
@@ -4114,5 +4114,6 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 7-H 포인세티아 11월 판매 예고와 구매 제한 반영 (#354) |
 | 2026-12-22 | 민정 | 4-11 `PATCH /prescriptions/{prescription_id}`: 복용 일수를 바꾼 새 종료일이 오늘보다 앞이면 늘린 경우도 "오늘 이전에 끝나게 바꿀 수 없어요"(예전 "오늘 이전으로 줄일 수 없어요"), 약에 `prescription_item_id`만 보내면 422 `fields.items[0]` "고칠 내용을 보내 주세요"(#336 설아 리뷰) |
 | 2026-12-22 | 유정 | 7-6 ④ [약 정보 근거]의 복용 중인 약 원문은 가린 질문에 이름이 나온 약만(없으면 모두), ⑤ 챗봇 `max_tokens` 1,000 → 2,000(12/21 t3.medium 챗봇 100명 측정, 설아 요청) |
+| 2026-12-22 | 유정 | 7-7 생활습관 줄 고르기 `lifestyle_rules_v2`: 65세 이상 주제에서 용량·시험 결과만 적은 줄과 나이 조건이 아닌 "노인성 ○○" 줄 제외(#264 리뷰) |
 | 2026-12-22 | 재경 | 7-A `GET /gardens/me` 쿼리 설명: `streak` 계산을 위해 오늘까지 전체 기록을 날짜별로 집계하고 쉼표 날 조회 한 번 추가(REQ-MED-018, #358 리뷰) |
 | 2026-12-22 | 유정 | 7-1 `how_to_take`에 `skipped_meals` 추가: 오늘 일과에서 먹지 않는 끼니의 회차(`meal_skipped`) 끼니, D-2 약사·의사 확인 안내(#334 리뷰) |
