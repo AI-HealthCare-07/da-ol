@@ -347,7 +347,7 @@ export default function HomePage() {
               <span className="text-[17px] font-bold text-ink">{wd.getDate()}</span>
               <span aria-hidden="true" className="flex h-4 items-center text-olive">
                 {complete ? <DoneCheck /> : !future && (w.total_count > 0 || w.date === today) && (
-                  <span className={`size-1.5 rounded-full ${w.date === today ? "bg-[#d89724]" : "bg-olive"}`} />
+                  <span className={`size-1.5 rounded-full ${w.date === today ? "bg-sun-ink" : "bg-olive"}`} />
                 )}
               </span>
             </span>
@@ -481,7 +481,7 @@ export default function HomePage() {
       {!noSlots && (
       <>
       <h2 className="mt-px mr-4 mb-[14px] ml-7 hidden text-[26px] leading-[1.2] font-black lg:block">{dayWord}의 복약</h2>
-      <section className="mx-4 rounded-3xl bg-white px-5 pb-5 lg:rounded-2xl max-[389px]:px-3 shadow-[0_8px_24px_#593a1f0d]">
+      <section className="mx-4 rounded-3xl bg-white px-5 pb-5 lg:rounded-2xl max-[389px]:px-3 shadow-card">
       <div
         className={`border-b border-line py-3 ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
         onTouchStart={sliding ? (event) => {
@@ -565,7 +565,7 @@ export default function HomePage() {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
         return (
-          <section key={`${s.scheduled_time}-${k}`} className="mx-4 mb-2 rounded-2xl bg-white p-4 shadow-sm">
+          <section key={`${s.scheduled_time}-${k}`} className="mx-4 mb-2 rounded-2xl bg-white p-4 shadow-card">
             <p className="mb-2 flex items-baseline gap-2 text-base font-semibold text-ink-sub">
               <b className="text-[17px] text-ink">{slotName(s)}</b> {s.scheduled_time}
               <span className={`ml-auto text-sm font-bold ${n === s.items.length ? "text-olive-ink" : "text-sun-ink"}`}>
@@ -582,7 +582,7 @@ export default function HomePage() {
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
                   aria-pressed={on}
-                  className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-olive-soft/50" : "bg-cream"}`}
+                  className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-leaf-soft" : "bg-cream"}`}
                 >
                   <IntakeIcon taken={on} />
                   <span className="min-w-0 flex-1 wrap-anywhere">
@@ -678,7 +678,7 @@ export default function HomePage() {
       {home.as_needed_items.length > 0 && (
         <>
           <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">필요할 때 복용</h3>
-          <section className="mx-4 rounded-2xl bg-white p-4 shadow-sm">
+          <section className="mx-4 rounded-2xl bg-white p-4 shadow-card">
             {home.as_needed_items.map((it) => (
               <p key={it.prescription_item_id} className="flex items-baseline gap-2 py-2">
                 <span className="flex-1">
@@ -693,7 +693,7 @@ export default function HomePage() {
       )}
 
       {!noSlots && home.uses_default_routine && (
-        <Link to="/my/health#routine" className="tap mx-4 mt-6 flex items-center justify-between gap-3 rounded-2xl bg-white p-4 break-keep shadow-sm">
+        <Link to="/my/health#routine" className="tap mx-4 mt-6 flex items-center justify-between gap-3 rounded-2xl bg-white p-4 break-keep shadow-card">
           <span>
             <strong className="block">기본 일과를 기준으로 복용 시간을 정했어요.</strong>
             <span className="text-[15px] text-olive-ink">내 생활에 맞게 변경할 수 있어요.</span>
