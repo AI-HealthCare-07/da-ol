@@ -6,8 +6,8 @@ import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus
 
 // D-1 가이드 목록 (REQ-GUIDE-004, 명세 7-3 GET /guides)
 
-const IN_PROGRESS = { label: "만드는 중", tone: "bg-whitegold-light text-sun-ink" };
-const DONE = { label: "완료", tone: "bg-leaf-soft text-leaf" };
+const IN_PROGRESS = { label: "만드는 중", tone: "bg-whitegold-light text-[#76510c]" };
+const DONE = { label: "완료", tone: "bg-leaf-soft text-[#426638]" };
 const STATUS_BADGE: Record<GuideStatus, { label: string; tone: string }> = {
   generating: IN_PROGRESS,
   verifying: IN_PROGRESS,
@@ -16,11 +16,8 @@ const STATUS_BADGE: Record<GuideStatus, { label: string; tone: string }> = {
   failed: { label: "다시 시도 필요", tone: "bg-[#efe9de] text-ink-sub" },
 };
 
-/** "가상내과의원 · 11월 20일 처방" / 처방일이 없으면 "12월 2일 등록" */
-function cardTitle(g: GuideListItem): string {
-  const hospital = g.hospital_name ?? "병원 이름 없음";
-  const when = g.prescribed_date ? `${monthDay(g.prescribed_date)} 처방` : `${monthDay(g.created_at.slice(0, 10))} 등록`;
-  return `${hospital} · ${when}`;
+function guideDate(g: GuideListItem): string {
+  return g.prescribed_date ? `${monthDay(g.prescribed_date)} 처방` : `${monthDay(g.created_at.slice(0, 10))} 등록`;
 }
 
 export default function GuideListPage() {
@@ -65,13 +62,14 @@ export default function GuideListPage() {
               to={`/guides/${g.prescription_id}`}
               replace={openId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 목록으로 돌아감
               aria-current={open ? "page" : undefined}
-              className={`tap flex items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-sm ${open ? "ring-2 ring-leaf" : ""}`}
+              className={`tap grid grid-cols-[1fr_auto] items-center gap-2 rounded-2xl bg-white p-4 shadow-sm ${open ? "ring-2 ring-leaf" : ""}`}
             >
-              <div>
-                <p className="font-bold">{cardTitle(g)}</p>
-                <p className="mt-2 text-[15px] text-ink-sub">약 {g.drug_count}개</p>
-              </div>
-              <span className={`flex-none rounded-full px-4 leading-7 text-[14px] font-bold ${badge.tone}`}>{badge.label}</span>
+              <p className="min-w-0 font-bold break-keep [overflow-wrap:anywhere]">{g.hospital_name ?? "병원 이름 없음"}</p>
+              <span className={`rounded-full px-2 text-sm leading-7 font-bold ${badge.tone}`}>{badge.label}</span>
+              <p className="col-span-2 flex flex-wrap gap-x-2 text-base text-ink-sub">
+                <span>{guideDate(g)}</span>
+                <span>· 약 {g.drug_count}개</span>
+              </p>
             </Link>
           </li>
         );
