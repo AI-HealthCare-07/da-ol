@@ -60,6 +60,11 @@ PHASE2_ROUTES = {
     ("POST", "/push-subscriptions"),  # 웹 푸시 켜기 (REQ-NOTI-002, 명세 7-G)
     ("DELETE", "/push-subscriptions"),  # 웹 푸시 끄기
     ("POST", "/kakao-consents"),  # 카카오 추가 동의 (REQ-NOTI-006, 명세 7-G)
+    ("POST", "/partner-invites"),  # 파트너 초대 링크
+    ("GET", "/partner-invites/{token}"),  # 초대 미리 보기 (인증 없음)
+    ("POST", "/partner-invites/{token}/accept"),  # 파트너 수락
+    ("GET", "/partner-links/me"),  # 연결 상태
+    ("DELETE", "/partner-links/{partner_link_id}"),  # 연결 끊기
     ("GET", "/points/me"),  # 포인트 내역 (REQ-MED-022, 명세 7-H)
     ("GET", "/shop/items"),  # 꽃 상점 (REQ-MED-023)
     ("POST", "/shop/items/{flower_type_id}/purchase"),
@@ -78,7 +83,12 @@ PHASE3_ROUTES = {
     ("GET", "/stats/me"),
 }
 
-PUBLIC_ROUTES = {("POST", "/auth/kakao"), ("POST", "/auth/refresh"), ("POST", "/auth/demo")}
+PUBLIC_ROUTES = {
+    ("POST", "/auth/kakao"),
+    ("POST", "/auth/refresh"),
+    ("POST", "/auth/demo"),
+    ("GET", "/partner-invites/{token}"),  # 초대 미리 보기: 파트너는 로그인 전 (명세 7-G)
+}
 
 
 def registered_routes() -> set[tuple[str, str]]:
@@ -110,6 +120,8 @@ async def test_routes_require_login(method: str, path: str) -> None:
         question_id=1,
         schedule_id=1,
         flower_type_id=1,
+        partner_link_id=1,
+        token="a" * 32,
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.request(method, url, params={"q": "타이레놀"} if path == "/drugs" else None)
