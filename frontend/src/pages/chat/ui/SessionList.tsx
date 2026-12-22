@@ -5,6 +5,7 @@ import { monthDay, todayKST } from "@/shared/lib/date";
 import { deleteSession, listSessions, type SessionSummary } from "../api/chat";
 
 interface Props {
+  refreshKey?: number;
   currentSessionId: number | null;
   disabled: boolean; // 새 대화방을 만드는 중이면 대화 열기·지우기를 막음
   onOpen: (sessionId: number) => void;
@@ -17,7 +18,7 @@ function whenLabel(updatedAt: string): string {
   return ymd === todayKST() ? `오늘 ${updatedAt.slice(11, 16)}` : monthDay(ymd);
 }
 
-export default function SessionList({ currentSessionId, disabled, onOpen, onDeleted }: Props) {
+export default function SessionList({ refreshKey, currentSessionId, disabled, onOpen, onDeleted }: Props) {
   const [items, setItems] = useState<SessionSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -38,7 +39,7 @@ export default function SessionList({ currentSessionId, disabled, onOpen, onDele
       .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : "이전 대화를 불러오지 못했어요"));
   }, []);
 
-  useEffect(fetchFirst, [fetchFirst]);
+  useEffect(fetchFirst, [fetchFirst, refreshKey]);
 
   // [다시 시도]·지우기 404: 불러오는 표시부터 다시
   const reload = () => {

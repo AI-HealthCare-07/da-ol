@@ -1,3 +1,4 @@
+import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
@@ -16,6 +17,8 @@ const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 �
 
 export default function ChatPage() {
   const { me } = useAuth();
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [error, setError] = useState("");
@@ -31,6 +34,7 @@ export default function ChatPage() {
 
   // 답변이 나오는 중인 말풍선이 하나라도 있으면 새 질문을 막습니다 (명세 7-6 ANSWER_IN_PROGRESS)
   const streaming = messages.some((m) => m.role === "assistant" && m.status === "streaming");
+  const busy = streaming || opening || creating;
 
   // 말풍선이 생기거나 글자가 붙을 때마다 맨 아래로
   useEffect(() => {
@@ -63,7 +67,7 @@ export default function ChatPage() {
   };
 
   const ask = async (question: Question) => {
-    if (sessionId === null || streaming) return;
+    if (sessionId === null || busy) return;
     const userId = nextId.current++;
     const answerId = nextId.current++;
     setMessages((prev) => [
@@ -122,13 +126,14 @@ export default function ChatPage() {
         failText = err.message;
       }
     }
+    setHistoryVersion((n) => n + 1);
     // done이나 error 없이 끝났으면(연결 끊김, 서버 오류 등) 실패로 봅니다
     updateAnswer(answerId, (m) => (m.status === "streaming" ? { ...m, status: "failed", errorMessage: failText } : m));
   };
 
   const retry = (answer: AssistantMessage) => {
     const question = answer.question;
-    if (!question) return;
+    if (!question || busy) return;
     setMessages((prev) => prev.filter((x, i) => x.id !== answer.id && prev[i + 1]?.id !== answer.id));
     void ask(question);
   };
@@ -187,7 +192,7 @@ export default function ChatPage() {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const content = input.trim();
-    if (!content) return;
+    if (!content || busy) return;
     setInput("");
     void ask({ content, is_recommended_question: false });
   };
@@ -197,11 +202,9 @@ export default function ChatPage() {
     return <p className="px-4 pt-6 text-ink-sub">상담을 준비하고 있어요...</p>;
   }
 
-  // 답변이 나오는 중에는 대화를 옮기지 않습니다(옮기면 스트림이 끊겨 답변이 실패로 남음)
-  const busy = streaming || opening || creating;
   const toolbar = (
     <div className="mb-3 flex justify-end gap-3 text-[15px] font-bold text-olive-ink">
-      {view === "chat" ? (
+      {desktop ? null : view === "chat" ? (
         <button
           type="button"
           onClick={() => {
@@ -242,7 +245,7 @@ export default function ChatPage() {
     </p>
   );
 
-  if (view === "list") {
+  if (!desktop && view === "list") {
     return (
       <div className="px-4 pt-2 pb-6">
         {toolbar}
@@ -265,77 +268,92 @@ export default function ChatPage() {
   let answerCount = 0;
 
   return (
-    <>
-      <div className="px-4 pt-2 pb-36">
-        {toolbar}
-        {bannerView}
-        <p className="mb-4 text-sm leading-relaxed text-ink-sub">{DISCLAIMER}</p>
-        <div className="mb-5 flex items-start gap-2 lg:max-w-[85%]">
-          <ChatFairy pose="think" />
-          <p className="rounded-[22px] rounded-tl-sm bg-olive-soft p-4 text-base break-keep [overflow-wrap:anywhere]">
-            <strong className="chat-greeting mb-2 block text-[26px] leading-[1.3] font-normal text-olive-ink">
-              {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
-            </strong>
-            복용 중인 약에 대해 궁금한 점을 물어보세요.
-          </p>
-        </div>
-        {messages.length === 0 && suggestions.length > 0 && (
-          <div className="flex flex-col items-end gap-2">
-            <p className="text-[15px] font-bold text-[#736652]">이런 질문은 어떠세요?</p>
-            {suggestions.map((s) => (
-              <button
-                key={s.text}
-                className="tap max-w-[90%] rounded-[20px] rounded-br-sm border border-olive-line bg-white px-4 py-2 text-left text-base text-olive-ink hover:bg-olive-soft"
-                onClick={() => void ask({ content: s.text, is_recommended_question: true })}
-              >
-                {s.text}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {messages.map((m) => {
-          if (m.role === "user") return (
-            <p
-              key={m.id}
-              className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-olive px-4 py-3 text-base whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
-            >
-              {m.text}
-            </p>
-          );
-          const alternate = answerCount % 2 === 1;
-          if (!m.emergency && !m.outOfScope && m.status === "done" && m.text) answerCount++;
-          return <AnswerBubble key={m.id} message={m} alternate={alternate} onRetry={() => retry(m)} />;
-        })}
-        <div ref={bottomRef} className="scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
-      </div>
-
-      <form
-        onSubmit={onSubmit}
-        className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
-      >
-        <div className="flex gap-2">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            maxLength={MAX_LENGTH}
-            rows={2}
-            placeholder={messages.length ? "이어서 물어보세요" : "궁금한 걸 물어보세요"}
-            aria-label="질문 입력"
-            className="min-w-0 flex-1 resize-none rounded-[18px] border border-olive-line bg-white px-4 py-2 text-[16px]"
+    <div className="px-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
+      {desktop && (
+        <aside className="sticky-summary z-10 rounded-[24px] bg-white p-4">
+          <h2 className="mb-4 text-xl font-bold">이전 대화</h2>
+          <SessionList
+            refreshKey={historyVersion}
+            currentSessionId={sessionId}
+            disabled={busy}
+            onOpen={(id) => void openSession(id)}
+            onDeleted={onDeleted}
           />
-          <button
-            type="submit"
-            disabled={!input.trim() || streaming}
-            className="tap rounded-xl olive-action px-4 font-bold"
-          >
-            전송
-          </button>
+        </aside>
+      )}
+      <div className="min-w-0 lg:flex lg:min-h-[calc(100dvh-88px)] lg:flex-col">
+        <div className="max-lg:pb-36 lg:flex-1">
+          {toolbar}
+          {bannerView}
+          <p className="mb-4 text-sm leading-relaxed text-ink-sub">{DISCLAIMER}</p>
+          <div className="mb-5 flex items-start gap-2 lg:max-w-[85%]">
+            <ChatFairy pose="think" />
+            <p className="rounded-[22px] rounded-tl-sm bg-olive-soft p-4 text-base break-keep [overflow-wrap:anywhere]">
+              <strong className="chat-greeting mb-2 block text-[26px] leading-[1.3] font-normal text-olive-ink">
+                {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
+              </strong>
+              복용 중인 약에 대해 궁금한 점을 물어보세요.
+            </p>
+          </div>
+          {messages.length === 0 && suggestions.length > 0 && (
+            <div className="flex flex-col items-end gap-2">
+              <p className="text-[15px] font-bold text-[#736652]">이런 질문은 어떠세요?</p>
+              {suggestions.map((s) => (
+                <button
+                  key={s.text}
+                  disabled={busy}
+                  className="tap max-w-[90%] rounded-[20px] rounded-br-sm border border-olive-line bg-white px-4 py-2 text-left text-base text-olive-ink hover:bg-olive-soft"
+                  onClick={() => void ask({ content: s.text, is_recommended_question: true })}
+                >
+                  {s.text}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {messages.map((m) => {
+            if (m.role === "user") return (
+              <p
+                key={m.id}
+                className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-olive px-4 py-3 text-base whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
+              >
+                {m.text}
+              </p>
+            );
+            const alternate = answerCount % 2 === 1;
+            if (!m.emergency && !m.outOfScope && m.status === "done" && m.text) answerCount++;
+            return <AnswerBubble key={m.id} message={m} alternate={alternate} onRetry={() => retry(m)} />;
+          })}
+          <div ref={bottomRef} className="scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
         </div>
-        <p className="mt-2 text-right text-[14px] text-ink-sub">
-          {streaming ? "답변이 끝나면 보낼 수 있어요" : `${input.length}/${MAX_LENGTH}`}
-        </p>
-      </form>
-    </>
+
+        <form
+          onSubmit={onSubmit}
+          className="max-lg:app-bar bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+        >
+          <div className="flex gap-2">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              maxLength={MAX_LENGTH}
+              rows={2}
+              placeholder={messages.length ? "이어서 물어보세요" : "궁금한 걸 물어보세요"}
+              aria-label="질문 입력"
+              className="min-w-0 flex-1 resize-none rounded-[18px] border border-olive-line bg-white px-4 py-2 text-[16px]"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || busy}
+              className="tap rounded-xl olive-action px-4 font-bold"
+            >
+              전송
+            </button>
+          </div>
+          <p className="mt-2 text-right text-[14px] text-ink-sub">
+            {streaming ? "답변이 끝나면 보낼 수 있어요" : `${input.length}/${MAX_LENGTH}`}
+          </p>
+        </form>
+      </div>
+    </div>
   );
 }
