@@ -2,7 +2,7 @@ import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
 import CoinIcon from "@/shared/ui/CoinIcon";
-import wavingFairy from "./fairy-wave.webp";
+import wavingFairy from "@/shared/assets/fairy-wave.webp";
 
 interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my" | "shop";
