@@ -87,7 +87,9 @@ export default function ScanUploadPage() {
   };
 
   const chip = (on: boolean) =>
-    `tap flex-1 rounded-[20px] px-2 py-3.5 text-center shadow-card ${on ? "bg-olive-soft ring-2 ring-inset ring-olive" : "bg-white"}`;
+    `tap flex-1 rounded-2xl px-2 py-3 text-center shadow-card ${on ? "bg-olive text-white" : "bg-white hover:bg-leaf-soft"}`;
+
+  const moveButton = "tap rounded-xl bg-leaf-soft text-xl font-bold text-olive-ink enabled:hover:bg-olive-soft disabled:bg-cream disabled:text-ink-sub disabled:opacity-50";
 
   // 데모 회원은 사진 업로드가 막혀 있어요(403 DEMO_NOT_ALLOWED). 올리기 영역 대신 안내, 직접 입력은 그대로 (USER-014)
   if (me?.is_demo) {
@@ -109,30 +111,30 @@ export default function ScanUploadPage() {
         <div className="mt-4 flex gap-2">
           {DOC_TYPES.map((t) => (
             <button key={t.value} type="button" className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => setDocType(t.value)}>
-              <span className={`flex items-center justify-center gap-1.5 text-lg font-bold ${docType === t.value ? "text-olive-ink" : ""}`}>
+              <span className="flex items-center justify-center gap-2 text-lg font-bold [&>svg]:size-4">
                 {docType === t.value && <DoneCheck />}
                 {t.label}
               </span>
-              <span className="text-[15px] text-ink-sub">{t.hint}</span>
+              <span className={docType === t.value ? "text-white" : "text-ink-sub"}>{t.hint}</span>
             </button>
           ))}
         </div>
 
         {/* 촬영 가이드 */}
-        <section className="mt-4 flex items-center gap-2 rounded-[22px] bg-olive-soft py-3.5 pr-3.5 pl-2 lg:pl-3 xl:pl-5">
-          <img src={fairyCamera} alt="" className="w-20 shrink-0 lg:w-20 xl:w-24" />
-          <div className="flex flex-1 flex-col justify-center self-stretch rounded-2xl bg-white px-3.5 py-3 lg:px-4">
-            <h3 className="text-[17px] font-bold leading-tight text-olive-ink">이렇게 찍어 주세요</h3>
-            <p className="mt-1 text-[15px] break-keep">평평한 곳에 문서를 똑바로 놓고, 그림자나 빛 반사 없이 <br className="hidden lg:block" />글자가 모두 보이게 찍어 주세요.</p>
+        <section className="mt-4 flex items-center gap-2 rounded-3xl bg-olive-soft py-4 pr-4 pl-2 lg:pl-4">
+          <img src={fairyCamera} alt="" className="w-20 shrink-0 xl:w-24" />
+          <div className="flex flex-1 flex-col justify-center self-stretch rounded-2xl bg-white p-4 shadow-card">
+            <h3 className="text-lg font-bold leading-tight text-olive-ink">이렇게 찍어 주세요</h3>
+            <p className="mt-2 text-balance break-keep text-base leading-normal">평평한 곳에 문서를 똑바로 놓고, 그림자나 빛 반사 없이 글자가 모두 보이게 찍어 주세요.</p>
           </div>
         </section>
       </div>
       <div className="min-w-0">
         <h2 className="hidden text-2xl font-black lg:block">문서 올리기</h2>
         {/* 올리기 */}
-        <div className="mt-4 grid gap-2.5">
-          <button type="button" onClick={() => cameraInput.current?.click()} className="tap flex items-center justify-center gap-2 rounded-[18px] bg-olive py-3.5 text-lg font-bold text-white">
-            <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+        <div className="mt-4 grid gap-2">
+          <button type="button" onClick={() => cameraInput.current?.click()} className="tap flex items-center justify-center gap-2 rounded-2xl bg-olive py-4 hover:bg-olive-ink text-lg font-bold text-white">
+            <svg aria-hidden="true" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
               <path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
               <circle cx="12" cy="13" r="4" />
             </svg>
@@ -146,15 +148,15 @@ export default function ScanUploadPage() {
               e.preventDefault();
               addFiles(e.dataTransfer.files);
             }}
-            className="tap rounded-[18px] bg-white p-3.5 text-center shadow-card"
+            className="tap rounded-2xl border-2 border-dashed border-olive-line bg-white p-4 text-center shadow-card hover:border-olive hover:bg-leaf-soft"
           >
             <span className="flex items-center justify-center gap-2 text-lg font-bold text-olive-ink">
-              <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <svg aria-hidden="true" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
                 <path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm0 4h18" />
               </svg>
               파일 선택하기
             </span>
-            <span className="mt-1 block text-[15px] text-ink-sub">JPG · PNG · PDF&emsp;여러 장 선택 가능<br />파일당 10MB, 전체 30MB까지</span>
+            <span className="mt-1 block text-base text-ink-sub">JPG · PNG · PDF&emsp;여러 장 선택 가능<br />파일당 10MB, 전체 30MB까지</span>
           </button>
           <input
             ref={cameraInput}
@@ -180,35 +182,35 @@ export default function ScanUploadPage() {
           />
         </div>
 
-        {notice && <p className="mt-2 rounded-xl bg-error-soft p-4 text-[15px] text-error">{notice}</p>}
+        {notice && <p className="mt-2 rounded-2xl bg-error-soft p-4 text-base text-error">{notice}</p>}
 
         {/* 고른 파일 */}
         {files.length > 0 && (
           <section className="mt-6">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold">고른 파일 {files.length}개</h3>
-              <span className={`text-[15px] ${overTotal ? "font-bold text-error" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
+              <h3 className="text-lg font-bold text-olive-ink">고른 파일 {files.length}개</h3>
+              <span className={`text-base tabular-nums ${overTotal ? "font-bold text-error" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-muted">
               <div className={`h-full ${overTotal ? "bg-error" : "bg-olive"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
             </div>
-            {overTotal && <p className="mt-2 text-[15px] text-error">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
+            {overTotal && <p className="mt-2 rounded-2xl bg-error-soft p-4 text-base text-error">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
             <ul className="mt-2 grid gap-2">
               {files.map((f, i) => (
-                <li key={f.key} className="rounded-xl bg-white p-4 shadow-sm">
+                <li key={f.key} className="rounded-2xl bg-white p-4 shadow-card">
                   <div className="flex items-center gap-2">
-                  <span className="flex-none font-bold text-ink-sub">{i + 1}</span>
-                  <span className="min-w-0 flex-1 truncate">{f.file.name}</span>
-                  <span className="flex-none text-[14px] text-ink-sub">{fmt(f.file.size)}</span>
+                  <span className="grid size-7 flex-none place-items-center rounded-full bg-olive-soft font-bold text-olive-ink">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold">{f.file.name}</span>
+                  <span className="flex-none tabular-nums text-ink-sub">{fmt(f.file.size)}</span>
                   </div>
                   <div className="mt-2 flex justify-end gap-2">
-                  <button type="button" className="tap disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
+                  <button type="button" className={moveButton} disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
                     ↑
                   </button>
-                  <button type="button" className="tap disabled:opacity-30" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
+                  <button type="button" className={moveButton} disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
                     ↓
                   </button>
-                  <button type="button" className="tap" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
+                  <button type="button" className="tap rounded-xl bg-error-soft text-2xl text-error" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
                     ×
                   </button>
                   </div>
@@ -219,7 +221,7 @@ export default function ScanUploadPage() {
         )}
 
         {/* 보안·삭제 안내 */}
-        <p className="mt-4 text-[14px] leading-relaxed break-keep text-ink-sub">
+        <p className="mt-4 text-base leading-relaxed break-keep text-ink-sub">
           주민번호·이름·면허번호·연락처는 가린 뒤에 읽어요. 원본 사진은 저장하면 바로 지우고, 저장하지 않으면 3시간 뒤에 자동으로 지워져요.
         </p>
 
@@ -227,7 +229,7 @@ export default function ScanUploadPage() {
           <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
             {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
           </button>
-          <Link to="/register/manual" className="tap flex items-center justify-center text-[15px] font-bold text-olive-ink underline">
+          <Link to="/register/manual" className="tap flex items-center justify-center text-base font-bold text-olive-ink underline underline-offset-4">
             직접 입력하기
           </Link>
         </div>
