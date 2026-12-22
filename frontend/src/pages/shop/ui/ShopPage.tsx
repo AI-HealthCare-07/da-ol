@@ -67,7 +67,7 @@ function Price({ item }: { item: DisplayItem }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <CoinIcon />
-      <span className="translate-y-[2px]">{item.price_points?.toLocaleString("ko-KR")}<span className="sr-only">포인트</span></span>
+      <span className="translate-y-[2px] tabular-nums">{item.price_points?.toLocaleString("ko-KR")}<span className="sr-only">포인트</span></span>
     </span>
   );
 }
@@ -202,39 +202,42 @@ export default function ShopPage() {
   const regular: DisplayItem[] = shop.items.filter((item) => item.code !== "poinsettia");
   if (!shop.items.some((item) => item.code === "orchid")) regular.splice(3, 0, orchid);
   const reason = detail && lockReason(detail);
+  const pointsShort = detail?.flower_type_id != null ? detail.points_short : 0;
   const canPick = detail?.owned && detail.code !== "pine_bonsai" && !isNext(detail);
 
   const renderItem = (item: DisplayItem) => {
     const holiday = item.code === "poinsettia";
     const locked = lockReason(item);
     const labelStyle = item.owned
-      ? isNext(item) || item.code === "pine_bonsai"
-        ? "bg-olive-soft text-olive-ink"
-        : "bg-white text-olive-ink ring-1 ring-inset ring-olive"
+      ? isNext(item)
+        ? "bg-olive text-white"
+        : item.code === "pine_bonsai"
+          ? "bg-olive-soft text-olive-ink"
+          : "bg-white text-olive-ink ring-1 ring-inset ring-olive"
       : holiday
         ? "bg-[#973e36]/10 text-[#87362f]"
-        : "bg-olive-soft/50 text-olive-ink";
+        : "bg-leaf-soft text-olive-ink";
     return (
       <li key={item.code} className={holiday ? "col-span-full" : ""}>
         <button
           type="button"
           aria-haspopup="dialog"
           onClick={() => setDetail(item)}
-          className={`tap relative w-full items-center overflow-hidden rounded-3xl p-3 text-center ${holiday
-            ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-[#fff3dc] to-[#fffdf7]"
+          className={`tap relative w-full items-center overflow-hidden rounded-3xl p-4 text-center shadow-card hover:ring-2 hover:ring-inset hover:ring-olive-line ${holiday
+            ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-whitegold-light to-cream ring-1 ring-inset ring-whitegold"
             : "flex h-full flex-col bg-white"}`}
         >
           {holiday && <HolidayTrim />}
           {locked && !holiday && (
-            <span className="absolute right-2 top-2 z-10 rounded-full bg-cream p-1.5 text-olive-ink">
+            <span className="absolute right-2 top-2 z-10 rounded-full bg-surface-muted p-1.5 text-ink-sub">
               <LockIcon /><span className="sr-only">잠금</span>
             </span>
           )}
           <span className={`relative block w-full ${holiday ? "row-span-2" : ""}`}>
             <ShopFlower item={item} className={`mx-auto ${holiday ? "h-36 w-full sm:h-44" : "size-28 max-w-full"} ${item.flower_type_id !== null && item.flower_type_id === purchasedId ? "flower-purchased" : ""} ${locked && !holiday ? "opacity-60" : ""}`} />
           </span>
-          <span className="relative mb-3 mt-1 flex flex-col items-center gap-1 text-lg font-bold">
-            {holiday && <span className="rounded-full bg-[#973e36] px-3 py-1 text-[13px] text-white">시즌 한정</span>}
+          <span className="relative mb-4 mt-1 flex flex-col items-center gap-1 text-lg font-bold">
+            {holiday && <span className="rounded-full bg-[#973e36] px-3 py-1 text-sm text-white">시즌 한정</span>}
             {item.name}
             {holiday && <span className="text-sm font-medium text-ink-sub">{locked || "12월 한정"}</span>}
           </span>
@@ -249,17 +252,17 @@ export default function ShopPage() {
   return (
     <div className="px-4 pt-2 lg:split-layout">
       <div className="min-w-0 lg:sticky lg:top-20">
-        <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4 lg:max-xl:gap-1">
+        <section className="flex items-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
           <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
           <div className="min-w-0 flex-1 break-words">
-            <p className="text-[15px] text-ink-sub">내 포인트</p>
-            <p className={`text-2xl font-bold ${shop.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{shop.point_balance}P</p>
+            <p className="text-base font-bold text-olive-ink">내 포인트</p>
+            <p className={`text-[28px] font-extrabold leading-tight tabular-nums ${shop.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{shop.point_balance}P</p>
           </div>
-          <Link to="/points" className="tap flex shrink-0 items-center rounded-xl border-[1.5px] border-line px-3 text-[15px] font-bold">
+          <Link to="/points" className="tap flex shrink-0 items-center rounded-full bg-white px-3 text-[15px] font-bold text-olive-ink shadow-card hover:bg-leaf-soft">
             포인트 내역
           </Link>
         </section>
-        <p className="mt-3 text-[15px] text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
+        <p className="mt-4 break-keep text-base text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
 
         {picked && (
           <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-olive-ink px-5 py-3 font-bold text-white shadow-md">
@@ -267,14 +270,14 @@ export default function ShopPage() {
           </p>
         )}
         {notice && (
-          <p role="status" className="mt-3 rounded-xl bg-olive-soft px-4 py-3 text-[15px] text-ink">
+          <p role="status" className="mt-4 rounded-2xl bg-white px-4 py-3 text-base text-ink shadow-card">
             {notice}
           </p>
         )}
 
-        {seasonal.length > 0 && <ul className="mt-4 grid gap-3">{seasonal.map(renderItem)}</ul>}
+        {seasonal.length > 0 && <ul className="mt-4 grid">{seasonal.map(renderItem)}</ul>}
       </div>
-      <ul className="mt-4 grid grid-cols-2 gap-3 lg:mt-0 xl:grid-cols-3">
+      <ul className="mt-4 grid grid-cols-2 gap-4 pb-6 lg:mt-0 xl:grid-cols-3">
         {regular.map(renderItem)}
       </ul>
 
@@ -283,7 +286,7 @@ export default function ShopPage() {
           ref={dialog}
           aria-labelledby="plant-title"
           aria-describedby="plant-description"
-          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-[32px] bg-white text-center text-ink shadow-xl backdrop:bg-black/20 backdrop:backdrop-blur-md"
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-[32px] bg-white text-center text-ink shadow-xl backdrop:bg-black/30 backdrop:backdrop-blur-md"
           onCancel={(event) => {
             event.preventDefault();
             if (!sending) setDetail(null);
@@ -294,20 +297,20 @@ export default function ShopPage() {
         >
           <div className="relative px-5 pb-5 pt-8">
             <button type="button" aria-label="닫기" disabled={sending} onClick={() => setDetail(null)}
-              className="tap absolute right-2 top-2 z-10 rounded-full text-2xl text-ink-sub">×</button>
+              className="tap absolute right-2 top-2 z-10 rounded-full bg-cream text-2xl text-ink-sub hover:bg-surface-muted">×</button>
             <ShopFlower item={detail} className="mx-auto size-[min(180px,28dvh)] max-w-full" />
-            <h2 id="plant-title" className="mt-2 text-2xl font-bold">{detail.name}</h2>
+            <h2 id="plant-title" className="mt-2 text-2xl font-extrabold text-olive-ink">{detail.name}</h2>
             <p id="plant-description" className="mt-2 break-keep text-base text-ink-sub">{descriptions[detail.code]}</p>
             {reason && (detail.code === "orchid" || detail.code === "pine_bonsai") && (
-              <p className="mt-4 break-keep rounded-2xl bg-olive-soft px-3 py-3 text-[15px] text-olive-ink">
+              <p className="mt-4 break-keep rounded-2xl bg-whitegold-light px-3 py-3 text-base text-sun-ink">
                 연속 {detail.code === "orchid" ? 5 : 10}일을 한 번만 달성하면<br />
                 이후 기록이 끊겨도 언제든 포인트로 구매할 수 있어요.
               </p>
             )}
             {!detail.owned && (
-              <p className="mt-4 text-[15px] font-bold text-olive-ink">
-                {reason ? <Price item={detail} /> : detail.flower_type_id !== null && detail.points_short > 0
-                  ? `${detail.points_short}P 부족해요`
+              <p className={`mt-4 text-base font-bold tabular-nums ${!reason && pointsShort > 0 ? "text-sun-ink" : "text-olive-ink"}`}>
+                {reason ? <Price item={detail} /> : pointsShort > 0
+                  ? `${pointsShort}P 부족해요`
                   : `잠금 해제 후 남는 포인트 ${shop.point_balance - (detail.price_points ?? 0)}P`}
               </p>
             )}
@@ -319,7 +322,7 @@ export default function ShopPage() {
                 if (detail.owned && canPick) void pick(detail);
                 else if (!detail.owned) void buy(detail);
               }}
-              className={`tap mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-[#E4E4E2] disabled:text-ink-sub disabled:grayscale"}`}
+              className={`tap mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-olive-muted disabled:text-ink-sub"}`}
             >
               {sending ? "처리 중…" : detail.owned ? ownedLabel(detail, isNext(detail))
                 : reason ? <><LockIcon />{reason}</>
