@@ -286,6 +286,12 @@ export default function ShopPage() {
             <ShopFlower item={detail} className="mx-auto size-[min(180px,28dvh)] max-w-full" />
             <h2 id="plant-title" className="mt-2 text-2xl font-bold">{detail.name}</h2>
             <p id="plant-description" className="mt-2 break-keep text-base text-ink-sub">{descriptions[detail.code]}</p>
+            {reason && (detail.code === "orchid" || detail.code === "pine_bonsai") && (
+              <p className="mt-4 break-keep rounded-2xl bg-olive-soft px-3 py-3 text-[15px] text-olive-ink">
+                연속 {detail.code === "orchid" ? 5 : 10}일을 한 번만 달성하면<br />
+                이후 기록이 끊겨도 언제든 포인트로 구매할 수 있어요.
+              </p>
+            )}
             {!detail.owned && (
               <p className="mt-4 text-[15px] font-bold text-olive-ink">
                 {reason ? <Price item={detail} /> : detail.flower_type_id !== null && detail.points_short > 0
