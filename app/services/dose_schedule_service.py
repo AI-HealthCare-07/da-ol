@@ -17,9 +17,6 @@ from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, PrescriptionItem
 from app.models.users import User
 from app.services.daily_routine import (
-    DEFAULT_ROUTINE,
-    Routine,
-    RoutineDay,
     Routines,
     adjust_warning,
     is_weekend,
@@ -27,8 +24,8 @@ from app.services.daily_routine import (
 )
 from app.services.daily_routine_service import load_routines
 from app.services.intake_service import judge_flower
-from app.services.prescription_query import display_drug_name, dose_reason, item_end_date, schedule_for
-from app.services.prescription_service import rebuild_future_logs
+from app.services.prescription_query import display_drug_name, item_end_date, schedule_for
+from app.services.prescription_service import rebuild_future_logs, routine_of_type, row_use_time, schedule_use_times
 from app.services.visit_question_service import add_auto_question, resolve_questions_for_item
 
 SAME_TIME_MESSAGE = "다른 회차와 같은 시각이에요"
@@ -81,7 +78,7 @@ async def _adjust(
         raise DoseScheduleValidationError({"adjusted_time": NEEDS_CHECK_MESSAGE})
 
     # 같은 약·같은 일과 종류의 다른 회차 '쓰는 시각'(slot_no 순). 같은 시각이면 복용 기록이 겹쳐 422
-    others = [(c.slot_no, _use_time(schedule_for(c, row.day_type))) for c in timed if c.id != condition.id]
+    others = [(c.slot_no, row_use_time(schedule_for(c, row.day_type))) for c in timed if c.id != condition.id]
     new_time = adjusted or row.calculated_time
     if new_time in {at for _, at in others}:
         raise DoseScheduleValidationError({"adjusted_time": SAME_TIME_MESSAGE})
@@ -90,7 +87,7 @@ async def _adjust(
         before = [at for slot, at in others if slot < condition.slot_no and at is not None]
         after = [at for slot, at in others if slot > condition.slot_no and at is not None]
         warning = adjust_warning(
-            _routine_of(routines, row.day_type), condition.condition_type,
+            routine_of_type(routines, row.day_type), condition.condition_type,
             condition.meal.value if condition.meal else None, adjusted,
             prev_at=before[-1] if before else None, next_at=after[0] if after else None,
         )  # fmt: skip
@@ -99,7 +96,7 @@ async def _adjust(
     await DoseSchedule.filter(id=row.id).using_db(conn).update(adjusted_time=adjusted, adjust_warning=warning)
 
     timed = await _timed_conditions(conn, item.id)  # 바꾼 값으로 다시 읽음
-    use_times, skipped = _use_times(timed, routines)
+    use_times, skipped = schedule_use_times(timed, routines)
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
     # 미리 예측하지 않고 다시 만든 기록에서 읽음(오늘 칸을 못 옮긴 경우·마지막 날·시작 전도 기록과 같게, #310 설아 리뷰 2)
     applies_from = await _applies_from(conn, condition.id, applies_to, new_time, routines, now_kst)
@@ -130,19 +127,6 @@ async def _timed_conditions(conn: BaseDBAsyncClient, item_id: int) -> list[DoseC
         .prefetch_related("schedules")
     )
     return [c for c in conditions if c.condition_type != DoseConditionType.AS_NEEDED]
-
-
-def _use_time(row: DoseSchedule | None) -> time | None:
-    """'쓰는 시각' = adjusted_time ?? calculated_time. 확인 필요 행·행 없음은 None(명세 4-10)."""
-    if row is None or row.status != ScheduleStatus.OK or row.calculated_time is None:
-        return None
-    return row.adjusted_time or row.calculated_time
-
-
-def _routine_of(routines: Routines, day_type: DayType) -> Routine:
-    if day_type == DayType.WEEKEND and routines.weekend is not None:
-        return routines.weekend
-    return routines.weekday or DEFAULT_ROUTINE
 
 
 def _applies_to(routines: Routines, day_type: DayType) -> list[DayType]:
@@ -180,20 +164,6 @@ async def _applies_from(
         (d for d in days if (DayType.WEEKEND if is_weekend(d) else DayType.WEEKDAY) in applies_to),
         None,
     )
-
-
-def _use_times(
-    timed: list[DoseCondition], routines: Routines
-) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
-    """rebuild_future_logs() 입력: 일과 종류별 '쓰는 시각'과 끼니를 먹지 않는 회차(meal_skipped, 그 회차만 기록 없음)."""
-    day_types = [DayType.WEEKDAY] + ([DayType.WEEKEND] if routines.weekend is not None else [])
-    use_times: dict[DayType, dict[int, time | None]] = {}
-    skipped: set[tuple[DayType, int]] = set()
-    for day_type in day_types:
-        today = RoutineDay(day_type, _routine_of(routines, day_type))
-        use_times[day_type] = {c.id: _use_time(schedule_for(c, day_type)) for c in timed}
-        skipped |= {(day_type, c.id) for c in timed if dose_reason(c, today) == "meal_skipped"}
-    return use_times, frozenset(skipped)
 
 
 async def _sync_time_adjusted(

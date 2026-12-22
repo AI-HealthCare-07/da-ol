@@ -23,6 +23,7 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 const MOCK_ME: Me = {
+  profile_image_url: null,
   user_id: 0, nickname: "다올이", email: null, name: "김다올", birth_date: "1958-03-14",
   gender: "female", is_profile_completed: true, is_demo: import.meta.env.VITE_MOCK_DEMO === "true",
   created_at: "2026-11-20T10:12:00+09:00",
