@@ -33,7 +33,6 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   const track = <T extends { dispose: () => void }>(x: T) => (disposables.push(x), x);
   // ---- 장면 ----
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.VSMShadowMap;
   renderer.domElement.style.display = "block";
@@ -260,13 +259,18 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   const resize = () => {
     const w = container.clientWidth;
     const h = Math.round(w * 0.9);
-    renderer.setSize(w, h, false);
+    // 모바일은 추가 렌더링 폭을 1200px로 제한하되 기존 해상도는 유지한다.
+    const baseRatio = Math.min(window.devicePixelRatio, 2);
+    const ratio = window.matchMedia("(min-width: 64rem)").matches
+      ? 3
+      : Math.max(baseRatio, Math.min(3, 1200 / Math.max(w, 1)));
+    renderer.setDrawingBufferSize(w, h, ratio);
     renderer.domElement.style.height = `${h}px`;
     if (!w) return;
     camera.top = camera.right * h / w;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera); // setSize()가 캔버스를 비워서, 가만히 있을 때 다음 그리기 전까지 빈 화면이 되지 않게
+    renderer.render(scene, camera); // 버퍼 크기를 바꾼 직후 빈 화면이 보이지 않도록 다시 그린다.
   };
   const ro = new ResizeObserver(resize);
   ro.observe(container);

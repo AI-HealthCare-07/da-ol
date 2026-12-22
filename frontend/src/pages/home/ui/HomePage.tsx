@@ -10,6 +10,7 @@ import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/t
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
+import pillSprout from "./pill-sprout.png";
 import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
@@ -19,6 +20,15 @@ import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
 const slotName = (s: HomeSlot) => s.slot_label ?? s.scheduled_time;
 const slotDoneOf = (s: HomeSlot) => s.items.every((i) => i.status === "taken");
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function IntakeIcon({ taken }: { taken: boolean }) {
+  // 한 이미지의 왼쪽은 알약, 오른쪽은 새싹입니다.
+  return (
+    <svg aria-hidden="true" className="size-7 shrink-0 overflow-hidden" viewBox={taken ? "968 84 720 720" : "154 152 620 620"}>
+      <image href={pillSprout} width="1774" height="887" />
+    </svg>
+  );
+}
 
 function DoneCheck({ checked }: { checked?: boolean }) {
   return (
@@ -399,7 +409,7 @@ export default function HomePage() {
       )}
 
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-6">
-      <div className="bg-olive-soft lg:rounded-[32px] lg:py-[clamp(28px,5svh,48px)]">
+      <div className="bg-olive-soft lg:[@media(min-height:800px)]:sticky lg:top-24 lg:rounded-[32px] lg:py-[clamp(12px,10svh_-_48px,48px)]">
       <section className="px-4 text-ink lg:px-[7%]">
         <div>
           <div className="flex items-center justify-between text-[17px] font-bold">
@@ -436,8 +446,9 @@ export default function HomePage() {
           </p>
         </section>
       ) : (
-      <div className="relative isolate before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[42%] before:rounded-t-[32px] before:bg-cream lg:before:hidden">
-      <div className="mx-auto aspect-[10/9] w-full max-w-[clamp(160px,calc(111svh_-_630px),480px)] lg:max-w-[clamp(276px,calc(111svh_-_500px),480px)]">
+      // 캔버스의 약 80.5%인 약통을 일~토 너비에 맞추고 개화 공간을 항상 확보한다.
+      <div className="relative isolate max-lg:flow-root max-lg:overflow-clip max-lg:[--box-width:calc(106.5%_-_15.5px)] before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[42%] before:rounded-t-[32px] before:bg-cream lg:before:hidden">
+      <div className="mx-auto aspect-[10/9] max-lg:w-[var(--box-width)] max-lg:ml-[calc((100%_-_var(--box-width))/2)] max-lg:mt-[calc(21px_-_var(--box-width)*0.065)] max-lg:mb-[calc(19px_-_var(--box-width)*0.115)] lg:w-[calc(91.6%_+_19px)]">
         <Suspense fallback={null}>
           <PillBox3D
             slotDone={slotDone}
@@ -459,10 +470,10 @@ export default function HomePage() {
       <div>
       {!noSlots && (
       <>
-      <h2 className="mx-4 mt-6 mb-6 hidden text-[26px] font-black lg:block">{dayWord}의 복약</h2>
-      <section className="mx-4 rounded-3xl bg-white px-5 pb-5 max-[389px]:px-3 shadow-[0_8px_24px_#593a1f0d]">
+      <h2 className="mt-px mr-4 mb-[14px] ml-7 hidden text-[26px] leading-[1.2] font-black lg:block">{dayWord}의 복약</h2>
+      <section className="mx-4 rounded-3xl bg-white px-5 pb-5 lg:rounded-2xl max-[389px]:px-3 shadow-[0_8px_24px_#593a1f0d]">
       <div
-        className={`border-b border-[#eee8dc] ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
+        className={`border-b border-[#eee8dc] py-3 ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
         onTouchStart={sliding ? (event) => {
           // 회차 탭을 밀 때 홈 → 화단 스와이프는 시작하지 않습니다.
           event.stopPropagation();
@@ -489,12 +500,15 @@ export default function HomePage() {
                   inert={sliding && (k < firstVisible || k >= firstVisible + 3)}
                   aria-pressed={k === current}
                   aria-label={slotDone[k] ? `${slotName(s)} 완료` : undefined}
-                  className={`tap relative ${sliding ? "w-1/3 shrink-0" : ""} border-b-[3px] px-0.5 pt-6 pb-3 text-base max-[359px]:text-sm leading-5 break-keep ${k === current ? "border-olive font-extrabold text-olive" : "border-transparent font-semibold text-[#716b5f]"}`}
+                  className={`tap flex items-center px-0.5 ${sliding ? "w-1/3 shrink-0" : fourSlots ? "" : "min-w-20 flex-1"}`}
                 >
-                  {slotDone[k] && (
-                    <span aria-hidden="true" className="absolute inset-x-0 top-2 flex justify-center text-olive"><DoneCheck /></span>
-                  )}
-                  {slotName(s)}
+                  <span
+                    className={`flex min-h-11 w-full items-center justify-center rounded-full text-[15px] font-bold leading-5 tracking-tight break-keep max-[359px]:text-sm ${k === current
+                      ? "bg-olive text-white"
+                      : slotDone[k] ? "bg-olive-soft text-olive-ink" : "text-[#716b5f]"}`}
+                  >
+                    {slotName(s)}
+                  </span>
                 </button>
               ))}
           </div>
@@ -536,7 +550,7 @@ export default function HomePage() {
       </section>
 
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-4 mt-6 mb-2 text-xl font-extrabold lg:mt-4">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
+      <h3 className="mx-4 mt-6 mb-2 text-xl font-extrabold lg:mt-4 lg:ml-7">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
@@ -560,10 +574,10 @@ export default function HomePage() {
                   aria-pressed={on}
                   className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-olive-soft/40" : "bg-[#faf6ee]"}`}
                 >
-                  <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,var(--color-olive) 50%,#f6b573 50%)" }} />
+                  <IntakeIcon taken={on} />
                   <span className="min-w-0 flex-1 wrap-anywhere">
                     {it.drug_name}
-                    <small className="ml-2 text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
+                    <small className="ml-2 whitespace-nowrap text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
                   </span>
                   <span
                     className={`flex size-[30px] shrink-0 items-center justify-center rounded-full border-2 text-white ${
@@ -659,7 +673,7 @@ export default function HomePage() {
               <p key={it.prescription_item_id} className="flex items-baseline gap-2 py-2">
                 <span className="flex-1">
                   {it.drug_name}
-                  <small className="ml-2 text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
+                  <small className="ml-2 whitespace-nowrap text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
                 </span>
                 <span className="text-[14px] text-ink-sub">{it.condition_summary}</span>
               </p>
