@@ -87,7 +87,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
         {done ? (
           <>
             <div role="status" className="break-keep">
-              <p className="text-lg font-bold">의견 감사합니다!</p>
+              <p className="font-fairy text-[21.5px] leading-snug">의견 감사합니다!</p>
               <p className="mt-1 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
             </div>
             <p className="mt-3 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
@@ -97,7 +97,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
           </>
         ) : (
           <fieldset disabled={sending} className="min-w-0">
-            <legend className="w-full text-lg leading-snug font-bold break-keep text-balance">
+            <legend className={`w-full font-fairy leading-snug break-keep text-balance ${notHelpful ? "text-xl" : "text-[21px]"}`}>
               {notHelpful ? "어떤 점이 아쉬웠나요?" : "이 가이드가 도움이 되었나요?"}
             </legend>
             {notHelpful ? (
