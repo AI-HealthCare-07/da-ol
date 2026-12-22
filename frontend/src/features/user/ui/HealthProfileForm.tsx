@@ -138,12 +138,12 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
     }
   };
 
-  const card = grouped ? "mt-4 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]" : "";
-  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
+  const card = grouped ? "mt-4 rounded-[24px] bg-white px-4 py-5 shadow-card" : "";
+  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
   const chip = (on: boolean) => grouped
     ? `tap rounded-full px-3.5 font-medium ${on ? "bg-olive text-white" : "bg-cream text-ink"}`
-    : `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
+    : `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
+  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-error">{msg}</p> : null);
   const yesNo = (value: boolean | null, set: (v: boolean | null) => void, labels: [string, string]) => (
     <div className={grouped ? "grid grid-cols-2 gap-1 rounded-full bg-cream p-1" : "grid grid-cols-2 gap-2"}>
       {([true, false] as const).map((v, i) => (

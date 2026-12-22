@@ -43,7 +43,7 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
 
       {m.outOfScope && (
         <div className="chat-bubble mb-2 bg-whitegold-light p-4 shadow-sm">
-          <p className="font-bold text-[#76510c]">
+          <p className="font-bold text-sun-ink">
             {m.outOfScope.type === "unrelated" ? "복약 관련 질문만 답할 수 있어요" : "의사·약사와 상담해 주세요"}
           </p>
           <p className="mt-2 whitespace-pre-wrap">{m.outOfScope.text}</p>
@@ -56,7 +56,7 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
             <div role="status">
               <span className="sr-only">답변을 만들고 있어요.</span>
               <span aria-hidden="true" className="chat-dots flex h-6 items-center gap-2">
-                {[1, 2, 3].map((dot) => <span key={dot} className="size-2 rounded-full bg-leaf" />)}
+                {[1, 2, 3].map((dot) => <span key={dot} className="size-2 rounded-full bg-olive" />)}
               </span>
             </div>
           )}
@@ -77,7 +77,7 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
       )}
 
       {m.showProfileLink && (
-        <Link to="/my/health" className="tap mt-2 inline-flex items-center text-[15px] text-leaf underline">
+        <Link to="/my/health" className="tap mt-2 inline-flex items-center text-[15px] text-olive underline">
           건강 프로필을 입력하면 내 상황에 더 맞게 답할 수 있어요
         </Link>
       )}

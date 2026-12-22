@@ -52,7 +52,7 @@ function hasVerified(drug: MedicationDrug): boolean {
 
 function DrugCard({ drug }: { drug: MedicationDrug }) {
   return (
-    <article className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b210a]">
+    <article className="rounded-[24px] bg-white p-4 shadow-card">
       <h2 className="-mx-4 -mt-4 mb-4 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere]">{drug.drug_name}</h2>
       <section className="mt-2">
         <h3 className="font-bold">먹는 법</h3>
@@ -80,7 +80,7 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
           <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} replacedText={(h) => h.text} render={(h) => <ItemText text={h.text} check={h.check} />} />
         </>
       ) : (
-        <p className="mt-2 rounded-xl bg-[#faf6ee] px-4 py-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
+        <p className="mt-2 rounded-xl bg-cream px-4 py-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
     </article>
   );
@@ -101,7 +101,7 @@ function HowToTakeText({ how }: { how: HowToTake }) {
   const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : how.dose_times.join(" · ");
   const skipped = MEAL_OPTIONS.filter((m) => how.skipped_meals.includes(m.value)).map((m) => m.label);
   return (
-    <div className="mt-2 rounded-xl bg-[#faf6ee] px-4 py-4">
+    <div className="mt-2 rounded-xl bg-cream px-4 py-4">
       <p className="font-bold">{summary.join(" · ")}</p>
       <p className={`text-[15px] ${needsCheck ? "text-sun-ink" : "text-ink-sub"}`}>{when}</p>
       {skipped.length > 0 && (

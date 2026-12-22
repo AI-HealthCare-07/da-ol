@@ -96,7 +96,7 @@ export default function ScanPage() {
   if (notFound) {
     return (
       <Message title="처방전을 찾을 수 없어요">
-        <Link to="/register" replace className="tap block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+        <Link to="/register" replace className="tap block rounded-2xl bg-olive py-4 text-center text-lg font-bold text-white">
           다시 올리기
         </Link>
       </Message>
@@ -112,7 +112,7 @@ export default function ScanPage() {
           {text}…
         </p>
         <p className="mt-2 text-ink-sub">보통 1분 안에 끝나요</p>
-        <button onClick={cancel} disabled={busy} className="tap mt-6 rounded-xl bg-[#efe9de] px-6 py-2 text-lg font-bold">
+        <button onClick={cancel} disabled={busy} className="tap mt-6 rounded-xl bg-surface-muted px-6 py-2 text-lg font-bold">
           취소
         </button>
       </div>
@@ -126,14 +126,14 @@ export default function ScanPage() {
     return (
       <Message title={message}>
         {canRetype && (
-          <button onClick={() => retryAs(other)} disabled={busy} className="tap w-full rounded-2xl border-[1.5px] border-leaf bg-white py-4 text-lg font-bold text-leaf">
+          <button onClick={() => retryAs(other)} disabled={busy} className="tap w-full rounded-2xl border-[1.5px] border-olive bg-white py-4 text-lg font-bold text-olive">
             {other === "pill_envelope" ? "약봉투" : "처방전"}(으)로 다시 읽기
           </button>
         )}
-        <Link to="/register" replace className="tap block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+        <Link to="/register" replace className="tap block rounded-2xl bg-olive py-4 text-center text-lg font-bold text-white">
           다시 찍기
         </Link>
-        <Link to="/register/manual" replace className="tap block rounded-2xl bg-[#efe9de] py-4 text-center text-lg font-bold">
+        <Link to="/register/manual" replace className="tap block rounded-2xl bg-surface-muted py-4 text-center text-lg font-bold">
           직접 입력하기
         </Link>
       </Message>
@@ -143,7 +143,7 @@ export default function ScanPage() {
   if (scan.status === "expired") {
     return (
       <Message title="파일이 삭제됐어요. 다시 올려 주세요">
-        <Link to="/register" replace className="tap block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+        <Link to="/register" replace className="tap block rounded-2xl bg-olive py-4 text-center text-lg font-bold text-white">
           다시 올리기
         </Link>
       </Message>

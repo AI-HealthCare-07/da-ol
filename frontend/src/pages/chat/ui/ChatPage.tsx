@@ -197,7 +197,7 @@ export default function ChatPage() {
     void ask({ content, is_recommended_question: false });
   };
 
-  if (error) return <p className="px-4 pt-6 text-[#c0502a]">{error}</p>;
+  if (error) return <p className="px-4 pt-6 text-error">{error}</p>;
   if (sessionId === null && view === "chat") {
     return <p className="px-4 pt-6 text-ink-sub">상담을 준비하고 있어요...</p>;
   }
@@ -240,7 +240,7 @@ export default function ChatPage() {
     </div>
   );
   const bannerView = banner && (
-    <p role="alert" className="mb-4 rounded-xl bg-[#fbeee8] p-4 text-[#c0502a]">
+    <p role="alert" className="mb-4 rounded-xl bg-error-soft p-4 text-error">
       {banner}
     </p>
   );
@@ -297,7 +297,7 @@ export default function ChatPage() {
           </div>
           {messages.length === 0 && suggestions.length > 0 && (
             <div className="flex flex-col items-end gap-2">
-              <p className="text-[15px] font-bold text-[#736652]">이런 질문은 어떠세요?</p>
+              <p className="text-[15px] font-bold text-ink-sub">이런 질문은 어떠세요?</p>
               {suggestions.map((s) => (
                 <button
                   key={s.text}

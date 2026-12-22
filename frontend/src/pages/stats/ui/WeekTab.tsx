@@ -46,7 +46,7 @@ export default function WeekTab({ week }: { week: WeekStats }) {
         </ul>
       </section>
 
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b2108]">
+      <section className="rounded-[24px] bg-white p-4 shadow-card">
         <h2 className="text-lg font-bold">시간대별 복약률</h2>
         <div className="relative mt-4 pt-24">
           <svg aria-hidden="true" className="absolute top-24 h-24 w-full text-olive" viewBox="0 0 400 100" preserveAspectRatio="none">

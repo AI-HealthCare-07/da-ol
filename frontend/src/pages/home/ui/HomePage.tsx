@@ -319,7 +319,7 @@ export default function HomePage() {
   const d = new Date(`${home.date}T00:00:00+09:00`);
   const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
   const dateLabel = (
-    <p className="text-[#565c36]">
+    <p className="text-olive-ink">
       {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
     </p>
   );
@@ -342,7 +342,7 @@ export default function HomePage() {
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
             className="group flex min-h-12 flex-1 justify-center disabled:opacity-60"
           >
-            <span className="flex w-[90%] max-w-[56px] flex-col items-center gap-0.5 rounded-full py-2.5 lg:w-[82%] lg:py-3 text-sm font-semibold text-[#565c36] group-aria-pressed:bg-white group-aria-pressed:font-bold">
+            <span className="flex w-[90%] max-w-[56px] flex-col items-center gap-0.5 rounded-full py-2.5 lg:w-[82%] lg:py-3 text-sm font-semibold text-olive-ink group-aria-pressed:bg-white group-aria-pressed:font-bold">
               {WEEKDAYS[wd.getDay()]}
               <span className="text-[17px] font-bold text-ink">{wd.getDate()}</span>
               <span aria-hidden="true" className="flex h-4 items-center text-olive">
@@ -372,7 +372,7 @@ export default function HomePage() {
         )}
         <div className="px-4 py-6 text-center">
           <p className="text-lg">처방전을 찍어 약을 등록해 보세요</p>
-          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 py-2 text-lg font-bold text-white">
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-olive px-6 py-2 text-lg font-bold text-white">
             처방 등록하기
           </Link>
         </div>
@@ -397,7 +397,7 @@ export default function HomePage() {
       <div className={onlyCalendar ? "mx-auto max-w-[640px] lg:px-6" : "lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-6"}>
       <div className="min-w-0 self-stretch">
       {home.generating_guides.length > 0 && (
-        <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="tap mx-4 mb-4 flex items-center gap-3 rounded-[22px] bg-white px-4 py-3 shadow-[0_5px_20px_#493b210a] lg:mx-0">
+        <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="tap mx-4 mb-4 flex items-center gap-3 rounded-[22px] bg-white px-4 py-3 shadow-card lg:mx-0">
           <svg aria-hidden="true" viewBox="208 75 400 555" className="h-12 w-10 shrink-0">
             <image href={fairyFace} width="2172" height="724" />
           </svg>
@@ -483,7 +483,7 @@ export default function HomePage() {
       <h2 className="mt-px mr-4 mb-[14px] ml-7 hidden text-[26px] leading-[1.2] font-black lg:block">{dayWord}의 복약</h2>
       <section className="mx-4 rounded-3xl bg-white px-5 pb-5 lg:rounded-2xl max-[389px]:px-3 shadow-[0_8px_24px_#593a1f0d]">
       <div
-        className={`border-b border-[#eee8dc] py-3 ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
+        className={`border-b border-line py-3 ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
         onTouchStart={sliding ? (event) => {
           // 회차 탭을 밀 때 홈 → 화단 스와이프는 시작하지 않습니다.
           event.stopPropagation();
@@ -515,7 +515,7 @@ export default function HomePage() {
                   <span
                     className={`flex min-h-11 w-full items-center justify-center rounded-full text-[15px] font-bold leading-5 tracking-tight break-keep max-[359px]:text-sm ${k === current
                       ? "bg-olive text-white"
-                      : slotDone[k] ? "bg-olive-soft text-olive-ink" : "text-[#716b5f]"}`}
+                      : slotDone[k] ? "bg-olive-soft text-olive-ink" : "text-ink-sub"}`}
                   >
                     {slotName(s)}
                   </span>
@@ -534,7 +534,7 @@ export default function HomePage() {
           <>
             <p className="text-[22px] font-black leading-7">
               {cur.slot_label} <span className="text-[21px] font-bold text-ink-sub">{cur.scheduled_time}</span>
-              {cur.slot_status === "late" && !curDone && <span className="float-right rounded-full bg-[#fff3d9] px-3 py-1 text-sm font-bold text-sun-ink">시간 지남</span>}
+              {cur.slot_status === "late" && !curDone && <span className="float-right rounded-full bg-whitegold-light px-3 py-1 text-sm font-bold text-sun-ink">시간 지남</span>}
             </p>
             {badge && condition !== cur.slot_label && (
               <p className="mt-2 w-fit rounded-full bg-leaf-soft px-3 py-1 text-[15px] font-semibold text-olive-ink">{badge}</p>
@@ -544,7 +544,7 @@ export default function HomePage() {
               <button
                 onClick={toggleSlot}
                 disabled={saving}
-                className={`tap w-full min-h-16 rounded-2xl px-5 py-4 text-xl font-extrabold short-screen:min-h-14 short-screen:py-3 ${curDone ? "bg-[#efe9de] text-ink" : "bg-olive text-white"}`}
+                className={`tap w-full min-h-16 rounded-2xl px-5 py-4 text-xl font-extrabold short-screen:min-h-14 short-screen:py-3 ${curDone ? "bg-surface-muted text-ink" : "bg-olive text-white"}`}
               >
                 {saving ? "저장 중…" : curDone ? "체크 취소" : "먹었어요"}
               </button>
@@ -582,7 +582,7 @@ export default function HomePage() {
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
                   aria-pressed={on}
-                  className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-olive-soft/40" : "bg-[#faf6ee]"}`}
+                  className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-olive-soft/50" : "bg-cream"}`}
                 >
                   <IntakeIcon taken={on} />
                   <span className="min-w-0 flex-1 wrap-anywhere">

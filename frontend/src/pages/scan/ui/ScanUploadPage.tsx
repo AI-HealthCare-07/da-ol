@@ -87,14 +87,14 @@ export default function ScanUploadPage() {
   };
 
   const chip = (on: boolean) =>
-    `tap flex-1 rounded-[20px] px-2 py-3.5 text-center shadow-[0_5px_20px_#493b210a] ${on ? "bg-olive-soft ring-2 ring-inset ring-olive" : "bg-white"}`;
+    `tap flex-1 rounded-[20px] px-2 py-3.5 text-center shadow-card ${on ? "bg-olive-soft ring-2 ring-inset ring-olive" : "bg-white"}`;
 
   // 데모 회원은 사진 업로드가 막혀 있어요(403 DEMO_NOT_ALLOWED). 올리기 영역 대신 안내, 직접 입력은 그대로 (USER-014)
   if (me?.is_demo) {
     return (
       <div className="mx-auto max-w-[720px] px-4 pt-2 pb-6">
         <DemoKakaoNotice message="사진으로 등록하기는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
-        <Link to="/register/manual" className="tap mt-6 block rounded-2xl bg-leaf py-4 text-center text-lg font-bold text-white">
+        <Link to="/register/manual" className="tap mt-6 block rounded-2xl bg-olive py-4 text-center text-lg font-bold text-white">
           직접 입력하기
         </Link>
       </div>
@@ -146,7 +146,7 @@ export default function ScanUploadPage() {
               e.preventDefault();
               addFiles(e.dataTransfer.files);
             }}
-            className="tap rounded-[18px] bg-white p-3.5 text-center shadow-[0_5px_20px_#493b210a]"
+            className="tap rounded-[18px] bg-white p-3.5 text-center shadow-card"
           >
             <span className="flex items-center justify-center gap-2 text-lg font-bold text-olive-ink">
               <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -180,19 +180,19 @@ export default function ScanUploadPage() {
           />
         </div>
 
-        {notice && <p className="mt-2 rounded-xl bg-[#fbeee8] p-4 text-[15px] text-[#c0502a]">{notice}</p>}
+        {notice && <p className="mt-2 rounded-xl bg-error-soft p-4 text-[15px] text-error">{notice}</p>}
 
         {/* 고른 파일 */}
         {files.length > 0 && (
           <section className="mt-6">
             <div className="flex items-center justify-between">
               <h3 className="font-bold">고른 파일 {files.length}개</h3>
-              <span className={`text-[15px] ${overTotal ? "font-bold text-[#c0502a]" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
+              <span className={`text-[15px] ${overTotal ? "font-bold text-error" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#efe9de]">
-              <div className={`h-full ${overTotal ? "bg-[#c0502a]" : "bg-leaf"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-muted">
+              <div className={`h-full ${overTotal ? "bg-error" : "bg-olive"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
             </div>
-            {overTotal && <p className="mt-2 text-[15px] text-[#c0502a]">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
+            {overTotal && <p className="mt-2 text-[15px] text-error">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
             <ul className="mt-2 grid gap-2">
               {files.map((f, i) => (
                 <li key={f.key} className="rounded-xl bg-white p-4 shadow-sm">

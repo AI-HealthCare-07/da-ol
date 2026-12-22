@@ -76,7 +76,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
       ? { src: sadFairy, size: "h-[107.7%]" }
       : { src: guideFairy, size: "h-[95.6%]" };
   const choice = (selected: boolean) =>
-    `tap rounded-xl border-[1.5px] px-1 py-2 text-[15px] leading-snug break-keep ${selected ? "border-leaf bg-leaf-soft font-bold text-olive-ink" : "border-line bg-white"}`;
+    `tap rounded-xl border-[1.5px] px-1 py-2 text-[15px] leading-snug break-keep ${selected ? "border-olive bg-leaf-soft font-bold text-olive-ink" : "border-line bg-white"}`;
 
   return (
     <section aria-label="가이드 평가" className="mt-6 flex items-start gap-3 rounded-2xl bg-leaf-soft p-3 sm:gap-4 sm:p-4">
@@ -132,7 +132,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
                 )}
                 <button
                   type="button"
-                  className="tap mt-3 w-full rounded-xl bg-leaf text-lg font-bold text-white"
+                  className="tap mt-3 w-full rounded-xl bg-olive text-lg font-bold text-white"
                   onClick={() => void send({
                     rating: "not_helpful",
                     reason,

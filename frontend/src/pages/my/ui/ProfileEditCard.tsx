@@ -174,7 +174,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
     />
   ) : (
-    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white/65" aria-hidden>
+    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white/60" aria-hidden>
       <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
     </div>
   );
@@ -201,7 +201,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       </div>
 
       {notice && !editing && (
-        <p role="status" className="mx-4 mt-4 rounded-xl bg-leaf-soft px-4 py-2 text-base text-leaf">
+        <p role="status" className="mx-4 mt-4 rounded-xl bg-leaf-soft px-4 py-2 text-base text-olive">
           {notice}
         </p>
       )}
@@ -260,7 +260,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               <p className="mt-2 text-base text-ink-sub">JPG · PNG, 5MB 이하</p>
             )}
             {imageError && (
-              <p role="alert" className="mt-2 text-base text-[#c0502a]">
+              <p role="alert" className="mt-2 text-base text-error">
                 {imageError}
               </p>
             )}
@@ -280,18 +280,18 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               }}
               maxLength={10}
               disabled={saving}
-              className="tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf"
+              className="tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive"
               placeholder="2~10자 입력"
             />
             {nicknameError && (
-              <p role="alert" className="mt-2 text-base text-[#c0502a]">
+              <p role="alert" className="mt-2 text-base text-error">
                 {nicknameError}
               </p>
             )}
           </div>
 
           {error && (
-            <p role="alert" className="rounded-xl bg-[#fbeee8] p-4 text-base text-[#c0502a]">
+            <p role="alert" className="rounded-xl bg-error-soft p-4 text-base text-error">
               {error}
             </p>
           )}

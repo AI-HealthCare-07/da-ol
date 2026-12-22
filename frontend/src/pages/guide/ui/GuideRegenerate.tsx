@@ -49,7 +49,7 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
     <div className="mt-2">
       <button
         type="button"
-        className="tap mx-auto flex items-center justify-center gap-2 rounded-lg px-3 text-base font-medium text-[#786B5B] hover:underline focus-visible:underline"
+        className="tap mx-auto flex items-center justify-center gap-2 rounded-lg px-3 text-base font-medium text-ink-sub hover:underline focus-visible:underline"
         onClick={() => setOpen(true)}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -88,7 +88,7 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
               </button>
               <button
                 type="button"
-                className="tap rounded-xl bg-leaf text-lg font-bold text-white"
+                className="tap rounded-xl bg-olive text-lg font-bold text-white"
                 onClick={regenerate}
                 disabled={sending}
               >

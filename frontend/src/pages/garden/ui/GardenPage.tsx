@@ -115,7 +115,7 @@ export default function GardenPage() {
           </div>
         </header>
         {garden ? (
-          <div className="mx-4 grid grid-cols-2 divide-x divide-olive/20 rounded-2xl bg-white/55 py-2 lg:py-4 text-center lg:rounded-lg">
+          <div className="mx-4 grid grid-cols-2 divide-x divide-olive/20 rounded-2xl bg-white/60 py-2 lg:py-4 text-center lg:rounded-lg">
             {garden.streak != null && (
               <section className="flex flex-col items-center justify-center gap-2 px-2 text-olive-ink only:col-span-2">
                 <h2 className="text-base font-bold">연속 기록</h2>
@@ -130,7 +130,7 @@ export default function GardenPage() {
             <NextFlowerRow />
           </div>
         ) : !error && (
-          <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white/55 lg:h-32 lg:rounded-lg" />
+          <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white/60 lg:h-32 lg:rounded-lg" />
         )}
       </div>
 
@@ -204,7 +204,7 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
       {hasEditableInPrevMonth(garden) && (
         <p className="mx-4 mt-2 flex flex-wrap items-center gap-x-2 break-keep text-ink-sub">
           지난달에도 고칠 수 있는 날이 있어요
-          <button type="button" disabled={changing} onClick={() => garden.prev_month && onChangeMonth(garden.prev_month)} className="tap font-bold text-leaf underline underline-offset-4">
+          <button type="button" disabled={changing} onClick={() => garden.prev_month && onChangeMonth(garden.prev_month)} className="tap font-bold text-olive underline underline-offset-4">
             지난달 보기
           </button>
         </p>

@@ -78,7 +78,7 @@ export default function MedsPage() {
     <div className="px-4 pt-2 pb-6">
       <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">내 약</h1>
       {/* 탭: 복용 중 / 복용 종료 (처방 단위, 와이어프레임 C-1). 기준은 서버가 날짜로 계산(명세 5-0 '복용 중') */}
-      <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-[#eeeade] p-1">
+      <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-surface-muted p-1">
         {/* as const: value를 그냥 string이 아니라 "active" | "ended"로 고정해서 setTab(PrescriptionTab)에 바로 넣을 수 있게 */}
         {([
           { value: "active", label: "복용 중"},
@@ -107,14 +107,14 @@ export default function MedsPage() {
       <div className="py-6 text-center">
         <p className="text-lg">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
         {tab === "active" && (
-          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white">
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-olive px-6 text-lg font-bold text-white">
             처방 등록하기
           </Link>
         )}
       </div>
       )}
       {data?.items.map((p) => (
-        <section key={p.prescription_id} className={`mb-5 rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a] ${guideId === String(p.prescription_id) ? "ring-2 ring-leaf" : ""}`}>
+        <section key={p.prescription_id} className={`mb-5 rounded-[24px] bg-white shadow-card ${guideId === String(p.prescription_id) ? "ring-2 ring-olive" : ""}`}>
         {/* 처방 묶음 헤더: 누르면 펼쳐서 약마다 회차별 복용 시각을 보여 줌 (와이어프레임 C-1 처방 상세) */}
           <div className="flex items-center justify-between gap-2 rounded-t-[24px] bg-olive-soft p-4">
             <button
@@ -157,7 +157,7 @@ export default function MedsPage() {
             state={{ medsTab: tab }}
             replace={!!(guideId || itemId)}
             aria-current={itemId === String(it.prescription_item_id) ? "page" : undefined}
-            className="mx-4 block aria-[current=page]:bg-olive-soft border-b border-[#eeeade] py-4 last:rounded-b-xl last:border-b-0 hover:text-olive-ink [overflow-wrap:anywhere]"
+            className="mx-4 block aria-[current=page]:bg-olive-soft border-b border-line py-4 last:rounded-b-xl last:border-b-0 hover:text-olive-ink [overflow-wrap:anywhere]"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">

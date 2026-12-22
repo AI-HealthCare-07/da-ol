@@ -156,8 +156,8 @@ export default function ProfileSetupPage() {
     }
   };
 
-  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
+  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
+  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-error">{msg}</p> : null);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[480px] flex-col bg-cream">
@@ -186,7 +186,7 @@ export default function ProfileSetupPage() {
                 type="button"
                 onClick={() => setGender(g)}
                 aria-pressed={gender === g}
-                className={`tap rounded-xl border-[1.5px] text-lg ${gender === g ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`}
+                className={`tap rounded-xl border-[1.5px] text-lg ${gender === g ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`}
               >
                 {genderLabel(g)}
               </button>
@@ -235,7 +235,7 @@ export default function ProfileSetupPage() {
         <Modal title={viewing.label} onClose={() => setViewing(null)}>
           {/* 약관 전문이 화면보다 길어서 본문만 스크롤 */}
           <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
-          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-leaf py-2 font-bold text-white">
+          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-olive py-2 font-bold text-white">
             확인
           </button>
         </Modal>
@@ -253,10 +253,10 @@ export default function ProfileSetupPage() {
             <dd className="font-bold">{genderLabel(gender)}</dd>
           </dl>
           <div className="mt-6 grid grid-cols-2 gap-2">
-            <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+            <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-surface-muted py-2 font-bold">
               고칠래요
             </button>
-            <button onClick={submit} disabled={saving} className="tap rounded-xl bg-leaf py-2 font-bold text-white">
+            <button onClick={submit} disabled={saving} className="tap rounded-xl bg-olive py-2 font-bold text-white">
               {saving ? "저장 중…" : "저장하기"}
             </button>
           </div>
@@ -270,7 +270,7 @@ function Check({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-[15px] font-bold text-white ${on ? "border-leaf bg-leaf" : "border-line bg-white"}`}
+      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-[15px] font-bold text-white ${on ? "border-olive bg-olive" : "border-line bg-white"}`}
     >
       {on ? "✓" : ""}
     </span>

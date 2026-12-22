@@ -27,7 +27,7 @@ const SETTINGS = [
 
 function SettingsMenu() {
   return (
-    <nav aria-label="마이페이지 메뉴" className="mt-4 divide-y divide-line/60 rounded-[24px] bg-white px-4 shadow-[0_5px_20px_#493b210a]">
+    <nav aria-label="마이페이지 메뉴" className="mt-4 divide-y divide-line/60 rounded-[24px] bg-white px-4 shadow-card">
       {SETTINGS.map(({ label, to, icon }) => {
         const content = (
           <>
@@ -63,7 +63,7 @@ export default function MyPage() {
     <div className="px-4 pt-2 pb-20">
       <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">마이페이지</h1>
       <div className="lg:split-layout">
-        <div className="rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a]">
+        <div className="rounded-[24px] bg-white shadow-card">
           <ProfileEditCard
             profile={me}
             onUpdated={applyMe}

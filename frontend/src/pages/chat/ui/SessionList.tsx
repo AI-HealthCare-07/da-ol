@@ -107,7 +107,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
   if (loadError) {
     return (
       <div className="pt-2">
-        <p className="text-[#c0502a]">{loadError}</p>
+        <p className="text-error">{loadError}</p>
         <button
           type="button"
           onClick={reload}
@@ -123,7 +123,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
   return (
     <section aria-label="이전 대화 목록">
       {notice && (
-        <p role="alert" className="mb-4 rounded-xl bg-[#fbeee8] p-4 text-[#c0502a]">
+        <p role="alert" className="mb-4 rounded-xl bg-error-soft p-4 text-error">
           {notice}
         </p>
       )}
@@ -151,7 +151,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
                 onClick={() => setTarget(s)}
                 disabled={disabled}
                 aria-label={`${s.title} 대화 지우기`}
-                className="tap shrink-0 px-4 text-[15px] text-[#c0502a] disabled:opacity-40"
+                className="tap shrink-0 px-4 text-[15px] text-error disabled:opacity-40"
               >
                 지우기
               </button>
@@ -197,7 +197,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
                 type="button"
                 onClick={() => void confirmDelete()}
                 disabled={deleting}
-                className="tap flex-1 rounded-xl bg-[#c0502a] text-base font-bold text-white"
+                className="tap flex-1 rounded-xl bg-error text-base font-bold text-white"
               >
                 {deleting ? "지우는 중…" : "지우기"}
               </button>

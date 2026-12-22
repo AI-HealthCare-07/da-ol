@@ -30,7 +30,7 @@ export default function GardenDayCell({ day, today, compact }: Props) {
       <span
         aria-current={isToday ? "date" : undefined}
         className={`grid size-7 place-items-center rounded-full leading-none tabular-nums ${
-          isToday ? "bg-[#f6d88c] font-bold text-ink" : path ? "font-bold text-[#4a592a]" : day.date > today ? "text-[#79736c]" : "text-ink-sub"
+          isToday ? "bg-[#f6d88c] font-bold text-ink" : path ? "font-bold text-olive-ink" : day.date > today ? "text-[#79736c]" : "text-ink-sub"
         }`}
       >
         <span className="relative [text-box:trim-both_cap_alphabetic]">

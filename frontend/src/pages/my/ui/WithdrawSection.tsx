@@ -62,7 +62,7 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
           setError("");
           setConfirming(true);
         }}
-        className="tap mx-auto block px-4 text-base text-[#786B5B] underline underline-offset-4"
+        className="tap mx-auto block px-4 text-base text-ink-sub underline underline-offset-4"
       >
         회원탈퇴
       </button>
@@ -82,7 +82,7 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
               탈퇴하면 30일 후 모든 기록이 삭제되고, 그동안 다시 가입할 수 없어요
             </p>
             {error && (
-              <p role="alert" className="mt-4 rounded-xl bg-[#fbeee8] p-4 text-base text-[#c0502a]">
+              <p role="alert" className="mt-4 rounded-xl bg-error-soft p-4 text-base text-error">
                 {error}
               </p>
             )}
@@ -99,7 +99,7 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
                 type="button"
                 onClick={() => void handleWithdraw()}
                 disabled={withdrawing}
-                className="tap flex-1 rounded-xl bg-[#c0502a] text-base font-bold text-white"
+                className="tap flex-1 rounded-xl bg-error text-base font-bold text-white"
               >
                 {withdrawing ? "처리 중…" : "탈퇴하기"}
               </button>

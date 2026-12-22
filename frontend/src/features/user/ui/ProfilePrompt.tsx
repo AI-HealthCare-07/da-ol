@@ -31,10 +31,10 @@ export default function ProfilePrompt({ step, onStep, onContinue, isFemale }: Pr
           <h2 className="text-xl font-bold">건강 프로필을 먼저 입력할까요?</h2>
           <p className="mt-2 text-ink-sub">기저질환·알레르기를 알려 주시면 가이드를 내 상황에 맞게 만들어드려요. 나중에 마이페이지에서 입력해도 돼요.</p>
           <div className="mt-6 grid gap-2">
-            <button onClick={() => onStep("form")} className="tap rounded-xl bg-leaf py-2 text-lg font-bold text-white">
+            <button onClick={() => onStep("form")} className="tap rounded-xl bg-olive py-2 text-lg font-bold text-white">
               프로필 입력하기
             </button>
-            <button onClick={onContinue} className="tap rounded-xl bg-[#efe9de] py-2 text-lg font-bold">
+            <button onClick={onContinue} className="tap rounded-xl bg-surface-muted py-2 text-lg font-bold">
               건너뛰고 저장
             </button>
           </div>

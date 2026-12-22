@@ -47,7 +47,7 @@ export default function GuideProgress({ status, messages }: Props) {
             <span
               aria-current={i === current ? "step" : undefined}
               className={`flex min-h-[50px] flex-1 items-center justify-center rounded-full px-1 py-2 text-base break-keep @min-[320px]:text-[17px] ${
-                i === current ? "bg-whitegold-light font-bold text-[#76510c]" : i < current ? "bg-leaf-soft text-leaf" : "bg-cream text-ink-sub"
+                i === current ? "bg-whitegold-light font-bold text-sun-ink" : i < current ? "bg-leaf-soft text-olive" : "bg-cream text-ink-sub"
               }`}
             >
               {s.label}

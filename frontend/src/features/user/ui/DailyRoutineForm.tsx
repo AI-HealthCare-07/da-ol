@@ -27,9 +27,9 @@ const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
   { key: "sleep_time", label: "취침" },
 ];
 
-const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-2 text-lg outline-none focus:border-leaf";
+const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-2 text-lg outline-none focus:border-olive";
 const chip = (on: boolean) =>
-  `tap rounded-full border-[1.5px] px-2.5 ${on ? "border-leaf bg-olive font-bold text-white" : "border-line bg-white"}`;
+  `tap rounded-full border-[1.5px] px-2.5 ${on ? "border-olive bg-olive font-bold text-white" : "border-line bg-white"}`;
 
 function RoutineFields({
   title,
@@ -57,7 +57,7 @@ function RoutineFields({
               </span>
               <input
                 type="time"
-                className={`${field} disabled:bg-[#f1efe8] disabled:text-ink-sub aria-invalid:border-[#c0502a]`}
+                className={`${field} disabled:bg-surface-muted disabled:text-ink-sub aria-invalid:border-error`}
                 value={value[key] ?? ""}
                 disabled={skipped}
                 aria-label={`${title} ${label} 시각`}
@@ -76,12 +76,12 @@ function RoutineFields({
               ) : (
                 <span className="max-[378px]:hidden" />
               )}
-              {err && <p className="col-span-full text-[15px] text-[#c0502a]">{err}</p>}
+              {err && <p className="col-span-full text-[15px] text-error">{err}</p>}
             </div>
           );
         })}
       </div>
-      {errors[""] && <p className="mt-2 text-[15px] text-[#c0502a]">{errors[""]}</p>}
+      {errors[""] && <p className="mt-2 text-[15px] text-error">{errors[""]}</p>}
     </fieldset>
   );
 }
@@ -220,10 +220,10 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   }, []);
 
   return (
-    <section ref={section} id="routine" className="mt-4 scroll-mt-20 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]">
+    <section ref={section} id="routine" className="mt-4 scroll-mt-20 rounded-[24px] bg-white px-4 py-5 shadow-card">
       <ProfileHeading title="생활 일과" />
       <p className="break-keep text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
-      {error && <p className="mt-4 text-[#c0502a]">{error}</p>}
+      {error && <p className="mt-4 text-error">{error}</p>}
       {!error && !weekday && <p className="mt-4 text-ink-sub">불러오는 중…</p>}
       {weekday && (
         <>
@@ -242,7 +242,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             <span>평일과 주말 일과가 달라요</span>
             <span
               aria-hidden
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${weekend ? "bg-leaf" : "bg-olive-line"}`}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${weekend ? "bg-olive" : "bg-olive-line"}`}
             >
               <span
                 className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${weekend ? "left-6" : "left-1"}`}
@@ -259,7 +259,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
             <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} errors={errorsFor("weekend")} />
           )}
           {notice && (
-            <p role="alert" className="mt-4 text-[15px] text-[#c0502a]">
+            <p role="alert" className="mt-4 text-[15px] text-error">
               {notice}
             </p>
           )}

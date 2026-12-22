@@ -229,7 +229,7 @@ export default function ManualEntryPage() {
               setDrugs((list) => [...list, added]);
               setScrollKey(added.key);
             }}
-            className="tap mt-6 w-full rounded-2xl border-[1.5px] border-dashed border-leaf py-2 text-lg font-bold text-leaf"
+            className="tap mt-6 w-full rounded-2xl border-[1.5px] border-dashed border-olive py-2 text-lg font-bold text-olive"
           >
             + 약 추가하기
           </button>
@@ -275,11 +275,11 @@ interface DrugCardProps {
 
 function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, onRemove }: DrugCardProps) {
   // 너비는 칸마다 따로 줍니다(w-full과 w-20을 같이 쓰면 w-full이 이겨서 칸이 늘어남)
-  const base = "tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
+  const base = "tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
   const field = `${base} w-full`;
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
+  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-error">{msg}</p> : null);
   const chip = (on: boolean) =>
-    `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+    `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
 
   const setDose = (i: number, patch: Partial<DraftDose>) =>
     onChange({ doses: d.doses.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -345,7 +345,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
         <span className="font-bold">필요할 때만 먹는 약이에요</span>
         <input
           type="checkbox"
-          className="h-6 w-6 accent-[var(--color-leaf)]"
+          className="h-6 w-6 accent-olive"
           checked={d.asNeeded}
           onChange={(e) => onChange({ asNeeded: e.target.checked })}
         />
@@ -439,7 +439,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       {d.totalDays && err(errors.totalDays)}
 
       {serverErrors.length > 0 && (
-        <ul className="mt-2 rounded-xl bg-[#fbeee8] p-4 text-[15px] text-[#c0502a]">
+        <ul className="mt-2 rounded-xl bg-error-soft p-4 text-[15px] text-error">
           {serverErrors.map((m, i) => (
             <li key={i}>{m}</li>
           ))}

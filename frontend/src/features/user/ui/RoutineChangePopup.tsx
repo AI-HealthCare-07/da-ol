@@ -73,7 +73,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
                         role="radio"
                         aria-checked={o.on}
                         aria-label={`${o.caption} ${o.time}`}
-                        className={`tap rounded-xl border-[1.5px] px-2 py-2 break-keep ${o.on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`}
+                        className={`tap rounded-xl border-[1.5px] px-2 py-2 break-keep ${o.on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`}
                         onClick={() => choose(id, o.next)}
                       >
                         <span className="block text-[15px]">{o.caption}</span>
@@ -111,7 +111,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
           </button>
           <button
             type="button"
-            className="tap rounded-xl bg-leaf text-lg font-bold text-white"
+            className="tap rounded-xl bg-olive text-lg font-bold text-white"
             onClick={() => onApply([...useNew])}
             disabled={saving}
           >

@@ -6,14 +6,14 @@ import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus
 
 // D-1 가이드 목록 (REQ-GUIDE-004, 명세 7-3 GET /guides)
 
-const IN_PROGRESS = { label: "만드는 중", tone: "bg-whitegold-light text-[#76510c]" };
+const IN_PROGRESS = { label: "만드는 중", tone: "bg-whitegold-light text-sun-ink" };
 const DONE = { label: "완료", tone: "bg-white text-olive-ink" };
 const STATUS_BADGE: Record<GuideStatus, { label: string; tone: string }> = {
   generating: IN_PROGRESS,
   verifying: IN_PROGRESS,
   completed: DONE,
   completed_with_replacements: DONE,
-  failed: { label: "다시 시도 필요", tone: "bg-[#efe9de] text-ink-sub" },
+  failed: { label: "다시 시도 필요", tone: "bg-surface-muted text-ink-sub" },
 };
 
 function guideDate(g: GuideListItem): string {
@@ -46,7 +46,7 @@ export default function GuideListPage() {
       {data.items.length === 0 ? (
         <div className="py-6 text-center">
           <p className="text-lg">처방을 등록하면 가이드가 만들어져요</p>
-          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white">
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-olive px-6 text-lg font-bold text-white">
             처방 등록하기
           </Link>
         </div>
@@ -61,7 +61,7 @@ export default function GuideListPage() {
                   to={`/guides/${g.prescription_id}`}
                   replace={openId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 목록으로 돌아감
                   aria-current={open ? "page" : undefined}
-                  className={`tap block rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a] ${open ? "ring-2 ring-olive" : "hover:ring-1 hover:ring-olive-line"}`}
+                  className={`tap block rounded-[24px] bg-white shadow-card ${open ? "ring-2 ring-olive" : "hover:ring-1 hover:ring-olive-line"}`}
                 >
                   <div className="flex items-center justify-between gap-2 rounded-t-[24px] bg-olive-soft p-4">
                     <div className="min-w-0">

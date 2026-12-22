@@ -49,7 +49,7 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
     <>
       <FlowerSummary hasFlowers={flowers > 0} flowerCode={year.representative_flower_code} title={`${year.year}년 피운 꽃`} value={`${flowers}송이`} />
       <div className="min-w-0 space-y-2">
-        <section className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b2108]">
+        <section className="rounded-[24px] bg-white p-4 shadow-card">
           <h2 className="text-lg font-bold">날짜별 복약 기록</h2>
           <p className="mt-2 text-base text-ink-sub">좌우로 스크롤해 다른 달을 볼 수 있어요.</p>
           <div ref={scrollRef} tabIndex={0} role="region" aria-label="월별 날짜 기록" className="mt-4 overflow-x-auto pb-2">
@@ -86,7 +86,7 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
           </ul>
         </section>
 
-        <section className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b2108]">
+        <section className="rounded-[24px] bg-white p-4 shadow-card">
           <h2 className="text-lg font-bold">월별 복약률</h2>
           <ul className="mt-4 grid grid-cols-4 gap-y-4">
             {year.months.map((m) => (

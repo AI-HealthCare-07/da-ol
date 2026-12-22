@@ -5,7 +5,7 @@ export function VerifiedMark() {
   return (
     <>
       {"\u00a0"}
-      <span role="img" aria-label="출처 확인됨" className="text-[14px] font-bold text-leaf">✓</span>
+      <span role="img" aria-label="출처 확인됨" className="text-[14px] font-bold text-olive">✓</span>
     </>
   );
 }
@@ -14,7 +14,7 @@ export function VerifiedMark() {
 export function VerifiedLegend() {
   return (
     <p className="text-[14px] text-ink-sub">
-      <span aria-hidden className="font-bold text-leaf">✓</span> 공공데이터 원문과 맞춰 본 문장이에요
+      <span aria-hidden className="font-bold text-olive">✓</span> 공공데이터 원문과 맞춰 본 문장이에요
     </p>
   );
 }

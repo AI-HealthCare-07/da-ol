@@ -5,7 +5,7 @@ import { disablePush, enablePush, getPushState, type PushState } from "@/shared/
 // 켜져 있는지는 서버가 아니라 브라우저 구독으로 봅니다. 허용 창은 [알림 켜기]를 누를 때만 뜹니다.
 // 재알림·알림 센터·파트너 알림은 이 화면에 없습니다(3차 또는 NOTI-006).
 
-const CARD = "rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a]";
+const CARD = "rounded-[24px] bg-white shadow-card";
 const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
 const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
 
@@ -102,7 +102,7 @@ export default function NotificationSettingsPage() {
         </button>
       )}
       {error && (
-        <p role="alert" className="text-[16px] text-[#c0502a]">
+        <p role="alert" className="text-[16px] text-error">
           {error}
         </p>
       )}

@@ -22,7 +22,7 @@ export default function HealthProfilePage() {
       .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "불러오지 못했어요. 다시 시도해 주세요"));
   }, []);
 
-  if (error) return <p className="px-4 pt-6 text-[#c0502a]">{error}</p>;
+  if (error) return <p className="px-4 pt-6 text-error">{error}</p>;
   if (!profile) return <p className="px-4 pt-6 text-ink-sub">불러오는 중…</p>;
 
   return (

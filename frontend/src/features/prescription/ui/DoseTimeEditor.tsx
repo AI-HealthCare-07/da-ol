@@ -82,12 +82,12 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
             <li key={d.scheduleId}>
               <p className="text-[15px]">
                 {d.label}
-                {d.isAdjusted && <span className="ml-2 rounded-md bg-leaf-soft px-2 leading-6 text-[13px] text-leaf">직접 바꾼 시각</span>}
+                {d.isAdjusted && <span className="ml-2 rounded-md bg-leaf-soft px-2 leading-6 text-[13px] text-olive">직접 바꾼 시각</span>}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
                   type="time"
-                  className="tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf"
+                  className="tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive"
                   value={r.value}
                   disabled={r.saving}
                   onChange={(e) => patch(d.scheduleId, { value: e.target.value, error: "", result: null }, r)}
@@ -102,7 +102,7 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
                   </button>
                 )}
               </div>
-              {r.error && <p className="mt-2 text-[15px] text-[#c0502a]">{r.error}</p>}
+              {r.error && <p className="mt-2 text-[15px] text-error">{r.error}</p>}
               {r.result && (
                 <div className="mt-2 space-y-2 text-[15px]">
                   {resultLines(r.result, today).map((line) => (

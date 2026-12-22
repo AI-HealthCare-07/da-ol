@@ -55,7 +55,7 @@ export default function PointsPage() {
             <p className="text-[15px] text-ink-sub">내 포인트</p>
             <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
           </div>
-          <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
+          <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-olive px-4 text-[15px] font-bold text-white">
             꽃 상점
           </Link>
         </section>
@@ -79,7 +79,7 @@ export default function PointsPage() {
                   <p className="text-[15px] text-ink-sub">{dateLabel(log.date)}</p>
                 </div>
                 <div className="text-right">
-                  <p className={`font-bold ${log.amount > 0 ? "text-leaf" : "text-ink"}`}>
+                  <p className={`font-bold ${log.amount > 0 ? "text-olive" : "text-ink"}`}>
                     {log.amount > 0 ? "+" : ""}
                     {log.amount}P
                   </p>

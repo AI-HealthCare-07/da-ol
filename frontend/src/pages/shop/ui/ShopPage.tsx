@@ -213,7 +213,7 @@ export default function ShopPage() {
         : "bg-white text-olive-ink ring-1 ring-inset ring-olive"
       : holiday
         ? "bg-[#973e36]/10 text-[#87362f]"
-        : "bg-olive-soft/45 text-olive-ink";
+        : "bg-olive-soft/50 text-olive-ink";
     return (
       <li key={item.code} className={holiday ? "col-span-full" : ""}>
         <button
@@ -319,7 +319,7 @@ export default function ShopPage() {
                 if (detail.owned && canPick) void pick(detail);
                 else if (!detail.owned) void buy(detail);
               }}
-              className={`tap mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-[#E4E4E2] disabled:text-[#606060] disabled:grayscale"}`}
+              className={`tap mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-[#E4E4E2] disabled:text-ink-sub disabled:grayscale"}`}
             >
               {sending ? "처리 중…" : detail.owned ? ownedLabel(detail, isNext(detail))
                 : reason ? <><LockIcon />{reason}</>

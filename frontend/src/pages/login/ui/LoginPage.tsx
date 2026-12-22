@@ -39,7 +39,7 @@ export default function LoginPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-[480px] flex-col px-4 py-6">
       <div className="flex flex-1 flex-col justify-center text-center">
-        <h1 className="text-3xl font-bold text-leaf">다올</h1>
+        <h1 className="text-3xl font-bold text-olive">다올</h1>
         <p className="mt-2 text-ink-sub">처방전 한 장으로 복약 안내와 생활 습관 가이드를</p>
       </div>
       <div>

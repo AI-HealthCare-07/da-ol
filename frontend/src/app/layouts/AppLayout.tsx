@@ -70,7 +70,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               to={t.to}
               end={t.end}
               className={({ isActive }) =>
-                `tap flex items-center gap-2 rounded-xl px-3 text-[17px] ${t.to === "/chat" ? "[@media(min-height:700px)]:hidden" : ""} ${isActive ? "bg-[#eff1df] font-bold text-olive" : "font-medium text-ink-sub hover:bg-cream"}`
+                `tap flex items-center gap-2 rounded-xl px-3 text-[17px] ${t.to === "/chat" ? "[@media(min-height:700px)]:hidden" : ""} ${isActive ? "bg-leaf-soft font-bold text-olive" : "font-medium text-ink-sub hover:bg-cream"}`
               }
             >
               {({ isActive }) => (
@@ -85,7 +85,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         {!handle.hideChat && (
           <Link
             to="/chat"
-            className="group -mx-4 mt-auto hidden [@media(min-height:700px)]:flex shrink-0 flex-col items-center gap-1 pt-4 pb-6 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-leaf"
+            className="group -mx-4 mt-auto hidden [@media(min-height:700px)]:flex shrink-0 flex-col items-center gap-1 pt-4 pb-6 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-olive"
           >
             <span className="relative flex h-10 min-w-32 whitespace-nowrap px-4 items-center justify-center rounded-full bg-olive-soft font-fairy text-[24px] text-olive-ink group-hover:bg-[#dce2bb] after:absolute after:-bottom-1.5 after:size-3 after:rotate-45 after:bg-inherit">
               내 약 물어보기<span className="sr-only"> (AI 챗봇)</span>

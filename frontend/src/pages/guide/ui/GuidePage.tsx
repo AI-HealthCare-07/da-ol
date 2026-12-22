@@ -87,7 +87,7 @@ export default function GuidePage() {
       ) : (
         <>
           {data.used_default_profile === true && <ProfileBanner />}
-          <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-[#eeeade] p-1">
+          <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-surface-muted p-1">
             {([
               { value: "medication", label: "복약 가이드" },
               { value: "lifestyle", label: "생활습관 가이드" },

@@ -45,13 +45,13 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
 
   return (
     <div className="space-y-4">
-      <section className="rounded-[24px] bg-white p-5 text-center shadow-[0_5px_20px_#493b210a]">
+      <section className="rounded-[24px] bg-white p-5 text-center shadow-card">
         <img src={sadFairy} alt="" width={128} height={128} className="mx-auto mb-4" />
         <p className="text-lg font-bold">가이드 생성이 지연되고 있어요</p>
         <p className="mt-2 text-ink-sub">잠시 후 다시 시도해 주세요</p>
         <button
           type="button"
-          className="tap mt-6 w-full rounded-xl bg-leaf py-4 text-lg font-bold text-white"
+          className="tap mt-6 w-full rounded-xl bg-olive py-4 text-lg font-bold text-white"
           onClick={retry}
           disabled={sending}
         >
@@ -65,7 +65,7 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
       </section>
       {closed && <DemoKakaoNotice message={closed} onStart={startKakao} />}
       {fallbackDrugs.map((d) => (
-        <section key={d.prescription_item_id} className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b210a]">
+        <section key={d.prescription_item_id} className="rounded-[24px] bg-white p-4 shadow-card">
           <h2 className="-mx-4 -mt-4 mb-3 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere] [&+*]:mt-0 [&+*]:border-t-0 [&+*]:pt-0">{d.drug_name}</h2>
           {FIELDS.map(({ key, label }) => {
             const text = d[key];

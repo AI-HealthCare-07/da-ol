@@ -96,7 +96,7 @@ export default function MedItemPage() {
 
       {/* 졸음·어지러움 주의 (이슈 #77): 배지 + 근거가 된 주의사항 원문 줄. 문구를 지어내지 않고 원문을 그대로 보여 줌 */}
       {item.drowsiness_label && (
-        <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_5px_20px_#493b210a]">
+        <section className="mt-4 rounded-[24px] bg-white p-5 shadow-card">
           <DrowsinessBadge label={item.drowsiness_label} />
           <p className="mt-2 text-[15px]">약 주의사항에 이런 내용이 있어요</p>
           <ul className="mt-2 space-y-2 text-[15px] leading-7 text-ink-sub">
@@ -108,7 +108,7 @@ export default function MedItemPage() {
       )}
 
       {/* 2. 내 복용 정보 */}
-      <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_5px_20px_#493b210a]">
+      <section className="mt-4 rounded-[24px] bg-white p-5 shadow-card">
         <div className="flex items-center justify-between">
           <h3 className="font-bold">내 복용 정보</h3>
           {editable.length > 0 && !editing && (
@@ -154,7 +154,7 @@ export default function MedItemPage() {
 
       {/* 3. 약 정보 (접기·펼치기) */}
       {item.drug_info ? (
-        <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_5px_20px_#493b210a]">
+        <section className="mt-4 rounded-[24px] bg-white p-5 shadow-card">
           <h3 className="font-bold">약 정보</h3>
           {INFO_SECTIONS.map(([key, label]) => {
             // !: 바깥에서 drug_info가 있는지 확인했지만, map 안쪽 함수까지는 TypeScript가 그 확인을 따라오지 못해서 붙임
@@ -175,7 +175,7 @@ export default function MedItemPage() {
                   </span>
                 </summary>
                 {key === "usage_text" && (
-                  <p className="mt-2 text-[15px] font-bold text-leaf">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
+                  <p className="mt-2 text-[15px] font-bold text-olive">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
                 )}
                 <p className="mt-2 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
               </details>

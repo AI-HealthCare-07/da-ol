@@ -28,7 +28,7 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
     case "completed_with_replacements": {
       const { topics, items } = guide.content;
       if (items.length === 0) {
-        return <p className="rounded-[24px] bg-white p-5 text-center text-ink-sub shadow-[0_5px_20px_#493b210a]">{EMPTY_TEXT[guide.status]}</p>;
+        return <p className="rounded-[24px] bg-white p-5 text-center text-ink-sub shadow-card">{EMPTY_TEXT[guide.status]}</p>;
       }
       const groups = topics
         .map((topic) => ({ topic, items: items.filter((i) => i.topic === topic) }))
@@ -36,7 +36,7 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
       return (
         <div className="space-y-4">
           {groups.map((g) => (
-            <section key={g.topic} className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b210a]">
+            <section key={g.topic} className="rounded-[24px] bg-white p-4 shadow-card">
               <h2 className="-mx-4 -mt-4 mb-4 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere]">{g.topic}</h2>
               <div className="divide-y divide-line">
                 {g.items.map((item) => (
@@ -63,7 +63,7 @@ function LifestyleCard({ item }: { item: LifestyleItem }) {
         <h3 className="font-bold text-olive-ink">{item.drug_name}</h3>
       </div>
       <p className="mt-2 leading-7">{item.text}</p>
-      {item.my_situation && <p className="mt-2 text-[14px] text-leaf">{item.my_situation}</p>}
+      {item.my_situation && <p className="mt-2 text-[14px] text-olive">{item.my_situation}</p>}
       {/* 검증에 걸린 금기 카드는 빠지지 않고 고정 문장으로 바뀌어 옵니다(명세 7-1 상태 표). 원문이 아니라 '확인이 필요해요' 그대로 */}
       {item.check === "fallback" && <CheckNotice />}
       <Fold summary={<span className="text-[15px] font-bold">근거 보기</span>}>

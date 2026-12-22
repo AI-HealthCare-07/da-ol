@@ -13,7 +13,7 @@ export default function MonthTab({ month }: { month: MonthStats }) {
       <FlowerSummary hasFlowers={month.flower_count > 0} flowerCode={month.representative_flower_code} title={`${Number(month.month.slice(5))}월 복약률`} value={percentLabel(month.adherence)} />
       <dl className="grid grid-cols-2 gap-2">
         {cards.map((c) => (
-          <div key={c.title} className="rounded-[24px] bg-white p-4 shadow-[0_5px_20px_#493b2108]">
+          <div key={c.title} className="rounded-[24px] bg-white p-4 shadow-card">
             <dt className="text-base text-ink-sub">{c.title}</dt>
             <dd className="mt-2 text-[26px] font-bold text-ink">{c.value}</dd>
           </div>

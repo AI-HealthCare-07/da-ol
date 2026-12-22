@@ -26,13 +26,16 @@
   --color-whitegold-light: #fdf4e3;
   --color-sun: #f4c24d; /* 웜옐로우: 먹을 차례 */
   --color-sun-ink: #865504;
-  --color-leaf: var(--color-olive);
   --color-leaf-soft: #f2f4e7;
   --color-olive-line: #cdd4af;
   --color-olive-muted: #e3e6d4;
   --color-ink: #332f23;
   --color-ink-sub: #685f50;
   --color-line: #e6dccb;
+  --color-surface-muted: #efe9de;
+  --color-error: #ad4423;
+  --color-error-soft: #fbeee8;
+  --shadow-card: 0 5px 20px #493b210a;
   --font-sans: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
 }
 

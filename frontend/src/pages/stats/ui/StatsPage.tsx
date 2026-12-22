@@ -16,7 +16,7 @@ export default function StatsPage() {
   const [period, setPeriod] = useState<StatPeriod>("week");
   return (
     <div className="px-4 pt-2 pb-6">
-      <div className="mb-4 grid grid-cols-3 rounded-[18px] bg-[#eeeade] p-1">
+      <div className="mb-4 grid grid-cols-3 rounded-[18px] bg-surface-muted p-1">
         {TABS.map((t) => (
           <button
             key={t.value}
