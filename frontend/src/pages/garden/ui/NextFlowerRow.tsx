@@ -29,9 +29,14 @@ export default function NextFlowerRow() {
     <Link
       to="/shop"
       aria-label={`다음에 키울 꽃 ${next.name}, 꽃 상점에서 바꾸기`}
-      className="tap flex min-h-28 flex-col items-center justify-center gap-1 rounded-[22px] bg-white px-2 py-3 shadow-[0_5px_20px_#493b2108] only:col-span-2 hover:bg-leaf-soft"
+      className="tap flex flex-col items-center justify-center gap-1 px-1 only:col-span-2 hover:text-olive"
     >
-      <span className="text-[15px] font-bold text-olive-ink">다음에 키울 꽃</span>
+      <span className="inline-flex items-center gap-1 text-[15px] font-bold text-olive-ink">
+        다음에 키울 꽃
+        <svg aria-hidden="true" width="8" height="14" viewBox="0 0 8 14" fill="none">
+          <path d="m1.5 2 5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
       <DayPlant standalone state="flower" flowerCode={next.code} className="h-16 w-16" />
     </Link>
   );

@@ -114,14 +114,14 @@ export default function GardenPage() {
           </Link>
         </header>
         {garden && !error && (
-          <div className="mx-4 grid grid-cols-2 gap-3 text-center">
+          <div className="mx-4 grid grid-cols-2 divide-x divide-olive/20 rounded-[24px] bg-white/55 py-3 text-center">
             {garden.streak != null && (
-              <section className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-[22px] bg-white px-1 py-3 text-olive-ink shadow-[0_5px_20px_#493b2108] only:col-span-2">
+              <section className="flex flex-col items-center justify-center gap-1 px-1 text-olive-ink only:col-span-2">
                 <h2 className="text-[15px] font-bold">연속 기록</h2>
-                <div className="flex flex-wrap items-center justify-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-x-3 max-[360px]:gap-x-2">
                   <StreakFairy happy={garden.streak > 0} />
-                  <p className="text-3xl font-extrabold tracking-tight max-[360px]:text-2xl">
-                    {garden.streak}<span className="ml-0.5 text-lg">일째</span>
+                  <p className="inline-flex items-baseline gap-1 whitespace-nowrap text-[28px] font-extrabold leading-none tracking-tight max-[360px]:text-2xl">
+                    <span className="translate-y-[2px]">{garden.streak}</span><span className="text-lg font-bold leading-none">일째</span>
                   </p>
                 </div>
               </section>
