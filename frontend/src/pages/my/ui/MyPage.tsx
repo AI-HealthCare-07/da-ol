@@ -62,37 +62,41 @@ export default function MyPage() {
   return (
     <div className="px-4 pt-2 pb-20">
       <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">마이페이지</h1>
-      <div className="rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a]">
-        <ProfileEditCard
-          profile={me}
-          onUpdated={applyMe}
-          onStartKakao={() => void startKakao()}
-        />
+      <div className="lg:split-layout">
+        <div className="rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a]">
+          <ProfileEditCard
+            profile={me}
+            onUpdated={applyMe}
+            onStartKakao={() => void startKakao()}
+          />
 
-        {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
-        <section className="px-5 py-4" aria-label="회원 정보">
-          <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-y-3 text-[17px]">
-            {INFO_ROWS.map(({ label, value }) => {
-              const v = value(me);
-              if (v === null) return null;
-              return (
-                <Fragment key={label}>
-                  <dt className="text-ink-sub">{label}</dt>
-                  <dd className="text-right font-bold [overflow-wrap:anywhere]">{v}</dd>
-                </Fragment>
-              );
-            })}
-          </dl>
-        </section>
+          {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
+          <section className="px-5 py-4" aria-label="회원 정보">
+            <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-y-3 text-[17px]">
+              {INFO_ROWS.map(({ label, value }) => {
+                const v = value(me);
+                if (v === null) return null;
+                return (
+                  <Fragment key={label}>
+                    <dt className="text-ink-sub">{label}</dt>
+                    <dd className="text-right font-bold [overflow-wrap:anywhere]">{v}</dd>
+                  </Fragment>
+                );
+              })}
+            </dl>
+          </section>
+        </div>
+        <div className="min-w-0 lg:[&>:first-child]:mt-0">
+          <SettingsMenu />
+          <LogoutSection />
+
+          <WithdrawSection
+            profile={me}
+            onSignOut={signOut}
+            onStartKakao={() => void startKakao()}
+          />
+        </div>
       </div>
-      <SettingsMenu />
-      <LogoutSection />
-
-      <WithdrawSection
-        profile={me}
-        onSignOut={signOut}
-        onStartKakao={() => void startKakao()}
-      />
     </div>
   );
 }

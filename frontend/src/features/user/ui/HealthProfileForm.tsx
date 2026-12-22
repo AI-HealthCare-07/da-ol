@@ -179,109 +179,113 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
         </div>
       ) : <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>}
 
-      <div className={card}>
-        {grouped && <ProfileHeading title="기본 정보" />}
-        <section className={`grid grid-cols-2 gap-2 ${grouped ? "max-[345px]:grid-cols-1" : "mt-6"}`}>
-          <label>
-            <span className="mb-2 block font-bold">키{!grouped && " (cm)"}</span>
-            <span className="relative block">
-              <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
-              {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">cm</span>}
-            </span>
-            {err(h.error || serverErrors.height_cm)}
-          </label>
-          <label>
-            <span className="mb-2 block font-bold">몸무게{!grouped && " (kg)"}</span>
-            <span className="relative block">
-              <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
-              {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">kg</span>}
-            </span>
-            {err(w.error || serverErrors.weight_kg)}
-          </label>
-        </section>
+      <div className={grouped ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-6" : undefined}>
+        <div className="min-w-0">
+          <div className={card}>
+            {grouped && <ProfileHeading title="기본 정보" />}
+            <section className={`grid grid-cols-2 gap-2 ${grouped ? "max-[345px]:grid-cols-1" : "mt-6"}`}>
+              <label>
+                <span className="mb-2 block font-bold">키{!grouped && " (cm)"}</span>
+                <span className="relative block">
+                  <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
+                  {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">cm</span>}
+                </span>
+                {err(h.error || serverErrors.height_cm)}
+              </label>
+              <label>
+                <span className="mb-2 block font-bold">몸무게{!grouped && " (kg)"}</span>
+                <span className="relative block">
+                  <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
+                  {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">kg</span>}
+                </span>
+                {err(w.error || serverErrors.weight_kg)}
+              </label>
+            </section>
 
-      </div>
-
-      <div className={card}>
-        {grouped && <ProfileHeading title="건강 상태" />}
-        <section className={grouped ? "" : "mt-6"}>
-          <span className="mb-2 block font-bold">기저질환</span>
-          <div className="flex flex-wrap gap-2">
-            {CONDITIONS.map((c) => (
-              <button key={c.code} type="button" className={chip(codes.has(c.code))} aria-pressed={codes.has(c.code)} onClick={() => toggleCode(c.code)}>
-                {c.label}
-              </button>
-            ))}
-            <button type="button" className={chip(noneChecked)} aria-pressed={noneChecked} onClick={chooseNone}>
-              없음
-            </button>
-            {others.length < MAX_OTHERS && (
-              <button
-                type="button"
-                className={chip(false)}
-                onClick={() => {
-                  setNoneChecked(false);
-                  setOthers((o) => [...o, ""]);
-                }}
-              >
-                + 기타 직접입력
-              </button>
-            )}
           </div>
-          {others.map((text, i) => (
-            <div key={i} className="mt-2 flex items-center gap-2">
-              <input
-                className={field}
-                value={text}
-                maxLength={200}
-                onChange={(e) => setOthers((o) => o.map((x, j) => (j === i ? e.target.value : x)))}
-                placeholder="예: 갑상선 질환"
-                aria-label={`기타 질환 ${i + 1}`}
-              />
-              <button type="button" className="tap text-[15px] text-ink-sub underline" onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
-                삭제
-              </button>
-            </div>
-          ))}
-          {err(othersError || serverErrors.conditions)}
-        </section>
 
-        <label className="mt-6 block">
-          <span className="mb-2 block font-bold">약물·식품 알레르기</span>
-          <input className={field} value={allergies} maxLength={200} onChange={(e) => setAllergies(e.target.value)} placeholder="예: 페니실린, 땅콩" />
-          {err(serverErrors.allergies)}
-        </label>
-        {isFemale && (
-          <section className="mt-6">
-            <span className="mb-2 block font-bold">임신·수유 중인가요?</span>
-            {yesNo(pregnant, setPregnant, ["예", "아니요"])}
-            {err(serverErrors.is_pregnant_or_nursing)}
-          </section>
-        )}
+          <div className={card}>
+            {grouped && <ProfileHeading title="건강 상태" />}
+            <section className={grouped ? "" : "mt-6"}>
+              <span className="mb-2 block font-bold">기저질환</span>
+              <div className="flex flex-wrap gap-2">
+                {CONDITIONS.map((c) => (
+                  <button key={c.code} type="button" className={chip(codes.has(c.code))} aria-pressed={codes.has(c.code)} onClick={() => toggleCode(c.code)}>
+                    {c.label}
+                  </button>
+                ))}
+                <button type="button" className={chip(noneChecked)} aria-pressed={noneChecked} onClick={chooseNone}>
+                  없음
+                </button>
+                {others.length < MAX_OTHERS && (
+                  <button
+                    type="button"
+                    className={chip(false)}
+                    onClick={() => {
+                      setNoneChecked(false);
+                      setOthers((o) => [...o, ""]);
+                    }}
+                  >
+                    + 기타 직접입력
+                  </button>
+                )}
+              </div>
+              {others.map((text, i) => (
+                <div key={i} className="mt-2 flex items-center gap-2">
+                  <input
+                    className={field}
+                    value={text}
+                    maxLength={200}
+                    onChange={(e) => setOthers((o) => o.map((x, j) => (j === i ? e.target.value : x)))}
+                    placeholder="예: 갑상선 질환"
+                    aria-label={`기타 질환 ${i + 1}`}
+                  />
+                  <button type="button" className="tap text-[15px] text-ink-sub underline" onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
+                    삭제
+                  </button>
+                </div>
+              ))}
+              {err(othersError || serverErrors.conditions)}
+            </section>
 
+            <label className="mt-6 block">
+              <span className="mb-2 block font-bold">약물·식품 알레르기</span>
+              <input className={field} value={allergies} maxLength={200} onChange={(e) => setAllergies(e.target.value)} placeholder="예: 페니실린, 땅콩" />
+              {err(serverErrors.allergies)}
+            </label>
+            {isFemale && (
+              <section className="mt-6">
+                <span className="mb-2 block font-bold">임신·수유 중인가요?</span>
+                {yesNo(pregnant, setPregnant, ["예", "아니요"])}
+                {err(serverErrors.is_pregnant_or_nursing)}
+              </section>
+            )}
+
+          </div>
+
+          <div className={grouped ? `${card} sm:grid sm:grid-cols-2 lg:max-xl:grid-cols-1 sm:gap-x-6 [&>h2]:col-span-full [&>section:first-of-type]:col-span-full` : ""}>
+            {grouped && <ProfileHeading title="생활 습관" />}
+            <section className={grouped ? "" : "mt-6"}>
+              <span className="mb-2 block font-bold">담배를 피우나요?</span>
+              {yesNo(smoker, setSmoker, ["예", "아니요"])}
+            </section>
+
+            <section className="mt-6">
+              <span className="mb-2 block font-bold">술은 일주일에 몇 번 마셔요?</span>
+              {weekChips(drinks, setDrinks, "음주 횟수")}
+              {err(serverErrors.drinks_per_week)}
+            </section>
+
+            <section className="mt-6">
+              <span className="mb-2 block font-bold">운동은 일주일에 몇 번 해요?</span>
+              {weekChips(exercise, setExercise, "운동 횟수")}
+              {err(serverErrors.exercise_per_week)}
+            </section>
+          </div>
+
+        </div>
+        {children && <div className="min-w-0">{children}</div>}
       </div>
-
-      <div className={grouped ? `${card} sm:grid sm:grid-cols-2 sm:gap-x-6 [&>h2]:col-span-full [&>section:first-of-type]:col-span-full` : ""}>
-        {grouped && <ProfileHeading title="생활 습관" />}
-        <section className={grouped ? "" : "mt-6"}>
-          <span className="mb-2 block font-bold">담배를 피우나요?</span>
-          {yesNo(smoker, setSmoker, ["예", "아니요"])}
-        </section>
-
-        <section className="mt-6">
-          <span className="mb-2 block font-bold">술은 일주일에 몇 번 마셔요?</span>
-          {weekChips(drinks, setDrinks, "음주 횟수")}
-          {err(serverErrors.drinks_per_week)}
-        </section>
-
-        <section className="mt-6">
-          <span className="mb-2 block font-bold">운동은 일주일에 몇 번 해요?</span>
-          {weekChips(exercise, setExercise, "운동 횟수")}
-          {err(serverErrors.exercise_per_week)}
-        </section>
-      </div>
-
-      {children}
 
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">

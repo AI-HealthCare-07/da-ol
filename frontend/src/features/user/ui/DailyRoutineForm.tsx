@@ -102,6 +102,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   // 서버 422 `fields`(예: "routines.weekday.lunch_time" → "점심은 아침보다 늦게 입력해 주세요"). 다시 저장할 때 지움
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // 토글을 껐다 다시 켤 때 되살릴 주말 값. 저장 전에는 서버의 주말 행을 지우지 않음
+  const section = useRef<HTMLElement>(null);
   const lastWeekend = useRef<Routine | null>(null);
   // 마지막으로 받거나 저장한 일과. 이것과 같으면 [저장] 때 일과는 건너뜀
   const saved = useRef<RoutinesInput | null>(null);
@@ -193,6 +194,11 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     setPending(null);
   };
 
+  const loaded = weekday !== null;
+  useEffect(() => {
+    if (loaded && window.location.hash === "#routine") section.current?.scrollIntoView();
+  }, [loaded]);
+
   const toggleWeekend = () => {
     if (!weekday) return;
     if (weekend) {
@@ -214,7 +220,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   }, []);
 
   return (
-    <section className="mt-4 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]">
+    <section ref={section} id="routine" className="mt-4 scroll-mt-20 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]">
       <ProfileHeading title="생활 일과" />
       <p className="break-keep text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
       {error && <p className="mt-4 text-[#c0502a]">{error}</p>}
