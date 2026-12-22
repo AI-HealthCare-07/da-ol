@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
 import { createSession, getSessionMessages, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
 import { applyEvent, fromHistory, type AssistantMessage, type ChatMessage, type Question } from "../model/message";
 import AnswerBubble from "./AnswerBubble";
+import ChatFairy from "./ChatFairy";
 import SessionList from "./SessionList";
 
-// F-1 AI 복약 상담 챗봇 (와이어프레임 F-1. 명세 7-4~6, 2차 이전 대화 7-5-1~3 REQ-CHAT-003)
+// F-1 AI 건강 상담 챗봇 (와이어프레임 F-1. 명세 7-4~6, 2차 이전 대화 7-5-1~3 REQ-CHAT-003)
 // 열 때마다 새 대화방을 만듭니다. 위 [이전 대화]로 목록을 열어 지난 대화를 이어 가거나 지울 수 있습니다.
 
 const MAX_LENGTH = 500; // 명세 7-6 content 1~500자
@@ -13,6 +15,7 @@ const FAIL_TEXT = "답변을 불러오지 못했어요. 다시 보내기를 눌�
 const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다."; // 가이드와 같은 고정 문구
 
 export default function ChatPage() {
+  const { me } = useAuth();
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [error, setError] = useState("");
@@ -31,6 +34,7 @@ export default function ChatPage() {
 
   // 말풍선이 생기거나 글자가 붙을 때마다 맨 아래로
   useEffect(() => {
+    if (!messages.length) return;
     bottomRef.current?.scrollIntoView({ behavior: streaming ? "auto" : "smooth", block: "end" });
   }, [messages, streaming]);
 
@@ -257,6 +261,9 @@ export default function ChatPage() {
     );
   }
 
+  // 이전 대화와 재시도에서도 일반 답변만 순서대로 셉니다.
+  let answerCount = 0;
+
   return (
     <>
       <div className="px-4 pt-2 pb-36">
@@ -265,11 +272,21 @@ export default function ChatPage() {
         <p className="mb-6 rounded-xl bg-whitegold-light px-4 py-4 text-[15px] text-ink-sub">{DISCLAIMER}</p>
         {messages.length === 0 && (
           <>
-            <p className="mb-2 text-ink-sub">복용 중인 약에 대해 궁금한 걸 물어보세요.</p>
+            <div className="mb-6 flex items-start gap-2">
+              <ChatFairy pose="think" />
+              <p className="chat-bubble bg-white p-4 tracking-tight break-keep shadow-sm [overflow-wrap:anywhere]">
+                <strong className="mb-2 block text-lg text-[#395e33]">
+                  {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
+                </strong>
+                복용 중인 약에 대해 안내해 드릴게요.<br />
+                어떤 점이 궁금하신가요?
+              </p>
+            </div>
+            {suggestions.length > 0 && <p className="mb-2 font-bold text-[#736652]">이런 질문은 어떠세요?</p>}
             {suggestions.map((s) => (
               <button
                 key={s.text}
-                className="tap mb-2 block rounded-xl border-[1.5px] border-line bg-white px-4 text-left"
+                className="tap mb-2 block rounded-xl border border-[#cbdabf] bg-white px-4 py-2 text-left text-[#406036]"
                 onClick={() => void ask({ content: s.text, is_recommended_question: true })}
               >
                 {s.text}
@@ -278,18 +295,19 @@ export default function ChatPage() {
           </>
         )}
 
-        {messages.map((m) =>
-          m.role === "user" ? (
+        {messages.map((m) => {
+          if (m.role === "user") return (
             <p
               key={m.id}
-              className="mb-2 ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-sm bg-leaf px-4 py-2 whitespace-pre-wrap text-white"
+              className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-[#507944] px-4 py-2 whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
             >
               {m.text}
             </p>
-          ) : (
-            <AnswerBubble key={m.id} message={m} onRetry={() => retry(m)} />
-          ),
-        )}
+          );
+          const alternate = answerCount % 2 === 1;
+          if (!m.emergency && !m.outOfScope && m.status === "done" && m.text) answerCount++;
+          return <AnswerBubble key={m.id} message={m} alternate={alternate} onRetry={() => retry(m)} />;
+        })}
         <div ref={bottomRef} className="scroll-mb-40" />
       </div>
 
@@ -305,7 +323,7 @@ export default function ChatPage() {
             rows={2}
             placeholder="궁금한 걸 물어보세요"
             aria-label="질문 입력"
-            className="flex-1 resize-none rounded-xl border-[1.5px] border-line bg-white px-4 py-2 text-[16px]"
+            className="min-w-0 flex-1 resize-none rounded-xl border-[1.5px] border-line bg-white px-4 py-2 text-[16px]"
           />
           <button
             type="submit"

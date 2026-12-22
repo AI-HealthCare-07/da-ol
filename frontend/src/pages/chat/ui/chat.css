@@ -1,0 +1,46 @@
+.chat-bubble {
+  position: relative;
+  border-radius: 4px 18px 18px;
+}
+
+.chat-bubble::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-dots > span { animation: chat-pulse 1.5s ease-in-out infinite; }
+  .chat-dots > span:nth-child(2) { animation-delay: 0.2s; }
+  .chat-dots > span:nth-child(3) { animation-delay: 0.4s; }
+}
+
+@keyframes chat-pulse {
+  0%, 60%, 100% { opacity: 0.35; }
+  30% { opacity: 1; }
+}
+
+/* 208×248 원본에서 팔을 제외한 몸통을 중앙에 두고, 잎 끝과 발을 guide에 맞춥니다. */
+.chat-fairy[data-pose="explain"] {
+  scale: -1 1;
+  translate: 4.5% 0;
+}
+
+.chat-fairy[data-pose="sad"] {
+  scale: 1.09;
+}
+
+.chat-fairy[data-pose="think"] {
+  scale: 1.035;
+  translate: 4.5% 1.5%;
+  /* 원본에 포함된 바닥 그림자만 발 윤곽을 따라 가립니다. */
+  clip-path: polygon(
+    0 0, 100% 0, 100% 84%, 69% 84%, 68% 90%, 64% 92.5%, 52% 92.5%,
+    49% 90%, 49% 86.5%, 43% 86.5%, 41% 91%, 39% 92.5%, 27% 92.5%, 23% 90%, 22% 84%, 0 84%
+  );
+}

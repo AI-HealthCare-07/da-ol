@@ -1,15 +1,33 @@
 import { Link } from "react-router";
 import type { AssistantMessage } from "../model/message";
+import ChatFairy from "./ChatFairy";
 
 // F-1 AI 답변 말풍선 하나. 특수 카드(응급/범위 밖)는 답변보다 먼저 보여 줍니다. (와이어프레임 F-1)
 
-export default function AnswerBubble({ message: m, onRetry }: { message: AssistantMessage; onRetry: () => void }) {
+interface Props {
+  message: AssistantMessage;
+  alternate: boolean;
+  onRetry: () => void;
+}
+
+export default function AnswerBubble({ message: m, alternate, onRetry }: Props) {
+  const unavailable = m.outOfScope || m.status === "failed";
+  const pose = unavailable ? "sad" : !m.text ? "think" : alternate ? "guide" : "explain";
+  return (
+    <div className="mb-4 flex items-start gap-2 lg:max-w-[85%]">
+      {!m.emergency && <ChatFairy pose={pose} />}
+      <AnswerContent message={m} onRetry={onRetry} />
+    </div>
+  );
+}
+
+function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry">) {
   // 답변 글자가 안 오는 건 자해 응급(109)과 범위 밖뿐. 신체 응급(119)은 카드 뒤에 답변이 이어져서 기다리는 표시를 남김(명세 7-6 비고)
   const waiting = m.status === "streaming" && m.emergency?.type !== "self_harm" && !m.outOfScope;
   const showBubble = m.text !== "" || waiting;
 
   return (
-    <div className="mb-2 max-w-[85%]">
+    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
       {m.emergency && (
         <div className="mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4" role="alert">
           <p className="font-bold text-[#b42318]">{m.emergency.call}에 바로 연락하세요</p>
@@ -24,8 +42,8 @@ export default function AnswerBubble({ message: m, onRetry }: { message: Assista
       )}
 
       {m.outOfScope && (
-        <div className="mb-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4">
-          <p className="font-bold">
+        <div className="chat-bubble mb-2 bg-whitegold-light p-4 shadow-sm">
+          <p className="font-bold text-[#76510c]">
             {m.outOfScope.type === "unrelated" ? "복약 관련 질문만 답할 수 있어요" : "의사·약사와 상담해 주세요"}
           </p>
           <p className="mt-2 whitespace-pre-wrap">{m.outOfScope.text}</p>
@@ -33,8 +51,15 @@ export default function AnswerBubble({ message: m, onRetry }: { message: Assista
       )}
 
       {showBubble && (
-        <div className="w-fit rounded-2xl rounded-bl-sm bg-white px-4 py-2 whitespace-pre-wrap shadow-sm">
-          {m.text || "답변을 만들고 있어요..."}
+        <div className={`w-fit bg-white px-4 py-2 whitespace-pre-wrap shadow-sm ${m.emergency ? "rounded-2xl" : "chat-bubble"}`}>
+          {m.text || (
+            <div role="status">
+              <span className="sr-only">답변을 만들고 있어요.</span>
+              <span aria-hidden="true" className="chat-dots flex h-6 items-center gap-2">
+                {[1, 2, 3].map((dot) => <span key={dot} className="size-2 rounded-full bg-leaf" />)}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -58,8 +83,8 @@ export default function AnswerBubble({ message: m, onRetry }: { message: Assista
       )}
 
       {m.status === "failed" && (
-        <div className="mt-2">
-          <p className="text-[15px] text-[#c0502a]">{m.errorMessage}</p>
+        <div className={`w-fit bg-white p-4 shadow-sm ${showBubble || m.emergency ? "mt-2 rounded-2xl" : "chat-bubble"}`}>
+          <p>{m.errorMessage}</p>
           {/* 이전 대화에서 불러온 실패 답변은 다시 보내기 없음 (명세 7-5-2 비고) */}
           {m.question && (
             <button
