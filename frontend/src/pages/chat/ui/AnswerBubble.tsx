@@ -31,7 +31,7 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
       {m.emergency && (
         <div className="mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4" role="alert">
           <p className="font-bold text-[#b42318]">{m.emergency.call}에 바로 연락하세요</p>
-          <p className="mt-2 whitespace-pre-wrap">{m.emergency.text}</p>
+          <p className="mt-2 leading-7 whitespace-pre-wrap">{m.emergency.text}</p>
           <a
             href={`tel:${m.emergency.call}`}
             className="tap mt-2 flex items-center justify-center rounded-xl bg-[#d64545] font-bold text-white"
@@ -42,16 +42,16 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
       )}
 
       {m.outOfScope && (
-        <div className="chat-bubble mb-2 bg-whitegold-light p-4 shadow-sm">
+        <div className="chat-bubble mb-2 bg-whitegold-light p-4 shadow-card">
           <p className="font-bold text-sun-ink">
             {m.outOfScope.type === "unrelated" ? "복약 관련 질문만 답할 수 있어요" : "의사·약사와 상담해 주세요"}
           </p>
-          <p className="mt-2 whitespace-pre-wrap">{m.outOfScope.text}</p>
+          <p className="mt-2 leading-7 whitespace-pre-wrap">{m.outOfScope.text}</p>
         </div>
       )}
 
       {showBubble && (
-        <div className={`w-fit bg-white px-4 py-2 whitespace-pre-wrap shadow-sm ${m.emergency ? "rounded-2xl" : "chat-bubble"}`}>
+        <div className={`w-fit max-w-full bg-white px-4 py-3 leading-7 whitespace-pre-wrap shadow-card ${m.emergency ? "rounded-2xl" : "chat-bubble"}`}>
           {m.text || (
             <div role="status">
               <span className="sr-only">답변을 만들고 있어요.</span>
@@ -65,32 +65,32 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
 
       {/* 답변이 다 나온 뒤에 붙는 정정 안내. 문구는 서버가 보낸 그대로 (명세 7-6 correction) */}
       {m.correction && (
-        <p className="mt-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4" role="alert">
+        <p className="mt-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4 leading-7 break-keep text-sun-ink" role="alert">
           {m.correction}
         </p>
       )}
 
       {m.sources.length > 0 && (
-        <p className="mt-2 text-[14px] text-ink-sub">
+        <p className="mt-2 border-l-2 border-olive-line pl-2 leading-6 break-keep text-ink-sub">
           근거: {m.sources.map((s) => s.name).join(", ")}
         </p>
       )}
 
       {m.showProfileLink && (
-        <Link to="/my/health" className="tap mt-2 inline-flex items-center text-[15px] text-olive underline">
+        <Link to="/my/health" className="tap mt-2 inline-flex items-center font-semibold text-olive underline underline-offset-4">
           건강 프로필을 입력하면 내 상황에 더 맞게 답할 수 있어요
         </Link>
       )}
 
       {m.status === "failed" && (
-        <div className={`w-fit bg-white p-4 shadow-sm ${showBubble || m.emergency ? "mt-2 rounded-2xl" : "chat-bubble"}`}>
+        <div className={`w-fit bg-error-soft p-4 text-error shadow-card ${showBubble || m.emergency ? "mt-2 rounded-2xl" : "chat-bubble"}`}>
           <p>{m.errorMessage}</p>
           {/* 이전 대화에서 불러온 실패 답변은 다시 보내기 없음 (명세 7-5-2 비고) */}
           {m.question && (
             <button
               type="button"
               onClick={onRetry}
-              className="tap mt-2 rounded-xl border-[1.5px] border-line bg-white px-4 text-[15px]"
+              className="tap mt-2 rounded-2xl bg-white px-4 font-bold text-olive-ink"
             >
               다시 보내기
             </button>

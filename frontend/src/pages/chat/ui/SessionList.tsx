@@ -129,19 +129,19 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
       )}
 
       {items.length === 0 ? (
-        <p className="pt-2 text-ink-sub">아직 이전 대화가 없어요. 궁금한 걸 물어보면 여기에 남아요.</p>
+        <p className="rounded-2xl bg-leaf-soft p-4 leading-7 break-keep text-ink-sub">아직 이전 대화가 없어요. 궁금한 걸 물어보면 여기에 남아요.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((s) => (
-            <li key={s.session_id} className="flex items-stretch gap-2 rounded-xl border-[1.5px] border-line bg-white">
+            <li key={s.session_id} className={`flex items-stretch gap-2 rounded-2xl shadow-card ${s.session_id === currentSessionId ? "bg-leaf-soft ring-2 ring-olive" : "bg-white lg:bg-cream"}`}>
               <button
                 type="button"
                 onClick={() => onOpen(s.session_id)}
                 disabled={disabled}
-                className="tap min-w-0 flex-1 px-4 py-2 text-left disabled:opacity-40"
+                className="tap min-w-0 flex-1 rounded-2xl py-2 pl-4 text-left hover:text-olive disabled:opacity-40"
               >
-                <span className="block truncate">{s.title}</span>
-                <span className="block text-[14px] text-ink-sub">
+                <span className="line-clamp-2 font-bold text-balance break-keep [overflow-wrap:anywhere]">{s.title}</span>
+                <span className="mt-1 block text-base text-ink-sub">
                   {whenLabel(s.updated_at)}
                   {s.session_id === currentSessionId && " · 지금 보는 대화"}
                 </span>
@@ -151,7 +151,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
                 onClick={() => setTarget(s)}
                 disabled={disabled}
                 aria-label={`${s.title} 대화 지우기`}
-                className="tap shrink-0 px-4 text-[15px] text-error disabled:opacity-40"
+                className="tap shrink-0 rounded-2xl px-2 text-base text-ink-sub hover:text-error disabled:opacity-40"
               >
                 지우기
               </button>
@@ -165,7 +165,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
           type="button"
           onClick={() => void loadMore()}
           disabled={loadingMore || deleting}
-          className="tap mt-4 w-full rounded-xl border-[1.5px] border-line bg-white disabled:opacity-40"
+          className="tap mt-4 w-full rounded-2xl bg-olive-soft font-bold text-olive-ink disabled:opacity-40"
         >
           {loadingMore ? "불러오는 중..." : "더 보기"}
         </button>
@@ -173,23 +173,23 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
 
       {target && (
         <div
-          className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-chat-title"
         >
-          <div className="w-full max-w-[400px] rounded-2xl bg-white p-6 shadow-lg">
+          <div className="w-full max-w-[400px] rounded-3xl bg-white p-6 shadow-card">
             <h2 id="delete-chat-title" className="text-xl font-bold text-ink">
               이 대화를 지울까요?
             </h2>
-            <p className="mt-2 truncate text-base text-ink">{target.title}</p>
+            <p className="mt-2 [overflow-wrap:anywhere] text-base text-ink">{target.title}</p>
             <p className="mt-2 break-keep text-base text-ink-sub">대화를 지우면 다시 볼 수 없어요</p>
             <div className="mt-6 flex gap-2">
               <button
                 type="button"
                 onClick={() => setTarget(null)}
                 disabled={deleting}
-                className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white text-base font-bold text-ink"
+                className="tap flex-1 rounded-2xl bg-surface-muted text-base font-bold text-ink"
               >
                 취소
               </button>
@@ -197,7 +197,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
                 type="button"
                 onClick={() => void confirmDelete()}
                 disabled={deleting}
-                className="tap flex-1 rounded-xl bg-error text-base font-bold text-white"
+                className="tap flex-1 rounded-2xl bg-error text-base font-bold text-white"
               >
                 {deleting ? "지우는 중…" : "지우기"}
               </button>
