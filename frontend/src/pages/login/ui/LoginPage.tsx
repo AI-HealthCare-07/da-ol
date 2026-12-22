@@ -4,6 +4,7 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { demoLogin } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
 import { DEMO_ENABLED } from "@/shared/config/env";
+import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import { goKakaoLogin } from "@/shared/lib/kakao";
 
 const DEMO_UNAVAILABLE_MESSAGE = "지금은 둘러보기를 쓸 수 없어요";
@@ -37,18 +38,36 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col px-4 py-6">
-      <div className="flex flex-1 flex-col justify-center text-center">
-        <h1 className="text-3xl font-bold text-olive">다올</h1>
-        <p className="mt-2 text-ink-sub">처방전 한 장으로 복약 안내와 생활 습관 가이드를</p>
+    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-12 px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] short-screen:gap-6 sm:px-6">
+      <div className="text-center">
+        <h1 className="flex items-center justify-center gap-2 font-brand text-[44px] leading-none text-olive-ink short-screen:text-4xl">
+          <img src="/icons/logo-mark.png" alt="" className="size-16 short-screen:size-14" />
+          <span className="translate-y-2">다올</span>
+        </h1>
+        <p className="mx-auto mt-4 max-w-[22rem] text-lg leading-7 font-medium text-balance break-keep text-ink-sub max-[359px]:text-base">
+          처방전 한 장으로 복약 안내와 생활 습관 가이드를 받아보세요
+        </p>
+        <div aria-hidden="true" className={`relative mx-auto mt-8 aspect-square overflow-hidden rounded-full bg-leaf-soft short-screen:mt-4 ${
+          error ? "w-[min(56vw,24dvh,208px)]" : "w-[min(68vw,32dvh,260px)]"
+        }`}>
+          <svg viewBox="0 0 260 260" className="absolute inset-0 size-full">
+            <circle cx="195" cy="60" r="22" className="fill-whitegold" />
+            <path d="M0 172Q60 139 153 182T260 177V260H0Z" className="fill-olive-soft" />
+            <path d="M0 219Q82 206 155 175T260 163V260H0Z" className="fill-olive-line" />
+            <path d="M52 81q0 12 11 12-11 0-11 12 0-12-11-12 11 0 11-12M214 120q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9" className="fill-sun" />
+            <ellipse cx="130" cy="211" rx="53" ry="8" className="fill-olive/15" />
+          </svg>
+          <img src={wavingFairy} alt="" className="absolute bottom-[17%] left-1/2 h-[68%] w-auto -translate-x-1/2" />
+        </div>
       </div>
       <div>
         {error && (
-          <p role="alert" className="mb-2 rounded-xl bg-white p-4 text-center text-[15px] text-ink">
+          <p role="alert" className="mb-4 rounded-2xl bg-error-soft p-4 text-center leading-7 break-keep text-error [overflow-wrap:anywhere]">
             {error}
           </p>
         )}
         <button
+          type="button"
           className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]"
           onClick={goKakaoLogin}
         >
@@ -57,7 +76,7 @@ export default function LoginPage() {
         {DEMO_ENABLED && (
           <button
             type="button"
-            className="tap mt-2 w-full py-2 text-[17px] text-ink-sub underline underline-offset-4 disabled:opacity-50"
+            className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 hover:bg-leaf-soft disabled:text-ink-sub"
             onClick={startDemo}
             disabled={starting}
           >
@@ -65,6 +84,6 @@ export default function LoginPage() {
           </button>
         )}
       </div>
-    </div>
+    </main>
   );
 }
