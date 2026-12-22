@@ -174,18 +174,18 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
     />
   ) : (
-    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-olive-soft inset-ring-1 inset-ring-olive/15" aria-hidden>
+    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white/65" aria-hidden>
       <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
     </div>
   );
 
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="프로필">
-      <div className="flex items-center gap-4">
+    <section aria-label="프로필">
+      <div className="flex items-center gap-3 rounded-t-[24px] bg-olive-soft px-4 py-5 max-[360px]:gap-2">
         {avatar}
         <div className="min-w-0 flex-1">
           <p className="truncate text-xl font-bold">{profile.nickname}</p>
-          <p className="mt-2 break-keep text-base text-ink-sub">
+          <p className="mt-1 break-keep text-[15px] text-ink-sub">
             {isDemo ? "둘러보기 체험 중" : "카카오 계정으로 로그인 중"}
           </p>
         </div>
@@ -193,7 +193,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
           <button
             type="button"
             onClick={openEdit}
-            className="tap shrink-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-base font-bold text-ink"
+            className="tap shrink-0 rounded-full bg-white px-4 font-bold text-olive-ink hover:bg-leaf-soft"
           >
             수정
           </button>
@@ -201,13 +201,13 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       </div>
 
       {notice && !editing && (
-        <p role="status" className="mt-4 rounded-xl bg-leaf-soft px-4 py-2 text-base text-leaf">
+        <p role="status" className="mx-4 mt-4 rounded-xl bg-leaf-soft px-4 py-2 text-base text-leaf">
           {notice}
         </p>
       )}
 
       {editing && (
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-6 border-t border-line pt-6">
+        <form onSubmit={(e) => void handleSubmit(e)} className="mx-4 space-y-5 border-b border-line py-5">
           <div>
             <p className="mb-2 font-bold">프로필 사진</p>
             {isDemo ? (

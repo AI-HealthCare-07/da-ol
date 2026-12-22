@@ -19,41 +19,38 @@ const INFO_ROWS: { label: string; value: (me: Me) => string | null }[] = [
   { label: "성별", value: (me) => (me.gender ? genderLabel(me.gender) : null) },
 ];
 
-type MyTab =
-  | { label: string; to: string } // 누르면 이동하는 탭
-  | { label: string; phase: "2차" }; // 아직 없는 탭
-
-// 탭 순서는 요구사항 결정 4-4 기준
-const MY_TABS: MyTab[] = [
-  { label: "내 정보", to: "/my" },
-  { label: "건강 프로필", to: "/my/health" },
-  { label: "알림 설정", to: "/my/notifications" },
-  { label: "화면 설정", phase: "2차" },
+const SETTINGS = [
+  { label: "건강 프로필", to: "/my/health", icon: "M12 21S2 15 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 7-10 13-10 13ZM5 12h4l2-3 2 6 2-3h4" },
+  { label: "알림 설정", to: "/my/notifications", icon: "M6 9a6 6 0 0 1 12 0q0 5 2 7v1H4v-1q2-2 2-7M10 20q2 2 4 0" },
+  { label: "화면 설정", to: null, icon: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0" },
 ];
 
-const TAB_BASE = "tap shrink-0 rounded-xl border-[1.5px] px-4 text-base";
-
-function TabItem({ tab }: { tab: MyTab }) {
-  if (!("to" in tab)) {
-    return (
-      <span className={`${TAB_BASE} flex items-center gap-2 border-line text-ink-sub opacity-60`}>
-        {tab.label}
-        <span className="text-[13px]">({tab.phase})</span>
-      </span>
-    );
-  }
-  
-  const active = tab.to === "/my";
+function SettingsMenu() {
   return (
-    <Link
-      to={tab.to}
-      aria-current={active ? "page" : undefined}
-      className={`${TAB_BASE} flex items-center ${
-        active ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
-      }`}
-    >
-      {tab.label}
-    </Link>
+    <nav aria-label="마이페이지 메뉴" className="mt-4 divide-y divide-line/60 rounded-[24px] bg-white px-4 shadow-[0_5px_20px_#493b210a]">
+      {SETTINGS.map(({ label, to, icon }) => {
+        const content = (
+          <>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-10 rounded-xl bg-leaf-soft p-2 text-olive" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d={icon} />
+            </svg>
+            {label}
+          </>
+        );
+        const row = "flex min-h-16 items-center gap-3 text-[17px] font-bold";
+        return to ? (
+          <Link key={to} to={to} className={`${row} hover:text-olive`}>
+            {content}
+            <span aria-hidden="true" className="ml-auto text-2xl text-olive">›</span>
+          </Link>
+        ) : (
+          <span key={label} className={`${row} text-ink-sub`}>
+            {content}
+            <span className="ml-auto text-[15px] font-normal">준비 중</span>
+          </span>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -64,35 +61,31 @@ export default function MyPage() {
 
   return (
     <div className="px-4 pt-2 pb-20">
-      {/* 맨 아래 [상담] 버튼에 가리지 않게 띄움 (fe-code-convention.md 5-3 예외) */}
-      <nav className="mb-6 flex flex-wrap gap-2" aria-label="마이페이지 메뉴">
-        {MY_TABS.map((t) => (
-          <TabItem key={t.label} tab={t} />
-        ))}
-      </nav>
+      <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">마이페이지</h1>
+      <div className="rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a]">
+        <ProfileEditCard
+          profile={me}
+          onUpdated={applyMe}
+          onStartKakao={() => void startKakao()}
+        />
 
-      <ProfileEditCard
-        profile={me}
-        onUpdated={applyMe}
-        onStartKakao={() => void startKakao()}
-      />
-
-      {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
-      <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm" aria-label="회원 정보">
-        <dl className="grid grid-cols-[88px_1fr] gap-y-2 text-lg">
-          {INFO_ROWS.map(({ label, value }) => {
-            const v = value(me);
-            if (v === null) return null;
-            return (
-              <Fragment key={label}>
-                <dt className="text-ink-sub">{label}</dt>
-                <dd className="break-all font-bold">{v}</dd>
-              </Fragment>
-            );
-          })}
-        </dl>
-      </section>
-
+        {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
+        <section className="px-5 py-4" aria-label="회원 정보">
+          <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-y-3 text-[17px]">
+            {INFO_ROWS.map(({ label, value }) => {
+              const v = value(me);
+              if (v === null) return null;
+              return (
+                <Fragment key={label}>
+                  <dt className="text-ink-sub">{label}</dt>
+                  <dd className="text-right font-bold [overflow-wrap:anywhere]">{v}</dd>
+                </Fragment>
+              );
+            })}
+          </dl>
+        </section>
+      </div>
+      <SettingsMenu />
       <LogoutSection />
 
       <WithdrawSection

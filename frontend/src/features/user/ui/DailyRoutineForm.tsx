@@ -26,7 +26,7 @@ const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
   { key: "sleep_time", label: "취침" },
 ];
 
-const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
+const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-2 text-lg outline-none focus:border-leaf";
 const chip = (on: boolean) =>
   `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
 
@@ -44,7 +44,7 @@ function RoutineFields({
   return (
     <fieldset className="mt-4">
       <legend className="mb-2 font-bold">{title}</legend>
-      <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2">
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 max-[380px]:grid-cols-[3rem_minmax(0,1fr)]">
         {FIELDS.map(({ key, label, meal }) => {
           const skipped = value[key] === null; // 끼니 null = 먹지 않음 → 그 끼니에 기대는 회차는 '확인 필요'가 됨
           const err = errors[key];
@@ -63,16 +63,16 @@ function RoutineFields({
               {meal ? (
                 <button
                   type="button"
-                  className={chip(skipped)}
+                  className={`${chip(skipped)} max-[380px]:col-start-2`}
                   aria-pressed={skipped}
                   onClick={() => onChange({ ...value, [key]: skipped ? meal : null })}
                 >
                   먹지 않음
                 </button>
               ) : (
-                <span />
+                <span className="max-[380px]:hidden" />
               )}
-              {err && <p className="col-span-3 text-[15px] text-[#c0502a]">{err}</p>}
+              {err && <p className="col-span-full text-[15px] text-[#c0502a]">{err}</p>}
             </div>
           );
         })}
@@ -210,8 +210,8 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   }, []);
 
   return (
-    <section className="mt-6 border-t border-line pt-6">
-      <h2 className="text-lg font-bold">생활 일과</h2>
+    <section className="mt-4 rounded-[24px] bg-white px-4 pb-5 shadow-[0_5px_20px_#493b210a]">
+      <h2 className="-mx-4 rounded-t-[24px] bg-olive-soft px-4 py-4 text-lg font-bold text-olive-ink">생활 일과</h2>
       <p className="mt-2 text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
       {error && <p className="mt-4 text-[#c0502a]">{error}</p>}
       {!error && !weekday && <p className="mt-4 text-ink-sub">불러오는 중…</p>}

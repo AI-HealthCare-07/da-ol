@@ -5,15 +5,15 @@ import { disablePush, enablePush, getPushState, type PushState } from "@/shared/
 // 켜져 있는지는 서버가 아니라 브라우저 구독으로 봅니다. 허용 창은 [알림 켜기]를 누를 때만 뜹니다.
 // 재알림·알림 센터·파트너 알림은 이 화면에 없습니다(3차 또는 NOTI-006).
 
-const CARD = "rounded-2xl bg-white p-5 shadow-sm";
+const CARD = "rounded-[24px] bg-white shadow-[0_5px_20px_#493b210a]";
 const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
 const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={CARD} role="status">
-      <p className="text-lg font-bold">{title}</p>
-      <div className="mt-2 space-y-1 text-[16px] text-ink-sub">{children}</div>
+      <h2 className="rounded-t-[24px] bg-olive-soft px-5 py-4 text-xl font-bold text-olive-ink">{title}</h2>
+      <div className="space-y-2 p-5 leading-7 break-keep text-ink-sub">{children}</div>
     </section>
   );
 }
@@ -51,7 +51,7 @@ export default function NotificationSettingsPage() {
   if (state === null) return <p className="px-5 pt-4 text-ink-sub">불러오는 중이에요…</p>;
 
   return (
-    <div className="space-y-4 px-5 pt-2 pb-10">
+    <div className="space-y-4 px-4 pt-2 pb-10">
       {state === "on" && (
         <Notice title="알림이 켜져 있어요">
           <p>복용 시간이 되면 이 기기로 알려 드려요.</p>

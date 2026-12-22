@@ -28,6 +28,7 @@ export default function HealthProfilePage() {
   return (
     <div className="px-4 pt-2">
       <HealthProfileForm
+        grouped
         initial={profile}
         isFemale={me?.gender === "female"}
         beforeSave={async () => {

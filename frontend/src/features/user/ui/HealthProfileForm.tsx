@@ -23,6 +23,7 @@ const MAX_OTHERS = 5;
 const WEEK = [0, 1, 2, 3, 4, 5, 6, 7];
 
 interface Props {
+  grouped?: boolean;
   initial: HealthProfile | null; // null이면 빈 폼
   isFemale: boolean; // 임신·수유 칸은 여성 회원만 (서버도 막음)
   submitLabel?: string;
@@ -44,7 +45,7 @@ function parseMeasure(text: string, min: number, max: number): { value: number |
   return { value: n, error: "" };
 }
 
-export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved, children, beforeSave }: Props) {
+export default function HealthProfileForm({ grouped = false, initial, isFemale, submitLabel = "저장", onSaved, children, beforeSave }: Props) {
   const [height, setHeight] = useState(numText(initial?.height_cm));
   const [weight, setWeight] = useState(numText(initial?.weight_kg));
   const [codes, setCodes] = useState<Set<string>>(
@@ -112,6 +113,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     }
   };
 
+  const card = grouped ? "mt-4 rounded-[24px] bg-white px-4 py-5 shadow-[0_5px_20px_#493b210a]" : "";
   const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
   const chip = (on: boolean) =>
     `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
@@ -137,93 +139,97 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
 
   return (
     <div className="pb-32">
-      <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>
+      <p className={grouped ? "rounded-[20px] bg-olive-soft p-4 leading-6 break-keep text-olive-ink" : "text-ink-sub"}>모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>
 
-      <section className="mt-6 grid grid-cols-2 gap-2">
-        <label>
-          <span className="mb-2 block font-bold">키 (cm)</span>
-          <input className={field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
-          {err(h.error || serverErrors.height_cm)}
-        </label>
-        <label>
-          <span className="mb-2 block font-bold">몸무게 (kg)</span>
-          <input className={field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
-          {err(w.error || serverErrors.weight_kg)}
-        </label>
-      </section>
-
-      <section className="mt-6">
-        <span className="mb-2 block font-bold">기저질환</span>
-        <div className="flex flex-wrap gap-2">
-          {CONDITIONS.map((c) => (
-            <button key={c.code} type="button" className={chip(codes.has(c.code))} aria-pressed={codes.has(c.code)} onClick={() => toggleCode(c.code)}>
-              {c.label}
-            </button>
-          ))}
-          <button type="button" className={chip(noneChecked)} aria-pressed={noneChecked} onClick={chooseNone}>
-            없음
-          </button>
-          {others.length < MAX_OTHERS && (
-            <button
-              type="button"
-              className={chip(false)}
-              onClick={() => {
-                setNoneChecked(false);
-                setOthers((o) => [...o, ""]);
-              }}
-            >
-              + 기타 직접입력
-            </button>
-          )}
-        </div>
-        {others.map((text, i) => (
-          <div key={i} className="mt-2 flex items-center gap-2">
-            <input
-              className={field}
-              value={text}
-              maxLength={200}
-              onChange={(e) => setOthers((o) => o.map((x, j) => (j === i ? e.target.value : x)))}
-              placeholder="예: 갑상선 질환"
-              aria-label={`기타 질환 ${i + 1}`}
-            />
-            <button type="button" className="tap text-[15px] text-ink-sub underline" onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
-              삭제
-            </button>
-          </div>
-        ))}
-        {err(othersError || serverErrors.conditions)}
-      </section>
-
-      <label className="mt-6 block">
-        <span className="mb-2 block font-bold">약물·식품 알레르기</span>
-        <input className={field} value={allergies} maxLength={200} onChange={(e) => setAllergies(e.target.value)} placeholder="예: 페니실린, 땅콩" />
-        {err(serverErrors.allergies)}
-      </label>
-
-      {isFemale && (
-        <section className="mt-6">
-          <span className="mb-2 block font-bold">임신·수유 중인가요?</span>
-          {yesNo(pregnant, setPregnant, ["예", "아니요"])}
-          {err(serverErrors.is_pregnant_or_nursing)}
+      <div className={card}>
+        <section className={`grid grid-cols-2 gap-2 ${grouped ? "" : "mt-6"}`}>
+          <label>
+            <span className="mb-2 block font-bold">키 (cm)</span>
+            <input className={field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
+            {err(h.error || serverErrors.height_cm)}
+          </label>
+          <label>
+            <span className="mb-2 block font-bold">몸무게 (kg)</span>
+            <input className={field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
+            {err(w.error || serverErrors.weight_kg)}
+          </label>
         </section>
-      )}
 
-      <section className="mt-6">
-        <span className="mb-2 block font-bold">담배를 피우나요?</span>
-        {yesNo(smoker, setSmoker, ["예", "아니요"])}
-      </section>
+        <section className="mt-6">
+          <span className="mb-2 block font-bold">기저질환</span>
+          <div className="flex flex-wrap gap-2">
+            {CONDITIONS.map((c) => (
+              <button key={c.code} type="button" className={chip(codes.has(c.code))} aria-pressed={codes.has(c.code)} onClick={() => toggleCode(c.code)}>
+                {c.label}
+              </button>
+            ))}
+            <button type="button" className={chip(noneChecked)} aria-pressed={noneChecked} onClick={chooseNone}>
+              없음
+            </button>
+            {others.length < MAX_OTHERS && (
+              <button
+                type="button"
+                className={chip(false)}
+                onClick={() => {
+                  setNoneChecked(false);
+                  setOthers((o) => [...o, ""]);
+                }}
+              >
+                + 기타 직접입력
+              </button>
+            )}
+          </div>
+          {others.map((text, i) => (
+            <div key={i} className="mt-2 flex items-center gap-2">
+              <input
+                className={field}
+                value={text}
+                maxLength={200}
+                onChange={(e) => setOthers((o) => o.map((x, j) => (j === i ? e.target.value : x)))}
+                placeholder="예: 갑상선 질환"
+                aria-label={`기타 질환 ${i + 1}`}
+              />
+              <button type="button" className="tap text-[15px] text-ink-sub underline" onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
+                삭제
+              </button>
+            </div>
+          ))}
+          {err(othersError || serverErrors.conditions)}
+        </section>
 
-      <section className="mt-6">
-        <span className="mb-2 block font-bold">술은 일주일에 몇 번 마셔요?</span>
-        {weekChips(drinks, setDrinks, "음주 횟수")}
-        {err(serverErrors.drinks_per_week)}
-      </section>
+        <label className="mt-6 block">
+          <span className="mb-2 block font-bold">약물·식품 알레르기</span>
+          <input className={field} value={allergies} maxLength={200} onChange={(e) => setAllergies(e.target.value)} placeholder="예: 페니실린, 땅콩" />
+          {err(serverErrors.allergies)}
+        </label>
+      </div>
 
-      <section className="mt-6">
-        <span className="mb-2 block font-bold">운동은 일주일에 몇 번 해요?</span>
-        {weekChips(exercise, setExercise, "운동 횟수")}
-        {err(serverErrors.exercise_per_week)}
-      </section>
+      <div className={grouped ? `${card} [&>section:first-child]:mt-0` : ""}>
+        {isFemale && (
+          <section className="mt-6">
+            <span className="mb-2 block font-bold">임신·수유 중인가요?</span>
+            {yesNo(pregnant, setPregnant, ["예", "아니요"])}
+            {err(serverErrors.is_pregnant_or_nursing)}
+          </section>
+        )}
+
+        <section className="mt-6">
+          <span className="mb-2 block font-bold">담배를 피우나요?</span>
+          {yesNo(smoker, setSmoker, ["예", "아니요"])}
+        </section>
+
+        <section className="mt-6">
+          <span className="mb-2 block font-bold">술은 일주일에 몇 번 마셔요?</span>
+          {weekChips(drinks, setDrinks, "음주 횟수")}
+          {err(serverErrors.drinks_per_week)}
+        </section>
+
+        <section className="mt-6">
+          <span className="mb-2 block font-bold">운동은 일주일에 몇 번 해요?</span>
+          {weekChips(exercise, setExercise, "운동 횟수")}
+          {err(serverErrors.exercise_per_week)}
+        </section>
+      </div>
 
       {children}
 
