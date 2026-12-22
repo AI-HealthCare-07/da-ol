@@ -1,3 +1,4 @@
+import FlowerSummary from "./FlowerSummary";
 import { useEffect, useRef } from "react";
 import type { DayState, YearStats } from "../api/stats";
 import { NO_RECORD } from "./label";
@@ -8,7 +9,7 @@ const CELL_COLOR: Record<DayState, string> = {
   soil: "bg-whitegold", // 다 못 먹은 지난날(빈 흙)
   empty: "bg-cream", // 예정 없음·오늘·미래
 };
-const CELL = 17; // 칸 size-3.5(14px) + 간격 gap-[3px]. 세로줄 하나의 너비
+const CELL = 26; // 한 주 너비 21px + 간격 5px
 
 export default function YearTab({ year, today }: { year: YearStats; today: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -29,26 +30,25 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
   }, [year, today, offset]);
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-bold">
-          {year.year}년 피운 꽃 <span className="text-leaf">{flowers}송이</span>
-        </h2>
-        <div ref={scrollRef} className="mt-2 overflow-x-auto pb-2">
+    <div className="space-y-4">
+      <FlowerSummary title={`${year.year}년 피운 꽃`} value={`${flowers}송이`} />
+      <section className="rounded-[26px] bg-white p-5 shadow-[0_5px_20px_#493b2108]">
+        <h2 className="text-lg font-bold">날짜별 복약 기록</h2>
+        <div ref={scrollRef} className="mt-4 overflow-x-auto pb-2">
           <div
-            className="grid w-max grid-flow-col grid-rows-7 gap-[3px]"
+            className="grid w-max grid-flow-col grid-rows-7 gap-[5px]"
             role="img"
             aria-label={`${year.year}년 날짜별 꽃 핀 날 ${flowers}일`}
           >
             {Array.from({ length: offset }, (_, i) => (
-              <span key={`pad-${i}`} className="size-3.5" />
+              <span key={`pad-${i}`} className="size-[21px]" />
             ))}
             {year.days.map((d) => (
-              <span key={d.date} className={`size-3.5 rounded-[3px] ${CELL_COLOR[d.state]}`} />
+              <span key={d.date} className={`size-[21px] rounded-[3px] ${CELL_COLOR[d.state]}`} />
             ))}
           </div>
         </div>
-        <ul className="mt-2 flex gap-4 text-[14px] text-ink-sub">
+        <ul className="mt-2 flex flex-wrap gap-3 text-[14px] text-ink-sub">
           <li className="flex items-center gap-2">
             <span className={`size-3.5 rounded-[3px] ${CELL_COLOR.flower}`} />꽃 핀 날
           </li>
@@ -61,14 +61,14 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
         </ul>
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-bold">월별 복약</h2>
-        <ul className="mt-2 grid grid-cols-3 gap-2">
+      <section className="rounded-[26px] bg-white p-5 shadow-[0_5px_20px_#493b2108]">
+        <h2 className="text-lg font-bold">월별 복약률</h2>
+        <ul className="mt-4 grid grid-cols-4 gap-y-4">
           {year.months.map((m) => (
-            <li key={m.month} className="rounded-xl bg-cream px-2 py-2 text-center">
+            <li key={m.month} className="text-center">
               <p className="text-[15px] text-ink-sub">{Number(m.month.slice(5))}월</p>
-              <p className={m.adherence.percent === null ? "text-[14px] break-keep text-ink-sub" : "text-lg font-bold"}>
-                {m.adherence.percent === null ? NO_RECORD : `${m.adherence.percent}%`}
+              <p className={m.adherence.percent === null ? "text-lg text-ink-sub" : "text-lg font-bold"}>
+                {m.adherence.percent === null ? <><span aria-hidden="true">—</span><span className="sr-only">{NO_RECORD}</span></> : `${m.adherence.percent}%`}
               </p>
             </li>
           ))}

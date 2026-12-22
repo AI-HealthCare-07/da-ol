@@ -43,15 +43,15 @@ export default function StatsPage() {
 
   return (
     <div className="px-4 pt-2 pb-6">
-      <div className="mb-6 grid grid-cols-3 gap-2">
+      <div className="mb-4 grid grid-cols-3 rounded-[18px] bg-[#eeeade] p-1">
         {TABS.map((t) => (
           <button
             key={t.value}
             type="button"
             onClick={() => changeTab(t.value)}
             aria-pressed={period === t.value}
-            className={`tap rounded-xl border-[1.5px] ${
-              period === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
+            className={`tap rounded-[15px] ${
+              period === t.value ? "bg-white font-bold text-olive-ink shadow-sm" : "text-ink-sub"
             }`}
           >
             {t.label}
