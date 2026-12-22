@@ -11,6 +11,7 @@ from app.apis.v1.guide_routers import guide_router
 from app.apis.v1.home_routers import home_router
 from app.apis.v1.intake_routers import intake_router
 from app.apis.v1.notification_routers import notification_router
+from app.apis.v1.partner_routers import partner_router
 from app.apis.v1.point_routers import point_router, shop_router
 from app.apis.v1.prescription_routers import prescription_router
 from app.apis.v1.scan_routers import scan_router
@@ -38,5 +39,6 @@ v1_routers.include_router(feedback_router)
 v1_routers.include_router(stat_router)
 v1_routers.include_router(visit_question_router)
 v1_routers.include_router(notification_router)
+v1_routers.include_router(partner_router)
 v1_routers.include_router(point_router)
 v1_routers.include_router(shop_router)

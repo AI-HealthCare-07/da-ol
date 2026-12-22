@@ -65,6 +65,15 @@ class ErrorCode(StrEnum):
     ITEM_ALREADY_OWNED = "ITEM_ALREADY_OWNED"  # 409 이미 산 상품·기본 꽃
     ITEM_NOT_AVAILABLE = "ITEM_NOT_AVAILABLE"  # 409 계절 기간 밖·해금 조건 못 채움
 
+    # 7-G 파트너 미복용 알림 (2차, NOTI-006)
+    KAKAO_SCOPE_MISSING = "KAKAO_SCOPE_MISSING"  # 422 추가 동의에서 talk_message·friends가 빠짐
+    KAKAO_ACCOUNT_MISMATCH = "KAKAO_ACCOUNT_MISMATCH"  # 409 로그인한 회원과 다른 카카오 계정으로 동의
+    KAKAO_CONSENT_REQUIRED = "KAKAO_CONSENT_REQUIRED"  # 409 카카오 추가 동의(토큰) 없이 초대
+    PARTNER_ALREADY_LINKED = "PARTNER_ALREADY_LINKED"  # 409 이미 연결된 파트너가 있음
+    INVITE_EXPIRED = "INVITE_EXPIRED"  # 410 초대 토큰이 없거나 만료·사용됨
+    INVITE_SELF = "INVITE_SELF"  # 422 자기 초대 링크를 수락
+    NOT_KAKAO_FRIEND = "NOT_KAKAO_FRIEND"  # 409 회원의 카카오톡 친구 목록에 파트너가 없음
+
 
 class AppError(Exception):
     """API에서 1-1 형식으로 응답할 에러. `extra`는 응답 본문에 그대로 더해집니다(예: `rejoin_available_date`)."""
