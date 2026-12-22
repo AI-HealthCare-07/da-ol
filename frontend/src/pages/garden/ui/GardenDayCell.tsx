@@ -24,7 +24,7 @@ export default function GardenDayCell({ day, today }: Props) {
   const label = `${month}월 ${date}일 ${weekday}요일${isToday ? " 오늘" : ""}, ${STATE_LABEL[day.state]}`;
   const path = pillboxPath(day.date, today);
   // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
-  const cell = "min-h-12 flex flex-col items-center rounded-xl py-2";
+  const cell = "min-h-12 flex flex-col items-center rounded-xl py-0.5";
   const content = (
     <>
       <span className={`min-w-7 rounded-full text-center ${isToday ? "bg-sun font-bold text-ink" : "text-ink-sub"}`}>{date}</span>

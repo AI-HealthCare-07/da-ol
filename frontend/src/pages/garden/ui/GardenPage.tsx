@@ -184,10 +184,10 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
       </section>
       <ul className="mx-4 mt-2 flex flex-wrap items-end gap-x-6 gap-y-2 text-ink-sub">
         <li className="flex items-end gap-2">
-          <DayPlant state="flower" className="h-6 w-5" />다 먹은 날
+          <DayPlant state="flower" className="h-8 w-7" />다 먹은 날
         </li>
         <li className="flex items-end gap-2">
-          <DayPlant state="soil" className="h-6 w-5" />다 못 먹은 날
+          <DayPlant state="soil" className="h-8 w-7" />다 못 먹은 날
         </li>
         <li>빈 칸: 약 없는 날</li>
       </ul>

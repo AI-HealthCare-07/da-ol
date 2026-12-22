@@ -28,7 +28,7 @@ export default function NextFlowerRow() {
   return (
     <div className="mx-4 mt-4 flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-2">
       <p className="flex items-center gap-2 text-[17px]">
-        <DayPlant state="flower" flowerCode={next.code} className="h-8 w-8" />
+        <DayPlant standalone state="flower" flowerCode={next.code} className="h-8 w-8" />
         <span>
           다음에 키울 꽃 <span className="font-bold">{next.name}</span>
         </span>
