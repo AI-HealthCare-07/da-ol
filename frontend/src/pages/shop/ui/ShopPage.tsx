@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
+import CoinIcon from "@/shared/ui/CoinIcon";
 import { ApiError } from "@/shared/api/client";
 import { getShopItems, purchaseItem, setNextFlower } from "@/shared/api/points";
 import type { ShopItem, ShopItemsResponse } from "@/shared/api/types";
@@ -24,6 +25,28 @@ function ShopFlower({ item, className }: { item: ShopItem; className: string }) 
       {useFront && <source type="image/png" srcSet={`/flowers/front/${front}.png`} />}
       <img src={item.image_path} alt="" className={`${className} object-contain ${useFront ? "p-3" : ""}`} />
     </picture>
+  );
+}
+
+function HolidayTrim() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex justify-between">
+      {[false, true].map((right) => (
+        <svg key={String(right)} viewBox="0 0 64 84" className={`w-[30%] max-w-16 ${right ? "-scale-x-100" : ""}`}>
+          <g fill="none" strokeLinecap="round">
+            <path d="M0 0Q8 19 6 44M0 0Q24 12 46 6" stroke="#47795e" strokeWidth="3" />
+            <path d="M8 23l7 10M7 32l-6 7M6 39l3 7M20 6l10 9M30 8l7-6M40 7l8 4" stroke="#79a378" strokeWidth="4" />
+            <path d="M5 17l-4 9M8 14l13 12M13 5l12-4M12 8l14 10" stroke="#376e55" strokeWidth="4" />
+            <path d="M23 43v12m-5-9 10 6m0-6-10 6" stroke="#c7ddda" strokeWidth="1.8" />
+          </g>
+          <circle cx="12" cy="12" r="5" fill="#b63e42" />
+          <circle cx="21" cy="12" r="4" fill="#e46459" />
+          <circle cx="16" cy="19" r="4.5" fill="#d74b49" />
+          <circle cx="42" cy="24" r="2" fill="#dfbd73" />
+          <circle cx="10" cy="70" r="2.5" fill="#d7e6e2" />
+        </svg>
+      ))}
+    </div>
   );
 }
 
@@ -102,12 +125,13 @@ export default function ShopPage() {
 
   return (
     <div className="px-4 pt-2">
-      <section className="flex items-center justify-between rounded-2xl bg-white px-4 py-4">
-        <div>
+      <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4">
+        <CoinIcon className="size-16 shrink-0 sm:size-20" />
+        <div className="min-w-0 flex-1 break-words">
           <p className="text-[15px] text-ink-sub">내 포인트</p>
           <p className={`text-2xl font-bold ${shop.point_balance < 0 ? "text-sun-ink" : "text-leaf"}`}>{shop.point_balance}P</p>
         </div>
-        <Link to="/points" className="tap flex items-center rounded-xl border-[1.5px] border-line px-4 text-[15px] font-bold">
+        <Link to="/points" className="tap flex shrink-0 items-center rounded-xl border-[1.5px] border-line px-3 text-[15px] font-bold">
           포인트 내역
         </Link>
       </section>
@@ -121,7 +145,13 @@ export default function ShopPage() {
 
       <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
         {shop.items.map((item) => (
-          <li key={item.flower_type_id} className="flex flex-col rounded-2xl bg-white p-3">
+          <li
+            key={item.flower_type_id}
+            className={`relative flex flex-col overflow-hidden rounded-2xl p-3 ${item.code === "poinsettia"
+              ? "bg-linear-to-b from-[#fff3dc] to-[#fffdf7] ring-1 ring-inset ring-[#ecd6b5]"
+              : "bg-white"}`}
+          >
+            {item.code === "poinsettia" && <HolidayTrim />}
             <div className="relative">
               <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.lock_reason && item.code !== "poinsettia" ? "opacity-40" : ""}`} />
               {item.lock_reason && item.code !== "poinsettia" && (
