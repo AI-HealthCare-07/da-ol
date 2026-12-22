@@ -29,12 +29,12 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
   }, [year, today, offset]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="font-bold">
           {year.year}년 피운 꽃 <span className="text-leaf">{flowers}송이</span>
         </h2>
-        <div ref={scrollRef} className="mt-3 overflow-x-auto pb-2">
+        <div ref={scrollRef} className="mt-2 overflow-x-auto pb-2">
           <div
             className="grid w-max grid-flow-col grid-rows-7 gap-[3px]"
             role="img"
@@ -49,13 +49,13 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
           </div>
         </div>
         <ul className="mt-2 flex gap-4 text-[14px] text-ink-sub">
-          <li className="flex items-center gap-1">
+          <li className="flex items-center gap-2">
             <span className={`size-3.5 rounded-[3px] ${CELL_COLOR.flower}`} />꽃 핀 날
           </li>
-          <li className="flex items-center gap-1">
+          <li className="flex items-center gap-2">
             <span className={`size-3.5 rounded-[3px] ${CELL_COLOR.soil}`} />빈 흙
           </li>
-          <li className="flex items-center gap-1">
+          <li className="flex items-center gap-2">
             <span className={`size-3.5 rounded-[3px] border border-line ${CELL_COLOR.empty}`} />기록 없음
           </li>
         </ul>
@@ -63,7 +63,7 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="font-bold">월별 복약</h2>
-        <ul className="mt-3 grid grid-cols-3 gap-2">
+        <ul className="mt-2 grid grid-cols-3 gap-2">
           {year.months.map((m) => (
             <li key={m.month} className="rounded-xl bg-cream px-2 py-2 text-center">
               <p className="text-[15px] text-ink-sub">{Number(m.month.slice(5))}월</p>

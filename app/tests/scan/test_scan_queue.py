@@ -54,7 +54,7 @@ def test_scan_job_name_matches_worker_function() -> None:
 
 
 def test_worker_scan_timeout_is_longer_than_job_timeout() -> None:
-    """워커 기본 제한(job_timeout 60초)이 읽기 제한 90초보다 먼저 작업을 끊지 않게 따로 늘림."""
+    """워커 기본 제한(job_timeout)이 읽기 제한 90초보다 먼저 작업을 끊지 않게 따로 늘림."""
     assert _scan_function().timeout_s > JOB_TIMEOUT.total_seconds()
 
 

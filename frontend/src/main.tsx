@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { AuthProvider } from "@/app/providers/AuthProvider";
 import { router } from "@/app/router";
+import { registerServiceWorker } from "@/shared/lib/serviceWorker";
 import "@/app/styles/index.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -12,3 +13,5 @@ createRoot(document.getElementById("root")!).render(
     </AuthProvider>
   </StrictMode>,
 );
+
+registerServiceWorker();

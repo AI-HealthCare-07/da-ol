@@ -57,6 +57,8 @@ PHASE2_ROUTES = {
     ("GET", "/chat/sessions"),
     ("GET", "/chat/sessions/{session_id}/messages"),
     ("DELETE", "/chat/sessions/{session_id}"),
+    ("POST", "/push-subscriptions"),  # 웹 푸시 켜기 (REQ-NOTI-002, 명세 7-G)
+    ("DELETE", "/push-subscriptions"),  # 웹 푸시 끄기
     ("PATCH", "/users/me"),
     ("DELETE", "/users/me"),
     ("GET", "/users/me/profile-image"),

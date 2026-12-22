@@ -215,6 +215,15 @@ class ManualPrescriptionResponse(BaseModel):
 
 
 # ---- 5장 처방 상세 GET /prescriptions/{prescription_id} ----
+class DoseScheduleRow(BaseModel):
+    """(2차) 회차의 시간표 행 하나(일과 종류마다). C-2가 평일·주말 시각을 따로 고칠 때 씀(REQ-MED-010)."""
+
+    schedule_id: int
+    day_type: str  # weekday / weekend
+    dose_time: str | None  # adjusted_time ?? calculated_time. 확인 필요 행은 null
+    is_adjusted: bool
+
+
 class DoseDetail(BaseModel):
     condition_id: int
     dose_no: int
@@ -225,6 +234,11 @@ class DoseDetail(BaseModel):
     dose_time: str | None  # "08:30", 확인 필요면 null
     schedule_status: str
     reason: str | None
+    schedule_id: int | None  # (2차) dose_time과 같은 시간표 행. 시각 수정 PATCH /dose-schedules에 씀. 행이 없으면 null
+    is_adjusted: bool  # (2차) 그 행에 직접 바꾼 시각(adjusted_time)이 있으면 true
+    schedules: list[
+        DoseScheduleRow
+    ]  # (2차) 그 회차의 시간표 행 전부(weekday → weekend). 주말 일과가 없으면 weekday 하나
 
 
 class PrescriptionItemDetail(BaseModel):
@@ -246,6 +260,7 @@ class PrescriptionItemDetail(BaseModel):
     reason: str | None
     drowsiness_label: str | None  # 졸음·어지러움 주의 배지 문구, 해당 없으면 null (이슈 #77)
     doses: list[DoseDetail]
+    missed_doses: int = 0  # (2차) 끝난 약의 체크 안 한 기록 수(놓친 약 안내). 안 끝난 약·필요시 약은 0
 
 
 class GuideStatusPair(BaseModel):
@@ -314,6 +329,7 @@ class PrescriptionListItem(BaseModel):
     schedule_status: str | None
     reason: str | None
     drowsiness_label: str | None
+    missed_doses: int  # (2차) 끝난 약의 체크 안 한 기록 수(놓친 약 안내)
 
 
 class PrescriptionSummary(BaseModel):

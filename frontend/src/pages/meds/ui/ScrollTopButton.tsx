@@ -22,7 +22,7 @@ export default function ScrollTopButton() {
     <button
       type="button"
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className="tap fixed right-[max(16px,calc(50%-224px))] bottom-24 flex h-14 w-14 flex-col items-center justify-center rounded-full border border-line bg-white text-[13px] font-bold text-ink shadow-lg"
+      className="tap app-fab bottom-24 flex h-14 w-14 flex-col items-center justify-center rounded-full border border-line bg-white text-[13px] font-bold text-ink shadow-lg"
       aria-label="맨 위로"
     >
       <span aria-hidden className="text-lg leading-none">↑</span>

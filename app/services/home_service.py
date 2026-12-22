@@ -242,7 +242,7 @@ async def _has_active_prescription(conn: BaseDBAsyncClient, user_id: int, today:
 
 
 async def _generating_guides(conn: BaseDBAsyncClient, user_id: int, now: datetime) -> list[GeneratingGuide]:
-    """복약·생활습관 가이드 중 하나라도 generating·verifying인 처방(7-1). 30초 넘게 멈춘 가이드는 뺍니다."""
+    """복약·생활습관 가이드 중 하나라도 generating·verifying인 처방(7-1). 5분 넘게 멈춘 가이드는 뺍니다."""
     guides = await (
         Guide.filter(user_id=user_id, status__in=list(IN_PROGRESS_STATUSES))
         .using_db(conn)

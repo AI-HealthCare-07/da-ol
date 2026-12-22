@@ -208,7 +208,7 @@ export default function ScanUploadPage() {
         주민번호·이름·면허번호·연락처는 가린 뒤에 읽어요. 원본 사진은 저장하면 바로 지우고, 저장하지 않으면 3시간 뒤에 자동으로 지워져요.
       </p>
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
           {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
         </button>

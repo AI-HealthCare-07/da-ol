@@ -109,7 +109,7 @@ class TestPrescriptionList(TestCase):
         guide = await Guide.create(
             user=self.user, prescription=self.case01, guide_type=GuideType.MEDICATION, status=GuideStatus.VERIFYING
         )
-        await Guide.filter(id=guide.id).update(updated_at=datetime.now(config.TIMEZONE) - timedelta(seconds=31))
+        await Guide.filter(id=guide.id).update(updated_at=datetime.now(config.TIMEZONE) - timedelta(seconds=301))
 
         result = await list_prescriptions(self.user.id, tab="active", today=TODAY)
 
@@ -167,6 +167,7 @@ class TestPrescriptionList(TestCase):
             "schedule_status",
             "reason",
             "drowsiness_label",
+            "missed_doses",
         }
 
     async def test_other_user_sees_empty_list(self):

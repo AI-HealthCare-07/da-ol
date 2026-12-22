@@ -66,7 +66,7 @@ class TestGetDailyIntakesApi(TestCase):
         item = body["slots"][0]["items"][0]
         assert set(item) == {
             "intake_id", "prescription_id", "prescription_item_id", "drug_name",
-            "dose_text", "condition_label", "status", "taken_at",
+            "dose_text", "condition_label", "status", "taken_at", "schedule_id", "is_adjusted",
         }  # fmt: skip
         assert item["condition_label"] == "취침 전" and item["taken_at"] is None
         assert body["as_needed_items"] == [] and body["schedule_check_items"] == []

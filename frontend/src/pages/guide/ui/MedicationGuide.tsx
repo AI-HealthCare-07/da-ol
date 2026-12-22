@@ -10,6 +10,15 @@ import { VerifiedLegend, VerifiedMark } from "./VerifiedMark";
 // D-2 복약 가이드 탭 (REQ-GUIDE-001, REQ-VERI-005·006, 명세 7-1 medication)
 // 약마다 먹는 법 / 주의할 점 / 부작용·대처 / 병원에 가야 할 증상. 용량·횟수·일수·시각은 확정 처방 값 그대로입니다.
 
+// 복약 가이드는 30~40초 걸려서 기다리는 동안 문구를 바꿔 보여 줍니다 (5주차 멘토링, 와이어프레임 D-2)
+const WAIT_MESSAGES = [
+  "식약처 자료를 살펴보고 있어요",
+  "주의할 점을 정리하고 있어요",
+  "부작용을 살펴보고 있어요",
+  "쉬운 말로 다듬고 있어요",
+];
+const WAIT_HINT = "보통 30~40초 걸려요\n다른 화면을 보고 와도 계속 만들어요";
+
 interface Props {
   guide: Guide;
   prescriptionId: number;
@@ -20,11 +29,11 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
   switch (guide.status) {
     case "generating":
     case "verifying":
-      return <GuideProgress status={guide.status} />;
+      return <GuideProgress status={guide.status} messages={WAIT_MESSAGES} hint={WAIT_HINT} />;
     case "completed":
     case "completed_with_replacements":
       return (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {guide.content.drugs.some(hasVerified) && <VerifiedLegend />}
           {guide.content.drugs.map((d) => (
             <DrugCard key={d.prescription_item_id} drug={d} />
@@ -45,7 +54,7 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
   return (
     <article className="rounded-2xl bg-white p-4 shadow-sm">
       <h2 className="text-xl font-bold">{drug.drug_name}</h2>
-      <section className="mt-3">
+      <section className="mt-2">
         <h3 className="font-bold">먹는 법</h3>
         <HowToTakeText how={drug.how_to_take} />
       </section>
@@ -71,7 +80,7 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
           <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} replacedText={(h) => h.text} render={(h) => <ItemText text={h.text} check={h.check} />} />
         </>
       ) : (
-        <p className="mt-3 rounded-xl bg-[#faf6ee] px-4 py-3 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
+        <p className="mt-2 rounded-xl bg-[#faf6ee] px-4 py-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
     </article>
   );
@@ -90,10 +99,10 @@ function HowToTakeText({ how }: { how: HowToTake }) {
   const needsCheck = !how.as_needed && how.dose_times.length === 0;
   const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : how.dose_times.join(" · ");
   return (
-    <div className="mt-1.5 rounded-xl bg-[#faf6ee] px-4 py-3">
+    <div className="mt-2 rounded-xl bg-[#faf6ee] px-4 py-4">
       <p className="font-bold">{summary.join(" · ")}</p>
       <p className={`text-[15px] ${needsCheck ? "text-sun-ink" : "text-ink-sub"}`}>{when}</p>
-      <p className="mt-1.5 text-[15px] leading-7">{how.easy_text}</p>
+      <p className="mt-2 text-[15px] leading-7">{how.easy_text}</p>
     </div>
   );
 }
@@ -134,9 +143,9 @@ function ItemSection<T extends { item_id: string; check: Check }>({
 }) {
   if (items.length === 0) return null;
   return (
-    <section className="mt-4 border-t border-line pt-3">
+    <section className="mt-6 border-t border-line pt-4">
       <h3 className="font-bold">{title}</h3>
-      <ul className="mt-1.5 space-y-2.5">
+      <ul className="mt-2 space-y-2">
         {items.map((item) => (
           <li key={item.item_id} className="flex gap-2 text-[15px] leading-7">
             <span aria-hidden className="text-ink-sub">•</span>

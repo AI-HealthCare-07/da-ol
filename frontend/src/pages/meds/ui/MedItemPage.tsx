@@ -1,11 +1,12 @@
 import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
 import DrowsinessBadge from "./DrowsinessBadge";
+import MissedDoseNotice from "./MissedDoseNotice";
 import ScrollTopButton from "./ScrollTopButton";
 
 // C-2 약 상세 (REQ-MED-002, 명세 5장 GET /prescription-items/{prescription_item_id})
@@ -19,6 +20,8 @@ const INFO_SECTIONS = [
   ["side_effects", "주요 부작용"],
   ["storage_method", "보관법"],
 ] as const;
+
+const DAY_TYPE_LABEL = { weekday: "평일", weekend: "주말" } as const; // 시각 수정 칸 이름 (주말 일과가 있을 때만 붙임)
 
 const HEADER_HEIGHT = 56; // 상단 헤더(h-14). 펼친 섹션 제목 줄이 이 아래에 붙음
 
@@ -40,6 +43,7 @@ export default function MedItemPage() {
   const [item, setItem] = useState<PrescriptionItemDetail | null>(null);
   const [error, setError] = useState("");
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
+  const [editing, setEditing] = useState(false); // [복용 시각 수정]을 눌러 시각 수정 칸을 연 상태 (REQ-MED-010)
 
   // [itemId]: 같은 화면에서 다른 약으로 이동하면(주소 번호가 바뀌면) 다시 불러옵니다.
   // 비워 두면 처음 한 번만 불러와서 이전 약 정보가 계속 보입니다.
@@ -51,11 +55,29 @@ export default function MedItemPage() {
   }, [itemId]);
   useEffect(load, [load]);
 
-  if (error) return <p className="px-5 py-10 text-center text-ink-sub">{error}</p>;
-  if (!item) return <p className="px-5 py-10 text-center text-ink-sub">불러오는 중...</p>;
+  if (error) return <p className="px-4 py-6 text-center text-ink-sub">{error}</p>;
+  if (!item) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
+
+  // 시각을 바꿀 수 있는 칸: 시각이 정해진 시간표 행마다 하나. 끝난 약은 서버가 422라 버튼을 숨김(와이어프레임 C-2)
+  // 주말 일과가 있으면 회차마다 평일·주말 행이 따로 있어서, 오늘이 무슨 요일이든 둘 다 고칠 수 있게 칸을 나눔(#341 리뷰 질문 1)
+  const editable: EditableDose[] =
+    item.end_date >= today
+      ? item.doses.flatMap((d) =>
+          d.schedules.flatMap((s) =>
+            s.dose_time
+              ? [{
+                  scheduleId: s.schedule_id,
+                  label: `${d.dose_no}회차 · ${d.condition_label}${d.schedules.length > 1 ? ` · ${DAY_TYPE_LABEL[s.day_type]}` : ""}`,
+                  time: s.dose_time,
+                  isAdjusted: s.is_adjusted,
+                }]
+              : [],
+          ),
+        )
+      : [];
 
   return (
-    <div className="px-5 pt-2 pb-10">
+    <div className="px-4 pt-2 pb-6">
       {/* 1. 상단: 약 이미지 + 상품명(성분명) + 제조사 */}
       <section className="flex items-center gap-4">
         {item.image_url ? (
@@ -74,10 +96,10 @@ export default function MedItemPage() {
 
       {/* 졸음·어지러움 주의 (이슈 #77): 배지 + 근거가 된 주의사항 원문 줄. 문구를 지어내지 않고 원문을 그대로 보여 줌 */}
       {item.drowsiness_label && (
-        <section className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
           <DrowsinessBadge label={item.drowsiness_label} />
           <p className="mt-2 text-[15px]">약 주의사항에 이런 내용이 있어요</p>
-          <ul className="mt-1 space-y-1 text-[15px] leading-7 text-ink-sub">
+          <ul className="mt-2 space-y-2 text-[15px] leading-7 text-ink-sub">
             {item.drowsiness_lines.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -86,36 +108,53 @@ export default function MedItemPage() {
       )}
 
       {/* 2. 내 복용 정보 */}
-      <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm">
-        <h3 className="font-bold">내 복용 정보</h3>
-        <p className="mt-1">
+      <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold">내 복용 정보</h3>
+          {editable.length > 0 && !editing && (
+            <button type="button" className="tap rounded-xl border-[1.5px] border-line px-4 text-[15px]" onClick={() => setEditing(true)}>
+              복용 시각 수정
+            </button>
+          )}
+        </div>
+        <p className="mt-2">
           {item.dose_per_time.text} · {item.condition_summary}
         </p>
         <p className="text-[15px] text-ink-sub">
           {remainingLabel(item.start_date, item.remaining_days, today)} ({item.start_date} ~ {item.end_date})
         </p>
-        <ul className="mt-3 space-y-1.5">
+        <MissedDoseNotice count={item.missed_doses} />
+        <ul className="mt-2 space-y-2">
           {item.doses.map((d) => (
             // 필요시 약은 doses가 []라 회차 줄이 없음
             <li key={d.condition_id} className="text-[15px]">
               <div className="flex justify-between">
                 <span>{d.dose_no}회차 · {d.condition_label}</span>
-                <span className={d.dose_time ? "" : "text-sun-ink"}>{d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}</span>
+                <span className={d.dose_time ? "" : "text-sun-ink"}>
+                  {d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}
+                  {d.is_adjusted && <span className="ml-2 text-[13px] text-ink-sub">(직접 바꿈)</span>}
+                </span>
               </div>
               {/* 확인 필요 회차마다 고르기 칩. 저장할 때마다 약 상세를 다시 불러옴(명세 5장 C-2 비고, 6장) */}
               {d.reason && (
-                <div className="mt-2 mb-1">
+                <div className="mt-2 mb-2">
                   <DoseConditionPicker conditionId={d.condition_id} reason={d.reason} onSaved={load} />
                 </div>
               )}
             </li>
           ))}
         </ul>
+        {/* 시각 수정 (REQ-MED-010). 저장할 때마다 약 상세를 다시 불러와 시각·직접 바꿈 표시를 서버 값으로 맞춤 */}
+        {editing && editable.length > 0 && (
+          <div className="mt-4">
+            <DoseTimeEditor doses={editable} today={today} onSaved={load} onClose={() => setEditing(false)} />
+          </div>
+        )}
       </section>
 
       {/* 3. 약 정보 (접기·펼치기) */}
       {item.drug_info ? (
-        <section className="mt-5 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
           <h3 className="font-bold">약 정보</h3>
           {INFO_SECTIONS.map(([key, label]) => {
             // !: 바깥에서 drug_info가 있는지 확인했지만, map 안쪽 함수까지는 TypeScript가 그 확인을 따라오지 못해서 붙임
@@ -130,25 +169,25 @@ export default function MedItemPage() {
               <details key={key} className="group mt-2 border-t border-line pt-2" onToggle={keepSummaryInView}>
                 <summary className="tap flex cursor-pointer items-center justify-between bg-white font-bold group-open:sticky group-open:top-14 group-open:z-[5]">
                   {label}
-                  <span className="flex items-center gap-1 text-[14px] font-normal text-ink-sub">
+                  <span className="flex items-center gap-2 text-[14px] font-normal text-ink-sub">
                     <span className="hidden group-open:inline">접기</span> {/* 펼쳤을 때만 '접기' 글자 */}
                     <span aria-hidden className="text-base transition-transform group-open:rotate-180">▾</span> {/* aria-hidden: 화면 읽기 프로그램이 기호를 읽지 않게 */}
                   </span>
                 </summary>
                 {key === "usage_text" && (
-                  <p className="mt-1 text-[15px] font-bold text-leaf">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
+                  <p className="mt-2 text-[15px] font-bold text-leaf">실제 복용은 위의 내 복용 정보를 따라 주세요</p>
                 )}
-                <p className="mt-1 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
+                <p className="mt-2 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{text}</p>
               </details>
             );
           })}
           {/* 4. 출처 */}
-          <p className="mt-4 text-[13px] text-ink-sub">
+          <p className="mt-6 text-[13px] text-ink-sub">
             출처: {item.drug_info.source_name} · {item.drug_info.data_fetched_at} 기준
           </p>
         </section>
       ) : (
-        <p className="mt-5 rounded-2xl bg-white p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
+        <p className="mt-6 rounded-2xl bg-white p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
 
       <ScrollTopButton />

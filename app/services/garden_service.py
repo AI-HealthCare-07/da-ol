@@ -16,6 +16,7 @@ from app.dtos.garden import Adherence, AdherenceWindow, DayState, GardenDay, Gar
 from app.models.enums import IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
+from app.services.daily_routine_service import routine_today
 
 WINDOW_7 = 7
 WINDOW_30 = 30
@@ -86,10 +87,9 @@ async def get_garden(
 
     - 필요시 약 기록(is_as_needed)은 빼고 셉니다(홈 _week와 같은 기준).
     - 지난날 pending은 안 먹은 것으로 세지만 missed로 바꾸지 않습니다(조회만).
-    - now를 넣으면 그 시각(KST) 기준으로 오늘을 정합니다(테스트용).
+    - 오늘은 회원 일과의 날짜 경계 기준입니다(routine_today(), 명세 4-10). now를 넣으면 그 시각 기준(테스트용).
     """
-    now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now.date()
+    today = await routine_today(conn, user_id, now or datetime.now(tz=config.TIMEZONE))
     this_month = today.replace(day=1)
     if joined_at.tzinfo is None:
         joined_at = joined_at.replace(tzinfo=config.TIMEZONE)

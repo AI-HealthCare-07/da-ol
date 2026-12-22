@@ -51,7 +51,7 @@ def test_slot_label():
 def _item(intake_id: int) -> IntakeItem:
     return IntakeItem(
         intake_id=intake_id, prescription_id=1, prescription_item_id=intake_id, drug_name=f"약{intake_id}",
-        dose_text="1정", condition_label="", status="pending", taken_at=None,
+        dose_text="1정", condition_label="", status="pending", taken_at=None, schedule_id=None, is_adjusted=False,
     )  # fmt: skip
 
 
@@ -211,6 +211,45 @@ class HomeTest(TestCase):
 
         assert result.is_today is True
 
+    async def test_weekday_after_late_weekend_starts_between_bedtime_and_wake(self):
+        """일 03:00에 자고 월 06:00에 일어나면 일→월 경계는 04:30. 월 06:40 홈은 월요일 아침 칸(#304 설아 리뷰)"""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(6, 0), breakfast_time=time(6, 30),
+            lunch_time=time(12, 0), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKEND, wake_time=time(11, 0), breakfast_time=time(11, 30),
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(3, 0),
+        )  # fmt: skip
+        await self.create([drug_line("다올정 10mg")])  # 11/14 ~ 11/23
+
+        monday = date(2026, 11, 23)
+        result = await self.home(None, now=datetime(2026, 11, 23, 6, 40, tzinfo=KST))
+
+        assert result.date == monday  # 주말 경계(월 07:00)로 보면 아직 일요일
+        assert result.slots[0].slot_label == "아침 식후"
+
+    async def test_late_weekend_bedtime_dose_is_not_missed_before_its_time(self):
+        """일 취침 06:00이 월 기상 05:30보다 늦으면 경계는 취침 06:00. 월 05:45에도 일요일 취침 회차(월 06:00)는 아직 복용 전(#335 설아 리뷰)"""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(5, 30), breakfast_time=time(6, 0),
+            lunch_time=time(12, 0), dinner_time=time(18, 30), sleep_time=time(23, 0),
+        )  # fmt: skip
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKEND, wake_time=time(12, 0), breakfast_time=None,
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(6, 0),
+        )  # fmt: skip
+        await self.create([bedtime_line("새싹캡슐")])  # 11/14 ~ 11/23
+
+        sunday = date(2026, 11, 22)
+        result = await self.home(None, now=datetime(2026, 11, 23, 5, 45, tzinfo=KST))
+
+        assert result.date == sunday  # 기상(05:30)을 경계로 보면 월요일이 되어 일요일 회차가 missed
+        [slot] = result.slots
+        assert (slot.scheduled_time, slot.slot_status) == ("06:00", "due")
+        log = await IntakeLog.get(user_id=self.user.id, log_date=sunday)
+        assert log.status == IntakeStatus.PENDING
+
     # ---- 지난 날짜 ----
     async def test_past_day(self):
         await self.create([drug_line("다올정 10mg")])
@@ -309,9 +348,9 @@ class HomeTest(TestCase):
         await Guide.filter(prescription_id=created.prescription_id).update(status=GuideStatus.COMPLETED)
         assert (await self.home()).generating_guides == []
 
-        # 만드는 중인데 30초 넘게 안 바뀜 → 7-1처럼 실패로 보고 안내에서 뺌
+        # 만드는 중인데 5분 넘게 안 바뀜 → 7-1처럼 실패로 보고 안내에서 뺌
         await Guide.filter(prescription_id=created.prescription_id).update(
-            status=GuideStatus.GENERATING, updated_at=NOW - timedelta(seconds=31)
+            status=GuideStatus.GENERATING, updated_at=NOW - timedelta(seconds=301)
         )
         assert (await self.home()).generating_guides == []
 
@@ -319,7 +358,7 @@ class HomeTest(TestCase):
         created = await self.create([drug_line("다올정 10mg")])
         # 복약 가이드만 31초 전으로 (생활습관 가이드는 방금 만든 그대로)
         await Guide.filter(prescription_id=created.prescription_id, guide_type=GuideType.MEDICATION).update(
-            updated_at=NOW - timedelta(seconds=31)
+            updated_at=NOW - timedelta(seconds=301)
         )
 
         result = await self.home()

@@ -21,7 +21,7 @@ import {
 // 칩 모양은 직접 입력(B-1-3)·B-2와 같습니다.
 
 const chip = (on: boolean) =>
-  `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
 
 export interface Draft {
   timing: DoseTiming | null;
@@ -46,10 +46,18 @@ interface Props {
   conditionId: number;
   reason: DoseReason;
   label?: string; // 칩 위에 보일 이름 (예: "1회차"). 없으면 줄을 그리지 않음
+  skippedMeal?: Meal | null; // meal_skipped 안내에 넣을 끼니 (B-2에서 방금 고른 끼니, 12/16 회의). 없으면 끼니 이름 없이 안내
   onSaved: (res: DoseConditionUpdated) => void;
 }
 
-export default function DoseConditionPicker({ conditionId, reason, label, onSaved }: Props) {
+/** meal_skipped 안내 문장. 아침·점심·저녁은 모두 받침이 있어 '을' */
+export function mealSkippedText(meal?: Meal | null): string {
+  const name = MEAL_OPTIONS.find((m) => m.value === meal)?.label;
+  const head = name ? `${name}을 드시지 않는 일과라` : "드시지 않는 끼니라";
+  return `${head} 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요`;
+}
+
+export default function DoseConditionPicker({ conditionId, reason, label, skippedMeal, onSaved }: Props) {
   const mealOnly = reason === "meal_unknown";
   const [draft, setDraft] = useState<Draft>({ timing: null, meal: null, offset: "30" });
   const [saving, setSaving] = useState(false);
@@ -81,7 +89,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
     return (
       <div>
         {label && <p className="mb-1 text-[15px] text-ink-sub">{label}</p>}
-        <p className="text-[15px] text-sun-ink">드시지 않는 끼니라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요</p>
+        <p className="text-[15px] text-sun-ink">{mealSkippedText(skippedMeal)}</p>
       </div>
     );
   }
@@ -118,7 +126,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
                 </button>
               ))}
               <input
-                className="tap w-20 flex-none rounded-xl border-[1.5px] border-line bg-white px-3 text-center text-lg outline-none focus:border-leaf"
+                className="tap w-20 flex-none rounded-xl border-[1.5px] border-line bg-white px-4 text-center text-lg outline-none focus:border-leaf"
                 inputMode="numeric"
                 value={draft.offset}
                 disabled={saving}
@@ -130,16 +138,16 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
           )}
           {/* 분이 0~120이 아니면 [저장]만 꺼지고 이유가 안 보여서 알려 줌. 문구는 직접 입력과 같음 */}
           {draft.timing && draft.timing !== "bedtime" && draft.offset !== "" && (!/^\d+$/.test(draft.offset) || Number(draft.offset) > 120) && (
-            <p className="mt-1.5 text-[15px] text-[#c0502a]">0~120분으로 입력해 주세요</p>
+            <p className="mt-2 text-[15px] text-[#c0502a]">0~120분으로 입력해 주세요</p>
           )}
           {draft.timing && (
-            <button type="button" className="tap mt-2 rounded-xl bg-leaf px-5 py-2 font-bold text-white disabled:bg-[#cfd8c8]" disabled={!body || saving} onClick={() => body && void save(body)}>
+            <button type="button" className="tap mt-2 rounded-xl bg-leaf px-4 py-2 font-bold text-white disabled:bg-[#cfd8c8]" disabled={!body || saving} onClick={() => body && void save(body)}>
               저장
             </button>
           )}
         </>
       )}
-      {error && <p className="mt-1.5 text-[15px] text-[#c0502a]">{error}</p>}
+      {error && <p className="mt-2 text-[15px] text-[#c0502a]">{error}</p>}
     </div>
   );
 }

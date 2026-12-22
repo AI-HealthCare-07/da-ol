@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import {
   saveHealthProfile,
@@ -27,6 +27,8 @@ interface Props {
   isFemale: boolean; // 임신·수유 칸은 여성 회원만 (서버도 막음)
   submitLabel?: string;
   onSaved: (saved: HealthProfile) => void;
+  children?: ReactNode; // 마지막 칸 아래에 붙일 섹션(E-2 생활 일과)
+  beforeSave?: () => Promise<boolean>; // 프로필 저장 전에 먼저 할 일(E-2 생활 일과). false면 프로필도 저장하지 않음
 }
 
 const numText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
@@ -42,7 +44,7 @@ function parseMeasure(text: string, min: number, max: number): { value: number |
   return { value: n, error: "" };
 }
 
-export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved }: Props) {
+export default function HealthProfileForm({ initial, isFemale, submitLabel = "저장", onSaved, children, beforeSave }: Props) {
   const [height, setHeight] = useState(numText(initial?.height_cm));
   const [weight, setWeight] = useState(numText(initial?.weight_kg));
   const [codes, setCodes] = useState<Set<string>>(
@@ -100,6 +102,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     setSaving(true);
     setServerErrors({});
     try {
+      if (beforeSave && !(await beforeSave())) return; // 생활 일과 팝업 취소 등 → 프로필도 저장하지 않음
       onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보냄 (빈 칸은 null)
     } catch (e) {
       if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
@@ -109,10 +112,10 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     }
   };
 
-  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-3 text-lg outline-none focus:border-leaf";
+  const field = "tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
   const chip = (on: boolean) =>
-    `tap rounded-xl border-[1.5px] px-3 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
-  const err = (msg?: string) => (msg ? <p className="mt-1.5 text-[15px] text-[#c0502a]">{msg}</p> : null);
+    `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
   const yesNo = (value: boolean | null, set: (v: boolean | null) => void, labels: [string, string]) => (
     <div className="grid grid-cols-2 gap-2">
       {([true, false] as const).map((v, i) => (
@@ -125,7 +128,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
   const weekChips = (value: number | null, set: (v: number | null) => void, label: string) => (
     <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
       {WEEK.map((n) => (
-        <button key={n} type="button" className={`${chip(value === n)} w-11 px-0`} aria-pressed={value === n} onClick={() => set(value === n ? null : n)}>
+        <button key={n} type="button" className={`${chip(value === n)} w-12 px-0`} aria-pressed={value === n} onClick={() => set(value === n ? null : n)}>
           {n}
         </button>
       ))}
@@ -136,7 +139,7 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
     <div className="pb-32">
       <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>
 
-      <section className="mt-6 grid grid-cols-2 gap-3">
+      <section className="mt-6 grid grid-cols-2 gap-2">
         <label>
           <span className="mb-2 block font-bold">키 (cm)</span>
           <input className={field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
@@ -222,7 +225,9 @@ export default function HealthProfileForm({ initial, isFemale, submitLabel = "�
         {err(serverErrors.exercise_per_week)}
       </section>
 
-      <div className="fixed bottom-0 left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-cream px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+      {children}
+
+      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
           {saving ? "저장 중…" : submitLabel}
         </button>

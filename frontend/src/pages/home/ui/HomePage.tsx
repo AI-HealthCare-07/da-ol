@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { DoseConditionPicker } from "@/features/prescription";
+import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
 import { ApiError } from "@/shared/api/client";
+import { pickSlotIndex } from "../lib/pickSlot";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
@@ -23,6 +24,8 @@ export default function HomePage() {
   const [current, setCurrent] = useState(0);
   const [rotate, setRotate] = useState<"advance" | "nearest">("nearest");
   const [saving, setSaving] = useState(false);
+  // [시각 수정]으로 연 회차 (REQ-MED-010). 저장하면 홈을 다시 불러와 기록 id가 바뀔 수 있어 연 때의 값을 따로 들고 있음
+  const [timeEdit, setTimeEdit] = useState<EditableDose | null>(null);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
   const advanceTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
@@ -42,6 +45,9 @@ export default function HomePage() {
   // 요일 칸을 누르면 그 날짜로. 오늘이면 date 없이, 뒤로 가기 기록은 쌓지 않음
   // 오늘을 아직 모르면 date를 붙여 부르고, 응답이 is_today면 그때 지움(아래 loadHome)
   const selectDate = (ymd: string) => setParams(ymd === serverToday ? {} : { date: ymd }, { replace: true });
+
+  // 복약 푸시를 눌러 열었을 때의 주소 /?date=…&time=HH:MM의 time. 처음 불러온 뒤 그 칸을 펼치고 한 번만 씁니다 (REQ-NOTI-002)
+  const pushTime = useRef(params.get("time"));
 
   // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
   const requestSeq = useRef(0);
@@ -77,7 +83,18 @@ export default function HomePage() {
         setBloomAnim(false);
         setRotate("nearest");
         const first = h.slots.findIndex((s) => !slotDoneOf(s));
-        setCurrent(first < 0 ? h.slots.length : first);
+        // 푸시로 들어왔으면 알림이 가리킨 칸을, 맞는 칸이 없으면 첫 안 먹은 칸을 엶
+        const pushed = pickSlotIndex(h.slots, pushTime.current);
+        setCurrent(pushed ?? (first < 0 ? h.slots.length : first));
+        if (pushTime.current !== null) {
+          pushTime.current = null;
+          // date가 있을 때는 위에서(오늘이면) 주소를 이미 비웠고, 아니면 주소를 그대로 둡니다(새로고침해도 같은 칸이 열릴 뿐).
+          // date가 없을 때만 time을 지우는데, 주소가 바뀌면 loadHome이 다시 돌아 칸을 덮어쓰므로 한 번 건너뜀
+          if (!date) {
+            skipNextLoad.current = true;
+            setParams({}, { replace: true });
+          }
+        }
       })
       .catch((err) => {
         if (seq !== requestSeq.current) return;
@@ -326,6 +343,9 @@ export default function HomePage() {
         </Link>
       )}
 
+      {/* 데스크톱(lg)은 두 칸: 왼쪽 약통·[먹었어요], 오른쪽 약 목록 (와이어프레임 A-2) */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
+      <div>
       <section className="px-4">
         {dateLabel}
         <h2 className="mt-2 text-[28px] font-bold">
@@ -351,7 +371,7 @@ export default function HomePage() {
         </section>
       ) : (
       <>
-      <Suspense fallback={<div className="aspect-[10/9] w-full" />}>
+      <Suspense fallback={<div className="mx-auto aspect-[10/9] w-full max-w-[480px]" />}>
       <PillBox3D
         slotDone={slotDone}
         current={current}
@@ -412,8 +432,15 @@ export default function HomePage() {
         )}
       </section>
 
+      </>
+      )}
+      </div>
+
+      <div>
+      {!noSlots && (
+      <>
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
+      <h3 className="mx-4 mt-6 mb-2 text-lg font-bold lg:mt-2">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
@@ -427,12 +454,14 @@ export default function HomePage() {
             </p>
             {s.items.map((it) => {
               const on = it.status === "taken";
+              // 시각 수정은 오늘 칸이고 아직 안 먹은 약만 (와이어프레임 A-2). 버튼 안에 버튼을 둘 수 없어 줄 옆에 따로 둠
+              const canEditTime = home.is_today && !on && it.schedule_id !== null;
               return (
+                <div key={it.intake_id} className="mt-2 flex items-center gap-2">
                 <button
-                  key={it.intake_id}
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
-                  className={`mt-2 flex min-h-[52px] w-full items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
+                  className={`flex min-h-[52px] w-full flex-1 items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
                   <span className="flex-1">
@@ -448,11 +477,38 @@ export default function HomePage() {
                     {on ? "✓" : ""}
                   </span>
                 </button>
+                {canEditTime && (
+                  <button
+                    type="button"
+                    className="tap flex-none rounded-xl border-[1.5px] border-line px-4 text-[14px]"
+                    onClick={() =>
+                      setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
+                    }
+                  >
+                    시각 수정
+                  </button>
+                )}
+                </div>
               );
             })}
           </section>
         );
       })}
+      {/* 시각 수정 (C-2와 같은 화면, 회차 하나). 저장할 때마다 홈을 다시 불러오고, 열린 칸은 저장 결과로 맞춤 */}
+      {timeEdit && home.is_today && (
+        <section className="mx-4 mb-2">
+          <DoseTimeEditor
+            key={timeEdit.scheduleId}
+            doses={[timeEdit]}
+            today={home.date}
+            onSaved={(r) => {
+              setTimeEdit((t) => t && { ...t, time: r.dose_time ?? t.time, isAdjusted: r.adjusted_time !== null });
+              loadHome();
+            }}
+            onClose={() => setTimeEdit(null)}
+          />
+        </section>
+      )}
       </>
       )}
 
@@ -520,6 +576,8 @@ export default function HomePage() {
           기본 일과(기상 07:00 · 식사 08:00·12:30·18:30 · 취침 23:00)로 계산 중이에요
         </p>
       )}
+      </div>
+      </div>
     </div>
   );
 }
