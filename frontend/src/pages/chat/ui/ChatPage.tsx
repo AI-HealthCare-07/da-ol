@@ -308,7 +308,7 @@ export default function ChatPage() {
           if (!m.emergency && !m.outOfScope && m.status === "done" && m.text) answerCount++;
           return <AnswerBubble key={m.id} message={m} alternate={alternate} onRetry={() => retry(m)} />;
         })}
-        <div ref={bottomRef} className="scroll-mb-40" />
+        <div ref={bottomRef} className="scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
       </div>
 
       <form

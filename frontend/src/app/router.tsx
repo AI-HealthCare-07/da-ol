@@ -43,7 +43,7 @@ export const router = createBrowserRouter([
         ],
       },
       {
-        element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 꽃 상점만 하단 탭 유지
+        element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 모바일 하단 탭 유지
         children: [
           { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true } }, // B-1-1
           { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true } }, // B-1-3
