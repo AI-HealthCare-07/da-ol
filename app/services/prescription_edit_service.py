@@ -31,9 +31,9 @@ from app.services.prescription_service import (
     MAX_HOSPITAL_NAME,
     MAX_MEMO,
     PrescriptionValidationError,
-    _update_schedule_rows,
     rebuild_future_logs,
     schedule_use_times,
+    update_schedule_rows,
 )
 from app.services.text_rules import parse_dose_text
 from app.services.visit_question_service import delete_unasked_auto_questions_for_prescription
@@ -202,7 +202,7 @@ async def _change_total_days(
     timed = [c for c in conditions if c.condition_type != DoseConditionType.AS_NEEDED]
     if was_ended and item_end_date(item) >= today and timed:
         try:
-            use_times, skipped = await _update_schedule_rows(conn, timed, routines)
+            use_times, skipped = await update_schedule_rows(conn, timed, routines)
         except PrescriptionValidationError as e:  # 지금 일과로 계산하면 두 회차가 같은 시각
             raise PrescriptionValidationError({f"{path}.total_days": e.fields["timing"]}) from None
     else:

@@ -739,7 +739,7 @@ async def recalculate_schedule(
         )
 
     # 2. 시간표 갱신: 회원 일과로 weekday 행, 주말 일과가 있으면 weekend 행도(명세 4-10 '시간표 행')
-    use_times, skipped = await _update_schedule_rows(conn, timed, routines)
+    use_times, skipped = await update_schedule_rows(conn, timed, routines)
     times = use_times[DayType.WEEKDAY]
 
     # 3·4. 지금 이후 pending 지우고, 약 전체가 ok면 다시 만들기
@@ -975,7 +975,7 @@ def _raise_if_adjusted_overlap(timed: list[DoseCondition], computed: dict[DayTyp
             seen.add(at)
 
 
-async def _update_schedule_rows(
+async def update_schedule_rows(
     conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
 ) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
     """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.
