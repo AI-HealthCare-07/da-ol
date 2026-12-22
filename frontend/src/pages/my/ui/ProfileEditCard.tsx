@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
-import { fetchProfileImage, updateMe, type MyProfile } from "../api/profile";
+import type { Me } from "@/shared/api/types";
+import { fetchProfileImage, updateMe } from "../api/profile";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 const IMAGE_ERROR_CODES = new Set(["FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "INVALID_FILE"]);
@@ -11,8 +12,8 @@ const NICKNAME_MIN = 2;
 const NICKNAME_MAX = 10;
 
 interface Props {
-  profile: MyProfile;
-  onUpdated: (updated: MyProfile) => void;
+  profile: Me;
+  onUpdated: (updated: Me) => void;
   onStartKakao: () => void;
 }
 
@@ -30,7 +31,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
   const [nicknameError, setNicknameError] = useState("");
   const [imageError, setImageError] = useState("");
 
-  const profileImageUrl = profile.profile_image_url ?? null;
+  const profileImageUrl = profile.profile_image_url;
   const avatarUrl =
     profileImageUrl && loadedAvatar?.src === profileImageUrl ? loadedAvatar.objectUrl : null;
   const isDemo = profile.is_demo;

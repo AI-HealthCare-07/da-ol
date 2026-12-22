@@ -7,6 +7,7 @@ export interface Me {
   name: string | null;
   birth_date: string | null;
   gender: "male" | "female" | null;
+  profile_image_url: string | null;
   is_profile_completed: boolean;
   is_demo: boolean; // 2차 USER-014: 데모 계정으로 둘러보는 중
   created_at: string;
@@ -34,6 +35,8 @@ export interface HomeSlotItem {
   condition_label: string;
   status: IntakeStatus;
   taken_at: string | null;
+  schedule_id: number | null; // (2차) 그날 일과 종류의 시간표 행. [시각 수정]이 PATCH /dose-schedules에 씀 (REQ-MED-010)
+  is_adjusted: boolean; // (2차) 회원이 직접 바꾼 시각이면 true
 }
 
 export interface HomeSlot {

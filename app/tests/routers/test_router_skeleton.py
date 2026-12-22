@@ -23,6 +23,8 @@ SPEC_ROUTES = {
     ("GET", "/prescription-items/{prescription_item_id}"),
     ("GET", "/prescriptions"),
     ("GET", "/prescriptions/{prescription_id}"),
+    ("PATCH", "/prescriptions/{prescription_id}"),
+    ("DELETE", "/prescriptions/{prescription_id}"),
     ("POST", "/scans"),
     ("GET", "/scans/{scan_id}"),
     ("PATCH", "/scans/{scan_id}"),

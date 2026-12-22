@@ -12,6 +12,7 @@ import {
   type PrescriptionSummary,
 } from "@/shared/api/prescriptions";
 import DrowsinessBadge from "./DrowsinessBadge";
+import MissedDoseNotice from "./MissedDoseNotice";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
 
@@ -148,6 +149,7 @@ export default function MedsPage() {
                 <DrowsinessBadge label={it.drowsiness_label} />
               </p>
             )}
+            <MissedDoseNotice count={it.missed_doses} />
             {/* 펼친 처방이면 회차별 시각. 처방 상세 속에서 이 카드(it)와 같은 약을 약 번호로 찾음.
             주의: p(처방)·it(약 카드)·x(상세 속 약) 세 층이라 번호를 섞지 않기. 처방 번호와 비교하면 다른 약의 회차가 붙을 수 있음
             ?.와 ?? []: 상세를 아직 불러오는 중이면 아무것도 그리지 않음 */}

@@ -2,11 +2,6 @@
 import { api, apiBlob } from "@/shared/api/client";
 import type { Me } from "@/shared/api/types";
 
-// shared/api/types.ts를 건드리지 않아 다른 PR과 충돌을 피합니다.
-export type MyProfile = Me & {
-  profile_image_url?: string | null;
-};
-
 export interface UpdateMeParams {
   nickname?: string;
   profileImage?: File | null;
@@ -19,12 +14,12 @@ export function fetchProfileImage(url: string, signal?: AbortSignal): Promise<Bl
   return apiBlob(path, { signal });
 }
 
-export function updateMe({ nickname, profileImage, removeProfileImage }: UpdateMeParams): Promise<MyProfile> {
+export function updateMe({ nickname, profileImage, removeProfileImage }: UpdateMeParams): Promise<Me> {
   const form = new FormData();
   if (nickname !== undefined) form.append("nickname", nickname);
   if (profileImage) form.append("profile_image", profileImage);
   if (removeProfileImage) form.append("remove_profile_image", "true");
-  return api<MyProfile>("/users/me", { method: "PATCH", body: form });
+  return api<Me>("/users/me", { method: "PATCH", body: form });
 }
 
 export function withdrawMe(): Promise<void> {
