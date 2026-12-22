@@ -5,6 +5,7 @@ import { ApiError } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ageOn, dotDate, isValidDate, todayKST } from "@/shared/lib/date";
+import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import { genderLabel } from "@/shared/lib/user";
 
 // A-1-2 추가 정보 입력 + 약관 동의 (REQ-USER-002, 명세 4장 POST /users/me/profile)
@@ -156,37 +157,42 @@ export default function ProfileSetupPage() {
     }
   };
 
-  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive";
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-error">{msg}</p> : null);
+  const field = "tap w-full min-w-0 rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg tabular-nums outline-none focus:border-olive aria-invalid:border-error";
+  const err = (msg?: string) => (msg ? <p role="alert" className="mt-2 break-keep text-error">{msg}</p> : null);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col bg-cream">
-      <div className="flex-1 px-4 pt-6 pb-32">
-        <h1 className="text-2xl font-bold">처음 오셨네요</h1>
-        <p className="mt-2 text-ink-sub">복약 안내에 필요한 정보를 알려 주세요.</p>
+    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-32">
+      <section className="rounded-3xl bg-white p-4 shadow-card">
+        <header className="-mx-4 -mt-4 mb-4 flex items-center gap-4 rounded-t-3xl bg-olive-soft p-4 max-[359px]:gap-2">
+          <img src={wavingFairy} alt="" className="w-16 shrink-0 max-[359px]:w-12" />
+          <div>
+            <h1 className="text-2xl font-extrabold text-olive-ink">처음 오셨네요</h1>
+            <p className="mt-1 text-balance break-keep text-ink-sub">복약 안내에 필요한 정보를 알려 주세요.</p>
+          </div>
+        </header>
 
-        <label className="mt-6 block">
+        <label className="block">
           <span className="mb-2 block font-bold">이름</span>
-          <input className={field} value={name} maxLength={20} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="예: 김다올" />
+          <input className={field} aria-invalid={!!(nameError || serverErrors.name)} value={name} maxLength={20} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="예: 김다올" />
           {err(nameError || serverErrors.name)}
         </label>
 
-        <label className="mt-6 block">
+        <label className="mt-4 block">
           <span className="mb-2 block font-bold">생년월일</span>
-          <input className={field} type="date" min="1900-01-01" max={today} value={birth} onChange={(e) => setBirth(e.target.value)} />
+          <input className={field} aria-invalid={!!(birthError || serverErrors.birth_date)} type="date" min="1900-01-01" max={today} value={birth} onChange={(e) => setBirth(e.target.value)} />
           {err(birthError || serverErrors.birth_date)}
         </label>
 
-        <fieldset className="mt-6">
+        <fieldset className="mt-4 min-w-0">
           <legend className="mb-2 font-bold">성별</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 rounded-[18px] bg-surface-muted p-1">
             {(["female", "male"] as const).map((g) => (
               <button
                 key={g}
                 type="button"
                 onClick={() => setGender(g)}
                 aria-pressed={gender === g}
-                className={`tap rounded-xl border-[1.5px] text-lg ${gender === g ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`}
+                className="tap rounded-[15px] text-lg text-ink-sub aria-pressed:bg-olive aria-pressed:font-bold aria-pressed:text-white"
               >
                 {genderLabel(g)}
               </button>
@@ -194,32 +200,31 @@ export default function ProfileSetupPage() {
           </div>
           {err(serverErrors.gender)}
         </fieldset>
-
-        <section className="mt-6 space-y-2 rounded-2xl bg-white p-4">
-          <button type="button" onClick={toggleAll} className="tap flex w-full items-center gap-2 text-left text-lg font-bold">
-            <Check on={allAgreed} /> 전체 동의
-          </button>
-          <div className="border-t border-line" />
-          {CONSENTS.map((c) => (
-            <div key={c.type} className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }))}
-                className="tap flex flex-1 items-center gap-2 text-left text-[16px]"
-              >
-                <Check on={agreed[c.type]} />
-                <span>
-                  {c.label} <span className="text-sun-ink">(필수)</span>
-                </span>
-              </button>
-              <button type="button" onClick={() => setViewing(c)} className="tap text-[15px] text-ink-sub underline">
-                보기
-              </button>
-            </div>
-          ))}
-          {err(serverErrors.consents)}
-        </section>
-      </div>
+      </section>
+      <section className="mt-6 space-y-2 rounded-3xl bg-white p-4 shadow-card">
+        <button type="button" aria-pressed={allAgreed} onClick={toggleAll} className="tap flex w-full items-center gap-2 rounded-2xl bg-leaf-soft px-2 text-left text-lg font-extrabold text-olive-ink">
+          <Check on={allAgreed} /> 전체 동의
+        </button>
+        {CONSENTS.map((c) => (
+          <div key={c.type} className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={agreed[c.type]}
+              onClick={() => setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }))}
+              className="tap flex min-w-0 flex-1 items-center gap-2 pl-2 text-left text-balance break-keep"
+            >
+              <Check on={agreed[c.type]} />
+              <span>
+                {c.label} <span className="font-semibold text-sun-ink">(필수)</span>
+              </span>
+            </button>
+            <button type="button" aria-label={`${c.label} 보기`} onClick={() => setViewing(c)} className="tap font-bold text-olive underline underline-offset-4">
+              보기
+            </button>
+          </div>
+        ))}
+        {err(serverErrors.consents)}
+      </section>
 
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button
@@ -234,8 +239,8 @@ export default function ProfileSetupPage() {
       {viewing && (
         <Modal title={viewing.label} onClose={() => setViewing(null)}>
           {/* 약관 전문이 화면보다 길어서 본문만 스크롤 */}
-          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
-          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-olive py-2 font-bold text-white">
+          <p className="min-h-0 max-h-[60dvh] overflow-y-auto overscroll-contain rounded-2xl bg-cream p-4 leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">{viewing.body}</p>
+          <button onClick={() => setViewing(null)} className="tap mt-4 w-full shrink-0 rounded-2xl bg-olive py-2 text-lg font-bold text-white">
             확인
           </button>
         </Modal>
@@ -243,8 +248,8 @@ export default function ProfileSetupPage() {
 
       {confirming && gender && (
         <Modal title="이대로 저장할까요?" onClose={() => setConfirming(false)}>
-          <p className="text-ink-sub">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
-          <dl className="mt-6 grid grid-cols-[80px_1fr] gap-y-2 text-lg">
+          <p className="rounded-2xl bg-whitegold-light px-4 py-2 leading-7 text-balance break-keep text-sun-ink">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
+          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-lg tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere]">
             <dt className="text-ink-sub">이름</dt>
             <dd className="font-bold">{trimmed}</dd>
             <dt className="text-ink-sub">생년월일</dt>
@@ -253,16 +258,16 @@ export default function ProfileSetupPage() {
             <dd className="font-bold">{genderLabel(gender)}</dd>
           </dl>
           <div className="mt-6 grid grid-cols-2 gap-2">
-            <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-surface-muted py-2 font-bold">
+            <button onClick={() => setConfirming(false)} className="tap rounded-2xl bg-surface-muted py-2 text-lg font-bold">
               고칠래요
             </button>
-            <button onClick={submit} disabled={saving} className="tap rounded-xl bg-olive py-2 font-bold text-white">
+            <button onClick={submit} disabled={saving} className="tap rounded-2xl olive-action py-2 text-lg font-bold">
               {saving ? "저장 중…" : "저장하기"}
             </button>
           </div>
         </Modal>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -270,7 +275,7 @@ function Check({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-[15px] font-bold text-white ${on ? "border-olive bg-olive" : "border-line bg-white"}`}
+      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-lg font-bold text-white ${on ? "border-olive bg-olive" : "border-olive-line bg-white"}`}
     >
       {on ? "✓" : ""}
     </span>
@@ -279,9 +284,9 @@ function Check({ on }: { on: boolean }) {
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="mb-2 text-xl font-bold">{title}</h2>
+    <div className="fixed inset-0 z-20 flex items-end justify-center bg-ink/40 sm:items-center" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[95dvh] w-full max-w-[480px] flex-col overflow-y-auto rounded-t-3xl bg-white px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <h2 className="mb-4 text-xl font-extrabold break-keep text-olive-ink">{title}</h2>
         {children}
       </div>
     </div>
