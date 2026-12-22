@@ -69,7 +69,7 @@ GUIDE_COMPLETED = {
         "status": "completed",
         "created_at": "2026-11-20T09:01:10+09:00",
         "content": {
-            "rules_version": "lifestyle_rules_v1",
+            "rules_version": "lifestyle_rules_v2",
             "topics": ["음주", "신장", "공통"],
             "items": [
                 {

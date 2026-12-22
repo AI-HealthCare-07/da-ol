@@ -109,3 +109,35 @@ def test_every_profile_topic_has_pattern():
     assert topics == ["음주", "흡연", "임신·수유", "신장", "간", "65세 이상", "공통"]
     assert [topic for topic in topics if topic not in TOPIC_PATTERNS] == []
     # 주제가 TOPIC_PATTERNS에서 누락되면 여기서 실패.
+
+
+# 허가정보 '고령자에 대한 투여' 문단을 흉내 낸 가상 주의사항 (실제 약 아님)
+SENIOR_TEXT = """1. 다음 환자에는 신중히 투여할 것.
+1) 고령자(높은 혈중 농도가 지속될 수 있다.)
+2. 일반적 주의
+1) 피부 발진은 영아부터 노인에 이르기까지 보고되었다.
+2) 때때로 두통, 노인성 난청
+3. 고령자에 대한 투여
+1) 고령자에서 용량 조절은 필요하지 않다.
+2) 임상시험에서 65세 이상 환자와 젊은 환자의 안전성에 유의한 차이는 관찰되지 않았다.
+3) 고령자는 생리기능이 저하되어 있으므로 감량하는 등 주의한다.
+4) 임상시험에서 65세 이상 환자는 어지러움이 더 자주 나타날 수 있었다.
+5) 신장애가 있는 고령자는 용량 조절이 필요하다.
+"""
+
+
+def test_senior_skips_dose_and_trial_result():
+    # 용량·시험 결과만 적은 줄은 제외, 주의 문장이나 '신중히 투여' 문단의 줄은 유지 (#264 리뷰)
+    assert texts(select_lifestyle_lines(SENIOR_TEXT, ["65세 이상"])) == [
+        "1) 고령자(높은 혈중 농도가 지속될 수 있다.)",
+        "3) 고령자는 생리기능이 저하되어 있으므로 감량하는 등 주의한다.",
+        "4) 임상시험에서 65세 이상 환자는 어지러움이 더 자주 나타날 수 있었다.",
+    ]
+
+
+def test_senior_dose_line_stays_in_other_topic():
+    # 65세 이상 주제에서만 제외, 신장 주제는 그대로
+    lines = select_lifestyle_lines(SENIOR_TEXT, ["신장", "65세 이상"])
+    assert ("5) 신장애가 있는 고령자는 용량 조절이 필요하다.", ("신장",)) in [
+        (line.text, line.topics) for line in lines
+    ]

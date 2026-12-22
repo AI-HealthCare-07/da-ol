@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-LIFESTYLE_RULES_VERSION = "lifestyle_rules_v1"
+LIFESTYLE_RULES_VERSION = "lifestyle_rules_v2"
 
 # 주제 → 주의사항에서 찾을 낱말. 낱말이 항목 글 어디에든 이어서 들어 있으면 잡힙니다.
 TOPIC_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -23,7 +23,7 @@ TOPIC_PATTERNS: dict[str, re.Pattern[str]] = {
     "임신·수유": re.compile(r"임부|임신|임산부|산모|수유|태아"),
     "신장": re.compile(r"(?<!정)(?:신장애|신부전|신기능|신장 ?질환|신장 ?장애|신손상)"),  # "정신장애·정신기능" 제외
     "간": re.compile(r"간장애|간부전|간기능|간 ?질환|간손상|간경변"),
-    "65세 이상": re.compile(r"고령자|고령|노인|65세"),
+    "65세 이상": re.compile(r"고령자|고령|노인(?!성|에 이르기까지)|65세"),  # "노인성 난청" 제외
     "공통": re.compile(r"자몽|우유|카페인|커피|운전|기계 ?조작|졸음|햇빛|햇볕|광과민|자외선"),
 }
 
@@ -38,6 +38,15 @@ SKIP_SECTION = re.compile(r"이상반응|부작용|과량|보관|기타|임상�
 # "영향이 없었다"처럼 주의가 아니라 '괜찮았다'는 시험 결과 문장. 남기는 문단(상호작용 등)에도 섞여 있어서 따로 뺍니다.
 # "영향을 미치지 않도록 주의"처럼 주의하라는 문장은 걸리지 않게, 결과를 말하는 끝(았다·는 것으로·없었다)만 봅니다.
 NO_EFFECT = re.compile(r"(영향을 미치지 않|저하시키지는 않)(았|는 것으로)|(변화|차이)가 없었")
+
+# 65세 이상 주제에서만 제외하는 용량·시험 결과 줄 (#264 리뷰). 문단 제목이나 줄에 주의하라는 말이 있으면 제외하지 않음
+SENIOR_DOSE_RESULT = re.compile(
+    r"용량|용법|투여량|최소량|임상 ?시험|피험자|지원자|농도|AUC|클리어런스|청소율|약동학|내약성|안전성|유효성"
+)
+SENIOR_CAUTION = re.compile(
+    r"주의|신중|경고|위험|우려|상의|피하|피할|말 ?것|않도록|금기|중지|중단|모니터|관찰(?!되)|유의(?!적|성|하게|하지 않|한 )"
+    r"|이상 ?반응|부작용|사망|치명|출혈|혈증|나타날 수|나타나기 [쉬쉽]|발생|발현|유발|민감|감수성|확립|권장되지|투여하지"
+)
 
 
 @dataclass(frozen=True)
@@ -80,11 +89,17 @@ def topics_for(profile: LifestyleProfile | None) -> list[str]:
     return topics
 
 
+def _is_senior_dose_result(section: str | None, text: str) -> bool:
+    """주의하라는 말 없이 고령자의 용량·시험 결과만 적은 줄인지 확인합니다."""
+    return bool(SENIOR_DOSE_RESULT.search(text)) and not SENIOR_CAUTION.search(f"{section or ''} {text}")
+
+
 def select_lifestyle_lines(precautions: str | None, topics: Iterable[str]) -> list[LifestyleLine]:
     """주의사항 글에서 주제에 해당하는 항목을 순서대로 고릅니다.
 
     - 한 줄 = 항목 하나. 한 항목에 여러 주제가 걸리면 topics에 모두 담습니다.
     - 문단 제목 줄, SKIP_SECTION 문단의 항목, NO_EFFECT 문장은 고르지 않습니다.
+    - 65세 이상 주제는 주의하라는 말 없이 용량·시험 결과만 적은 줄을 제외합니다.
     - 문단 제목이 없는 글(e약은요)은 모든 줄을 봅니다.
     """
     topic_set = set(topics)
@@ -104,6 +119,8 @@ def select_lifestyle_lines(precautions: str | None, topics: Iterable[str]) -> li
         if NO_EFFECT.search(text):
             continue
         matched = tuple(topic for topic in wanted if TOPIC_PATTERNS[topic].search(text))
+        if "65세 이상" in matched and _is_senior_dose_result(section, text):
+            matched = tuple(topic for topic in matched if topic != "65세 이상")
         if matched:
             lines.append(LifestyleLine(topics=matched, section=section, text=text))
     return lines
