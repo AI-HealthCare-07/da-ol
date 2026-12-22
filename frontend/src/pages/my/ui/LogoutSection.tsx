@@ -18,10 +18,13 @@ export default function LogoutSection() {
   return (
     <button
       type="button"
-      className="tap mt-6 w-full rounded-xl border-[1.5px] border-line bg-white text-lg font-bold text-ink"
+      className="tap mt-6 flex w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-line bg-white text-lg font-medium text-[#554D44]"
       onClick={logout}
       disabled={sending}
     >
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5" />
+      </svg>
       {sending ? "로그아웃하는 중..." : "로그아웃"}
     </button>
   );

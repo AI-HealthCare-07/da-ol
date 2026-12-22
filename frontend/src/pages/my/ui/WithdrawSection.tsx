@@ -55,14 +55,14 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
   }
 
   return (
-    <section className="mt-6" aria-label="계정 관리">
+    <section className="mt-2" aria-label="계정 관리">
       <button
         type="button"
         onClick={() => {
           setError("");
           setConfirming(true);
         }}
-        className="tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-base text-[#c0502a]"
+        className="tap mx-auto block px-4 text-base text-[#786B5B] underline underline-offset-4"
       >
         회원탈퇴
       </button>
