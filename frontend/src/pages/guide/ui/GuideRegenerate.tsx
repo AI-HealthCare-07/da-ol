@@ -39,7 +39,7 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
 
   if (limited || regenLeft <= 0) {
     return (
-      <p role="status" className="mt-6 rounded-xl bg-white p-4 text-center text-ink-sub shadow-sm">
+      <p role="status" className="mt-6 rounded-3xl bg-white p-4 text-center text-ink-sub shadow-card">
         {LIMIT_MESSAGE}
       </p>
     );
@@ -58,7 +58,7 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
         가이드 다시 만들기
       </button>
       {error && (
-        <p role="alert" className="mt-2 text-center text-[15px] text-sun-ink">
+        <p role="alert" className="mt-2 text-center text-error">
           {error}
         </p>
       )}

@@ -81,7 +81,7 @@ export default function GuidePage() {
       : null;
 
   return (
-    <div className="px-4 pt-2">
+    <div className="px-4 pt-2 pb-6 [overflow-wrap:anywhere]">
       {!data ? (
         <p className="py-6 text-center text-ink-sub">불러오는 중...</p>
       ) : (
@@ -98,7 +98,7 @@ export default function GuidePage() {
                 aria-pressed={tab === t.value}
                 onClick={() => setTab(t.value)}
                 className={`tap rounded-[15px] ${
-                  tab === t.value ? "bg-white font-bold text-olive-ink shadow-sm" : "text-ink-sub"
+                  tab === t.value ? "bg-olive font-bold text-white" : "text-ink-sub hover:bg-cream"
                 }`}
               >
                 {t.label}

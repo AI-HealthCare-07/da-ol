@@ -33,7 +33,7 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
     case "completed":
     case "completed_with_replacements":
       return (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {guide.content.drugs.some(hasVerified) && <VerifiedLegend />}
           {guide.content.drugs.map((d) => (
             <DrugCard key={d.prescription_item_id} drug={d} />
@@ -52,10 +52,10 @@ function hasVerified(drug: MedicationDrug): boolean {
 
 function DrugCard({ drug }: { drug: MedicationDrug }) {
   return (
-    <article className="rounded-[24px] bg-white p-4 shadow-card">
-      <h2 className="-mx-4 -mt-4 mb-4 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere]">{drug.drug_name}</h2>
+    <article className="rounded-3xl bg-white p-4 shadow-card">
+      <h2 className="-mx-4 -mt-4 mb-4 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-balance text-olive-ink max-[359px]:text-lg [overflow-wrap:anywhere]">{drug.drug_name}</h2>
       <section className="mt-2">
-        <h3 className="font-bold">먹는 법</h3>
+        <h3 className="text-lg font-extrabold">먹는 법</h3>
         <HowToTakeText how={drug.how_to_take} />
       </section>
       {drug.has_public_data ? (
@@ -80,7 +80,7 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
           <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} replacedText={(h) => h.text} render={(h) => <ItemText text={h.text} check={h.check} />} />
         </>
       ) : (
-        <p className="mt-2 rounded-xl bg-cream px-4 py-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
+        <p className="mt-2 rounded-2xl bg-cream p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
       )}
     </article>
   );
@@ -101,15 +101,15 @@ function HowToTakeText({ how }: { how: HowToTake }) {
   const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : how.dose_times.join(" · ");
   const skipped = MEAL_OPTIONS.filter((m) => how.skipped_meals.includes(m.value)).map((m) => m.label);
   return (
-    <div className="mt-2 rounded-xl bg-cream px-4 py-4">
-      <p className="font-bold">{summary.join(" · ")}</p>
-      <p className={`text-[15px] ${needsCheck ? "text-sun-ink" : "text-ink-sub"}`}>{when}</p>
+    <div className="mt-2 rounded-2xl bg-cream p-4">
+      <p className="text-lg font-bold tabular-nums">{summary.join(" · ")}</p>
+      <p className={`mt-2 font-bold tabular-nums ${needsCheck ? "text-sun-ink" : "text-olive-ink"}`}>{when}</p>
       {skipped.length > 0 && (
-        <p className="text-[15px] text-sun-ink">
+        <p className="mt-2 rounded-xl bg-whitegold-light p-2 leading-7 break-keep text-sun-ink">
           {skipped.join("·")}을 드시지 않는 일과라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요
         </p>
       )}
-      <p className="mt-2 text-[15px] leading-7">{how.easy_text}</p>
+      <p className="mt-2 border-t border-line pt-2 leading-7">{how.easy_text}</p>
     </div>
   );
 }
@@ -127,7 +127,7 @@ function ItemText({ text, check }: { text: string; check: Check }) {
   if (text === FALLBACK_FIXED_TEXT) return null;
   if (text.length <= FOLD_OVER) return <span className="whitespace-pre-line">{text}</span>;
   return (
-    <Fold inList summary={<span className="text-[15px] font-bold">공공데이터 원문 보기</span>}>
+    <Fold inList summary={<span className="text-base font-bold">공공데이터 원문 보기</span>}>
       {text}
     </Fold>
   );
@@ -151,12 +151,12 @@ function ItemSection<T extends { item_id: string; check: Check }>({
   if (items.length === 0) return null;
   return (
     <section className="mt-6 border-t border-line pt-4">
-      <h3 className="font-bold">{title}</h3>
+      <h3 className="text-lg font-extrabold">{title}</h3>
       <ul className="mt-2 space-y-2">
         {items.map((item) => (
-          <li key={item.item_id} className="flex gap-2 text-[15px] leading-7">
-            <span aria-hidden className="text-ink-sub">•</span>
-            <div>
+          <li key={item.item_id} className="flex gap-2 leading-7">
+            <span aria-hidden className="shrink-0 text-olive">•</span>
+            <div className="min-w-0 flex-1">
               {render(item)}
               {item.check === "fallback" && <CheckNotice original={replacedText(item) !== FALLBACK_FIXED_TEXT} />}
             </div>

@@ -7,15 +7,17 @@ export const FOLD_OVER = 100; // 공공데이터 원문은 수백 자라 이보�
 /** inList: 목록 항목 안에서 쓸 때는 위 구분선을 빼고, 누르는 높이 48px 중 글줄(28px)보다 큰 만큼을 위아래 10px씩 당겨 앞의 • 와 높이를 맞춥니다 */
 export default function Fold({ summary, children, inList = false }: { summary: ReactNode; children: ReactNode; inList?: boolean }) {
   return (
-    <details className={`group ${inList ? "" : "mt-2 border-t border-line pt-2"}`}>
-      <summary className={`tap flex cursor-pointer items-center justify-between ${inList ? "-my-2.5" : ""}`}>
+    <details className={`group ${inList ? "" : "mt-2 border-t border-line"}`}>
+      <summary className={`tap flex cursor-pointer items-center justify-between gap-2 text-olive-ink ${inList ? "-my-2.5" : ""}`}>
         {summary}
-        <span className="flex items-center gap-2 text-[14px] font-normal text-ink-sub">
+        <span className="flex shrink-0 items-center gap-2 font-normal text-olive">
           <span className="hidden group-open:inline">접기</span>
-          <span aria-hidden className="text-base transition-transform group-open:rotate-180">▾</span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5 transition-transform group-open:rotate-180 motion-reduce:transition-none">
+            <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </span>
       </summary>
-      <div className="mt-2 whitespace-pre-line text-[15px] leading-7 text-ink-sub">{children}</div>
+      <div className="mt-2 space-y-2 rounded-xl bg-cream p-4 leading-7 whitespace-pre-line">{children}</div>
     </details>
   );
 }

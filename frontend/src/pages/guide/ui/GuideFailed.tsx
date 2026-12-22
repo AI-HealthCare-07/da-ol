@@ -44,29 +44,29 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
   };
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-[24px] bg-white p-5 text-center shadow-card">
+    <div className="space-y-6">
+      <section className="rounded-3xl bg-white px-4 py-6 text-center shadow-card">
         <img src={sadFairy} alt="" width={128} height={128} className="mx-auto mb-4" />
         <p className="text-lg font-bold">가이드 생성이 지연되고 있어요</p>
         <p className="mt-2 text-ink-sub">잠시 후 다시 시도해 주세요</p>
         <button
           type="button"
-          className="tap mt-6 w-full rounded-xl bg-olive py-4 text-lg font-bold text-white"
+          className="tap mt-6 w-full rounded-2xl bg-olive py-4 text-lg font-bold text-white"
           onClick={retry}
           disabled={sending}
         >
           {sending ? "요청하는 중..." : "다시 시도"}
         </button>
         {error && (
-          <p role="alert" className="mt-2 text-[15px] text-sun-ink">
+          <p role="alert" className="mt-2 text-error">
             {error}
           </p>
         )}
       </section>
       {closed && <DemoKakaoNotice message={closed} onStart={startKakao} />}
       {fallbackDrugs.map((d) => (
-        <section key={d.prescription_item_id} className="rounded-[24px] bg-white p-4 shadow-card">
-          <h2 className="-mx-4 -mt-4 mb-3 rounded-t-[24px] bg-olive-soft p-4 text-xl font-bold [overflow-wrap:anywhere] [&+*]:mt-0 [&+*]:border-t-0 [&+*]:pt-0">{d.drug_name}</h2>
+        <section key={d.prescription_item_id} className="rounded-3xl bg-white p-4 shadow-card">
+          <h2 className="-mx-4 -mt-4 mb-4 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-balance text-olive-ink max-[359px]:text-lg [overflow-wrap:anywhere] [&+*]:mt-0 [&+*]:border-t-0 [&+*]:pt-0">{d.drug_name}</h2>
           {FIELDS.map(({ key, label }) => {
             const text = d[key];
             if (!text) return null;
@@ -77,11 +77,11 @@ export default function GuideFailed({ prescriptionId, fallbackDrugs = [], onRetr
             ) : (
               <div key={key} className="mt-2 border-t border-line pt-2">
                 <h3 className="font-bold">{label}</h3>
-                <p className="mt-2 text-[15px] leading-7 text-ink-sub">{text}</p>
+                <p className="mt-2 text-base leading-7 text-ink-sub">{text}</p>
               </div>
             );
           })}
-          {d.data_fetched_at && <p className="mt-6 text-[13px] text-ink-sub">공공데이터 · {d.data_fetched_at} 기준</p>}
+          {d.data_fetched_at && <p className="mt-6 text-base text-ink-sub">공공데이터 · {d.data_fetched_at} 기준</p>}
         </section>
       ))}
     </div>

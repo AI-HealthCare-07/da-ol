@@ -76,7 +76,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
       ? { src: sadFairy, size: "h-[107.7%]" }
       : { src: guideFairy, size: "h-[95.6%]" };
   const choice = (selected: boolean) =>
-    `tap rounded-xl border-[1.5px] px-1 py-2 text-[15px] leading-snug break-keep ${selected ? "border-olive bg-leaf-soft font-bold text-olive-ink" : "border-line bg-white"}`;
+    `tap rounded-xl border-[1.5px] px-1 py-2 text-base leading-snug break-keep ${selected ? "border-olive bg-leaf-soft font-bold text-olive-ink" : "border-line bg-white"}`;
 
   return (
     <section aria-label="가이드 평가" className="mt-6 flex items-start gap-3 rounded-2xl bg-leaf-soft p-3 sm:gap-4 sm:p-4">
@@ -90,7 +90,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
               <p className="font-fairy text-[21.5px] leading-snug">의견 감사합니다!</p>
               <p className="mt-1 text-ink-sub">더 나은 안내를 만드는 데 쓸게요</p>
             </div>
-            <p className="mt-3 text-[15px] text-ink-sub">남긴 의견: {summary(saved)}</p>
+            <p className="mt-3 text-base text-ink-sub">남긴 의견: {summary(saved)}</p>
             <button type="button" className="tap font-bold text-olive-ink underline" onClick={startEdit}>
               바꾸기
             </button>
@@ -102,7 +102,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
             </legend>
             {notHelpful ? (
               <>
-                <p className="mt-1 text-[15px] text-ink-sub">(고르지 않아도 돼요)</p>
+                <p className="mt-1 text-base text-ink-sub">(고르지 않아도 돼요)</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {REASONS.map((r) => (
                     <button
@@ -125,7 +125,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
                       rows={3}
                       placeholder="아쉬운 점을 적어 주세요"
                       onChange={(e) => setText(e.target.value)}
-                      className="w-full rounded-xl border-[1.5px] border-line p-3"
+                      className="w-full rounded-xl border-[1.5px] border-olive-line p-3 focus:border-olive"
                     />
                     <span className="block text-right text-[13px] text-ink-sub">{text.length}/{REASON_TEXT_MAX}</span>
                   </label>
@@ -152,8 +152,8 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
                 </button>
               </div>
             )}
-            {error && <p role="alert" className="mt-2 text-[15px] text-sun-ink">{error}</p>}
-            <div className="flex justify-center gap-3 text-[15px] text-ink-sub">
+            {error && <p role="alert" className="mt-2 text-error">{error}</p>}
+            <div className="flex justify-center gap-3 text-base text-ink-sub">
               {notHelpful && (
                 <button type="button" className="tap" onClick={() => { setError(""); setNotHelpful(false); }}>
                   이전

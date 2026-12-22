@@ -31,12 +31,12 @@ export default function GuideProgress({ status, messages }: Props) {
 
   const text = count > 0 && messages ? messages[Math.min(index, count - 1)] : STEPS[current].text;
   return (
-    <section className="rounded-2xl bg-white px-4 py-6 text-center shadow-sm">
+    <section className="rounded-3xl bg-white px-4 py-6 text-center shadow-card">
       <picture>
         <source media="(prefers-reduced-motion: no-preference)" srcSet={watering} />
         <img src={grown} alt="" width={256} height={140} className="mx-auto mb-6 drop-shadow-[0_5px_4px_#786b5b1c]" />
       </picture>
-      <p className="mt-2 text-xl font-bold break-keep" aria-live="polite">
+      <p className="mt-2 text-xl font-extrabold break-keep text-olive-ink" aria-live="polite">
         {text}…
       </p>
       <p className="mt-2 break-keep text-balance text-ink-sub">다른 화면을 봐도 계속 만들어요.</p>
