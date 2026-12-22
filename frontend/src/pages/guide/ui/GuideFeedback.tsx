@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import guideFairy from "@/shared/assets/fairy-guide.webp";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
-import sadFairy from "../assets/fairy-sad.webp";
+import sadFairy from "@/shared/assets/fairy-sad.webp";
 import { ApiError } from "@/shared/api/client";
 import {
   getGuideFeedback,
