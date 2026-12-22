@@ -18,7 +18,7 @@ export default function LogoutSection() {
   return (
     <button
       type="button"
-      className="tap mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border-[1.5px] border-line bg-white text-lg font-medium text-ink-sub"
+      className="tap mt-6 flex w-full items-center justify-center gap-2 rounded-2xl border border-line bg-white text-lg font-semibold text-ink shadow-card hover:bg-surface-muted"
       onClick={logout}
       disabled={sending}
     >

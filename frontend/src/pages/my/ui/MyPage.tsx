@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import type { Me } from "@/shared/api/types";
@@ -27,26 +26,28 @@ const SETTINGS = [
 
 function SettingsMenu() {
   return (
-    <nav aria-label="마이페이지 메뉴" className="mt-4 divide-y divide-line/60 rounded-[24px] bg-white px-4 shadow-card">
+    <nav aria-label="마이페이지 메뉴" className="divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
       {SETTINGS.map(({ label, to, icon }) => {
         const content = (
           <>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-10 rounded-xl bg-leaf-soft p-2 text-olive" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-10 shrink-0 rounded-xl p-2 ${to ? "bg-leaf-soft text-olive" : "bg-surface-muted text-ink-sub"}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d={icon} />
             </svg>
             {label}
           </>
         );
-        const row = "flex min-h-16 items-center gap-3 text-[17px] font-bold";
+        const row = "flex min-h-16 items-center gap-4 py-2 text-lg font-bold max-[359px]:gap-2";
         return to ? (
           <Link key={to} to={to} className={`${row} hover:text-olive`}>
             {content}
-            <span aria-hidden="true" className="ml-auto text-2xl text-olive">›</span>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="ml-auto size-5 shrink-0 text-olive">
+              <path d="m7 4 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </Link>
         ) : (
           <span key={label} className={`${row} text-ink-sub`}>
             {content}
-            <span className="ml-auto text-[15px] font-normal">준비 중</span>
+            <span className="ml-auto rounded-full bg-surface-muted px-2 py-1 text-base font-medium">준비 중</span>
           </span>
         );
       })}
@@ -62,8 +63,8 @@ export default function MyPage() {
   return (
     <div className="px-4 pt-2 pb-20">
       <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">마이페이지</h1>
-      <div className="lg:split-layout">
-        <div className="rounded-[24px] bg-white shadow-card">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <div className="min-w-0 rounded-3xl bg-white shadow-card">
           <ProfileEditCard
             profile={me}
             onUpdated={applyMe}
@@ -71,22 +72,22 @@ export default function MyPage() {
           />
 
           {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
-          <section className="px-5 py-4" aria-label="회원 정보">
-            <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-y-3 text-[17px]">
+          <section className="px-4" aria-label="회원 정보">
+            <dl className="divide-y divide-line py-2 text-[17px] empty:hidden">
               {INFO_ROWS.map(({ label, value }) => {
                 const v = value(me);
                 if (v === null) return null;
                 return (
-                  <Fragment key={label}>
-                    <dt className="text-ink-sub">{label}</dt>
-                    <dd className="text-right font-bold [overflow-wrap:anywhere]">{v}</dd>
-                  </Fragment>
+                  <div key={label} className="flex items-baseline justify-between gap-4 py-2">
+                    <dt className="shrink-0 text-ink-sub">{label}</dt>
+                    <dd className="min-w-0 text-right font-bold tabular-nums [overflow-wrap:anywhere]">{v}</dd>
+                  </div>
                 );
               })}
             </dl>
           </section>
         </div>
-        <div className="min-w-0 lg:[&>:first-child]:mt-0">
+        <div className="min-w-0">
           <SettingsMenu />
           <LogoutSection />
 

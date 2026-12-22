@@ -171,21 +171,21 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
     <img
       src={displayUrl}
       alt="내 프로필 사진"
-      className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
+      className="size-16 shrink-0 rounded-full border border-olive-line object-cover"
     />
   ) : (
-    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white/60" aria-hidden>
+    <div className="size-16 shrink-0 overflow-hidden rounded-full border border-olive-line bg-leaf-soft" aria-hidden>
       <img src={fairyFace} alt="" className="h-[68px] w-auto max-w-none -translate-x-[6.25px] -translate-y-[1.25px]" />
     </div>
   );
 
   return (
     <section aria-label="프로필">
-      <div className="flex items-center gap-3 rounded-t-[24px] bg-olive-soft px-4 py-5 max-[360px]:gap-2">
+      <div className="flex items-center gap-4 rounded-t-3xl bg-olive-soft p-4 max-[380px]:gap-2">
         {avatar}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xl font-bold">{profile.nickname}</p>
-          <p className="mt-1 break-keep text-[15px] text-ink-sub">
+          <p className="text-xl font-extrabold text-olive-ink [overflow-wrap:anywhere]">{profile.nickname}</p>
+          <p className="mt-1 text-balance break-keep text-base text-ink-sub">
             {isDemo ? "둘러보기 체험 중" : "카카오 계정으로 로그인 중"}
           </p>
         </div>
@@ -193,7 +193,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
           <button
             type="button"
             onClick={openEdit}
-            className="tap shrink-0 rounded-full bg-white px-4 font-bold text-olive-ink hover:bg-leaf-soft"
+            className="tap shrink-0 rounded-full bg-white px-4 font-bold text-olive-ink shadow-card hover:bg-leaf-soft max-[359px]:px-2"
           >
             수정
           </button>
@@ -207,9 +207,9 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       )}
 
       {editing && (
-        <form onSubmit={(e) => void handleSubmit(e)} className="mx-4 space-y-5 border-b border-line py-5">
+        <form onSubmit={(e) => void handleSubmit(e)} className="mx-4 space-y-6 border-b border-line py-4">
           <div>
-            <p className="mb-2 font-bold">프로필 사진</p>
+            <p className="mb-2 text-lg font-bold">프로필 사진</p>
             {isDemo ? (
               <div className="space-y-2">
                 <DemoKakaoNotice
@@ -267,7 +267,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
           </div>
 
           <div>
-            <label htmlFor="my-nickname" className="mb-2 block font-bold">
+            <label htmlFor="my-nickname" className="mb-2 block text-lg font-bold">
               닉네임
             </label>
             <input
@@ -280,7 +280,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               }}
               maxLength={10}
               disabled={saving}
-              className="tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive"
+              className="tap w-full rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg outline-none focus:border-olive"
               placeholder="2~10자 입력"
             />
             {nicknameError && (
@@ -301,14 +301,14 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               type="button"
               onClick={cancelEdit}
               disabled={saving}
-              className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white text-base font-bold text-ink"
+              className="tap flex-1 rounded-2xl bg-surface-muted text-lg font-bold text-ink"
             >
               취소
             </button>
             <button
               type="submit"
               disabled={saving || !hasChanges}
-              className="tap flex-1 rounded-xl olive-action text-base font-bold"
+              className="tap flex-1 rounded-2xl olive-action text-lg font-bold"
             >
               {saving ? "저장 중…" : "저장"}
             </button>

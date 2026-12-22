@@ -69,16 +69,16 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
 
       {confirming && (
         <div
-          className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="withdraw-dialog-title"
         >
-          <div className="w-full max-w-[400px] rounded-2xl bg-white p-6 shadow-lg">
-            <h2 id="withdraw-dialog-title" className="text-xl font-bold text-ink">
+          <div className="w-full max-w-[400px] rounded-3xl bg-white p-6 shadow-card">
+            <h2 id="withdraw-dialog-title" className="text-xl font-extrabold text-ink">
               정말 탈퇴할까요?
             </h2>
-            <p className="mt-2 break-keep text-base text-ink-sub">
+            <p className="mt-2 leading-7 break-keep text-base text-ink-sub">
               탈퇴하면 30일 후 모든 기록이 삭제되고, 그동안 다시 가입할 수 없어요
             </p>
             {error && (
@@ -91,7 +91,7 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
                 type="button"
                 onClick={() => setConfirming(false)}
                 disabled={withdrawing}
-                className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white text-base font-bold text-ink"
+                className="tap flex-1 rounded-2xl bg-surface-muted text-base font-bold text-ink"
               >
                 취소
               </button>
@@ -99,7 +99,7 @@ export default function WithdrawSection({ profile, onSignOut, onStartKakao }: Pr
                 type="button"
                 onClick={() => void handleWithdraw()}
                 disabled={withdrawing}
-                className="tap flex-1 rounded-xl bg-error text-base font-bold text-white"
+                className="tap flex-1 rounded-2xl bg-error text-base font-bold text-white"
               >
                 {withdrawing ? "처리 중…" : "탈퇴하기"}
               </button>
