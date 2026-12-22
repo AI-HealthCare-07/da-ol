@@ -849,6 +849,7 @@ Table partner_links [headercolor: #F97316] {
   invite_expires_at timestamptz [note: '발급 + 24시간 (11/20 결정)']
   partner_kakao_uuid varchar(100) [note: "[2차] 파트너의 카카오 친구 uuid. 초대 수락 때 회원 토큰으로 친구 목록을 불러 파트너 카카오 회원번호와 맞는 친구의 uuid를 저장. '친구에게 보내기' 받는 사람 (12/19)"]
   wait_minutes int [not null, default: 30, note: '미체크 후 파트너 알림까지 대기 시간 (30 고정으로 시작)']
+  paused_reason varchar(30) [note: "[2차] status = paused 인 까닭: token_expired(회원 카카오 토큰 갱신 실패) / consent_withdrawn(동의 철회). 알림 설정 탭 '파트너 알림이 잠시 꺼졌어요' (12/22)"]
   accepted_at timestamptz
   ended_at timestamptz
   ended_by bigint [ref: >? users.id, note: '연결을 끊은 사람 (회원 또는 파트너)']
