@@ -181,7 +181,7 @@ async def _change_total_days(
     today = routine_day(routines, now_kst)
     was_ended = item_end_date(item) < today
     if item.start_date + timedelta(days=total_days - 1) < today:  # 값이 바뀔 때만 부름(같은 값은 검사 안 함, 4-11 표)
-        raise PrescriptionValidationError({f"{path}.total_days": "오늘 이전으로 줄일 수 없어요"})
+        raise PrescriptionValidationError({f"{path}.total_days": "오늘 이전에 끝나게 바꿀 수 없어요"})
     item.total_days = total_days
     await item.save(using_db=conn, update_fields=["total_days"])
     conditions = await (

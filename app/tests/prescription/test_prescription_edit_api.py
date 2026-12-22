@@ -358,6 +358,19 @@ class TestExtendTotalDays(TotalDaysTestBase):
         assert ctx.exception.fields == {"items[0].total_days": "생활 일과로 계산하면 다른 회차와 복용 시각이 겹쳐요"}
         assert (await PrescriptionItem.get(id=item.id)).total_days == 5  # 한 트랜잭션이라 그대로
 
+    async def test_ended_drug_extended_but_still_ended_is_422(self):
+        # 늘렸는데 새 종료일이 아직 오늘보다 앞이면 '줄일 수 없어요'가 아닌 문구(#336 설아 리뷰 1번)
+        rx_id = await self.create()  # 11/20~11/24
+        item = await self.item(rx_id)
+        before = await self.logs(item.id)
+
+        with self.assertRaises(PrescriptionValidationError) as ctx:
+            await self.extend(rx_id, item.id, 7, now=datetime(2026, 12, 1, 10, 0, tzinfo=KST))  # 11/26까지 < 12/1
+
+        assert ctx.exception.fields == {"items[0].total_days": "오늘 이전에 끝나게 바꿀 수 없어요"}
+        assert (await PrescriptionItem.get(id=item.id)).total_days == 5
+        assert await self.logs(item.id) == before
+
 
 class TestShortenTotalDays(TotalDaysTestBase):
     async def test_removes_pending_after_new_end(self):
@@ -376,7 +389,7 @@ class TestShortenTotalDays(TotalDaysTestBase):
         with self.assertRaises(PrescriptionValidationError) as ctx:
             await self.extend(rx_id, item.id, 2)  # 11/19까지 → 오늘(11/20)보다 앞
 
-        assert ctx.exception.fields == {"items[0].total_days": "오늘 이전으로 줄일 수 없어요"}
+        assert ctx.exception.fields == {"items[0].total_days": "오늘 이전에 끝나게 바꿀 수 없어요"}
         assert (await PrescriptionItem.get(id=item.id)).total_days == 5
         assert await self.logs(item.id) == before
 

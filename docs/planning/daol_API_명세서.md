@@ -1376,10 +1376,10 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   | `memo` | 0~500자, `null`이면 지움. 앞뒤 공백·빈 글자는 `hospital_name`과 같음 |
   | `items[].prescription_item_id` | 이 처방의 약. 다른 처방·다른 회원의 약이면 404. 같은 약을 두 번 보내면 422 "같은 약이 두 번 있어요" |
   | `items[].dose_per_time.text` | 1~50자, 빈칸 불가(`POST /prescriptions`와 같음) |
-  | `items[].total_days` | 1~365. 값이 바뀔 때만 검사: 줄여서 새 종료일(`start_date + total_days − 1`)이 오늘(`routine_today()`)보다 앞이 되면 422. 같은 값이면 검사하지 않음(끝난 처방의 용량 문구만 고칠 때, #294 설아 리뷰) |
+  | `items[].total_days` | 1~365. 값이 바뀔 때만 검사: 바꾼 새 종료일(`start_date + total_days − 1`)이 오늘(`routine_today()`)보다 앞이 되면 422. 같은 값이면 검사하지 않음(끝난 처방의 용량 문구만 고칠 때, #294 설아 리뷰) |
 
 - Response Body (200): `GET /prescriptions/{prescription_id}`(5장)와 같은 형식입니다.
-- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방·이 처방의 약이 아님 / `VALIDATION_ERROR`(422) 위 규칙 위반(`fields`는 `items[0].total_days`처럼 입력 경로, 종료일이 오늘보다 앞이면 "오늘 이전으로 줄일 수 없어요"), 빈 Body·`items: []`만·모르는 칸만 보냄(`fields.body`)
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방·이 처방의 약이 아님 / `VALIDATION_ERROR`(422) 위 규칙 위반(`fields`는 `items[0].total_days`처럼 입력 경로, 새 종료일이 오늘보다 앞이면 늘린 경우도 "오늘 이전에 끝나게 바꿀 수 없어요"), 빈 Body·`items: []`만·모르는 칸만 보냄(`fields.body`)
 - 처리 순서(한 트랜잭션, 이 API가 커밋):
   1. 회원 행 → 약 행 순서로 잠급니다(`recalculate_schedule()`과 같음).
   2. 처방 정보를 바꿉니다.
