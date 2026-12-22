@@ -46,10 +46,18 @@ interface Props {
   conditionId: number;
   reason: DoseReason;
   label?: string; // 칩 위에 보일 이름 (예: "1회차"). 없으면 줄을 그리지 않음
+  skippedMeal?: Meal | null; // meal_skipped 안내에 넣을 끼니 (B-2에서 방금 고른 끼니, 12/16 회의). 없으면 끼니 이름 없이 안내
   onSaved: (res: DoseConditionUpdated) => void;
 }
 
-export default function DoseConditionPicker({ conditionId, reason, label, onSaved }: Props) {
+/** meal_skipped 안내 문장. 아침·점심·저녁은 모두 받침이 있어 '을' */
+export function mealSkippedText(meal?: Meal | null): string {
+  const name = MEAL_OPTIONS.find((m) => m.value === meal)?.label;
+  const head = name ? `${name}을 드시지 않는 일과라` : "드시지 않는 끼니라";
+  return `${head} 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요`;
+}
+
+export default function DoseConditionPicker({ conditionId, reason, label, skippedMeal, onSaved }: Props) {
   const mealOnly = reason === "meal_unknown";
   const [draft, setDraft] = useState<Draft>({ timing: null, meal: null, offset: "30" });
   const [saving, setSaving] = useState(false);
@@ -81,7 +89,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, onSave
     return (
       <div>
         {label && <p className="mb-1 text-[15px] text-ink-sub">{label}</p>}
-        <p className="text-[15px] text-sun-ink">드시지 않는 끼니라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요</p>
+        <p className="text-[15px] text-sun-ink">{mealSkippedText(skippedMeal)}</p>
       </div>
     );
   }
