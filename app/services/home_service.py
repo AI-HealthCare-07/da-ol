@@ -71,7 +71,10 @@ async def get_home(
         has_active_prescription=await _has_active_prescription(conn, user_id, today),
         week=await _week(conn, user_id, today),
         day_summary=daily.day_summary,
-        flower=HomeFlower(bloomed=daily.flower.bloomed, flower_code=await _flower_code(conn, user_id, log_date)),
+        flower=HomeFlower(
+            bloomed=daily.flower.bloomed,
+            flower_code=await _flower_code(conn, user_id, log_date) if daily.flower.bloomed else None,
+        ),
         point_balance=await point_service.get_point_balance(conn, user_id),
         next_dose=_next_dose(slots) if is_today else None,
         slots=slots,
@@ -204,7 +207,7 @@ WEEK_DAYS = 7  # 요일 미니 약통: 이번 주 일요일 ~ 토요일
 
 
 async def _flower_code(conn: BaseDBAsyncClient, user_id: int, log_date: date) -> str | None:
-    """그날 핀 꽃의 종류(flower_types.code). 안 피었거나 기본 꽃이면 None (명세 5장 2차, MED-023)."""
+    """그날 핀 꽃의 종류(flower_types.code). 기본 꽃이면 None. 꽃이 핀 날만 부름 (명세 5장 2차, MED-023)."""
     codes = (
         await DailyFlower.filter(user_id=user_id, log_date=log_date)
         .using_db(conn)
