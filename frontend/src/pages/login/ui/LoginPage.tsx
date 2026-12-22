@@ -22,6 +22,9 @@ export default function LoginPage() {
   const [demoError, setDemoError] = useState("");
   const [starting, setStarting] = useState(false);
   const error = demoError || (loc.state as { error?: string } | null)?.error || guestNotice;
+  // 카카오톡 알림의 [다올 열기](/partner)로 왔다가 로그인하면 파트너 화면으로 돌아감 (REQ-NOTI-006)
+  const from = (loc.state as { from?: string } | null)?.from;
+  const returnTo = from?.startsWith("/partner") ? from : undefined;
 
   const startDemo = async () => {
     setStarting(true);
@@ -50,7 +53,7 @@ export default function LoginPage() {
         )}
         <button
           className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]"
-          onClick={goKakaoLogin}
+          onClick={() => goKakaoLogin({ returnTo })}
         >
           카카오로 시작하기
         </button>
