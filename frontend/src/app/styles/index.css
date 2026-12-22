@@ -17,6 +17,9 @@
 
 @layer base {
   html { font-size: 16px; } /* 본문 16px 이상 (REQ-NFR-009) */
+  /* 스크롤바를 늘 둠. 화면 길이가 바뀔 때(홈에서 날짜를 옮길 때 등) 스크롤바가 생기고 사라지며 화면 전체가 좌우로 흔들리지 않게.
+     scrollbar-gutter: stable은 일부 크롬 환경에서 문서 스크롤바 자리를 남기지 않아 쓰지 않음 */
+  html { overflow-y: scroll; }
   body { @apply bg-cream text-ink antialiased; min-width: 320px; }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.7; }

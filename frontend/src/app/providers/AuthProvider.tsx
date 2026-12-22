@@ -3,6 +3,7 @@ import { refreshAccessToken, setAccessToken, setAuthHandlers } from "@/shared/ap
 import { getMe, logout as logoutApi } from "@/shared/api/auth";
 import type { Me } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
+import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { goKakaoLogin } from "@/shared/lib/kakao";
 import { removeDeviceSubscription } from "@/shared/lib/webPush";
 
@@ -22,6 +23,7 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 const MOCK_ME: Me = {
+  profile_image_url: null,
   user_id: 0, nickname: "다올이", email: null, name: "김다올", birth_date: "1958-03-14",
   gender: "female", is_profile_completed: true, is_demo: import.meta.env.VITE_MOCK_DEMO === "true",
   created_at: "2026-11-20T10:12:00+09:00",
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const goGuest = useCallback(() => {
     if (takeDemoFlag()) setGuestNotice(DEMO_ENDED_MESSAGE);
     setAccessToken(null);
+    setHeaderPoints(null); // 같은 탭에서 다른 계정으로 로그인할 때 앞 계정 포인트가 잠깐 보이지 않게 (REQ-MED-022)
     setMe(null);
     setStatus("guest");
   }, []);

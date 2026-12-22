@@ -14,6 +14,9 @@
 //   - 12/19 웹 푸시(NOTI-002) 3차 → 2차 (카카오톡 '나에게 보내기'가 울리지 않음, 12/19 직접 시험·팀장 결정)
 //       → push_subscriptions, notification_channel.web_push 추가. notifications 중복 방지 unique 에 channel 추가
 //       → 파트너 알림(NOTI-006)은 회원 토큰 '친구에게 보내기'로 바꿔 partner_links.partner_kakao_uuid 추가 (담당 설아)
+//   - 12/21 포인트·꽃 상점(MED-022·023) 구현 전 정리 (담당 설아)
+//       → point_logs.log_date 추가, daily_flower_id 는 꽃이 지워져도 남게 set null, reason 에 demo_grant,
+//         user_items (user_id, flower_type_id) unique
 //   - 3차 테이블·칸·enum 값은 뺐음
 //       → user_settings 알림 시점·웹 푸시 켜기·재알림·처방 종료 칸(NOTI-001·002·003),
 //         prescription_items.notify_enabled(NOTI-001), notifications.read_at(알림 센터 NOTI-004),
@@ -757,10 +760,11 @@ Table garden_profiles [headercolor: #F97316] {
 Table point_logs [headercolor: #F97316] {
   id bigint [pk, increment]
   user_id bigint [not null, ref: > users.id]
-  reason varchar(20) [not null, note: 'flower_complete / streak_bonus / shop_purchase / flower_cancel']
+  reason varchar(20) [not null, note: 'flower_complete / flower_cancel / streak_bonus / shop_purchase / demo_grant (데모 회원 시작 포인트, USER-014)']
   amount int [not null, note: '+ 적립 / - 사용·취소']
-  balance_after int [not null]
-  daily_flower_id bigint [ref: >? daily_flowers.id]
+  balance_after int [not null, note: '이 줄 뒤 잔액. 꽃이 지면 받은 만큼 빼므로 0보다 작을 수 있음 (12/21 설아)']
+  log_date date [not null, note: '내역에 보일 날짜. 꽃은 그 꽃의 log_date, 구매·지급은 그때의 routine_today() (12/21 설아)']
+  daily_flower_id bigint [note: '관계는 아래 Ref(delete: set null). 꽃이 져서 행이 지워져도 내역은 남음']
   user_item_id bigint [ref: >? user_items.id]
   created_at timestamptz [not null, default: `now()`]
 
@@ -769,6 +773,7 @@ Table point_logs [headercolor: #F97316] {
   }
   Note: '[2차] MED-022 포인트 적립·사용 내역 (12/9 3차→2차). 현금성 교환 없음 (NFR-018)'
 }
+Ref: point_logs.daily_flower_id > daily_flowers.id [delete: set null]
 
 Table user_items [headercolor: #F97316] {
   id bigint [pk, increment]
@@ -777,6 +782,10 @@ Table user_items [headercolor: #F97316] {
   purchased_at timestamptz [not null, default: `now()`]
   placed_month char(7) [note: "특별 상품을 둔 화단 달 ('2026-12'). 일반 씨앗은 NULL"]
   slot_index int [note: '꾸미기 공간 위치 (날짜 칸은 덮지 않음, MED-019)']
+
+  indexes {
+    (user_id, flower_type_id) [unique, note: '같은 상품은 한 번만 삼 (12/21 설아)']
+  }
   Note: '[2차] MED-023 상점에서 산 씨앗·특별 상품 (12/9 3차→2차)'
 }
 

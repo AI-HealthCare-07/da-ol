@@ -4,7 +4,7 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import type { Me } from "@/shared/api/types";
 import { dotDate } from "@/shared/lib/date";
 import { genderLabel } from "@/shared/lib/user";
-import type { MyProfile } from "../api/profile";
+import LogoutSection from "./LogoutSection";
 import ProfileEditCard from "./ProfileEditCard";
 import WithdrawSection from "./WithdrawSection";
 
@@ -42,7 +42,7 @@ function TabItem({ tab }: { tab: MyTab }) {
       </span>
     );
   }
-
+  
   const active = tab.to === "/my";
   return (
     <Link
@@ -62,8 +62,6 @@ export default function MyPage() {
 
   if (!me) return null;
 
-  const profile: MyProfile = me;
-
   return (
     <div className="px-4 pt-2 pb-20">
       {/* 맨 아래 [상담] 버튼에 가리지 않게 띄움 (fe-code-convention.md 5-3 예외) */}
@@ -74,7 +72,7 @@ export default function MyPage() {
       </nav>
 
       <ProfileEditCard
-        profile={profile}
+        profile={me}
         onUpdated={applyMe}
         onStartKakao={() => void startKakao()}
       />
@@ -95,8 +93,10 @@ export default function MyPage() {
         </dl>
       </section>
 
+      <LogoutSection />
+
       <WithdrawSection
-        profile={profile}
+        profile={me}
         onSignOut={signOut}
         onStartKakao={() => void startKakao()}
       />

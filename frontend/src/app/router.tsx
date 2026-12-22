@@ -8,11 +8,13 @@ import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
 import { KakaoCallbackPage, LoginPage } from "@/pages/login";
+import { PointsPage } from "@/pages/points";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
 import { MedItemPage, MedsPage } from "@/pages/meds";
 import { DisplaySettingsPage, MyPage, NotificationSettingsPage } from "@/pages/my";
 import { ScanPage, ScanUploadPage } from "@/pages/scan";
+import { ShopPage } from "@/pages/shop";
 import { StatsPage } from "@/pages/stats";
 import Placeholder from "@/shared/ui/Placeholder";
 
@@ -41,7 +43,7 @@ export const router = createBrowserRouter([
         ],
       },
       {
-        element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 탭 없음
+        element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 꽃 상점만 하단 탭 유지
         children: [
           { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true } }, // B-1-1
           { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true } }, // B-1-3
@@ -60,6 +62,8 @@ export const router = createBrowserRouter([
           { path: "/my/display", element: <DisplaySettingsPage />, handle: { title: "화면 설정", hideChat: true } }, // E-4 (2차, REQ-NFR-009)
           { path: "/chat", element: <ChatPage />, handle: { title: "AI 복약 상담", hideChat: true } }, // F-1
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계" } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
+          { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true } }, // A-5 (2차, REQ-MED-023). 홈·내 화단 포인트, 데스크톱 세로 탭
+          { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true } }, // A-6 (2차, REQ-MED-022). 꽃 상점의 `포인트 내역`
         ],
       },
     ],

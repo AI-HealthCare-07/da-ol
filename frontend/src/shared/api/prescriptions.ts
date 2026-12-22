@@ -1,3 +1,4 @@
+import { USE_MOCK } from "@/shared/config/env";
 import { api } from "./client";
 
 // ---- 6장 GET /drugs?q= (약 검색 자동완성) ----
@@ -100,6 +101,7 @@ export interface PrescriptionListItem {
   schedule_status: "ok" | "needs_check" | null; // 필요시 약은 시간표가 없어서 null
   reason: DoseReason | null; // 확인 필요 이유: 끼니만 모름 / 복용법 자체를 모름 / 일과에서 그 끼니를 안 먹음
   drowsiness_label: string | null; // 졸음·어지러움 주의 배지 문구 (예: "졸릴 수 있어요"). 해당 없으면 null (이슈 #77)
+  missed_doses: number; // (2차) 끝난 약에서 체크하지 않은 회차 수. 0보다 크면 놓친 약 안내 (REQ-MED-010)
 }
 
 export interface PrescriptionSummary {
@@ -142,6 +144,17 @@ export interface DoseDetail {
   dose_time: string | null; // "08:30". 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null
   schedule_status: "ok" | "needs_check";
   reason: DoseReason | null; // 오늘 일과 기준(주말 일과가 있으면 주말엔 주말 기준)
+  schedule_id: number | null; // (2차) dose_time과 같은 시간표 행. 시각 수정(PATCH /dose-schedules)에 씀
+  is_adjusted: boolean; // (2차) 회원이 직접 바꾼 시각이면 true
+  schedules: DoseScheduleRow[]; // (2차) 평일·주말 시간표 행 전부. 주말 일과가 없으면 평일 하나
+}
+
+// 회차의 시간표 행 하나(일과 종류마다). C-2는 행마다 시각 수정 칸을 둠(#341 리뷰 질문 1)
+export interface DoseScheduleRow {
+  schedule_id: number;
+  day_type: "weekday" | "weekend";
+  dose_time: string | null; // 확인 필요 행은 null
+  is_adjusted: boolean;
 }
 
 // 공공데이터 약 정보. 칸 이름은 drugs 컬럼 그대로. 비어 있는 칸은 null이고 화면은 그 섹션을 숨깁니다(명세 5장)
@@ -224,3 +237,44 @@ export interface DoseConditionUpdated {
 // 다른 회원의 조건이면 404. 같은 약의 다른 회차와 시각이 같으면 422 fields.timing "같은 복용 조건이 두 번 있어요"
 export const updateDoseCondition = (conditionId: number, body: DoseConditionUpdate) =>
   api<DoseConditionUpdated>(`/dose-conditions/${conditionId}`, { method: "PATCH", body });
+
+// ---- 4-10 PATCH /dose-schedules/{schedule_id} (복용 시각 직접 조정, REQ-MED-010) ----
+// C-2 약 상세와 A-2 홈이 같이 씀. 경고가 있어도 저장되고 warning으로 알려 줌
+export type DoseScheduleWarning = "after_meal_moved_before" | "before_meal_moved_after" | "order_changed";
+
+export interface DoseScheduleAdjusted {
+  schedule_id: number;
+  prescription_item_id: number;
+  dose_no: number;
+  day_type: "weekday" | "weekend";
+  applies_to: ("weekday" | "weekend")[]; // 주말 일과가 없으면 둘 다, 있으면 이 행의 일과 종류만
+  adjusted_time: string | null; // null이면 계산된 시각으로 돌아감
+  dose_time: string | null; // 지금 쓰는 시각
+  warning: DoseScheduleWarning | null;
+  applies_from: string | null; // 새 시각이 처음 쓰이는 날. 남은 복용 기록이 없으면 null
+  visit_question_added: boolean; // 경고가 있어 진료 준비 질문이 있으면 true
+}
+
+// 422 fields.adjusted_time: 형식, 같은 약 다른 회차와 같은 시각, 확인 필요 회차, 끝난 약. 다른 회원이면 404
+export const updateDoseSchedule = (scheduleId: number, adjustedTime: string | null) =>
+  USE_MOCK
+    ? mockUpdateDoseSchedule(scheduleId, adjustedTime)
+    : api<DoseScheduleAdjusted>(`/dose-schedules/${scheduleId}`, { method: "PATCH", body: { adjusted_time: adjustedTime } });
+
+// 가짜 모드(VITE_USE_MOCK=true): 홈 예시 약의 시각 수정. 08:00 전이면 식후 경고를 흉내 내고, 적용일은 내일
+function mockUpdateDoseSchedule(scheduleId: number, adjustedTime: string | null): Promise<DoseScheduleAdjusted> {
+  const tomorrow = new Date(Date.now() + 9 * 3600_000 + 86400_000).toISOString().slice(0, 10);
+  const warn = adjustedTime !== null && adjustedTime < "08:00";
+  return Promise.resolve({
+    schedule_id: scheduleId,
+    prescription_item_id: 0,
+    dose_no: 1,
+    day_type: "weekday",
+    applies_to: ["weekday", "weekend"],
+    adjusted_time: adjustedTime,
+    dose_time: adjustedTime ?? "08:30",
+    warning: warn ? "after_meal_moved_before" : null,
+    applies_from: tomorrow,
+    visit_question_added: warn,
+  });
+}

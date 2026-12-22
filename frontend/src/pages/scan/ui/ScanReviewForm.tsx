@@ -4,7 +4,7 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
 import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
-import { DOSE_TIMING_OPTIONS, DOSE_UNITS, doseAmountError, MEAL_OPTIONS, type DoseTiming } from "@/shared/api/prescriptions";
+import { DOSE_TIMING_OPTIONS, DOSE_UNITS, doseAmountError, MEAL_OPTIONS, type DoseTiming, type Meal } from "@/shared/api/prescriptions";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import {
   confirmScan,
@@ -281,6 +281,9 @@ export default function ScanReviewForm({
   const [formError, setFormError] = useState("");
   // 확정 뒤에도 고를 복용 조건이 남으면 홈으로 가지 않고 이어서 고르기(명세 6장 확정 API 비고, 와이어프레임 B-2)
   const [toPick, setToPick] = useState<ConfirmResult["conditions_to_confirm"] | null>(null);
+  // 고른 끼니가 회원 일과에서 먹지 않는 끼니라 시각을 못 정한 회차(응답 reason meal_skipped, 12/16 회의).
+  // 말없이 목록에서 빼면 헷갈려서 그 자리에 안내를 남김. 키: condition_id, 값: 고른 끼니
+  const [skipped, setSkipped] = useState<Record<number, Meal | null>>({});
   const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
   const { me } = useAuth();
 
@@ -355,6 +358,8 @@ export default function ScanReviewForm({
   // 이어서 고르기: 회차마다 PATCH /dose-conditions. 처방 전체에서 남은 회차가 0이 되면 홈으로
   if (toPick) {
     const items = [...new Set(toPick.map((c) => c.prescription_item_id))];
+    // 남은 회차가 모두 끼니 안내뿐이면 더 고를 게 없어서 [홈으로]를 보여 줌(안내를 읽을 틈 없이 바로 홈으로 가지 않게)
+    const onlySkipped = toPick.length > 0 && toPick.every((c) => c.condition_id in skipped);
     return (
       <div className="px-4 pt-2 pb-6">
         <h2 className="text-xl font-bold">복용 조건을 골라 주세요</h2>
@@ -368,10 +373,12 @@ export default function ScanReviewForm({
                 <div key={c.condition_id} className="mt-2">
                   <DoseConditionPicker
                     conditionId={c.condition_id}
-                    reason={c.reason}
+                    reason={c.condition_id in skipped ? "meal_skipped" : c.reason}
+                    skippedMeal={skipped[c.condition_id]}
                     label={`${c.dose_no}회차`}
                     onSaved={(r) => {
-                      if (r.remaining_to_confirm === 0) void navigate("/", { replace: true });
+                      if (r.reason === "meal_skipped") setSkipped((s) => ({ ...s, [r.condition_id]: r.meal }));
+                      else if (r.remaining_to_confirm === 0 && Object.keys(skipped).length === 0) void navigate("/", { replace: true });
                       else if (!r.needs_confirm) setToPick((list) => list && list.filter((x) => x.condition_id !== r.condition_id));
                     }}
                   />
@@ -380,6 +387,11 @@ export default function ScanReviewForm({
             </section>
           );
         })}
+        {onlySkipped && (
+          <button type="button" className="tap mt-6 w-full rounded-xl bg-leaf font-bold text-white" onClick={() => void navigate("/", { replace: true })}>
+            홈으로
+          </button>
+        )}
       </div>
     );
   }

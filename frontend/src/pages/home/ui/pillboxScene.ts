@@ -1,15 +1,16 @@
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
+import { flowerLook } from "@/entities/flower";
 
-// 홈 회전 약통 3D 장면 (시안 v16을 옮긴 것).
-// 화면에 그리는 일만 합니다. 어떤 칸을 먹었는지, 지금 어느 칸인지는 React(HomePage)가 정해서 알려 줍니다.
-//
-// 구조: 뚜껑(고정, 앞쪽 창 하나, 가운데 흙) + 몸통(돌아감, 회차 칸 n개 + 다 먹은 날용 빈 판 1개)
+// Blender 원본의 정면 창은 고정하고 회차별 속통만 회전한다.
+// 복약 여부와 개화 시점은 HomePage가 결정한다.
 
 export interface PillBoxState {
   slotDone: boolean[]; // 칸마다 다 먹었는지
   current: number; // 창 아래 칸. slotDone.length 이면 빈 판
   rotate: "advance" | "nearest"; // advance = 다음 칸으로 한 방향 회전, nearest = 가까운 쪽으로
   bloomed: boolean; // 그날 꽃이 피었는지 (서버 flower.bloomed)
+  flowerCode: string | null;
   animateBloom: boolean; // 피어나는 애니메이션을 보일지. false면 핀 꽃을 바로 보여 줌 (방금 핀 just_bloomed일 때만 true)
 }
 
@@ -19,30 +20,17 @@ export interface PillBoxScene {
   dispose: () => void;
 }
 
-// ---- 치수 ----
-const R = 2.2;
-const RIB = 0.16;
-const R_HUB = 0.98;
-const R_CELL = R - 0.02;
-const WALL = 0.08;
-const FLOOR_H = 0.14, BASE_H = 0.6, LID_H = 0.2, GAP = 0.03;
-const FRONT = -Math.PI / 2;
-const FLOWER_FULL = 0.95; // 다 핀 꽃 크기
-
-const clay = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0 });
+// Blender 원본은 회차 4칸 + 빈 판 1칸이며, 각도는 앞쪽(+Z)이 0이다.
+const MODEL_STEP = (2 * Math.PI) / 5;
+const LEAF_SCALE = 0.75;
+const lerp = THREE.MathUtils.lerp;
 
 export function createPillBoxScene(container: HTMLElement, slotCount: number): PillBoxScene {
   const N = slotCount + 1;
-  const DONE_INDEX = slotCount;
   const S = (Math.PI * 2) / N;
-  const PETALS = N * Math.max(1, Math.round(11 / N)); // 칸 수의 배수 → 멈추면 뚜껑·몸통 꽃잎이 딱 맞음
-  const centerOf = (k: number) => FRONT + k * S;
-  const toXZ = (a: number, r: number): [number, number] => [Math.cos(a) * r, -Math.sin(a) * r];
-
+  const frontLimit = Math.cos(S / 2);
   const disposables: { dispose: () => void }[] = [];
   const track = <T extends { dispose: () => void }>(x: T) => (disposables.push(x), x);
-  const mat = (c: number) => track(clay(c));
-
   // ---- 장면 ----
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -55,163 +43,34 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  camera.position.set(0, 7.8, 6.8);
-  camera.lookAt(0, 0.7, 0.25);
+  // Blender 정사영 카메라와 같은 폭·시선 방향
+  const camera = new THREE.OrthographicCamera(-2.725, 2.725, 2.45, -2.45, 0.1, 100);
+  camera.position.set(0, 5.62, 10);
+  camera.lookAt(0, 1.18, 0);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xf3e3c6, 1.7));
-  const sun = new THREE.DirectionalLight(0xfff6e8, 1.25);
+  // 고정 외형에는 Blender 렌더가 구워져 있다. 움직이는 부품만 백색광으로 비춘다.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xffffff, 1.58));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.22);
   sun.position.set(-3, 8, 4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
   sun.shadow.bias = -0.0005;
-  sun.shadow.radius = 8;
+  sun.shadow.intensity = 0.28;
+  sun.shadow.radius = 32;
   sun.shadow.blurSamples = 16;
   scene.add(sun);
-  const ground = new THREE.Mesh(track(new THREE.CircleGeometry(7, 48)), track(new THREE.ShadowMaterial({ opacity: 0.12 })));
+  const fill = new THREE.DirectionalLight(0xffffff, 0.38); // 앞면(하판 옆·꽃)이 어둡지 않게 카메라 쪽에서 비추는 약한 빛
+  fill.position.set(1, 3, 8);
+  scene.add(fill);
+  const ground = new THREE.Mesh(track(new THREE.CircleGeometry(7, 48)), track(new THREE.ShadowMaterial({ opacity: 0.035 })));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // ---- 도형 도우미 ----
-  function petalShape(r: number) {
-    const s = new THREE.Shape();
-    const steps = PETALS * 8;
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      const rr = r + RIB * Math.sqrt(Math.abs(Math.cos((PETALS * a) / 2)));
-      const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
-      if (i === 0) s.moveTo(x, y);
-      else s.lineTo(x, y);
-    }
-    return s;
-  }
-  function cellPoints(center: number, rIn = R_HUB, rOut = R_CELL, wall = WALL) {
-    const pts: THREE.Vector2[] = [];
-    const a0 = center - S / 2, a1 = center + S / 2;
-    const dOut = wall / 2 / rOut, dIn = wall / 2 / rIn;
-    for (let i = 0; i <= 24; i++) {
-      const a = a0 + dOut + ((a1 - dOut - (a0 + dOut)) * i) / 24;
-      pts.push(new THREE.Vector2(Math.cos(a) * rOut, Math.sin(a) * rOut));
-    }
-    for (let i = 0; i <= 8; i++) {
-      const a = a1 - dIn - ((a1 - dIn - (a0 + dIn)) * i) / 8;
-      pts.push(new THREE.Vector2(Math.cos(a) * rIn, Math.sin(a) * rIn));
-    }
-    return pts;
-  }
-  const circlePath = (r: number) => new THREE.Path().absarc(0, 0, r, 0, Math.PI * 2, true);
-  function extrude(shape: THREE.Shape, depth: number, bevel = 0.02, size = bevel) {
-    const g = new THREE.ExtrudeGeometry(shape, {
-      depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: size, bevelSegments: 6, curveSegments: 24,
-    });
-    g.rotateX(-Math.PI / 2);
-    return track(g);
-  }
-
-  const shell = mat(0xf0dcbb);
-  const lidMat = mat(0xfdf4e3);
-  const inside = mat(0xefdcbc);
-
-  // ---- 몸통 (돌아감) ----
   const base = new THREE.Group();
   scene.add(base);
-  const floor = new THREE.Mesh(extrude(petalShape(R), FLOOR_H), shell);
-  floor.castShadow = floor.receiveShadow = true;
-  const floorTop = new THREE.Mesh(extrude(new THREE.Shape(circlePath(R - 0.1).getPoints(96)), 0.005, 0), inside);
-  floorTop.position.y = FLOOR_H + 0.01;
-  floorTop.receiveShadow = true;
-  const wallShape = petalShape(R);
-  for (let k = 0; k < N; k++) wallShape.holes.push(new THREE.Path(cellPoints(centerOf(k))));
-  wallShape.holes.push(circlePath(R_HUB - 0.07));
-  const walls = new THREE.Mesh(extrude(wallShape, BASE_H - FLOOR_H), shell);
-  walls.position.y = FLOOR_H;
-  walls.castShadow = walls.receiveShadow = true;
-  const plate = new THREE.Mesh(
-    extrude(new THREE.Shape(cellPoints(centerOf(DONE_INDEX), R_HUB + 0.02, R_CELL - 0.02, WALL + 0.04)), BASE_H - FLOOR_H - 0.12),
-    shell,
-  ); // 다 먹은 날 창을 막는 빈 판
-  plate.position.y = FLOOR_H;
-  plate.castShadow = plate.receiveShadow = true;
-  base.add(floor, floorTop, walls, plate);
-
-  // 칸마다 캡슐 하나 (웜그린·웜옐로우)
-  const capGeo = track(new THREE.CapsuleGeometry(0.17, 0.3, 8, 20));
-  const green = mat(0x8dbb78), yellow = mat(0xf4c24d);
-  const pills = Array.from({ length: slotCount }, (_, k) => {
-    const a = centerOf(k);
-    const [x, z] = toXZ(a, (R_HUB + R_CELL) / 2 - 0.2);
-    const m = new THREE.Group();
-    const h1 = new THREE.Mesh(capGeo, green); h1.scale.set(1, 0.5, 1); h1.position.y = -0.1;
-    const h2 = new THREE.Mesh(capGeo, yellow); h2.scale.set(1, 0.5, 1); h2.position.y = 0.1;
-    m.add(h1, h2);
-    m.rotation.set(Math.PI / 2, 0, -a + 0.55);
-    m.traverse((o) => (o.castShadow = true));
-    const holder = new THREE.Group();
-    holder.position.set(x, FLOOR_H + 0.19, z);
-    holder.add(m);
-    base.add(holder);
-    return holder;
-  });
-
-  // ---- 뚜껑 (고정) ----
-  const lidShape = petalShape(R);
-  lidShape.holes.push(new THREE.Path(cellPoints(FRONT, R_HUB + 0.01, R_CELL - 0.03, WALL + 0.02)));
-  lidShape.holes.push(circlePath(R_HUB - 0.07));
-  const lid = new THREE.Mesh(extrude(lidShape, LID_H, 0.06, 0.02), lidMat);
-  lid.position.y = BASE_H + GAP;
-  lid.castShadow = lid.receiveShadow = true;
-  scene.add(lid);
-
-  // ---- 가운데 흙 + 새싹·꽃 (고정) ----
-  const SOIL_Y = FLOOR_H + 0.42;
-  const soil = new THREE.Mesh(track(new THREE.CylinderGeometry(R_HUB - 0.08, R_HUB - 0.08, 0.06, 48)), mat(0x9c7354));
-  soil.position.y = SOIL_Y;
-  soil.receiveShadow = true;
-  scene.add(soil);
-  const lumpGeo = track(new THREE.SphereGeometry(1, 10, 8));
-  const lumpA = mat(0x8a6447), lumpB = mat(0xad8463);
-  for (let i = 0; i < 22; i++) {
-    const a = Math.random() * Math.PI * 2, r = Math.random() * (R_HUB - 0.2);
-    const [x, z] = toXZ(a, r);
-    const lump = new THREE.Mesh(lumpGeo, i % 3 ? lumpA : lumpB);
-    const size = 0.035 + Math.random() * 0.035;
-    lump.scale.set(size, size * 0.6, size);
-    lump.position.set(x, SOIL_Y + 0.035, z);
-    scene.add(lump);
-  }
-
-  const plant = new THREE.Group();
-  plant.position.set(0, SOIL_Y + 0.01, 0);
-  plant.scale.setScalar(2.2);
-  scene.add(plant);
-  const leafGeo = track(new THREE.SphereGeometry(1, 20, 12));
-  const leafMat = mat(0x8cc474);
-  const sprout = new THREE.Group();
-  const stem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.04, 0.05, 0.38, 12)), leafMat);
-  stem.position.y = 0.19;
-  const leafL = new THREE.Mesh(leafGeo, leafMat);
-  leafL.scale.set(0.19, 0.07, 0.12); leafL.position.set(-0.14, 0.34, 0); leafL.rotation.z = 0.45;
-  const leafR = leafL.clone(); leafR.position.x = 0.14; leafR.rotation.z = -0.45;
-  sprout.add(stem, leafL, leafR);
-  sprout.traverse((o) => (o.castShadow = true));
-  plant.add(sprout);
-  const flower = new THREE.Group();
-  flower.position.y = 0.42;
-  flower.add(new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 20, 14)), mat(0xffd36e)));
-  const petalMat = mat(0xf9b4c4);
-  for (let i = 0; i < 6; i++) {
-    const p = new THREE.Mesh(leafGeo, petalMat);
-    const a = (i / 6) * Math.PI * 2;
-    p.scale.set(0.12, 0.06, 0.08);
-    p.position.set(Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14);
-    p.rotation.y = -a;
-    flower.add(p);
-  }
-  flower.rotation.x = 0.55;
-  flower.scale.setScalar(0.001);
-  plant.add(flower);
+  const pills: THREE.Object3D[] = [];
 
   // ---- 상태 ----
   let state: PillBoxState = {
@@ -220,10 +79,154 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     rotate: "nearest",
     bloomed: false,
     animateBloom: false,
+    flowerCode: null,
   };
   let shown = 0; // 지금 창 아래에 있는 칸
   let rotTarget = 0;
   let first = true;
+  let bloom = 0; // 0 = 새싹, 1 = 다 핀 꽃
+
+  let disposed = false;
+  let updatePlant: ((progress: number, time: number) => void) | undefined;
+  let blank: THREE.Object3D | undefined;
+  const error = document.createElement("span");
+  function showLoadError() {
+    error.textContent = "약통을 불러오지 못했어요. 아래 약 목록을 확인해 주세요.";
+    if (!disposed) renderer.domElement.replaceWith(error);
+  }
+
+  const textures = new Set<THREE.Texture>();
+  new GLTFLoader().load("/daol-pillbox.glb", ({ scene: model }) => {
+    model.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.castShadow = node.receiveShadow = true;
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of materials) {
+        const map = material.map;
+        if (map instanceof THREE.Texture && !textures.has(map)) {
+          textures.add(map);
+          if (disposed) map.dispose();
+          else track(map);
+        }
+      }
+      for (const resource of [node.geometry, ...materials]) {
+        if (disposed) resource.dispose();
+        else track(resource);
+      }
+    });
+    if (disposed) return;
+    const sprout = model.getObjectByName("Sprout");
+    const daisy = model.getObjectByName("Daisy");
+    const stalk = sprout?.getObjectByName("Stem");
+    const drum = model.getObjectByName("Drum");
+    const capsule = drum?.getObjectByName("Capsule");
+    const divider = drum?.getObjectByName("Divider");
+    blank = drum?.getObjectByName("BlankPlate");
+    if (!sprout || !daisy || !stalk || !drum || !capsule || !divider || !blank) return showLoadError();
+
+    scene.add(model);
+    base.add(drum);
+    // GLB의 바닥과 빈 판은 그대로 두고, 원본 칸막이와 캡슐을 회차 간격으로 배치한다.
+    drum.remove(capsule, ...drum.children.filter((part) => part.name.startsWith("Divider")));
+    blank.rotation.y = MODEL_STEP - S;
+    for (let k = 0; k < N; k++) {
+      const wall = divider.clone();
+      wall.rotation.y = (k + 0.5) * S - MODEL_STEP / 2;
+      drum.add(wall);
+      if (k === slotCount) continue;
+      const cell = new THREE.Group();
+      cell.rotation.y = k * S;
+      const pill = capsule.clone();
+      pill.scale.setScalar(state.slotDone[k] ? 0.001 : 1);
+      pills.push(pill);
+      cell.add(pill);
+      drum.add(cell);
+    }
+
+    // 잎의 회전축을 줄기와 만나는 위치로 옮긴다. 줄기는 고정하고 개화 후 꽃과 잎은 함께 흔들린다.
+    const pivots = sprout.children.filter((part) => part.name.startsWith("Leaf")).map((leaf) => {
+      const pivot = new THREE.Group();
+      pivot.position.y = 2.24;
+      leaf.position.y -= pivot.position.y;
+      sprout.add(pivot);
+      pivot.add(leaf);
+      return pivot;
+    });
+    const bloomCenter = daisy.position.clone();
+    // 상점에서 고른 꽃은 다음 개화 때 서버가 보내는 코드로 표시한다.
+    const tulip = model.getObjectByName("Tulip");
+    const blossom = new THREE.Group();
+    blossom.position.copy(daisy.position);
+    blossom.quaternion.copy(daisy.quaternion);
+    model.add(blossom);
+    const heads = new Map<string, THREE.Object3D>();
+    for (const head of [daisy, tulip]) {
+      if (!head) continue;
+      head.position.set(0, 0, 0);
+      head.quaternion.identity();
+      head.scale.setScalar(1);
+      head.visible = false;
+      blossom.add(head);
+      heads.set(head.name.toLowerCase(), head);
+    }
+
+    // 해바라기와 포인세티아는 기존 상점의 색상·꽃잎 수를 사용한다.
+    function shopHead(code: string) {
+      const look = flowerLook(code);
+      const head = new THREE.Group();
+      const pointed = look.shape === "pointed";
+      const geo = track(new THREE.SphereGeometry(1, 24, 16));
+      const petals = track(new THREE.MeshStandardMaterial({ color: look.petal, roughness: 0.9 }));
+      const center = new THREE.Mesh(geo, track(new THREE.MeshStandardMaterial({ color: look.center })));
+      const radius = pointed ? 0.14 : 0.21;
+      center.scale.set(radius, radius, 0.11);
+      center.position.z = 0.09;
+      head.add(center);
+      for (let i = 0; i < look.petals; i++) {
+        const angle = i * Math.PI * 2 / look.petals;
+        const petal = new THREE.Mesh(geo, petals);
+        petal.scale.set(pointed ? 0.32 : 0.23, pointed ? 0.11 : 0.10, 0.09);
+        const ring = pointed ? 0.26 : 0.33;
+        petal.position.set(Math.cos(angle) * ring, Math.sin(angle) * ring, 0);
+        petal.rotation.z = angle;
+        head.add(petal);
+      }
+      blossom.add(head);
+      heads.set(code, head);
+      return head;
+    }
+
+    let activeHead = daisy;
+    const restRotation = blossom.quaternion.clone();
+    const axis = new THREE.Vector3(0, 0, 1);
+    updatePlant = (progress, time) => {
+      const breeze = 0.055 * Math.sin(time * 1.65) + 0.015 * Math.sin(time * 2.7);
+      stalk.scale.y = lerp(0.39, 0.59, progress);
+      stalk.position.y = lerp(2.04, 2.20, progress);
+      pivots.forEach((pivot, i) => {
+        pivot.scale.setScalar(lerp(LEAF_SCALE, 0.5, progress));
+        pivot.position.y = lerp(2.24, 1.98, progress);
+        const flutter = 0.055 * Math.sin(time * 1.65 + i * 0.65) + 0.015 * Math.sin(time * 2.7);
+        pivot.rotation.z = lerp(flutter, breeze, progress);
+      });
+      const code = state.flowerCode ?? "daisy";
+      const head = heads.get(code) ?? (code === "sunflower" || code === "poinsettia" ? shopHead(code) : daisy);
+      if (activeHead !== head) {
+        activeHead.visible = false;
+        activeHead = head;
+      }
+      activeHead.visible = true;
+      blossom.quaternion.setFromAxisAngle(axis, breeze * progress).multiply(restRotation);
+      // 줄기 끝에서 시작해 꽃송이가 커지는 만큼만 완전히 핀 위치로 이동한다.
+      const stemTip = sprout.position.y + stalk.position.y + stalk.scale.y;
+      blossom.position.y = lerp(stemTip, bloomCenter.y, progress);
+      blossom.position.z = bloomCenter.z * progress;
+      blossom.position.x = -0.35 * Math.sin(breeze) * progress;
+      blossom.scale.setScalar(Math.max(progress, 0.001));
+      blossom.visible = progress > 0.01;
+    };
+    moving = true;
+  }, undefined, showLoadError);
 
   function setState(next: PillBoxState) {
     if (first) {
@@ -241,7 +244,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
         rotTarget = t;
       }
     }
-    if (next.bloomed && !next.animateBloom) flower.scale.setScalar(FLOWER_FULL); // 이미 핀 꽃은 애니메이션 없이
+    if (next.bloomed && !next.animateBloom) bloom = 1; // 이미 핀 꽃은 애니메이션 없이
     shown = next.current;
     state = next;
     moving = true; // 가만히 있던 중이면 다음 프레임부터 바로 매 프레임 그리기
@@ -257,7 +260,9 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     const h = Math.round(w * 0.9);
     renderer.setSize(w, h, false);
     renderer.domElement.style.height = `${h}px`;
-    camera.aspect = w / h;
+    if (!w) return;
+    camera.top = camera.right * h / w;
+    camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
     renderer.render(scene, camera); // setSize()가 캔버스를 비워서, 가만히 있을 때 다음 그리기 전까지 빈 화면이 되지 않게
   };
@@ -266,7 +271,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   resize();
 
   // ---- 그리기 ----
-  // 회전·약 사라짐·꽃 피기가 진행 중이면 매 프레임, 가만히 있을 때(새싹 흔들림·꽃 회전만)는 초당 30번.
+  // 회전·약 사라짐·꽃 피기가 진행 중이면 매 프레임, 가만히 있을 때(꽃과 잎 흔들림만)는 초당 30번.
   // 약통이 화면 밖이면 멈춤. 다른 탭에서는 브라우저가 requestAnimationFrame을 멈춤 (#76 측정)
   const IDLE_FRAME_MS = 1000 / 30;
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
@@ -290,15 +295,15 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       const target = state.slotDone[k] ? 0.001 : 1;
       const s = h.scale.x + (target - h.scale.x) * ease(0.18);
       h.scale.setScalar(s);
-      h.position.y = FLOOR_H + 0.19 + (1 - s) * 0.4; // 사라질 때 살짝 떠오름
+      // 고정 창보다 칸이 좁은 날에도 옆 회차의 약은 노출하지 않는다.
+      h.visible = N <= 8 || Math.cos(base.rotation.y + k * S) > frontLimit;
       if (!near(s, target)) moving = true;
     });
-    const flowerTarget = state.bloomed ? FLOWER_FULL : 0.001;
-    const fs = flower.scale.x + (flowerTarget - flower.scale.x) * ease(0.1);
-    flower.scale.setScalar(fs);
-    if (!near(fs, flowerTarget)) moving = true;
-    flower.rotation.y = t * 0.4;
-    sprout.rotation.z = Math.sin(t * 1.5) * 0.04;
+    const bloomTarget = state.bloomed ? 1 : 0;
+    bloom += (bloomTarget - bloom) * ease(0.1);
+    if (!near(bloom, bloomTarget)) moving = true;
+    if (blank) blank.visible = N <= 6 || Math.cos(base.rotation.y - S) > frontLimit;
+    updatePlant?.(bloom, t);
     renderer.render(scene, camera);
   };
   const io = new IntersectionObserver(([e]) => {
@@ -316,6 +321,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       pressCb = cb;
     },
     dispose: () => {
+      disposed = true;
       cancelAnimationFrame(raf);
       io.disconnect();
       ro.disconnect();
@@ -325,6 +331,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       // dispose()만으로는 WebGL 컨텍스트가 바로 풀리지 않아, 홈↔다른 탭을 16번쯤 오가면
       // 크롬이 "Too many active WebGL contexts"로 가장 오래된 컨텍스트를 끊음(#76 측정). 직접 반납합니다.
       renderer.forceContextLoss();
+      error.remove();
       renderer.domElement.remove();
     },
   };
