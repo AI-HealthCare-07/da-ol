@@ -496,18 +496,22 @@ export default function HomePage() {
                     <small className="ml-2 text-[15px] text-ink-sub">{it.dose_text}</small>
                   </span>
                   <span
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 font-bold text-white ${
+                    className={`flex size-[30px] shrink-0 items-center justify-center rounded-full border-2 text-white ${
                       on ? "border-leaf bg-leaf" : "border-line"
                     }`}
                     aria-label={on ? "먹음" : "안 먹음"}
                   >
-                    {on ? "✓" : ""}
+                    {on && (
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3.5 12.5 9.5 18 20.5 6.5" />
+                      </svg>
+                    )}
                   </span>
                 </button>
                 {canEditTime && (
                   <button
                     type="button"
-                    className="tap flex-none rounded-xl border-[1.5px] border-line px-4 text-[14px]"
+                    className="tap flex-none rounded-xl border-[1.5px] border-line px-4 max-[350px]:px-2 text-[14px]"
                     onClick={() =>
                       setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
                     }
