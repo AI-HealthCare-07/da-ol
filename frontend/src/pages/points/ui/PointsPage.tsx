@@ -1,3 +1,4 @@
+import CoinIcon from "@/shared/ui/CoinIcon";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getPoints } from "@/shared/api/points";
@@ -49,12 +50,13 @@ export default function PointsPage() {
 
   return (
     <div className="px-4 pt-2">
-      <section className="flex items-center justify-between rounded-2xl bg-white px-4 py-4">
-        <div>
+      <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4">
+        <CoinIcon className="size-16 shrink-0 sm:size-20" />
+        <div className="min-w-0 flex-1 break-words">
           <p className="text-[15px] text-ink-sub">내 포인트</p>
           <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-leaf"}`}>{points.point_balance}P</p>
         </div>
-        <Link to="/shop" className="tap flex items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
+        <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
           꽃 상점
         </Link>
       </section>
