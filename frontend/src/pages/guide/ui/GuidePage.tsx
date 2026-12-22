@@ -74,8 +74,11 @@ export default function GuidePage() {
 
   const restartPolling = () => setPollRound((n) => n + 1);
   const feedbackGuideId = data ? ratableGuideId(data, tab) : null;
-  // 다시 만들기(2차 GUIDE-005)는 복약 탭의 다 만든 가이드에서만. 평가 아래·출처 위 (와이어프레임 D-2)
-  const regenLeft = data && tab === "medication" && "regen_left" in data.medication ? data.medication.regen_left : null;
+  // 두 탭이 공유하는 처방별 남은 횟수는 복약 응답에만 들어온다.
+  const regenLeft =
+    data && "regen_left" in data.medication && (tab === "medication" || "content" in data.lifestyle)
+      ? data.medication.regen_left
+      : null;
 
   return (
     <div className="px-4 pt-2">
@@ -108,18 +111,6 @@ export default function GuidePage() {
             <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
           )}
           {feedbackGuideId !== null && <GuideFeedback key={feedbackGuideId} guideId={feedbackGuideId} />}
-          {regenLeft !== null &&
-            (me?.is_demo ? (
-              // 데모 회원은 다시 만들기가 막혀 있어요(403 DEMO_NOT_ALLOWED, USER-014)
-              <DemoKakaoNotice
-                className="mt-6"
-                message="가이드 다시 만들기는 카카오로 시작하면 쓸 수 있어요"
-                onStart={startKakao}
-              />
-            ) : (
-              <GuideRegenerate prescriptionId={prescriptionId} regenLeft={regenLeft} onRegenerated={restartPolling} />
-            ))}
-          <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />
         </>
       )}
       <Link to="/chat" className="tap mx-auto mt-6 flex w-fit items-center gap-2 rounded-lg text-lg font-bold text-[#426638] hover:underline focus-visible:underline">
@@ -128,7 +119,22 @@ export default function GuidePage() {
           <img src={fairyFace} alt="" loading="lazy" className="h-16 w-auto max-w-none -translate-x-4 -translate-y-2" />
         </span>
         챗봇에게 더 물어보기
+        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m7 4 6 6-6 6" />
+        </svg>
       </Link>
+      {regenLeft !== null &&
+        (me?.is_demo ? (
+          // 데모 회원은 다시 만들기가 막혀 있어요(403 DEMO_NOT_ALLOWED, USER-014)
+          <DemoKakaoNotice
+            className="mt-6"
+            message="가이드 다시 만들기는 카카오로 시작하면 쓸 수 있어요"
+            onStart={startKakao}
+          />
+        ) : (
+          <GuideRegenerate prescriptionId={prescriptionId} regenLeft={regenLeft} onRegenerated={restartPolling} />
+        ))}
+      {data && <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />}
     </div>
   );
 }

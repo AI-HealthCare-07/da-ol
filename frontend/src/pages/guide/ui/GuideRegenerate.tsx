@@ -46,12 +46,15 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
   }
 
   return (
-    <div className="mt-6">
+    <div className="mt-2">
       <button
         type="button"
-        className="tap w-full rounded-xl border-[1.5px] border-line bg-white text-lg font-bold"
+        className="tap mx-auto flex items-center justify-center gap-2 rounded-lg px-3 text-base font-medium text-[#786B5B] hover:underline focus-visible:underline"
         onClick={() => setOpen(true)}
       >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 10a8.5 8.5 0 1 0 0 5M20 4v6h-6" />
+        </svg>
         가이드 다시 만들기
       </button>
       {error && (
