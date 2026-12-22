@@ -233,6 +233,13 @@ export default function ShopPage() {
         {[...seasonal, ...regular].map((item) => {
           const holiday = item.code === "poinsettia";
           const locked = lockReason(item);
+          const labelStyle = item.owned
+            ? isNext(item) || item.code === "pine_bonsai"
+              ? "bg-olive-soft text-olive-ink"
+              : "bg-white text-olive-ink ring-1 ring-inset ring-olive"
+            : holiday
+              ? "bg-[#973e36]/10 text-[#87362f]"
+              : "bg-olive-soft/45 text-olive-ink";
           return (
             <li key={item.code} className={holiday ? "col-span-full" : ""}>
               <button
@@ -257,7 +264,7 @@ export default function ShopPage() {
                   {item.name}
                   {holiday && <span className="text-sm font-medium text-ink-sub">{locked || "12월 한정"}</span>}
                 </span>
-                <span className={`relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full bg-olive-soft font-bold text-olive-ink ${holiday ? "" : "mt-auto"}`}>
+                <span className={`relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full font-bold ${labelStyle} ${holiday ? "" : "mt-auto"}`}>
                   {item.owned ? ownedLabel(item, isNext(item)) : <Price item={item} />}
                 </span>
               </button>
