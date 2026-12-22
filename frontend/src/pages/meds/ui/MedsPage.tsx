@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
@@ -25,8 +25,9 @@ function prescriptionDate(p: PrescriptionSummary): string {
 
 
 export default function MedsPage() {
-  const { prescriptionId: guideId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 가이드가 열린 처방 (목록만 볼 때는 없음)
-  const [tab, setTab] = useState<PrescriptionTab>("active");
+  const { prescriptionId: guideId, itemId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 가이드가 열린 처방 (목록만 볼 때는 없음)
+  const { state } = useLocation();
+  const [tab, setTab] = useState<PrescriptionTab>(state?.medsTab === "ended" ? "ended" : "active");
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
   const [data, setData] = useState<PrescriptionListResponse | null>(null);
   const [error, setError] = useState("");
@@ -132,7 +133,8 @@ export default function MedsPage() {
             </button>
             <Link
               to={`/meds/guides/${p.prescription_id}`}
-              replace={guideId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
+              state={{ medsTab: tab }}
+              replace={!!(guideId || itemId)} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
               aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
               className="tap flex flex-none items-center rounded-full bg-white px-3.5 text-[15px] font-bold text-olive-ink shadow-sm hover:bg-leaf-soft"
             >
@@ -152,7 +154,10 @@ export default function MedsPage() {
           <Link
             key={it.prescription_item_id}
             to={`/meds/items/${it.prescription_item_id}`}
-            className="mx-4 block border-b border-[#eeeade] py-4 last:rounded-b-xl last:border-b-0 hover:text-olive-ink [overflow-wrap:anywhere]"
+            state={{ medsTab: tab }}
+            replace={!!(guideId || itemId)}
+            aria-current={itemId === String(it.prescription_item_id) ? "page" : undefined}
+            className="mx-4 block aria-[current=page]:bg-olive-soft border-b border-[#eeeade] py-4 last:rounded-b-xl last:border-b-0 hover:text-olive-ink [overflow-wrap:anywhere]"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">

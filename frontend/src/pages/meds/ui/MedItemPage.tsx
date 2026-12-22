@@ -77,8 +77,7 @@ export default function MedItemPage() {
       : [];
 
   return (
-    // PC에서 긴 약 정보가 상담 요정과 맨 위로 버튼에 가리지 않도록 오른쪽을 비웁니다.
-    <div className="px-4 pt-2 pb-6 lg:mr-36">
+    <div className="px-4 pt-2 pb-6">
       {/* 1. 상단: 약 이미지 + 상품명(성분명) + 제조사 */}
       <section className="flex items-center gap-4 rounded-[24px] bg-olive-soft p-5">
         {item.image_url ? (

@@ -11,11 +11,10 @@ export default function ListDetail({ list, detail }: { list: ReactNode; detail: 
   // 주소가 바뀌면(다른 처방) 상세를 새로 그려 이전 처방의 탭·내용이 남지 않게 함. 목록은 그대로 둠
   const detailPane = <Fragment key={pathname}>{detail}</Fragment>;
 
-  if (!isDesktop) return detailPane;
   return (
-    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-2">
-      <div className="sticky top-14 max-h-[calc(100vh-3.5rem)] overflow-y-auto pb-6">{list}</div>
-      <div>{detailPane}</div>
+    <div className="lg:split-layout lg:gap-2">
+      {isDesktop && <div className="sticky-summary pb-6">{list}</div>}
+      <div className="min-w-0">{detailPane}</div>
     </div>
   );
 }
