@@ -6,13 +6,13 @@ import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { getGarden, hasEditableInPrevMonth, pillboxPath, type GardenResponse } from "../api/garden";
-import AdherenceSummary from "./AdherenceSummary";
 import DayPlant from "./DayPlant";
 import GardenDayCell from "./GardenDayCell";
 import GardenMonthNav from "./GardenMonthNav";
+import StreakFairy from "./StreakFairy";
 import NextFlowerRow from "./NextFlowerRow";
 
-// A-3 내 화단 (REQ-MED-019, 명세 7-A GET /gardens/me): 달력 칸마다 그날 꽃·빈 흙, 위쪽에 연속 기록·순응도
+// A-3 내 화단 (REQ-MED-019, 명세 7-A GET /gardens/me): 달력 칸마다 그날 꽃·빈 흙, 위쪽에 연속 기록·다음 꽃
 // 홈 요일 줄에 없는 지난주 날짜 칸을 누르면 그날 약통(홈)으로 이동합니다(GardenDayCell).
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -94,25 +94,58 @@ export default function GardenPage() {
   return (
     // 아래 여백은 끝까지 내렸을 때 떠 있는 상담 버튼이 그림 설명을 가리지 않을 만큼
     <div className="pb-20" {...swipe}>
-      <HomeGardenNav current="garden" />
-      <header className="mx-4 mt-2 mb-6 flex items-center justify-between">
-        <h1 className="text-[28px] font-bold">내 화단</h1>
-        <Link to="/stats" className="tap flex items-center rounded-xl border-[1.5px] border-line bg-white px-4">
-          통계
-        </Link>
-      </header>
+      <div className="bg-olive-soft pb-5 lg:mx-4 lg:rounded-[32px] lg:px-2 lg:pt-4">
+        <HomeGardenNav current="garden" />
+        <header className="mx-4 mt-2 mb-4 flex items-center justify-between">
+          <h1 className="text-[30px] font-black leading-tight max-[359px]:text-2xl">내 화단</h1>
+          <Link
+            to="/stats"
+            className="tap inline-flex items-center gap-2 rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-[0_2px_6px_#4a592a14] hover:bg-leaf-soft active:shadow-none"
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <rect x="2" y="10" width="4" height="8" rx="2" />
+              <rect x="8" y="2" width="4" height="16" rx="2" />
+              <rect x="14" y="6" width="4" height="12" rx="2" />
+            </svg>
+            복약 통계
+            <svg aria-hidden="true" width="12" height="16" viewBox="0 0 12 16" fill="none">
+              <path d="m3.5 3 5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </Link>
+        </header>
+        {garden && !error && (
+          <div className="mx-4 grid grid-cols-2 gap-3 text-center">
+            {garden.streak != null && (
+              <section className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-[22px] bg-white px-1 py-3 text-olive-ink shadow-[0_5px_20px_#493b2108] only:col-span-2">
+                <h2 className="text-[15px] font-bold">연속 기록</h2>
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  <StreakFairy happy={garden.streak > 0} />
+                  <p className="text-3xl font-extrabold tracking-tight max-[360px]:text-2xl">
+                    {garden.streak}<span className="ml-0.5 text-lg">일째</span>
+                  </p>
+                </div>
+              </section>
+            )}
+            <NextFlowerRow />
+          </div>
+        )}
+      </div>
 
-      {error ? (
-        <LoadStatus error={error} onRetry={() => {
-          setError(null);
-          setGarden(null);
-          setRetry((n) => n + 1);
-        }} />
-      ) : garden ? (
-        <GardenContent garden={garden} onChangeMonth={changeMonth} />
-      ) : (
-        <LoadStatus />
-      )}
+      <div className="bg-olive-soft lg:mx-4 lg:bg-transparent">
+        <div className="rounded-t-[32px] bg-cream pt-4 lg:rounded-none lg:px-2">
+          {error ? (
+            <LoadStatus error={error} onRetry={() => {
+              setError(null);
+              setGarden(null);
+              setRetry((n) => n + 1);
+            }} />
+          ) : garden ? (
+            <GardenContent garden={garden} onChangeMonth={changeMonth} />
+          ) : (
+            <LoadStatus />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -134,17 +167,7 @@ function GardenContent({ garden, onChangeMonth }: ContentProps) {
 
   return (
     <>
-      {/* 서버가 아직 안 보내거나 0일이면 숨김. 놓친 다음 날 '0일째'로 다그치지 않게 (REQ-NFR-018) */}
-      {!!garden.streak && (
-        <p className="mx-4 mb-2 text-lg font-bold">
-          연속 기록 <span className="text-leaf">{garden.streak}일째</span>
-        </p>
-      )}
-      <AdherenceSummary adherence={garden.adherence} />
-      <NextFlowerRow />
-      <div className="mt-6">
-        <GardenMonthNav garden={garden} onChange={onChangeMonth} />
-      </div>
+      <GardenMonthNav garden={garden} onChange={onChangeMonth} />
       {box && <p className="mx-4 mt-2 break-keep text-ink-sub">지난주 약은 상자 안의 날을 눌러 고칠 수 있어요</p>}
       {hasEditableInPrevMonth(garden) && (
         <p className="mx-4 mt-2 flex flex-wrap items-center gap-x-2 break-keep text-ink-sub">
