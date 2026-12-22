@@ -39,14 +39,17 @@ SKIP_SECTION = re.compile(r"이상반응|부작용|과량|보관|기타|임상�
 # "영향을 미치지 않도록 주의"처럼 주의하라는 문장은 걸리지 않게, 결과를 말하는 끝(았다·는 것으로·없었다)만 봅니다.
 NO_EFFECT = re.compile(r"(영향을 미치지 않|저하시키지는 않)(았|는 것으로)|(변화|차이)가 없었")
 
-# 65세 이상 주제에서만 제외하는 용량·시험 결과 줄 (#264 리뷰). 문단 제목이나 줄에 주의하라는 말이 있으면 제외하지 않음
+# 65세 이상 주제에서만 제외하는 용량·시험 결과 줄 (#264 리뷰). 줄에 주의·증상·검사·상담 낱말이 있으면 유지
 SENIOR_DOSE_RESULT = re.compile(
     r"용량|용법|투여량|최소량|임상 ?시험|피험자|지원자|농도|AUC|클리어런스|청소율|약동학|내약성|안전성|유효성"
 )
 SENIOR_CAUTION = re.compile(
-    r"주의|신중|경고|위험|우려|상의|피하|피할|말 ?것|않도록|금기|중지|중단|모니터|관찰(?!되)|유의(?!적|성|하게|하지 않|한 )"
-    r"|이상 ?반응|부작용|사망|치명|출혈|혈증|나타날 수|나타나기 [쉬쉽]|발생|발현|유발|민감|감수성|확립|권장되지|투여하지"
+    r"주의|신중|조심|경고|위험|우려|상의(?=[하할해한]| 할)|피하|피할|말 ?것|않도록|금기|중지|중단|모니터|관찰(?!되)|유의(?!적|성|하게|하지 않|한 )"
+    r"|이상 ?반응(?!.{0,25}(?:않았|유사|비슷))|부작용|사망|치명|출혈|혈증|나타날 수|나타나기 [쉬쉽]|발생|발현|유발|민감|감수성"
+    r"|확립|(?<!조[절정][은이도] )권장되지|바람직하지|투여하지|적절한 예방|[정주]기적|매년|가능성(?!이 [적낮없])|저혈압|낙상|어지러"
 )
+# 제목이 주의 대상을 알리는 문단. 이 문단의 줄은 용량만 적혀 있어도 유지 ("일반적 주의"는 해당 없음)
+SENIOR_KEEP_SECTION = re.compile(r"신중|경고|금기|말 ?것|상의")
 
 
 @dataclass(frozen=True)
@@ -91,7 +94,9 @@ def topics_for(profile: LifestyleProfile | None) -> list[str]:
 
 def _is_senior_dose_result(section: str | None, text: str) -> bool:
     """주의하라는 말 없이 고령자의 용량·시험 결과만 적은 줄인지 확인합니다."""
-    return bool(SENIOR_DOSE_RESULT.search(text)) and not SENIOR_CAUTION.search(f"{section or ''} {text}")
+    if SENIOR_KEEP_SECTION.search(section or ""):
+        return False
+    return bool(SENIOR_DOSE_RESULT.search(text)) and not SENIOR_CAUTION.search(text)
 
 
 def select_lifestyle_lines(precautions: str | None, topics: Iterable[str]) -> list[LifestyleLine]:

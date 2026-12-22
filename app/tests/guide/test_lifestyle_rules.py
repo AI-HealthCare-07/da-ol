@@ -141,3 +141,47 @@ def test_senior_dose_line_stays_in_other_topic():
     assert ("5) 신장애가 있는 고령자는 용량 조절이 필요하다.", ("신장",)) in [
         (line.text, line.topics) for line in lines
     ]
+
+
+def senior_lines(section: str, *lines: str) -> list[str]:
+    return texts(select_lifestyle_lines("\n".join([f"1. {section}", *lines]), ["65세 이상"]))
+
+
+def test_senior_skips_no_problem_result():
+    # "이상의"의 "상의", "이상반응은 관찰되지 않았다", "용량 조절은 권장되지 않는다"는 주의 문장이 아님 (#360 리뷰)
+    assert (
+        senior_lines(
+            "고령자에 대한 투여",
+            "1) 65세 이상의 고령자에서 용량 조절은 필요하지 않다.",
+            "2) 임상시험에서 65세 이상 환자에게 새로운 이상반응은 관찰되지 않았다.",
+            "3) 고령자에게 특별한 용량 조절은 권장되지 않는다.",
+            "4) 고령자에서 체내 농도가 증가할 가능성이 적으므로 용량 조절은 필요하지 않다.",
+        )
+        == []
+    )
+
+
+def test_senior_keeps_symptom_and_monitoring():
+    # 증상·검사·상담·주의를 말하는 줄은 농도·용량 낱말이 있어도 유지 (#360 리뷰)
+    lines = [
+        "1) 고령자에서 이 약의 농도가 높아질 가능성이 있다.",
+        "2) 고령자에서 혈중농도가 높게 유지되어 저혈압이 많다.",
+        "3) 고령자에서 혈중농도가 높게 유지되어 낙상이 많다.",
+        "4) 고령자에서 혈중농도가 높게 유지되어 어지러움이 많다.",
+        "5) 고령자에게 이 약의 용량을 정할 때에는 신기능을 정기적으로 검사해야 한다.",
+        "6) 크레아티닌 농도가 높은 고령자는 매년 2~4회 측정한다.",
+        "7) 75세 이상의 고령자에게 고용량 투여는 바람직하지 않다.",
+        "8) 고령자에 대한 용량 선택은 조심스러워야 한다.",
+        "9) 고령자는 감량하는 등 적절한 예방이 고려되어야 한다. 용량은 의사가 정한다.",
+        "10) 고령자는 용량을 의사와 상의한다.",
+        "11) 고령자는 용량을 약사와 상의 할 것.",
+    ]
+    assert senior_lines("고령자에 대한 투여", *lines) == lines
+
+
+def test_senior_section_title():
+    # 제목에 "주의"만 있으면 줄 내용으로 판단, '신중히 투여'·'상의할 것' 문단의 줄은 유지 (#360 리뷰)
+    line = "1) 고령자에서 용량 조절은 필요하지 않다."
+    assert senior_lines("일반적 주의", line) == []
+    assert senior_lines("다음 환자에는 신중히 투여할 것", line) == [line]
+    assert senior_lines("복용 전 의사와 상의할 사람", line) == [line]
