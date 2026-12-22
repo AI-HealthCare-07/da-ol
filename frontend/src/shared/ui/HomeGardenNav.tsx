@@ -10,7 +10,7 @@ interface Props {
 export default function HomeGardenNav({ current, disabled = false }: Props) {
   const link = "tap flex items-center text-base text-ink-sub";
   return (
-    <nav aria-label="홈과 내 화단 넘기기" className="mx-4 grid grid-cols-3 items-center">
+    <nav aria-label="홈과 내 화단 넘기기" className="mx-4 grid grid-cols-3 items-center lg:hidden">
       {current === "home" ? (
         <Link
           to="/garden"

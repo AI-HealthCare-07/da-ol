@@ -100,7 +100,8 @@ async def _adjust(
     await rebuild_future_logs(conn, user_id, item, use_times, routines, now_kst, skipped)
     # 미리 예측하지 않고 다시 만든 기록에서 읽음(오늘 칸을 못 옮긴 경우·마지막 날·시작 전도 기록과 같게, #310 설아 리뷰 2)
     applies_from = await _applies_from(conn, condition.id, applies_to, new_time, routines, now_kst)
-    await judge_flower(conn, user_id, routine_day(routines, now_kst))  # 오늘 = 회원 일과 기준(4-10)
+    today = routine_day(routines, now_kst)  # 오늘 = 회원 일과 기준(4-10)
+    await judge_flower(conn, user_id, today, today=today)
     await _sync_time_adjusted(conn, user_id, item, warning, adjusted, timed)
 
     return DoseScheduleAdjusted(

@@ -16,6 +16,7 @@ from app.dtos.garden import Adherence, AdherenceWindow, DayState, GardenDay, Gar
 from app.models.enums import IntakeStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
+from app.services import point_service
 from app.services.daily_routine_service import routine_today
 
 WINDOW_7 = 7
@@ -112,11 +113,11 @@ async def get_garden(
         .values("log_date", "total", "done")
     )
     counts: dict[date, tuple[int, int]] = {row["log_date"]: (row["done"], row["total"]) for row in rows}
-    bloomed = set(
+    bloomed: dict[date, str | None] = dict(
         await DailyFlower.filter(user_id=user_id, log_date__gte=days[0], log_date__lte=days[-1])
         .using_db(conn)
-        .values_list("log_date", flat=True)
-    )
+        .values_list("log_date", "flower_type__code")
+    )  # 날짜 → 꽃 종류(기본 꽃 None)
 
     def window(size: int) -> AdherenceWindow:
         picked = [counts.get(today - timedelta(days=i), (0, 0)) for i in range(1, size + 1)]
@@ -127,9 +128,12 @@ async def get_garden(
         today=today,
         prev_month=shift_month(view, -1).strftime("%Y-%m") if view > joined_month else None,
         next_month=shift_month(view, 1).strftime("%Y-%m") if view < this_month else None,
+        point_balance=await point_service.get_point_balance(conn, user_id),
         days=[
             GardenDay(
-                date=d, state=day_state(d, today, bloomed=d in bloomed, has_scheduled=counts.get(d, (0, 0))[1] > 0)
+                date=d,
+                state=day_state(d, today, bloomed=d in bloomed, has_scheduled=counts.get(d, (0, 0))[1] > 0),
+                flower_code=bloomed.get(d),
             )
             for d in days
         ],

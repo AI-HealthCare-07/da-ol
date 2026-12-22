@@ -402,7 +402,7 @@ async def create_prescription(
     if logs:
         await IntakeLog.bulk_create(logs, using_db=conn)
         if any(log.log_date == today for log in logs):
-            await judge_flower(conn, user_id, today)
+            await judge_flower(conn, user_id, today, today=today)
 
     # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
     #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
@@ -754,7 +754,7 @@ async def recalculate_schedule(
     )
 
     # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
-    await judge_flower(conn, user_id, today)
+    await judge_flower(conn, user_id, today, today=today)
 
     return ScheduleRecalculated(
         prescription_item_id=item.id,

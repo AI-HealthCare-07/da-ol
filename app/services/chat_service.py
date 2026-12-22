@@ -74,7 +74,8 @@ from app.services.text_rules import mask_text, normalize_drug_name
 logger = logging.getLogger(__name__)
 
 HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, 명세 7-5)
-CHAT_MAX_TOKENS = 1000  # 답변 길이 상한(3~6문장 + 여유)
+# 답변 길이 상한(생각 토큰 포함). 1,000에서는 처방 20건 계정 50건 중 16건 max_tokens 실패 (12/21 t3.medium 챗봇 100명 측정)
+CHAT_MAX_TOKENS = 2000
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ASKED_DRUG_LIMIT = 2  # 질문에 나온 복용 중이 아닌 약 최대 수(허가정보 약 1개당 근거 최대 6,000자, 토큰 비용)
 ASKED_DRUG_NOTE = "복용 중이 아닌 약"  # 약 정보 근거 제목 표시(LLM이 복용 중인 약과 구분)
@@ -296,7 +297,12 @@ async def _events(
         drug_names=brand_names,
     )
     verify_status = to_verify_status(check)
-    sources = build_sources(drugs, hits, mentioned_in=f"{turn.masked_content}\n{answer}", asked_drugs=asked_drugs)
+    sources = build_sources(
+        evidence_targets(drugs, turn.masked_content),
+        hits,
+        mentioned_in=f"{turn.masked_content}\n{answer}",
+        asked_drugs=asked_drugs,
+    )
     # 답변이 아직 streaming일 때만 저장 (60초 경과로 failed 처리된 답변 덮어쓰기 방지)
     saved = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
         content=answer,
@@ -415,9 +421,10 @@ def build_user_content(
 ) -> str:
     """마지막 회원 메시지. 칸 이름은 `chat_v1.md` 입력 칸과 같고, 내용이 없으면 '없음'.
 
+    복용 중인 약의 원문은 질문에 이름이 나온 약만 [약 정보 근거]에 넣고, 나온 약이 없으면 모두 넣습니다(`evidence_targets()`).
     질문에 나온 복용 중이 아닌 약(`asked_drugs`)은 [약 정보 근거]에만 넣고 제목 뒤에 '(복용 중이 아닌 약)'을 붙입니다.
     """
-    evidence = [_drug_evidence(drug) for drug in _evidence_drugs(drugs)]
+    evidence = [_drug_evidence(drug) for drug in _evidence_drugs(evidence_targets(drugs, question))]
     evidence += [_drug_evidence(drug, note=ASKED_DRUG_NOTE) for drug in asked_drugs]
     sections = {
         "복용 중인 약": "\n".join(_drug_line(d) for d in drugs),
@@ -445,6 +452,14 @@ def build_sources(
         documents.setdefault(hit.rag_document_id, hit.title)
     items += [{"rag_document_id": doc_id, "name": title} for doc_id, title in documents.items()]
     return items
+
+
+def evidence_targets(drugs: list[CurrentDrug], question: str) -> list[CurrentDrug]:
+    """[약 정보 근거]에 원문을 넣을 복용 중인 약. 질문에 이름이 나온 약, 없으면 모두 (명세 7-6 ④).
+
+    이전 질문의 약은 기준에서 제외합니다(앞 질문의 약만 넣으면 "내 약 중에 자몽 조심할 거 있어?" 같은 다음 질문의 근거 누락).
+    """
+    return mentioned_drugs(drugs, question) or drugs
 
 
 def mentioned_drugs(drugs: list[CurrentDrug], text: str) -> list[CurrentDrug]:
