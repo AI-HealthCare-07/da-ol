@@ -20,6 +20,19 @@ const slotName = (s: HomeSlot) => s.slot_label ?? s.scheduled_time;
 const slotDoneOf = (s: HomeSlot) => s.items.every((i) => i.status === "taken");
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
+function DoneCheck({ checked }: { checked?: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={checked === undefined ? "size-3" : "size-[18px]"} fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round">
+      <path
+        d="M4 12 10 18 20 6"
+        className={checked === undefined ? undefined : "intake-check"}
+        strokeDasharray={checked === undefined ? undefined : "32 40"}
+        strokeDashoffset={checked === false ? 36 : 0}
+      />
+    </svg>
+  );
+}
+
 export default function HomePage() {
   const [home, setHome] = useState<HomeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +177,16 @@ export default function HomePage() {
     setCurrent(k);
   }, []);
 
+  // 회차 이동과 복용 후 자동 전환이 같은 선택 상태를 사용합니다.
+  const sliding = slots.length > 4;
+  const firstVisible = sliding ? Math.max(0, Math.min(current - 1, slots.length - 3)) : 0;
+  const canPrev = !saving && current > 0;
+  const canNext = !saving && current < slots.length - 1;
+  const slotSwipe = useSwipe({
+    onSwipeLeft: () => canNext && goTo(current + 1),
+    onSwipeRight: () => canPrev && goTo(current - 1),
+  });
+
   // 칸을 다 먹은 뒤: 다음 안 먹은 칸(없으면 빈 판)으로 한 방향 회전
   const advanceFrom = useCallback((from: number, doneNow: boolean[]) => {
     window.clearTimeout(advanceTimer.current);
@@ -297,7 +320,7 @@ export default function HomePage() {
   const d = new Date(`${home.date}T00:00:00+09:00`);
   const today = home.is_today ? home.date : serverToday; // 오늘 이후 칸 판단. null = 아직 모름
   const dateLabel = (
-    <p className="text-ink-sub">
+    <p className="text-[#565c36]">
       {d.getMonth() + 1}월 {d.getDate()}일 {WEEKDAYS[d.getDay()]}요일
     </p>
   );
@@ -306,7 +329,7 @@ export default function HomePage() {
     <div className="mt-2 flex">
       {home.week.map((w) => {
         const wd = new Date(`${w.date}T00:00:00+09:00`);
-        const ratio = w.total_count ? w.done_count / w.total_count : 0;
+        const complete = w.bloomed || (w.total_count > 0 && w.done_count === w.total_count);
         // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
         const future = today === null ? w.date > home.date : w.date > today;
         return (
@@ -315,22 +338,19 @@ export default function HomePage() {
             type="button"
             onClick={() => selectDate(w.date)}
             disabled={saving || future}
-            aria-label={`${w.date === today ? "오늘, " : ""}${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기${future ? " (아직 오지 않은 날)" : ""}`}
+            aria-label={`${w.date === today ? "오늘, " : ""}${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기, ${w.total_count}개 중 ${w.done_count}개 완료${future ? " (아직 오지 않은 날)" : ""}`}
             aria-pressed={w.date === home.date}
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
-            className={`flex min-h-12 flex-1 flex-col items-center gap-2 text-[13px] text-ink-sub ${future ? "opacity-40" : ""}`}
+            className="group flex min-h-12 flex-1 justify-center disabled:opacity-60"
           >
-            {WEEKDAYS[wd.getDay()]}
-            {/* 고른 날: 기존 노란 테두리 + 1.15배. 0.2초 동안 커지고 작아져 선택이 옮겨 가는 게 보임 (테두리 굵기·글자 굵기는 그대로 두어 다른 칸이 들썩이지 않게) */}
-            <span
-              className={`h-7 w-7 rounded-full border-2 transition-transform duration-200 motion-reduce:transition-none ${
-                w.date === home.date ? "scale-115 border-sun" : "border-line"
-              }`}
-              style={{ background: w.bloomed ? "#8dbb78" : `conic-gradient(#f4c24d ${ratio * 360}deg, #fff 0)` }}
-            />
-            {/* 오늘 칸 아래 작은 점. 모든 칸에 같은 높이 자리를 두어, 오늘을 늦게 알아도 줄 높이가 바뀌지 않게 함 (화면 읽기용 이름은 버튼 aria-label에) */}
-            <span className="flex h-2 items-center">
-              {w.date === today && <span className="h-1.5 w-1.5 rounded-full bg-sun" />}
+            <span className="flex w-full max-w-[42px] flex-col items-center gap-0.5 rounded-full py-1.5 text-sm font-semibold text-[#565c36] group-aria-pressed:bg-white group-aria-pressed:font-bold">
+              {WEEKDAYS[wd.getDay()]}
+              <span className="text-[17px] font-bold text-ink">{wd.getDate()}</span>
+              <span aria-hidden="true" className="flex h-4 items-center text-olive">
+                {complete ? <DoneCheck /> : !future && (w.total_count > 0 || w.date === today) && (
+                  <span className={`size-1.5 rounded-full ${w.date === today ? "bg-[#d89724]" : "bg-olive"}`} />
+                )}
+              </span>
             </span>
           </button>
         );
@@ -369,27 +389,35 @@ export default function HomePage() {
 
   return (
     <div className="pb-6" {...swipe}>
-      <HomeGardenNav current="home" disabled={saving} />
       {home.generating_guides.length > 0 && (
         <Link to={`/guides/${home.generating_guides[0].prescription_id}`} className="mx-4 mb-2 block rounded-xl bg-white px-4 py-4 text-[15px] shadow-sm">
           약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요 ›
         </Link>
       )}
 
-      {/* 데스크톱(lg)은 두 칸: 왼쪽 약통·[먹었어요], 오른쪽 약 목록 (와이어프레임 A-2) */}
-      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
-      <div>
-      <section className="px-4">
-        <div className="short-screen:flex short-screen:flex-wrap short-screen:items-center short-screen:justify-between">
-          {dateLabel}
-          <h2 className="mt-2 text-[28px] font-bold short-screen:mt-0 short-screen:text-xl">
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-6">
+      <div className="bg-olive-soft lg:rounded-[32px] lg:py-6">
+      <section className="px-4 text-[#332f23]">
+        <div>
+          <div className="flex items-center justify-between text-[17px] font-bold">
+            {dateLabel}
+            <Link
+              to="/garden"
+              aria-disabled={saving}
+              onClick={(e) => saving && e.preventDefault()}
+              className="tap flex items-center gap-2 text-olive-ink lg:hidden"
+            >
+              내 화단 <span aria-hidden="true">›</span>
+            </Link>
+          </div>
+          <h2 className="text-[30px] font-black leading-tight max-[359px]:text-2xl lg:mt-2">
             {noSlots ? (
               <span>정해진 복용 시간이 없어요</span>
             ) : allDone ? (
-              <span className="text-leaf">{dayWord} 약을 다 먹었어요</span>
+              <span className="text-olive">{dayWord} 약을 다 먹었어요</span>
             ) : (
               <>
-                {slots.length}번 중 <span className="text-leaf">{doneCount}번</span> 완료
+                {slots.length}번 중 <span className="text-olive">{doneCount}번</span> 완료
               </>
             )}
           </h2>
@@ -405,9 +433,7 @@ export default function HomePage() {
           </p>
         </section>
       ) : (
-      <>
-      {/* 날짜·회차·카드·탭 공간을 뺀 높이를 장면 비율(10:9)로 환산한다.
-          약통 로딩 중에도 같은 공간을 확보하고, 아주 낮은 화면은 스크롤을 허용한다. */}
+      <div className="relative isolate before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[42%] before:rounded-t-[32px] before:bg-cream lg:before:hidden">
       <div className="mx-auto aspect-[10/9] w-full max-w-[clamp(160px,calc(111svh_-_630px),480px)] lg:max-w-[clamp(276px,calc(111svh_-_500px),480px)]">
         <Suspense fallback={null}>
           <PillBox3D
@@ -423,51 +449,73 @@ export default function HomePage() {
         </Suspense>
       </div>
 
-      {/* 회차 버튼 */}
-      <div className={`gap-2 px-4 ${fourSlots ? "grid grid-cols-4" : "flex flex-wrap justify-center"}`}>
-        {slots.map((s, k) => (
-          <button
-            key={`${s.scheduled_time}-${k}`} // 식전·식후 칸은 시각이 같을 수 있음
-            onClick={() => goTo(k)}
-            aria-pressed={k === current}
-            aria-label={slotDone[k] ? `${slotName(s)} 완료` : undefined}
-            className={`tap relative rounded-2xl border-[1.5px] break-keep text-base leading-5 ${fourSlots ? "" : "px-4"} ${
-              slotDone[k] ? "border-[#cfe0c5] bg-leaf-soft text-[#426638]" : "border-line bg-white"
-            } ${k === current ? "border-sun font-bold ring-2 ring-sun/20" : ""}`}
+      </div>
+      )}
+      </div>
+
+      <div>
+      {!noSlots && (
+      <>
+      <h2 className="mx-4 mt-6 mb-6 hidden text-[26px] font-black lg:block">{dayWord}의 복약</h2>
+      <section className="mx-4 rounded-3xl bg-white px-5 pb-5 max-[389px]:px-3 shadow-[0_8px_24px_#593a1f0d]">
+      <div
+        className={`border-b border-[#eee8dc] ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
+        onTouchStart={sliding ? (event) => {
+          // 회차 탭을 밀 때 홈 → 화단 스와이프는 시작하지 않습니다.
+          event.stopPropagation();
+          slotSwipe.onTouchStart(event);
+        } : undefined}
+        onTouchEnd={sliding ? slotSwipe.onTouchEnd : undefined}
+        onTouchCancel={sliding ? slotSwipe.onTouchCancel : undefined}
+      >
+        {sliding && (
+          <button type="button" aria-label="이전 복약 시간" className="tap text-2xl text-olive disabled:opacity-30" disabled={!canPrev} onClick={() => goTo(current - 1)}>‹</button>
+        )}
+        <div className={sliding ? "min-w-0 flex-1 overflow-hidden" : ""}>
+          <div
+            className={sliding
+              ? "flex motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+              : fourSlots ? "grid grid-cols-4" : "flex flex-wrap justify-center gap-x-2"}
+            style={sliding ? { transform: `translateX(${-firstVisible * 100 / 3}%)` } : undefined}
           >
-            {slotDone[k] && (
-              <span
-                aria-hidden="true"
-                className={fourSlots ? "absolute -top-2 right-0 grid size-5 place-items-center rounded-full bg-leaf-action text-sm font-bold text-white" : "mr-2"}
-              >
-                ✓
-              </span>
-            )}
-            {slotName(s)}
-          </button>
-        ))}
+              {slots.map((s, k) => (
+                <button
+                  key={`${s.scheduled_time}-${k}`} // 식전·식후 칸은 시각이 같을 수 있음
+                  onClick={() => goTo(k)}
+                  disabled={saving}
+                  inert={sliding && (k < firstVisible || k >= firstVisible + 3)}
+                  aria-pressed={k === current}
+                  aria-label={slotDone[k] ? `${slotName(s)} 완료` : undefined}
+                  className={`tap relative ${sliding ? "w-1/3 shrink-0" : ""} border-b-[3px] px-0.5 pt-6 pb-3 text-base max-[359px]:text-sm leading-5 break-keep ${k === current ? "border-olive font-extrabold text-olive" : "border-transparent font-semibold text-[#716b5f]"}`}
+                >
+                  {slotDone[k] && (
+                    <span aria-hidden="true" className="absolute inset-x-0 top-2 flex justify-center text-olive"><DoneCheck /></span>
+                  )}
+                  {slotName(s)}
+                </button>
+              ))}
+          </div>
+        </div>
+        {sliding && (
+          <button type="button" aria-label="다음 복약 시간" className="tap text-2xl text-olive disabled:opacity-30" disabled={!canNext} onClick={() => goTo(current + 1)}>›</button>
+        )}
       </div>
 
       {/* 지금 칸 카드 */}
-      <section className="mx-4 mt-4 rounded-2xl bg-white p-4 shadow-sm short-screen:py-2">
+      <div className="pt-4 short-screen:pt-2">
         {cur ? (
           <>
-            <p className="text-xl font-bold">
-              {slotName(cur)} {cur.scheduled_time}
-              {cur.slot_status === "late" && !curDone && <span className="ml-2 align-middle text-sm font-bold text-sun-ink">시간 지남</span>}
+            <p className="text-[22px] font-black leading-7">
+              {cur.slot_label} <span className="text-[21px] font-bold text-[#685f50]">{cur.scheduled_time}</span>
+              {cur.slot_status === "late" && !curDone && <span className="float-right rounded-full bg-[#fff3d9] px-3 py-1 text-sm font-bold text-[#865504]">시간 지남</span>}
             </p>
-            <p className="my-2 text-ink-sub">
-              {cur.items.length <= 3
-                ? cur.items.map((i) => `${i.drug_name} ${i.dose_text}`).join(", ")
-                : `${cur.items[0].drug_name} 외 ${cur.items.length - 1}개`}
-              {" · "}
-              {cur.items[0]?.condition_label}
-            </p>
+            <p className="mt-2 text-[17px] font-bold">약 {cur.items.length}개 중 {cur.items.filter((item) => item.status === "taken").length}개 완료</p>
+            <p className="mt-1 mb-5 font-semibold text-ink-sub">{cur.items[0]?.condition_label}</p>
             {editable && (
               <button
                 onClick={toggleSlot}
                 disabled={saving}
-                className={`tap w-full rounded-xl py-4 text-lg font-bold short-screen:py-2 ${curDone ? "bg-[#efe9de] text-ink" : "bg-leaf text-white"}`}
+                className={`tap w-full min-h-16 rounded-2xl px-5 py-4 text-xl font-extrabold short-screen:min-h-14 short-screen:py-3 ${curDone ? "bg-[#efe9de] text-ink" : "bg-olive text-white"}`}
               >
                 {saving ? "저장 중…" : curDone ? "체크 취소" : "먹었어요"}
               </button>
@@ -475,29 +523,23 @@ export default function HomePage() {
           </>
         ) : (
           <>
-            <p className="text-xl font-bold">{allDone ? `${dayWord} 복용 완료` : "남은 약이 있어요"}</p>
-            {allDone && <p className="mt-2 text-ink-sub">{home.is_today ? "꽃이 피었어요. 내일도 함께해요." : "꽃이 피었어요."}</p>}
+            <p className="text-[22px] font-black leading-7">{allDone ? `${dayWord} 복용 완료` : "남은 약이 있어요"}</p>
+            {allDone && <p className="mt-2 text-[17px] font-semibold text-ink-sub">{home.is_today ? "꽃이 피었어요. 내일도 함께해요." : "꽃이 피었어요."}</p>}
           </>
         )}
+      </div>
       </section>
 
-      </>
-      )}
-      </div>
-
-      <div>
-      {!noSlots && (
-      <>
       {/* 고른 회차의 약 목록 (빈 판일 때는 전체) */}
-      <h3 className="mx-4 mt-6 mb-2 text-lg font-bold lg:mt-2">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
+      <h3 className="mx-4 mt-6 mb-2 text-xl font-extrabold lg:mt-4">{cur ? `${slotName(cur)} 약` : `${dayWord} 먹은 약`}</h3>
       {slots.map((s, k) => {
         if (cur && k !== current) return null;
         const n = s.items.filter((i) => i.status === "taken").length;
         return (
           <section key={`${s.scheduled_time}-${k}`} className="mx-4 mb-2 rounded-2xl bg-white p-4 shadow-sm">
-            <p className="mb-2 flex items-baseline gap-2 text-[15px] text-ink-sub">
-              <b className="text-base text-ink">{slotName(s)}</b> {s.scheduled_time}
-              <span className={`ml-auto text-sm font-bold ${n === s.items.length ? "text-leaf" : "text-sun-ink"}`}>
+            <p className="mb-2 flex items-baseline gap-2 text-base font-semibold text-ink-sub">
+              <b className="text-[17px] text-ink">{slotName(s)}</b> {s.scheduled_time}
+              <span className={`ml-auto text-sm font-bold ${n === s.items.length ? "text-olive-ink" : "text-sun-ink"}`}>
                 {s.items.length}개 중 {n}개
               </span>
             </p>
@@ -511,22 +553,20 @@ export default function HomePage() {
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
                   aria-pressed={on}
-                  className={`flex min-h-[52px] w-full flex-1 items-center gap-2 rounded-xl px-4 text-left ${on ? "bg-leaf-soft" : "bg-[#faf6ee]"}`}
+                  className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-olive-soft/40" : "bg-[#faf6ee]"}`}
                 >
                   <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
-                  <span className="flex-1">
+                  <span className="min-w-0 flex-1 wrap-anywhere">
                     {it.drug_name}
-                    <small className="ml-2 text-[15px] text-ink-sub">{it.dose_text}</small>
+                    <small className="ml-2 text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
                   </span>
                   <span
                     className={`flex size-[30px] shrink-0 items-center justify-center rounded-full border-2 text-white ${
-                      on ? "border-leaf bg-leaf" : "border-line"
+                      on ? "border-olive bg-olive" : "border-olive/35"
                     }`}
                     aria-label={on ? "먹음" : "안 먹음"}
                   >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path className="intake-check" d="M3.5 12.5 9.5 18 20.5 6.5" pathLength="1" strokeDasharray="1 2" strokeDashoffset={on ? 0 : 1.2} />
-                    </svg>
+                    <DoneCheck checked={on} />
                   </span>
                 </button>
                 {canEditTime && (
@@ -614,7 +654,7 @@ export default function HomePage() {
               <p key={it.prescription_item_id} className="flex items-baseline gap-2 py-2">
                 <span className="flex-1">
                   {it.drug_name}
-                  <small className="ml-2 text-[15px] text-ink-sub">{it.dose_text}</small>
+                  <small className="ml-2 text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
                 </span>
                 <span className="text-[14px] text-ink-sub">{it.condition_summary}</span>
               </p>
