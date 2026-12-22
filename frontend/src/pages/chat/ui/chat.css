@@ -44,3 +44,14 @@
     49% 90%, 49% 86.5%, 43% 86.5%, 41% 91%, 39% 92.5%, 27% 92.5%, 23% 90%, 22% 84%, 0 84%
   );
 }
+
+/* 고정 문구용 서체에 없는 닉네임 글자도 인사말에 표시한다. */
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("../assets/nuka-chat.woff2") format("woff2");
+  font-display: swap;
+}
+
+.chat-greeting {
+  font-family: "Nuka Chat", sans-serif;
+}

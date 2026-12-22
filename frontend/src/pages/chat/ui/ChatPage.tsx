@@ -200,7 +200,7 @@ export default function ChatPage() {
   // 답변이 나오는 중에는 대화를 옮기지 않습니다(옮기면 스트림이 끊겨 답변이 실패로 남음)
   const busy = streaming || opening || creating;
   const toolbar = (
-    <div className="mb-4 flex gap-2">
+    <div className="mb-3 flex justify-end gap-3 text-[15px] font-bold text-olive-ink">
       {view === "chat" ? (
         <button
           type="button"
@@ -209,7 +209,7 @@ export default function ChatPage() {
             setView("list");
           }}
           disabled={busy}
-          className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white px-4 disabled:opacity-40"
+          className="tap rounded-xl px-1 disabled:opacity-40"
         >
           ☰ 이전 대화
         </button>
@@ -221,7 +221,7 @@ export default function ChatPage() {
             setView("chat");
           }}
           disabled={busy || sessionId === null}
-          className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white px-4 disabled:opacity-40"
+          className="tap rounded-xl px-1 disabled:opacity-40"
         >
           ‹ 대화로 돌아가기
         </button>
@@ -230,7 +230,7 @@ export default function ChatPage() {
         type="button"
         onClick={() => void startNew()}
         disabled={busy}
-        className="tap flex-1 rounded-xl border-[1.5px] border-line bg-white px-4 disabled:opacity-40"
+        className="tap rounded-xl px-1 disabled:opacity-40"
       >
         + 새 대화
       </button>
@@ -269,37 +269,36 @@ export default function ChatPage() {
       <div className="px-4 pt-2 pb-36">
         {toolbar}
         {bannerView}
-        <p className="mb-6 rounded-xl bg-whitegold-light px-4 py-4 text-[15px] text-ink-sub">{DISCLAIMER}</p>
-        {messages.length === 0 && (
-          <>
-            <div className="mb-6 flex items-start gap-2">
-              <ChatFairy pose="think" />
-              <p className="chat-bubble bg-white p-4 tracking-tight break-keep shadow-sm [overflow-wrap:anywhere]">
-                <strong className="mb-2 block text-lg text-olive-ink">
-                  {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
-                </strong>
-                복용 중인 약에 대해 안내해 드릴게요.<br />
-                어떤 점이 궁금하신가요?
-              </p>
-            </div>
-            {suggestions.length > 0 && <p className="mb-2 font-bold text-[#736652]">이런 질문은 어떠세요?</p>}
+        <p className="mb-4 text-sm leading-relaxed text-ink-sub">{DISCLAIMER}</p>
+        <div className="mb-5 flex items-start gap-2 lg:max-w-[85%]">
+          <ChatFairy pose="think" />
+          <p className="rounded-[22px] rounded-tl-sm bg-olive-soft p-4 text-base break-keep [overflow-wrap:anywhere]">
+            <strong className="chat-greeting mb-2 block text-[26px] leading-[1.3] font-normal text-olive-ink">
+              {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
+            </strong>
+            복용 중인 약에 대해 궁금한 점을 물어보세요.
+          </p>
+        </div>
+        {messages.length === 0 && suggestions.length > 0 && (
+          <div className="flex flex-col items-end gap-2">
+            <p className="text-[15px] font-bold text-[#736652]">이런 질문은 어떠세요?</p>
             {suggestions.map((s) => (
               <button
                 key={s.text}
-                className="tap mb-2 block rounded-xl border border-olive-line bg-white px-4 py-2 text-left text-olive-ink"
+                className="tap max-w-[90%] rounded-[20px] rounded-br-sm border border-olive-line bg-white px-4 py-2 text-left text-base text-olive-ink hover:bg-olive-soft"
                 onClick={() => void ask({ content: s.text, is_recommended_question: true })}
               >
                 {s.text}
               </button>
             ))}
-          </>
+          </div>
         )}
 
         {messages.map((m) => {
           if (m.role === "user") return (
             <p
               key={m.id}
-              className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-olive px-4 py-2 whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
+              className="mb-4 ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-olive px-4 py-3 text-base whitespace-pre-wrap text-white [overflow-wrap:anywhere]"
             >
               {m.text}
             </p>
@@ -313,7 +312,7 @@ export default function ChatPage() {
 
       <form
         onSubmit={onSubmit}
-        className="app-bar border-t border-line bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+        className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
       >
         <div className="flex gap-2">
           <textarea
@@ -321,9 +320,9 @@ export default function ChatPage() {
             onChange={(e) => setInput(e.target.value)}
             maxLength={MAX_LENGTH}
             rows={2}
-            placeholder="궁금한 걸 물어보세요"
+            placeholder={messages.length ? "이어서 물어보세요" : "궁금한 걸 물어보세요"}
             aria-label="질문 입력"
-            className="min-w-0 flex-1 resize-none rounded-xl border-[1.5px] border-line bg-white px-4 py-2 text-[16px]"
+            className="min-w-0 flex-1 resize-none rounded-[18px] border border-olive-line bg-white px-4 py-2 text-[16px]"
           />
           <button
             type="submit"
