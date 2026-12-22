@@ -1,7 +1,7 @@
 """워커: 큐(Redis)에서 일을 꺼내 실행하는 별도 프로세스 (NFR-002, 12/9 회의 B안). 담당: 민정
 
 API(uvicorn)와 같은 이미지로 compose의 `worker` 서비스에서 따로 돕니다. 가이드 생성(generate_guide)과
-처방 읽기(read_scan: PDF 그리기·OCR·약 정보 정리)를 하고, 1분마다 복용 시각 웹 푸시를 보냅니다(send_dose_pushes_job). 넣는 쪽은 `app/core/queue.py`입니다.
+처방 읽기(read_scan: PDF 그리기·OCR·약 정보 정리)를 하고, 1분마다 복용 시각 웹 푸시(send_dose_pushes_job)와 파트너 카카오톡 알림(send_partner_alerts_job)을 보냅니다. 넣는 쪽은 `app/core/queue.py`입니다.
 
 실행: `uv run --no-sync arq app.worker.WorkerSettings`
 - Linux 컨테이너용입니다. arq가 Windows에 없는 신호(SIGUSR1 등)를 써서, Windows에서는 Docker로 띄웁니다.
@@ -20,6 +20,7 @@ from app.core.db.databases import TORTOISE_ORM
 from app.core.queue import SCAN_JOB, redis_settings
 from app.dependencies.scan import get_file_store_dep, get_scan_deps
 from app.jobs.dose_push import run_dose_pushes
+from app.jobs.partner_alert import run_partner_alerts
 from app.models.enums import AttemptType, GuideStatus
 from app.models.guides import Guide
 from app.services.guide_service import run_guide_generation
@@ -87,6 +88,11 @@ async def send_dose_pushes_job(_ctx: dict[str, Any]) -> None:
     await run_dose_pushes()
 
 
+async def send_partner_alerts_job(_ctx: dict[str, Any]) -> None:
+    """파트너에게 미복용·체크 카카오톡 알림을 보냅니다(명세 7-G, NOTI-006). VAPID와 상관없이 1분마다 돕니다."""
+    await run_partner_alerts()
+
+
 async def startup(_ctx: dict[str, Any]) -> None:
     setup_app_logging()
     check_encryption_key()  # 처방을 풀어 읽으므로 앱과 같은 키가 필요 (app/jobs/cleanup.py와 같음)
@@ -99,7 +105,10 @@ async def shutdown(_ctx: dict[str, Any]) -> None:
 
 class WorkerSettings:
     # 읽기는 90초 제한(JOB_TIMEOUT, 업로드 시각부터)을 스스로 지켜서, 워커 기본 제한(job_timeout)과 따로 정함
-    cron_jobs = [cron(send_dose_pushes_job)]  # 기본값이 매분 0초(arq)
+    cron_jobs = [
+        cron(send_dose_pushes_job),  # 기본값이 매분 0초(arq)
+        cron(send_partner_alerts_job, second=30),  # 웹 푸시와 겹치지 않게 매분 30초
+    ]
     functions = [generate_guide, func(read_scan, name=SCAN_JOB, timeout=JOB_TIMEOUT.total_seconds() + 30)]
     on_startup = startup
     on_shutdown = shutdown
