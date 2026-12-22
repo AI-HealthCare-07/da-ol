@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
+import wavingFairy from "./fairy-wave.webp";
 
 interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my";
@@ -101,10 +102,15 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       {!handle.hideChat && (
         <Link
           to="/chat"
-          className={`app-fab ${sub ? "bottom-6" : "bottom-24 lg:bottom-6"} flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg`}
-          aria-label="AI 복약 상담"
+          className={`app-fab ${sub ? "bottom-6" : "bottom-24 lg:bottom-6"} group flex flex-col items-center gap-2 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf`}
         >
-          상담
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-sm font-bold text-white shadow-lg lg:hidden">
+            <span className="sr-only">AI 복약 </span>상담
+          </span>
+          <span className="relative hidden h-10 min-w-32 whitespace-nowrap px-4 items-center justify-center rounded-full border border-[#c7dfb9] bg-[#e8f3de] text-base font-bold text-[#426638] shadow-sm group-hover:bg-[#dceece] after:absolute after:-bottom-1.5 after:size-3 after:rotate-45 after:border-r after:border-b after:border-inherit after:bg-inherit lg:flex">
+            내 약 물어보기<span className="sr-only"> (AI 챗봇)</span>
+          </span>
+          <img src={wavingFairy} alt="" width={85} height={100} className="hidden drop-shadow-md lg:block" />
         </Link>
       )}
 

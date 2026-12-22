@@ -18,11 +18,11 @@ export default function ScrollTopButton() {
 
   if (!visible) return null;
   return (
-    // [상담] 버튼(bottom-6, h-14) 바로 위에 같은 오른쪽 줄로 둠
+    // PC에서는 상담 말풍선과 요정 높이(148px)만큼 자리를 비웁니다.
     <button
       type="button"
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className="tap app-fab bottom-24 flex h-14 w-14 flex-col items-center justify-center rounded-full border border-line bg-white text-[13px] font-bold text-ink shadow-lg"
+      className="tap app-fab bottom-24 flex h-14 w-14 flex-col items-center justify-center rounded-full border border-line bg-white text-[13px] font-bold text-ink shadow-lg lg:bottom-48 lg:mr-9"
       aria-label="맨 위로"
     >
       <span aria-hidden className="text-lg leading-none">↑</span>
