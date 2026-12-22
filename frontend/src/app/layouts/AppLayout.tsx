@@ -2,10 +2,9 @@ import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
 import CoinIcon from "@/shared/ui/CoinIcon";
-import { FlowerIcon } from "@/entities/flower";
 
 interface RouteHandle {
-  tab?: "home" | "meds" | "guides" | "my";
+  tab?: "home" | "meds" | "guides" | "my" | "shop";
   title?: string;
   hideChat?: boolean;
   wide?: boolean; // 데스크톱 본문을 1120px로 넓힘 (두 칸 화면)
@@ -13,11 +12,12 @@ interface RouteHandle {
 
 const TABS = [
   { to: "/", label: "홈", end: true, tab: "home" }, // tab: 주소가 달라도 이 탭으로 표시할 화면 (내 화단 /garden은 홈)
+  { to: "/garden", label: "내 화단", desktopOnly: true },
   { to: "/meds", label: "내 약" },
   { to: "/register", label: "+ 처방 등록", center: true },
   { to: "/guides", label: "가이드" },
-  { to: "/my", label: "마이페이지" },
-  { to: "/shop", label: "꽃 상점", desktopOnly: true }, // 2차 MED-023. 하단 탭은 5칸이 차 있어 데스크톱 세로 탭에만, 휴대폰은 홈 헤더 오른쪽 `꽃 상점`
+  { to: "/my", label: "마이페이지", desktopOnly: true },
+  { to: "/shop", label: "꽃 상점" },
 ];
 
 // 360px 모바일 기준. 1024px(lg) 이상은 하단 탭 대신 왼쪽 세로 탭, 본문은 남은 영역 가운데 최대 720px(두 칸 화면은 1120px) (REQ-NFR-008).
@@ -28,7 +28,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const navigate = useNavigate();
   const { me, startKakao } = useAuth();
   const points = useHeaderPoints();
-  const isHome = handle.tab === "home"; // 홈·내 화단: 오른쪽에 `포인트`·`꽃 상점` (와이어프레임 공통 레이아웃, 2차 MED-022·023)
+  const isHome = handle.tab === "home";
+  const showTabs = !sub || handle.tab === "shop";
 
   const register = TABS.find((t) => t.center)!;
   const active = (t: (typeof TABS)[number], isActive: boolean) => isActive || (!!t.tab && t.tab === handle.tab);
@@ -37,7 +38,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
     <div
       className={`min-h-screen bg-cream [--app-w:480px] lg:pl-[240px] lg:[--app-side:240px] ${handle.wide ? "lg:[--app-w:1120px]" : "lg:[--app-w:720px]"}`}
     >
-      <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 border-r border-line bg-white px-4 py-6 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-10 hidden w-[240px] flex-col gap-2 overflow-y-auto border-r border-line bg-white px-4 py-6 lg:flex">
         <Link to="/" className="tap mb-4 flex items-center gap-2 px-4 text-2xl font-bold text-leaf">
           <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-[calc(0.075em+1px)]" />
           다올
@@ -52,7 +53,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               to={t.to}
               end={t.end}
               className={({ isActive }) =>
-                `tap flex items-center rounded-xl px-4 text-[17px] ${active(t, isActive) ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
+                `tap flex items-center rounded-xl px-4 text-[17px] ${isActive ? "bg-leaf-soft font-bold text-leaf" : "text-ink-sub hover:bg-cream"}`
               }
             >
               {t.label}
@@ -79,21 +80,21 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
                 <img src="/icons/logo-mark.png" alt="" className="h-[calc(0.89em+2px)] w-auto -translate-y-[calc(0.075em+1px)]" />
                 다올
               </Link>
-              {/* 홈·내 화단: 오른쪽에 포인트 → 꽃 상점 (와이어프레임 공통 레이아웃, 2차 MED-022·023). 로그아웃은 마이페이지(E-1)에 둠 */}
               {isHome && (
                 <div className="flex items-center gap-3">
                   <Link
                     to="/points"
-                    className="tap flex items-center gap-1 text-[15px] font-bold text-ink"
+                    className="tap flex items-center gap-1 text-[19px] font-bold tabular-nums text-ink"
                     aria-label={points === null ? "포인트 내역" : `포인트 ${points}P, 내역 보기`}
                   >
-                    <CoinIcon />
+                    <CoinIcon className="size-8 shrink-0" />
                     {points === null ? "포인트" : `${points}P`}
                   </Link>
-                  {/* 데스크톱은 세로 탭에 `꽃 상점`이 있어 헤더에서는 숨김 */}
-                  <Link to="/shop" className="tap flex items-center gap-1 text-[15px] font-bold text-leaf lg:hidden">
-                    <FlowerIcon code="tulip" />
-                    꽃 상점
+                  <Link to="/my" aria-label="마이페이지" className="tap flex items-center justify-center text-leaf lg:hidden">
+                    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-8 fill-current">
+                      <circle cx="16" cy="9" r="6.5" />
+                      <path d="M3 26c0-5 5-9 13-9s13 4 13 9c0 2-1 3-3 3H6c-2 0-3-1-3-3Z" />
+                    </svg>
                   </Link>
                 </div>
               )}
@@ -111,7 +112,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           </div>
         )}
 
-        <main className={`flex-1 ${sub ? "pb-6" : "pb-24 lg:pb-6"}`}>
+        <main className={`flex-1 ${showTabs ? "pb-24 lg:pb-6" : "pb-6"}`}>
           <Outlet />
         </main>
       </div>
@@ -127,7 +128,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       )}
 
       {/* 360px에서도 탭 사이 8px(gap-2)을 지키려고 탭 안쪽 좌우 여백을 없앰 (docs/fe-code-convention.md 5장) */}
-      {!sub && (
+      {showTabs && (
         <nav className="app-bar z-10 flex items-center justify-around gap-2 border-t border-line bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
           {TABS.filter((t) => !t.desktopOnly).map((t) => (
             <NavLink

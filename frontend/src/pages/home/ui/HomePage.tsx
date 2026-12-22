@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
 import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 // three.js가 커서 홈에서만 따로 불러옵니다
 const PillBox3D = lazy(() => import("./PillBox3D"));
@@ -31,6 +31,8 @@ export default function HomePage() {
   const advanceTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
   // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2). 저장 중에 넘어가면 화단이 저장 전 순응도를 보여 줄 수 있어 막음(위쪽 링크도 같음)
+  // PC 사이드바에서도 저장 중 화단 이동을 막습니다.
+  useBlocker(({ nextLocation }) => saving && nextLocation.pathname === "/garden");
   const swipe = useSwipe({ onSwipeRight: () => !saving && navigate("/garden") });
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
