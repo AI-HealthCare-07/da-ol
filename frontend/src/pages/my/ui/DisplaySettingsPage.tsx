@@ -13,8 +13,8 @@ export default function DisplaySettingsPage() {
   };
 
   return (
-    <div className="space-y-4 px-5 pt-2 pb-10">
-      <section className="rounded-2xl bg-white p-5 shadow-sm">
+    <div className="space-y-6 px-4 pt-2 pb-6">
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button
           type="button"
           role="switch"
@@ -35,10 +35,10 @@ export default function DisplaySettingsPage() {
         <p className="mt-2 text-ink-sub">모든 화면의 글자가 커져요. 이 기기에만 적용돼요.</p>
       </section>
 
-      <section className="rounded-2xl bg-leaf-soft p-5" aria-label="미리 보기">
-        <p className="text-[15px] text-ink-sub">미리 보기</p>
-        <p className="mt-1 text-lg font-bold">아침 식후 08:30</p>
-        <p className="mt-1">식사 후 30분 안에 물과 함께 드세요.</p>
+      <section className="rounded-2xl bg-leaf-soft p-4" aria-label="미리 보기">
+        <p className="text-base text-ink-sub">미리 보기</p>
+        <p className="mt-2 text-lg font-bold">아침 식후 08:30</p>
+        <p className="mt-2">식사 후 30분 안에 물과 함께 드세요.</p>
       </section>
     </div>
   );
