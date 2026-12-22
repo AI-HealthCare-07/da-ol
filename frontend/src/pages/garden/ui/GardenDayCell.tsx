@@ -30,7 +30,7 @@ export default function GardenDayCell({ day, today, compact }: Props) {
       <span
         aria-current={isToday ? "date" : undefined}
         className={`grid size-7 place-items-center rounded-full leading-none tabular-nums ${
-          isToday ? "bg-[#f6d88c] font-bold text-ink" : path ? "font-bold text-olive-ink" : day.date > today ? "text-[#79736c]" : "text-ink-sub"
+          isToday ? "bg-sun/60 font-bold text-ink" : path ? "font-bold text-olive-ink" : day.date > today ? "text-ink-sub/90" : "text-ink-sub"
         }`}
       >
         <span className="relative [text-box:trim-both_cap_alphabetic]">
@@ -50,7 +50,7 @@ export default function GardenDayCell({ day, today, compact }: Props) {
     );
   }
   return (
-    <Link to={path} aria-label={`${label}, 복약 기록 수정`} className={`${cell} hover:bg-olive-soft/50 active:bg-olive-soft motion-safe:transition-transform motion-safe:duration-[120ms] motion-safe:ease-out motion-safe:active:scale-[0.97]`}>
+    <Link to={path} aria-label={`${label}, 복약 기록 수정`} className={`${cell} hover:bg-leaf-soft active:bg-olive-soft motion-safe:transition-transform motion-safe:duration-[120ms] motion-safe:ease-out motion-safe:active:scale-[0.97]`}>
       {content}
     </Link>
   );

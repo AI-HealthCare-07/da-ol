@@ -15,7 +15,7 @@ interface Props {
 
 export default function GardenMonthNav({ garden, changing, onChange }: Props) {
   const { month, prev_month, next_month } = garden;
-  const button = "tap inline-flex items-center gap-2 text-base text-ink-sub disabled:opacity-40";
+  const button = "tap inline-flex items-center gap-2 text-base font-semibold text-olive disabled:text-ink-sub disabled:opacity-60";
   const arrow = (
     <svg aria-hidden="true" width="9" height="16" viewBox="0 0 9 16" fill="none">
       <path d="M1.5 2 7.5 8l-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

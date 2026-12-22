@@ -100,7 +100,7 @@ export default function GardenPage() {
             <Link to="/" className="tap inline-flex items-center justify-center font-bold text-olive-ink">홈 ›</Link>
             <Link
               to="/stats"
-              className="tap inline-flex items-center gap-2 rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-[0_2px_6px_#4a592a14] hover:bg-leaf-soft active:shadow-none"
+              className="tap inline-flex items-center gap-2 rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card hover:bg-leaf-soft active:shadow-none"
             >
               <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
                 <rect x="2" y="10" width="4" height="8" rx="2" />
@@ -115,7 +115,7 @@ export default function GardenPage() {
           </div>
         </header>
         {garden ? (
-          <div className="mx-4 grid grid-cols-2 divide-x divide-olive/20 rounded-2xl bg-white/60 py-2 lg:py-4 text-center lg:rounded-lg">
+          <div className="mx-4 grid grid-cols-2 divide-x divide-olive-line rounded-2xl bg-white shadow-card py-2 lg:py-4 text-center">
             {garden.streak != null && (
               <section className="flex flex-col items-center justify-center gap-2 px-2 text-olive-ink only:col-span-2">
                 <h2 className="text-base font-bold">연속 기록</h2>
@@ -130,7 +130,7 @@ export default function GardenPage() {
             <NextFlowerRow />
           </div>
         ) : !error && (
-          <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white/60 lg:h-32 lg:rounded-lg" />
+          <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white shadow-card lg:h-32" />
         )}
       </div>
 
@@ -168,7 +168,7 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
   return (
     <>
       <GardenMonthNav garden={garden} onChange={onChangeMonth} changing={changing} />
-      <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-[24px] bg-white p-4 shadow-sm lg:mx-0">
+      <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-[24px] bg-white p-4 shadow-card lg:mx-0">
         <div aria-hidden="true" className="grid grid-cols-7 text-center font-bold text-olive-ink">
           {WEEKDAYS.map((w) => (
             <span key={w}>{w}</span>

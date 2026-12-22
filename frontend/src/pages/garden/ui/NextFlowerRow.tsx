@@ -29,7 +29,7 @@ export default function NextFlowerRow() {
     <Link
       to="/shop"
       aria-label={next ? `다음에 키울 꽃 ${next.name}, 꽃 상점에서 바꾸기` : "꽃 상점에서 확인하기"}
-      className="tap flex flex-col items-center justify-center gap-2 px-2 only:col-span-2 hover:bg-white/50 rounded-lg"
+      className="tap flex flex-col items-center justify-center gap-2 px-2 only:col-span-2 rounded-2xl hover:bg-leaf-soft active:bg-olive-soft"
     >
       <span className="inline-flex items-center gap-1 text-base font-bold text-olive-ink">
         다음에 키울 꽃
