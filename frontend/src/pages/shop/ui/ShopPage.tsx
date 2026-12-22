@@ -32,6 +32,16 @@ export default function ShopPage() {
 
   useEffect(load, [load]);
 
+  // 구매 확인 팝업은 Escape로도 닫음 (회원탈퇴·대화 지우기 팝업과 같음). 사는 중에는 닫지 않음
+  useEffect(() => {
+    if (!confirm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !sending) setConfirm(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirm, sending]);
+
   const buy = async () => {
     if (!confirm) return;
     setSending(true);
