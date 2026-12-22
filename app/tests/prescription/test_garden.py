@@ -293,6 +293,28 @@ class GardenTest(TestCase):
         await self.take(date(2026, 11, 24), date(2026, 12, 10), user=self.other)
         assert (await self.garden()).streak == 0
 
+    async def test_streak_ignores_as_needed_log_on_scheduled_day(self):
+        """예정 약을 다 먹은 날에 필요시 약 기록이 섞여도 끊기지 않음"""
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 10))
+        log = await IntakeLog.filter(user_id=self.user.id, log_date=date(2026, 12, 9)).get()
+        await IntakeLog.create(
+            user_id=self.user.id, prescription_item_id=log.prescription_item_id, log_date=date(2026, 12, 9),
+            dose_text=log.dose_text, is_as_needed=True, status=IntakeStatus.PENDING,
+        )  # fmt: skip
+        assert (await self.garden()).streak == 3
+
+    async def test_streak_ignores_other_user_rest_day(self):
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 9))  # 12/10 pending
+        await DailyFlower.create(user_id=self.other.id, log_date=date(2026, 12, 10), is_rest_day=True)
+        assert (await self.garden()).streak == 0
+
+    async def test_streak_longer_than_30_days(self):
+        await self.create([bedtime_line("다올캡슐", start=date(2026, 11, 24), total_days=60)])
+        await self.take(date(2026, 11, 24), date(2027, 1, 9))
+        assert (await self.garden(now=datetime(2027, 1, 10, 10, 0, tzinfo=KST))).streak == 47
+
     # ---- 화단 앨범 (MED-020) ----
     async def test_current_month_prev_next(self):
         """month 생략: 이번 달, 가입한 11월로 넘길 수 있고 다음 달은 없음"""

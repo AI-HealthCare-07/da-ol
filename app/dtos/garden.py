@@ -1,6 +1,6 @@
 """내 화단 응답 모양 (명세 7-A GET /gardens/me). 담당: 채민(날짜 칸·순응도), 재경(연속 기록)
 
-날짜 칸은 REQ-MED-006·019, 순응도는 REQ-MED-006. 연속 기록(REQ-MED-018)·포인트(REQ-MED-022)는 각 담당이 칸을 더합니다.
+날짜 칸은 REQ-MED-006·019, 순응도는 REQ-MED-006. 연속 기록은 REQ-MED-018, 포인트는 REQ-MED-022입니다.
 """
 
 import datetime as dt

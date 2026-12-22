@@ -3242,7 +3242,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 에러: `VALIDATION_ERROR`(422) `month` 형식 오류(`2026-13`, `202611`) 또는 가입한 달보다 앞·이번 달보다 뒤 → `fields.month` "볼 수 없는 달이에요". 화면은 `prev_month`·`next_month`로 화살표를 꺼서 미리 막습니다. 그 밖은 1장 공통(401, 403 `PROFILE_REQUIRED`)
 - 비고:
   - 조회만 합니다. 지난날 `pending`은 안 먹은 것으로 세지만 `missed`로 바꾸지 않습니다(바꾸는 것은 4장 `GET /intakes`).
-  - 쿼리: 날짜별 집계 한 번(보는 달 1일 ~ 어제 또는 말일, 그리고 어제까지 30일 — 먼 달을 봐도 그 사이 달은 읽지 않음) + 보는 달 꽃 조회 한 번. 조회만 해서 트랜잭션 없이 읽습니다. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
+  - 쿼리: 날짜별 집계 한 번(오늘까지 전체 기록. `streak`이 보는 달·30일을 넘어 이어질 수 있음) + 보는 달 꽃 조회 한 번 + 오늘까지 쉼표 날 조회 한 번. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
   - 화면 문구는 숫자와 "기록이 없어요"만 씁니다. 복용을 다그치거나 권하는 문장은 넣지 않습니다.
   - `is_rest_day = false` 필터링이 필요한 곳 (쉼표 날이 꽃으로 집계되지 않도록 각 담당 반영):
     - 5장 `GET /home`의 `week[].bloomed` · `flower.bloomed`, 4장 `GET /intakes` · `PATCH /intakes`의 `flower` (민정·설아)
