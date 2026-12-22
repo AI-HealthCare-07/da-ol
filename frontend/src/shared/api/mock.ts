@@ -159,15 +159,16 @@ export function mockPatchIntake(intakeId: number, status: "taken" | "pending"): 
 }
 
 // ---- 7-H 포인트·꽃 상점 흉내 (2차, REQ-MED-022·023): 새로고침 전까지 잔액·산 꽃·다음 꽃을 기억합니다 ----
-// 상품은 서버 마이그레이션의 5개와 같고, 가짜 모드 오늘(11/20)이라 12월 한정 포인세티아는 보이지 않습니다.
+// 상품은 서버 마이그레이션의 5개와 같고, 가짜 모드 오늘(11/20)에는 포인세티아 판매를 예고합니다.
 // 시작 잔액 150P: 튤립(100P)은 살 수 있고 해바라기(200P)는 50P 모자라게 둡니다.
 const SHOP: Omit<ShopItem, "owned" | "purchasable" | "points_short" | "lock_reason">[] = [
   { flower_type_id: 1, code: "daisy", name: "데이지", image_path: "/flowers/daisy.svg", price_points: null, is_default: true },
   { flower_type_id: 2, code: "tulip", name: "튤립", image_path: "/flowers/tulip.svg", price_points: 100, is_default: false },
   { flower_type_id: 3, code: "sunflower", name: "해바라기", image_path: "/flowers/sunflower.svg", price_points: 200, is_default: false },
+  { flower_type_id: 4, code: "poinsettia", name: "포인세티아", image_path: "/flowers/poinsettia.svg", price_points: 200, is_default: false },
   { flower_type_id: 5, code: "pine_bonsai", name: "소나무 분재", image_path: "/flowers/pine_bonsai.svg", price_points: 1000, is_default: false },
 ];
-const LOCKED: Record<string, string> = { pine_bonsai: "연속 기록 7일을 채우면 살 수 있어요" };
+const LOCKED: Record<string, string> = { poinsettia: "12월 판매 예정", pine_bonsai: "연속 기록 7일을 채우면 살 수 있어요" };
 
 let nextLogId = 100;
 const points = {

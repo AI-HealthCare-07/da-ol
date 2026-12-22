@@ -14,15 +14,15 @@ function josa(word: string, withBatchim: string, without: string): string {
 }
 
 function ShopFlower({ item, className }: { item: ShopItem; className: string }) {
-  const padding = item.code === "sunflower" || item.code === "pine_bonsai" ? "p-3" : "";
+  const front = item.code === "pine_bonsai" ? "bonsai" : item.code;
+  const useFront = front === "sunflower" || front === "bonsai" || front === "poinsettia";
   return (
     <picture>
       {(item.code === "daisy" || item.code === "tulip") && (
         <source type="image/webp" srcSet={`/flowers/${item.code}.webp`} />
       )}
-      {item.code === "sunflower" && <source type="image/png" srcSet="/flowers/front/sunflower.png" />}
-      {item.code === "pine_bonsai" && <source type="image/png" srcSet="/flowers/front/bonsai.png" />}
-      <img src={item.image_path} alt="" className={`${className} object-contain ${padding}`} />
+      {useFront && <source type="image/png" srcSet={`/flowers/front/${front}.png`} />}
+      <img src={item.image_path} alt="" className={`${className} object-contain ${useFront ? "p-3" : ""}`} />
     </picture>
   );
 }
@@ -123,13 +123,16 @@ export default function ShopPage() {
         {shop.items.map((item) => (
           <li key={item.flower_type_id} className="flex flex-col rounded-2xl bg-white p-3">
             <div className="relative">
-              <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.lock_reason ? "opacity-40" : ""}`} />
-              {item.lock_reason && (
+              <ShopFlower item={item} className={`mx-auto h-24 w-24 ${item.lock_reason && item.code !== "poinsettia" ? "opacity-40" : ""}`} />
+              {item.lock_reason && item.code !== "poinsettia" && (
                 <span className="absolute right-0 top-0 rounded-full bg-cream px-2 text-[13px] font-bold text-ink-sub">잠금</span>
               )}
             </div>
             <p className="mt-2 text-lg font-bold">{item.name}</p>
-            <p className="text-[15px] text-ink-sub">{item.is_default ? "기본 꽃" : `${item.price_points}P`}</p>
+            <p className="text-[15px] text-ink-sub">
+              {item.is_default ? "기본 꽃" : `${item.price_points}P`}
+              {item.code === "poinsettia" && !item.lock_reason && " · 12월 한정"}
+            </p>
 
             <div className="mt-auto pt-3">
               {item.owned ? (

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { FlowerIcon } from "@/entities/flower";
 import { getShopItems } from "@/shared/api/points";
 import type { ShopItem } from "@/shared/api/types";
+import DayPlant from "./DayPlant";
 
 // 내 화단 `다음에 키울 꽃: 데이지 [바꾸기]` (와이어프레임 A-3, REQ-MED-023).
 // 꽃을 보는 자리에서 다른 꽃도 키울 수 있다는 걸 알리는 상점 입구. 값은 상점 목록(명세 7-H GET /shop/items)에서 꺼냄.
@@ -28,7 +28,7 @@ export default function NextFlowerRow() {
   return (
     <div className="mx-4 mt-4 flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-2">
       <p className="flex items-center gap-2 text-[17px]">
-        <FlowerIcon code={next.code} className="h-8 w-8" />
+        <DayPlant state="flower" flowerCode={next.code} className="h-8 w-8" />
         <span>
           다음에 키울 꽃 <span className="font-bold">{next.name}</span>
         </span>
