@@ -21,6 +21,8 @@ const item = (drug: string, dose: string, label: string, taken: boolean): HomeSl
   condition_label: label,
   status: taken ? "taken" : "pending",
   taken_at: null,
+  schedule_id: 9000 + nextId,
+  is_adjusted: false,
 });
 
 export const mockHome: HomeResponse = {

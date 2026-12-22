@@ -24,7 +24,7 @@ from app.dtos.intake import (
     IntakeUpdated,
     ScheduleCheckItem,
 )
-from app.models.enums import DoseConditionType, IntakeStatus, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, IntakeStatus, ScheduleStatus
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, PrescriptionItem
@@ -42,6 +42,7 @@ from app.services.prescription_query import (
     format_condition_label,
     format_condition_summary,
     item_end_date,
+    schedule_for,
 )
 
 VIEW_DAYS = 7  # 조회: 오늘−6일 ~ 오늘 (이번 주 일~토 요일 미니 약통의 지난 날짜가 모두 들어감)
@@ -106,12 +107,13 @@ async def get_daily_intakes(
     logs = await (
         IntakeLog.filter(user_id=user_id, log_date=log_date, is_as_needed=False)
         .using_db(conn)
-        .prefetch_related("prescription_item__drug", "dose_condition")
+        .prefetch_related("prescription_item__drug", "dose_condition__schedules")
     )
+    day_type = routine_of_day(routines, log_date).day_type  # 시각 수정 칸이 가리킬 시간표 행 종류(4-10)
     # 실제 복용 일시 순: 같은 하루의 00:10 회차는 그날 마지막 칸(명세 4-10)
     logs.sort(key=lambda log: (dose_datetime(routines, log_date, log.scheduled_time), log.prescription_item_id, log.id))  # type: ignore[attr-defined]
     slots = [
-        IntakeSlot(scheduled_time=at.strftime("%H:%M"), items=[_intake_item(log) for log in group])
+        IntakeSlot(scheduled_time=at.strftime("%H:%M"), items=[_intake_item(log, day_type) for log in group])
         for at, group in groupby(logs, key=lambda log: log.scheduled_time)
     ]
 
@@ -127,9 +129,11 @@ async def get_daily_intakes(
     )
 
 
-def _intake_item(log: IntakeLog) -> IntakeItem:
+def _intake_item(log: IntakeLog, day_type: DayType) -> IntakeItem:
     item: PrescriptionItem = log.prescription_item
     condition: DoseCondition | None = log.dose_condition
+    # 그날 일과 종류의 시간표 행 (명세 4-10 '기존 API에 더하는 칸', REQ-MED-010). 회차가 지워진 기록은 행이 없음
+    schedule = schedule_for(condition, day_type) if condition else None
     label = (
         format_condition_label(
             condition.condition_type, condition.meal, condition.offset_minutes, condition.interval_hours
@@ -146,6 +150,8 @@ def _intake_item(log: IntakeLog) -> IntakeItem:
         condition_label=label,
         status=log.status.value,
         taken_at=log.taken_at.astimezone(config.TIMEZONE) if log.taken_at else None,
+        schedule_id=schedule.id if schedule else None,
+        is_adjusted=bool(schedule and schedule.adjusted_time),
     )
 
 

@@ -34,6 +34,8 @@ export interface HomeSlotItem {
   condition_label: string;
   status: IntakeStatus;
   taken_at: string | null;
+  schedule_id: number | null; // (2차) 그날 일과 종류의 시간표 행. [시각 수정]이 PATCH /dose-schedules에 씀 (REQ-MED-010)
+  is_adjusted: boolean; // (2차) 회원이 직접 바꾼 시각이면 true
 }
 
 export interface HomeSlot {

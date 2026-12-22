@@ -51,7 +51,7 @@ def test_slot_label():
 def _item(intake_id: int) -> IntakeItem:
     return IntakeItem(
         intake_id=intake_id, prescription_id=1, prescription_item_id=intake_id, drug_name=f"약{intake_id}",
-        dose_text="1정", condition_label="", status="pending", taken_at=None,
+        dose_text="1정", condition_label="", status="pending", taken_at=None, schedule_id=None, is_adjusted=False,
     )  # fmt: skip
 
 
