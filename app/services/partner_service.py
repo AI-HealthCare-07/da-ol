@@ -4,6 +4,7 @@ import secrets
 from datetime import datetime, timedelta
 
 from starlette import status
+from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
 from app.core import config
@@ -13,6 +14,9 @@ from app.dtos.partner import (
     PartnerAcceptResponse,
     PartnerInvitePreviewResponse,
     PartnerInviteResponse,
+    PartnerLinkAsMember,
+    PartnerLinkAsPartner,
+    PartnerLinksResponse,
 )
 from app.models.enums import ConsentType, PartnerStatus, SignupType
 from app.models.notifications import PartnerLink
@@ -199,3 +203,41 @@ async def accept_invite(
             # 링크로 처음 들어온 새 회원만 파트너 간단 가입으로. 이미 일반 회원이면 그대로(USER-002)
             await User.filter(id=partner.id).using_db(conn).update(signup_type=SignupType.PARTNER)
     return PartnerAcceptResponse(partner_link_id=link.id, member_nickname=link.user.nickname)
+
+
+async def get_my_links(user: User, now: datetime) -> PartnerLinksResponse:
+    """회원 쪽 열린 연결(만료된 초대는 없음으로)과 내가 파트너인 연결, 카카오 추가 동의 여부."""
+    own = await PartnerLink.get_or_none(user_id=user.id, status__in=OPEN_STATUSES).prefetch_related("partner_user")
+    as_member = None
+    expired_invite = (
+        own is not None
+        and own.status == PartnerStatus.INVITED
+        and (own.invite_expires_at is None or own.invite_expires_at <= now)
+    )
+    if own is not None and not expired_invite:
+        invited = own.status == PartnerStatus.INVITED
+        as_member = PartnerLinkAsMember(
+            partner_link_id=own.id,
+            status=own.status,
+            partner_nickname=own.partner_user.nickname if own.partner_user else None,
+            invite_url=invite_url(own.invite_token) if invited and own.invite_token else None,
+            invite_expires_at=own.invite_expires_at if invited else None,
+            paused_reason=own.paused_reason if own.status == PartnerStatus.PAUSED else None,
+        )
+    caring = await PartnerLink.filter(partner_user_id=user.id, status__in=LINKED_STATUSES).prefetch_related("user")
+    return PartnerLinksResponse(
+        as_member=as_member,
+        as_partner=[
+            PartnerLinkAsPartner(partner_link_id=link.id, member_nickname=link.user.nickname) for link in caring
+        ],
+        kakao_consented=bool(user.kakao_access_token),
+    )
+
+
+async def end_link(user: User, partner_link_id: int, now: datetime) -> None:
+    """회원·파트너 누구든 연결을 끊습니다(초대 중이면 취소). 내 연결이 아니거나 이미 끊겼으면 404."""
+    updated = await PartnerLink.filter(
+        Q(user_id=user.id) | Q(partner_user_id=user.id), id=partner_link_id, status__in=OPEN_STATUSES
+    ).update(status=PartnerStatus.ENDED, ended_at=now, ended_by_id=user.id, invite_token=None)
+    if not updated:
+        raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, "연결을 찾을 수 없어요")

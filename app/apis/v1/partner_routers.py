@@ -18,6 +18,7 @@ from app.dtos.partner import (
     PartnerInvitePreviewResponse,
     PartnerInviteRequest,
     PartnerInviteResponse,
+    PartnerLinksResponse,
 )
 from app.models.users import User
 from app.services import partner_service
@@ -63,3 +64,15 @@ async def accept_partner_invite(
 ) -> PartnerAcceptResponse:
     """파트너가 초대를 수락해 연결합니다(USER-002 파트너 간단 가입)."""
     return await partner_service.accept_invite(user, token, body, kakao, datetime.now(config.TIMEZONE))
+
+
+@partner_router.get("/partner-links/me", response_model=PartnerLinksResponse, status_code=status.HTTP_200_OK)
+async def get_my_partner_links(user: Annotated[User, Depends(get_logged_in_user)]) -> PartnerLinksResponse:
+    """알림 설정 탭(회원 쪽)·파트너 화면(파트너 쪽)의 연결 상태."""
+    return await partner_service.get_my_links(user, datetime.now(config.TIMEZONE))
+
+
+@partner_router.delete("/partner-links/{partner_link_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def end_partner_link(partner_link_id: int, user: Annotated[User, Depends(get_logged_in_user)]) -> None:
+    """연결을 끊습니다(회원·파트너 모두). 초대 중이면 취소. 남의 연결은 404."""
+    await partner_service.end_link(user, partner_link_id, datetime.now(config.TIMEZONE))
