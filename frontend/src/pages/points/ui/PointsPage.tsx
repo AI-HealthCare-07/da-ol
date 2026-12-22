@@ -47,46 +47,49 @@ export default function PointsPage() {
   if (!points) return <LoadStatus />;
 
   return (
-    <div className="px-4 pt-2">
-      <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4">
-        <CoinIcon className="size-16 shrink-0 sm:size-20" />
-        <div className="min-w-0 flex-1 break-words">
-          <p className="text-[15px] text-ink-sub">내 포인트</p>
-          <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
-        </div>
-        <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
-          꽃 상점
-        </Link>
-      </section>
-      <p className="mt-3 text-[15px] text-ink-sub">
-        하루 약을 다 먹어 꽃이 피면 5P가 쌓이고, 체크를 풀어 꽃이 지면 받은 5P가 빠져요. 지난 날짜를 고쳐 핀 꽃은 포인트가 없어요.
-      </p>
-
-      <h2 className="mt-6 text-lg font-bold">내역</h2>
-      {points.logs.length === 0 ? (
-        <p className="mt-2 text-ink-sub">아직 내역이 없어요</p>
-      ) : (
-        <ul className="mt-2 divide-y divide-line rounded-2xl bg-white">
-          {points.logs.map((log) => (
-            <li key={log.point_log_id} className="flex items-center justify-between gap-2 px-4 py-3">
-              <div>
-                <p className="font-bold">
-                  {REASON_LABEL[log.reason]}
-                  {log.item_name ? ` · ${log.item_name}` : ""}
-                </p>
-                <p className="text-[15px] text-ink-sub">{dateLabel(log.date)}</p>
-              </div>
-              <div className="text-right">
-                <p className={`font-bold ${log.amount > 0 ? "text-leaf" : "text-ink"}`}>
-                  {log.amount > 0 ? "+" : ""}
-                  {log.amount}P
-                </p>
-                <p className="text-[13px] text-ink-sub">남은 {log.balance_after}P</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="px-4 pt-2 lg:split-layout">
+      <div className="lg:sticky-summary">
+        <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4 lg:max-xl:gap-1">
+          <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
+          <div className="min-w-0 flex-1 break-words">
+            <p className="text-[15px] text-ink-sub">내 포인트</p>
+            <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
+          </div>
+          <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
+            꽃 상점
+          </Link>
+        </section>
+        <p className="mt-3 text-[15px] text-ink-sub">
+          하루 약을 다 먹어 꽃이 피면 5P가 쌓이고, 체크를 풀어 꽃이 지면 받은 5P가 빠져요. 지난 날짜를 고쳐 핀 꽃은 포인트가 없어요.
+        </p>
+      </div>
+      <div className="min-w-0">
+        <h2 className="mt-6 text-xl font-bold lg:mt-0">내역</h2>
+        {points.logs.length === 0 ? (
+          <p className="mt-2 text-ink-sub">아직 내역이 없어요</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line rounded-2xl bg-white">
+            {points.logs.map((log) => (
+              <li key={log.point_log_id} className="flex items-center justify-between gap-2 px-4 py-3">
+                <div>
+                  <p className="font-bold">
+                    {REASON_LABEL[log.reason]}
+                    {log.item_name ? ` · ${log.item_name}` : ""}
+                  </p>
+                  <p className="text-[15px] text-ink-sub">{dateLabel(log.date)}</p>
+                </div>
+                <div className="text-right">
+                  <p className={`font-bold ${log.amount > 0 ? "text-leaf" : "text-ink"}`}>
+                    {log.amount > 0 ? "+" : ""}
+                    {log.amount}P
+                  </p>
+                  <p className="text-[13px] text-ink-sub">남은 {log.balance_after}P</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

@@ -204,73 +204,78 @@ export default function ShopPage() {
   const reason = detail && lockReason(detail);
   const canPick = detail?.owned && detail.code !== "pine_bonsai" && !isNext(detail);
 
+  const renderItem = (item: DisplayItem) => {
+    const holiday = item.code === "poinsettia";
+    const locked = lockReason(item);
+    const labelStyle = item.owned
+      ? isNext(item) || item.code === "pine_bonsai"
+        ? "bg-olive-soft text-olive-ink"
+        : "bg-white text-olive-ink ring-1 ring-inset ring-olive"
+      : holiday
+        ? "bg-[#973e36]/10 text-[#87362f]"
+        : "bg-olive-soft/45 text-olive-ink";
+    return (
+      <li key={item.code} className={holiday ? "col-span-full" : ""}>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setDetail(item)}
+          className={`tap relative w-full items-center overflow-hidden rounded-3xl p-3 text-center ${holiday
+            ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-[#fff3dc] to-[#fffdf7]"
+            : "flex h-full flex-col bg-white"}`}
+        >
+          {holiday && <HolidayTrim />}
+          {locked && !holiday && (
+            <span className="absolute right-2 top-2 z-10 rounded-full bg-cream p-1.5 text-olive-ink">
+              <LockIcon /><span className="sr-only">잠금</span>
+            </span>
+          )}
+          <span className={`relative block w-full ${holiday ? "row-span-2" : ""}`}>
+            <ShopFlower item={item} className={`mx-auto ${holiday ? "h-36 w-full sm:h-44" : "size-28 max-w-full"} ${item.flower_type_id !== null && item.flower_type_id === purchasedId ? "flower-purchased" : ""} ${locked && !holiday ? "opacity-60" : ""}`} />
+          </span>
+          <span className="relative mb-3 mt-1 flex flex-col items-center gap-1 text-lg font-bold">
+            {holiday && <span className="rounded-full bg-[#973e36] px-3 py-1 text-[13px] text-white">시즌 한정</span>}
+            {item.name}
+            {holiday && <span className="text-sm font-medium text-ink-sub">{locked || "12월 한정"}</span>}
+          </span>
+          <span className={`relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full font-bold ${labelStyle} ${holiday ? "" : "mt-auto"}`}>
+            {item.owned ? ownedLabel(item, isNext(item)) : <Price item={item} />}
+          </span>
+        </button>
+      </li>
+    );
+  };
+
   return (
-    <div className="px-4 pt-2">
-      <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4">
-        <CoinIcon className="size-16 shrink-0 sm:size-20" />
-        <div className="min-w-0 flex-1 break-words">
-          <p className="text-[15px] text-ink-sub">내 포인트</p>
-          <p className={`text-2xl font-bold ${shop.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{shop.point_balance}P</p>
-        </div>
-        <Link to="/points" className="tap flex shrink-0 items-center rounded-xl border-[1.5px] border-line px-3 text-[15px] font-bold">
-          포인트 내역
-        </Link>
-      </section>
-      <p className="mt-3 text-[15px] text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
+    <div className="px-4 pt-2 lg:split-layout">
+      <div className="min-w-0 lg:sticky lg:top-20">
+        <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4 lg:max-xl:gap-1">
+          <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
+          <div className="min-w-0 flex-1 break-words">
+            <p className="text-[15px] text-ink-sub">내 포인트</p>
+            <p className={`text-2xl font-bold ${shop.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{shop.point_balance}P</p>
+          </div>
+          <Link to="/points" className="tap flex shrink-0 items-center rounded-xl border-[1.5px] border-line px-3 text-[15px] font-bold">
+            포인트 내역
+          </Link>
+        </section>
+        <p className="mt-3 text-[15px] text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
 
-      {picked && (
-        <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-olive-ink px-5 py-3 font-bold text-white shadow-md">
-          {picked}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-3 rounded-xl bg-olive-soft px-4 py-3 text-[15px] text-ink">
-          {notice}
-        </p>
-      )}
+        {picked && (
+          <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-olive-ink px-5 py-3 font-bold text-white shadow-md">
+            {picked}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="mt-3 rounded-xl bg-olive-soft px-4 py-3 text-[15px] text-ink">
+            {notice}
+          </p>
+        )}
 
-      <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {[...seasonal, ...regular].map((item) => {
-          const holiday = item.code === "poinsettia";
-          const locked = lockReason(item);
-          const labelStyle = item.owned
-            ? isNext(item) || item.code === "pine_bonsai"
-              ? "bg-olive-soft text-olive-ink"
-              : "bg-white text-olive-ink ring-1 ring-inset ring-olive"
-            : holiday
-              ? "bg-[#973e36]/10 text-[#87362f]"
-              : "bg-olive-soft/45 text-olive-ink";
-          return (
-            <li key={item.code} className={holiday ? "col-span-full" : ""}>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setDetail(item)}
-                className={`tap relative w-full items-center overflow-hidden rounded-3xl p-3 text-center ${holiday
-                  ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-[#fff3dc] to-[#fffdf7]"
-                  : "flex h-full flex-col bg-white"}`}
-              >
-                {holiday && <HolidayTrim />}
-                {locked && !holiday && (
-                  <span className="absolute right-2 top-2 z-10 rounded-full bg-cream p-1.5 text-olive-ink">
-                    <LockIcon /><span className="sr-only">잠금</span>
-                  </span>
-                )}
-                <span className={`relative block w-full ${holiday ? "row-span-2" : ""}`}>
-                  <ShopFlower item={item} className={`mx-auto ${holiday ? "h-36 w-full sm:h-44" : "size-28 max-w-full"} ${item.flower_type_id !== null && item.flower_type_id === purchasedId ? "flower-purchased" : ""} ${locked && !holiday ? "opacity-60" : ""}`} />
-                </span>
-                <span className="relative mb-3 mt-1 flex flex-col items-center gap-1 text-lg font-bold">
-                  {holiday && <span className="rounded-full bg-[#973e36] px-3 py-1 text-[13px] text-white">시즌 한정</span>}
-                  {item.name}
-                  {holiday && <span className="text-sm font-medium text-ink-sub">{locked || "12월 한정"}</span>}
-                </span>
-                <span className={`relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full font-bold ${labelStyle} ${holiday ? "" : "mt-auto"}`}>
-                  {item.owned ? ownedLabel(item, isNext(item)) : <Price item={item} />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {seasonal.length > 0 && <ul className="mt-4 grid gap-3">{seasonal.map(renderItem)}</ul>}
+      </div>
+      <ul className="mt-4 grid grid-cols-2 gap-3 lg:mt-0 xl:grid-cols-3">
+        {regular.map(renderItem)}
       </ul>
 
       {detail && (
