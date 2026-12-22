@@ -5,15 +5,22 @@ import { disablePush, enablePush, getPushState, type PushState } from "@/shared/
 // 켜져 있는지는 서버가 아니라 브라우저 구독으로 봅니다. 허용 창은 [알림 켜기]를 누를 때만 뜹니다.
 // 재알림·알림 센터·파트너 알림은 이 화면에 없습니다(3차 또는 NOTI-006).
 
-const CARD = "rounded-[24px] bg-white shadow-card";
 const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
-const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
+const SECONDARY = "tap w-full rounded-2xl border border-line bg-white py-4 text-lg font-bold text-ink shadow-card hover:bg-surface-muted disabled:text-ink-sub";
 
-function Notice({ title, children }: { title: string; children: ReactNode }) {
+function Notice({ title, children, enabled = false }: { title: string; children: ReactNode; enabled?: boolean }) {
   return (
-    <section className={CARD} role="status">
-      <h2 className="rounded-t-[24px] bg-olive-soft px-5 py-4 text-xl font-bold text-olive-ink">{title}</h2>
-      <div className="space-y-2 p-5 leading-7 break-keep text-ink-sub">{children}</div>
+    <section className="rounded-3xl bg-white shadow-card" role="status">
+      <div className="flex flex-col items-center gap-2 rounded-t-3xl bg-olive-soft px-4 py-6 text-olive-ink">
+        <span className={`grid size-16 place-items-center rounded-full ${enabled ? "bg-olive text-white" : "bg-white"}`}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 9a6 6 0 0 1 12 0q0 5 2 7v1H4v-1q2-2 2-7M10 20q2 2 4 0" />
+            {enabled && <path d="M2 9q0-4 3-7m17 7q0-4-3-7" />}
+          </svg>
+        </span>
+        <h2 className="text-center text-xl font-extrabold text-balance break-keep">{title}</h2>
+      </div>
+      <div className="space-y-4 p-4 text-center leading-7 text-pretty break-keep">{children}</div>
     </section>
   );
 }
@@ -48,32 +55,32 @@ export default function NotificationSettingsPage() {
     }
   };
 
-  if (state === null) return <p className="px-5 pt-4 text-ink-sub">불러오는 중이에요…</p>;
+  if (state === null) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중이에요…</p>;
 
   return (
-    <div className="space-y-4 px-4 pt-2 pb-10">
+    <div className="space-y-6 px-4 pt-2 pb-6">
       {state === "on" && (
-        <Notice title="알림이 켜져 있어요">
+        <Notice title="알림이 켜져 있어요" enabled>
           <p>복용 시간이 되면 이 기기로 알려 드려요.</p>
-          <p>잠금 화면에 보여도 괜찮게, 약 이름은 알림에 넣지 않아요.</p>
+          <p className="rounded-2xl bg-leaf-soft px-4 py-2 text-olive-ink">잠금 화면에 보여도 괜찮게, 약 이름은 알림에 넣지 않아요.</p>
         </Notice>
       )}
       {state === "off" && (
         <Notice title="알림이 꺼져 있어요">
           <p>켜면 복용 시간이 되었을 때 이 기기로 알려 드려요.</p>
-          <p>알림 허용 창이 뜨면 [허용]을 눌러 주세요.</p>
+          <p className="rounded-2xl bg-cream px-4 py-2 text-ink-sub">알림 허용 창이 뜨면 [허용]을 눌러 주세요.</p>
         </Notice>
       )}
       {state === "denied" && (
         <Notice title="알림이 꺼져 있어요">
           <p>이 기기에서 다올의 알림을 막아 둔 상태예요.</p>
-          <p>브라우저(또는 휴대폰) 설정에서 다올의 알림을 허용한 뒤 이 화면으로 돌아와 주세요.</p>
+          <p className="rounded-2xl bg-whitegold-light px-4 py-2 font-semibold text-sun-ink">브라우저(또는 휴대폰) 설정에서 다올의 알림을 허용한 뒤 이 화면으로 돌아와 주세요.</p>
         </Notice>
       )}
       {state === "needs-install" && (
         <Notice title="홈 화면에 추가하면 켤 수 있어요">
           <p>아이폰은 홈 화면에 추가한 다올 앱에서만 알림을 켤 수 있어요.</p>
-          <ol className="list-decimal pl-5">
+          <ol className="list-decimal space-y-2 rounded-2xl bg-cream py-4 pr-4 pl-10 text-left marker:font-bold marker:text-olive">
             <li>사파리 아래의 공유 버튼을 눌러요.</li>
             <li>[홈 화면에 추가]를 눌러요.</li>
             <li>홈 화면에 생긴 다올 앱을 열고, 이 화면에서 [알림 켜기]를 눌러요.</li>
@@ -102,7 +109,7 @@ export default function NotificationSettingsPage() {
         </button>
       )}
       {error && (
-        <p role="alert" className="text-[16px] text-error">
+        <p role="alert" className="rounded-2xl bg-error-soft p-4 text-center leading-7 break-keep text-error">
           {error}
         </p>
       )}
