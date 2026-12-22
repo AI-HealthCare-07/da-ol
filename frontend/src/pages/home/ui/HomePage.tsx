@@ -343,7 +343,7 @@ export default function HomePage() {
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
             className="group flex min-h-12 flex-1 justify-center disabled:opacity-60"
           >
-            <span className="flex w-full max-w-[42px] flex-col items-center gap-0.5 rounded-full py-1.5 text-sm font-semibold text-[#565c36] group-aria-pressed:bg-white group-aria-pressed:font-bold">
+            <span className="flex w-[90%] max-w-[56px] flex-col items-center gap-0.5 rounded-full py-2.5 lg:w-[82%] lg:py-3 text-sm font-semibold text-[#565c36] group-aria-pressed:bg-white group-aria-pressed:font-bold">
               {WEEKDAYS[wd.getDay()]}
               <span className="text-[17px] font-bold text-ink">{wd.getDate()}</span>
               <span aria-hidden="true" className="flex h-4 items-center text-olive">
@@ -384,6 +384,9 @@ export default function HomePage() {
   const noSlots = slots.length === 0;
   const fourSlots = slots.length === 4;
   const cur = current === DONE ? null : slots[current];
+  const condition = cur?.items[0]?.condition_label?.trim();
+  const meal = cur?.slot_label?.match(/^(아침|점심|저녁)\s+/)?.[0];
+  const badge = meal && condition?.startsWith(meal) ? condition.slice(meal.length) : condition;
   const curDone = current !== DONE && slotDone[current];
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
 
@@ -396,8 +399,8 @@ export default function HomePage() {
       )}
 
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-6">
-      <div className="bg-olive-soft lg:rounded-[32px] lg:py-6">
-      <section className="px-4 text-[#332f23]">
+      <div className="bg-olive-soft lg:rounded-[32px] lg:py-[clamp(28px,5svh,48px)]">
+      <section className="px-4 text-ink lg:px-[7%]">
         <div>
           <div className="flex items-center justify-between text-[17px] font-bold">
             {dateLabel}
@@ -410,7 +413,7 @@ export default function HomePage() {
               내 화단 <span aria-hidden="true">›</span>
             </Link>
           </div>
-          <h2 className="text-[30px] font-black leading-tight max-[359px]:text-2xl lg:mt-2">
+          <h2 className="text-[30px] font-black leading-tight max-[359px]:text-2xl lg:mt-3">
             {noSlots ? (
               <span>정해진 복용 시간이 없어요</span>
             ) : allDone ? (
@@ -506,11 +509,13 @@ export default function HomePage() {
         {cur ? (
           <>
             <p className="text-[22px] font-black leading-7">
-              {cur.slot_label} <span className="text-[21px] font-bold text-[#685f50]">{cur.scheduled_time}</span>
-              {cur.slot_status === "late" && !curDone && <span className="float-right rounded-full bg-[#fff3d9] px-3 py-1 text-sm font-bold text-[#865504]">시간 지남</span>}
+              {cur.slot_label} <span className="text-[21px] font-bold text-ink-sub">{cur.scheduled_time}</span>
+              {cur.slot_status === "late" && !curDone && <span className="float-right rounded-full bg-[#fff3d9] px-3 py-1 text-sm font-bold text-sun-ink">시간 지남</span>}
             </p>
-            <p className="mt-2 text-[17px] font-bold">약 {cur.items.length}개 중 {cur.items.filter((item) => item.status === "taken").length}개 완료</p>
-            <p className="mt-1 mb-5 font-semibold text-ink-sub">{cur.items[0]?.condition_label}</p>
+            {badge && condition !== cur.slot_label && (
+              <p className="mt-2 w-fit rounded-full bg-leaf-soft px-3 py-1 text-[15px] font-semibold text-olive-ink">{badge}</p>
+            )}
+            <p className="mt-2 mb-5 text-[17px] font-bold">약 {cur.items.length}개 중 {cur.items.filter((item) => item.status === "taken").length}개 완료</p>
             {editable && (
               <button
                 onClick={toggleSlot}
@@ -555,7 +560,7 @@ export default function HomePage() {
                   aria-pressed={on}
                   className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-olive-soft/40" : "bg-[#faf6ee]"}`}
                 >
-                  <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,#8dbb78 50%,#f4c24d 50%)" }} />
+                  <span className="h-3.5 w-7 flex-none rounded-full" style={{ background: "linear-gradient(90deg,var(--color-olive) 50%,#f6b573 50%)" }} />
                   <span className="min-w-0 flex-1 wrap-anywhere">
                     {it.drug_name}
                     <small className="ml-2 text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
