@@ -1,4 +1,5 @@
 import { api } from "@/shared/api/client";
+import type { Meal } from "@/shared/api/prescriptions";
 import { USE_MOCK } from "@/shared/config/env";
 import { mockGetGuides, mockGetPrescriptionGuides, mockRegenerateGuides, mockRetryGuides } from "./mock";
 
@@ -23,6 +24,7 @@ export interface HowToTake {
   total_days: number | null;
   as_needed: boolean; // 필요시 약이면 true. times_per_day는 하루 최대 횟수 (명세 7-1, 12/09 회의 안건 5)
   dose_times: string[]; // 필요시 약·확인 필요 회차는 빈 목록
+  skipped_meals: Meal[]; // 오늘 일과에서 먹지 않는 끼니의 회차(meal_skipped). 없으면 빈 목록 (명세 7-1)
   easy_text: string;
 }
 
