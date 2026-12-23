@@ -132,6 +132,7 @@ export default function ShopPage() {
   const detail = shop?.items.find((item) => item.code === detailCode)
     ?? (detailCode === orchid.code ? orchid : null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const detailTrigger = useRef<HTMLButtonElement>(null);
   const [purchasedId, setPurchasedId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -164,9 +165,11 @@ export default function ShopPage() {
   useEffect(() => {
     const panel = dialog.current;
     if (!panel || !detailOpen) return;
+    const trigger = detailTrigger.current;
     panel.showModal();
     return () => {
       panel.close();
+      trigger?.focus({ preventScroll: true });
     };
   }, [detailOpen]);
 
@@ -229,6 +232,7 @@ export default function ShopPage() {
   const regular: DisplayItem[] = shop.items.filter((item) => item.code !== "poinsettia");
   if (!shop.items.some((item) => item.code === "orchid")) regular.splice(3, 0, orchid);
   const reason = detail && lockReason(detail);
+  const showStreak = reason && (detail?.code === "orchid" || detail?.code === "pine_bonsai");
   const pointsShort = detail?.flower_type_id != null ? detail.points_short : 0;
   const canPick = detail?.owned && detail.code !== "pine_bonsai" && !isNext(detail);
 
@@ -249,7 +253,10 @@ export default function ShopPage() {
         <button
           type="button"
           aria-haspopup="dialog"
-          onClick={() => setDetailCode(item.code)}
+          onClick={(event) => {
+            detailTrigger.current = event.currentTarget;
+            setDetailCode(item.code);
+          }}
           className={`tap relative isolate w-full items-center overflow-hidden rounded-3xl p-4 text-center shadow-card hover:ring-2 hover:ring-inset hover:ring-olive-line ${holiday
             ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-whitegold-light to-cream ring-1 ring-inset ring-whitegold"
             : "flex h-full flex-col bg-white max-[360px]:px-2"}`}
@@ -336,7 +343,7 @@ export default function ShopPage() {
           ref={dialog}
           aria-labelledby="plant-title"
           aria-describedby="plant-description"
-          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-[32px] bg-white text-center text-ink shadow-xl backdrop:bg-black/30 backdrop:backdrop-blur-md"
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-hidden rounded-[32px] bg-white text-center text-ink shadow-xl backdrop:bg-black/30 backdrop:backdrop-blur-md"
           onCancel={(event) => {
             event.preventDefault();
             if (!sending) setDetailCode(null);
@@ -345,25 +352,29 @@ export default function ShopPage() {
             if (event.target === event.currentTarget && !sending) setDetailCode(null);
           }}
         >
-          <div className="relative px-5 pb-5 pt-8">
+          <div className="relative flex max-h-[90dvh] flex-col px-5 pb-5 pt-8 [@media(max-height:480px)]:py-3">
             <button type="button" aria-label="닫기" disabled={sending} onClick={() => setDetailCode(null)}
               className="tap absolute right-2 top-2 z-10 rounded-full bg-cream text-2xl text-ink-sub hover:bg-surface-muted">×</button>
-            <ShopFlower item={detail} className="mx-auto size-[min(180px,28dvh)] max-w-full" />
-            <h2 id="plant-title" className="mt-2 text-2xl font-extrabold text-olive-ink">{detail.name}</h2>
-            <p id="plant-description" className="mt-2 break-keep text-base text-ink-sub">{descriptions[detail.code]}</p>
-            {reason && (detail.code === "orchid" || detail.code === "pine_bonsai") && (
-              <p className="mt-4 break-keep rounded-2xl bg-whitegold-light px-3 py-3 text-base text-sun-ink">
-                연속 {detail.code === "orchid" ? 5 : 10}일을 한 번만 달성하면<br />
-                이후 기록이 끊겨도 언제든 포인트로 구매할 수 있어요.
-              </p>
-            )}
-            {!detail.owned && (
-              <p className={`mt-4 text-base font-bold tabular-nums ${!reason && pointsShort > 0 ? "text-sun-ink" : "text-olive-ink"}`}>
-                {reason ? <Price item={detail} /> : pointsShort > 0
-                  ? `${pointsShort}P 부족해요`
-                  : `잠금 해제 후 남는 포인트 ${shop.point_balance - (detail.price_points ?? 0)}P`}
-              </p>
-            )}
+            <div className="shrink-0">
+              <ShopFlower item={detail} className={`mx-auto max-w-full ${showStreak ? "size-[clamp(64px,90dvh-29rem,180px)]" : "size-[min(180px,28dvh)]"}`} />
+            </div>
+            <div className="overflow-y-auto overscroll-contain">
+              <h2 id="plant-title" className="mt-2 text-2xl font-extrabold text-olive-ink">{detail.name}</h2>
+              <p id="plant-description" className="mt-2 break-keep text-base text-ink-sub">{descriptions[detail.code]}</p>
+              {showStreak && (
+                <p className="mt-4 break-keep rounded-2xl bg-whitegold-light px-3 py-3 text-base text-sun-ink">
+                  연속 {detail.code === "orchid" ? 5 : 10}일을 한 번만 달성하면<br />
+                  이후 기록이 끊겨도 언제든 포인트로 구매할 수 있어요.
+                </p>
+              )}
+              {!detail.owned && (
+                <p className={`mt-4 text-base font-bold tabular-nums ${!reason && pointsShort > 0 ? "text-sun-ink" : "text-olive-ink"}`}>
+                  {reason ? <Price item={detail} /> : pointsShort > 0
+                    ? `${pointsShort}P 부족해요`
+                    : `잠금 해제 후 남는 포인트 ${shop.point_balance - (detail.price_points ?? 0)}P`}
+                </p>
+              )}
+            </div>
             <button
               type="button"
               disabled={sending || (detail.owned ? !canPick : !detail.purchasable)}
@@ -372,7 +383,7 @@ export default function ShopPage() {
                 if (detail.owned && canPick) void pick(detail);
                 else if (!detail.owned) void buy(detail);
               }}
-              className={`tap mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-olive-muted disabled:text-ink-sub"}`}
+              className={`tap mt-5 flex min-h-14 w-full shrink-0 items-center justify-center gap-2 rounded-full px-3 text-lg font-bold text-white disabled:opacity-100 ${detail.code === "poinsettia" ? "bg-[#973e36]" : "bg-olive"} ${detail.owned ? "disabled:bg-olive-soft disabled:text-olive-ink" : "disabled:bg-olive-muted disabled:text-ink-sub"}`}
             >
               {sending ? "처리 중…" : detail.owned ? ownedLabel(detail, isNext(detail))
                 : reason ? <><LockIcon />{reason}</>
