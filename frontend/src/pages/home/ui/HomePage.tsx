@@ -473,8 +473,51 @@ export default function HomePage() {
       </div>
       <div>
       {!noSlots && (
+        <h2 className="mt-px mr-4 mb-[14px] ml-7 hidden text-[26px] leading-[1.2] font-black lg:block">{dayWord}의 복약</h2>
+      )}
+      {/* 복용 시간 확인이 필요한 약 (오늘만, 명세 5장, 와이어프레임 A-2)
+          끼니만 모름(meal_unknown): 카드 안에서 회차마다 끼니를 골라 저장 → 홈을 다시 불러와 약통 칸에 들어감
+          복용법 자체를 모름(timing_unknown): 약 상세(C-2)로 이동해 거기서 고름
+          일과에서 그 끼니를 안 먹음(meal_skipped, 2차): 같은 카드에서 그 회차만 안내 문구(골라도 안 풀림, 명세 4-10) */}
+      {needsSchedule && (
+        <>
+          <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
+          {home.schedule_check_items.map((it) =>
+            (it.reason === "meal_unknown" || it.reason === "meal_skipped") && it.conditions?.length ? (
+              <div key={it.prescription_item_id} className="mx-4 mb-2 rounded-2xl bg-whitegold-light px-4 py-4">
+                <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
+                <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
+                {it.conditions.map((c) => (
+                  <div key={c.condition_id} className="mt-2">
+                    {/* 회차가 하나면 'n회차' 줄 없이 칩만 */}
+                    <DoseConditionPicker
+                      conditionId={c.condition_id}
+                      reason={c.reason}
+                      label={it.conditions!.length > 1 ? `${c.dose_no}회차` : undefined}
+                      onSaved={loadHome} // recalculate_schedule()이 시간표·오늘 안 먹은 칸을 바꾸므로 GET /home 다시
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+            <Link
+              key={it.prescription_item_id}
+              to={`/meds/items/${it.prescription_item_id}`}
+              className="mx-4 mb-2 flex items-center justify-between rounded-2xl bg-whitegold-light px-4 py-4"
+            >
+              <span>
+                <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
+                <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
+              </span>
+              <span className="text-ink-sub">›</span>
+            </Link>
+            ),
+          )}
+        </>
+      )}
+
+      {!noSlots && (
       <>
-      <h2 className="mt-px mr-4 mb-[14px] ml-7 hidden text-[26px] leading-[1.2] font-black lg:block">{dayWord}의 복약</h2>
       <section className="mx-4 rounded-3xl bg-white px-5 pb-5 lg:rounded-2xl max-[389px]:px-3 shadow-card">
       <div
         className={`border-b border-line py-3 ${sliding ? "-mx-3 flex touch-pan-y touch-pinch-zoom items-center" : ""}`}
@@ -625,47 +668,6 @@ export default function HomePage() {
         </section>
       )}
       </>
-      )}
-
-      {/* 복용 시간 확인이 필요한 약 (오늘만, 명세 5장, 와이어프레임 A-2)
-          끼니만 모름(meal_unknown): 카드 안에서 회차마다 끼니를 골라 저장 → 홈을 다시 불러와 약통 칸에 들어감
-          복용법 자체를 모름(timing_unknown): 약 상세(C-2)로 이동해 거기서 고름
-          일과에서 그 끼니를 안 먹음(meal_skipped, 2차): 같은 카드에서 그 회차만 안내 문구(골라도 안 풀림, 명세 4-10) */}
-      {home.schedule_check_items.length > 0 && (
-        <>
-          <h3 className="mx-4 mt-6 mb-2 text-lg font-bold">복용 시간 확인이 필요해요</h3>
-          {home.schedule_check_items.map((it) =>
-            (it.reason === "meal_unknown" || it.reason === "meal_skipped") && it.conditions?.length ? (
-              <div key={it.prescription_item_id} className="mx-4 mb-2 rounded-2xl bg-whitegold-light px-4 py-4">
-                <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
-                <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
-                {it.conditions.map((c) => (
-                  <div key={c.condition_id} className="mt-2">
-                    {/* 회차가 하나면 'n회차' 줄 없이 칩만 */}
-                    <DoseConditionPicker
-                      conditionId={c.condition_id}
-                      reason={c.reason}
-                      label={it.conditions!.length > 1 ? `${c.dose_no}회차` : undefined}
-                      onSaved={loadHome} // recalculate_schedule()이 시간표·오늘 안 먹은 칸을 바꾸므로 GET /home 다시
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : (
-            <Link
-              key={it.prescription_item_id}
-              to={`/meds/items/${it.prescription_item_id}`}
-              className="mx-4 mb-2 flex items-center justify-between rounded-2xl bg-whitegold-light px-4 py-4"
-            >
-              <span>
-                <b>{it.drug_name}</b> <small className="text-ink-sub">{it.dose_text}</small>
-                <span className="block text-[14px] text-sun-ink">{it.condition_summary}</span>
-              </span>
-              <span className="text-ink-sub">›</span>
-            </Link>
-            ),
-          )}
-        </>
       )}
 
       {/* 필요할 때 복용 (1차는 목록만, 체크 없음 · 명세 4-9 6) */}
