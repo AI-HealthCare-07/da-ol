@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
-import { getStats, type StatPeriod, type StatsResponse } from "../api/stats";
+import { getStats, type AdherenceWindow, type StatPeriod, type StatsResponse } from "../api/stats";
 import MonthTab from "./MonthTab";
 import WeekTab from "./WeekTab";
 import YearTab from "./YearTab";
@@ -37,20 +37,26 @@ export default function StatsPage() {
   );
 }
 
-export function GardenStats() {
+export function GardenStats({ last30Days }: { last30Days?: AdherenceWindow }) {
   return (
     <section aria-label="복약 통계" className="flex min-w-0 flex-col gap-6">
       <h2 className="sr-only">복약 통계</h2>
       {TABS.map(({ value, label }) => (
         <section key={value} aria-label={label}>
-          <PeriodStats period={value} stacked />
+          <PeriodStats period={value} stacked last30Days={value === "week" ? last30Days : undefined} />
         </section>
       ))}
     </section>
   );
 }
 
-function PeriodStats({ period, stacked = false }: { period: StatPeriod; stacked?: boolean }) {
+interface PeriodStatsProps {
+  period: StatPeriod;
+  stacked?: boolean;
+  last30Days?: AdherenceWindow;
+}
+
+function PeriodStats({ period, stacked = false, last30Days }: PeriodStatsProps) {
   const [data, setData] = useState<StatsResponse | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0); // [다시 시도]를 누르면 바뀌어서 아래 effect가 다시 부름
@@ -75,7 +81,7 @@ function PeriodStats({ period, stacked = false }: { period: StatPeriod; stacked?
     <div className={stacked ? "space-y-2" : "max-lg:space-y-2 lg:split-layout lg:[&>:first-child]:sticky-summary"}>
       {error && <LoadStatus error={error} onRetry={again} />}
       {!error && !data && <LoadStatus />}
-      {data?.week && <WeekTab week={data.week} />}
+      {data?.week && <WeekTab week={data.week} last30Days={last30Days} />}
       {data?.month && <MonthTab month={data.month} />}
       {data?.year && <YearTab year={data.year} today={data.today} />}
     </div>

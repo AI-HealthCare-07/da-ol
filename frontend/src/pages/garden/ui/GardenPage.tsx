@@ -10,18 +10,23 @@ import GardenDayCell from "./GardenDayCell";
 import GardenMonthNav from "./GardenMonthNav";
 import StreakFairy from "./StreakFairy";
 import NextFlowerRow from "./NextFlowerRow";
+import AdherenceSummary from "./AdherenceSummary";
 
 // A-3 내 화단 (REQ-MED-019, 명세 7-A GET /gardens/me): 달력 칸마다 그날 꽃·빈 흙, 위쪽에 연속 기록·다음 꽃
 // 홈 요일 줄에 없는 지난주 날짜 칸을 누르면 그날 약통(홈)으로 이동합니다(GardenDayCell).
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
-export default function GardenPage() {
+interface GardenPageProps {
+  garden: GardenResponse | null;
+  setGarden: (garden: GardenResponse) => void;
+}
+
+export default function GardenPage({ garden, setGarden }: GardenPageProps) {
   const navigate = useNavigate();
   const swipe = useSwipe({ onSwipeLeft: () => navigate("/") });
   // 보는 달은 주소 /garden?month=YYYY-MM (없으면 이번 달). 약통에 갔다가 뒤로 와도 보던 달이 열림
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? undefined;
-  const [garden, setGarden] = useState<GardenResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0); // [다시 시도]를 누르면 바뀌어서 아래 effect가 다시 부름
   const lastLoadAt = useRef(0); // 마지막으로 화단을 부른 시각. 불러온 직후에 아래 확인을 또 하지 않게
@@ -57,7 +62,7 @@ export default function GardenPage() {
     return () => {
       alive = false;
     };
-  }, [month, retry, setParams]);
+  }, [month, retry, setParams, setGarden]);
 
   // 화면을 켜 둔 채 서버의 '오늘'이 바뀌면 누를 수 있는 지난주 날짜도 바뀌므로 다시 불러오기 (홈과 같은 방식)
   // 화면으로 돌아올 때 + 켜 둔 동안 5분마다, 요청은 1분에 한 번까지. 실패하면 보던 화단을 그대로 두고 다음 확인 때 다시
@@ -85,7 +90,7 @@ export default function GardenPage() {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [month]);
+  }, [month, setGarden]);
 
   const changing = !!garden && garden.month !== (month ?? garden.today.slice(0, 7));
   const changeMonth = (next: string) =>
@@ -132,6 +137,7 @@ export default function GardenPage() {
         ) : !error && (
           <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white shadow-card lg:h-32" />
         )}
+        {garden && <AdherenceSummary adherence={garden.adherence} />}
       </div>
 
       <div className="bg-olive-soft lg:bg-transparent">

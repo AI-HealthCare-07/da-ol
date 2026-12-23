@@ -12,13 +12,20 @@ export default function AdherenceSummary({ adherence }: { adherence: Adherence }
     { title: "최근 30일", rate: adherence.last_30_days },
   ];
   return (
-    <dl className="mx-4 flex gap-2">
-      {items.map(({ title, rate }) => (
-        <div key={title} className="flex-1 rounded-2xl bg-white px-4 py-4">
-          <dt className="text-base text-ink-sub">{title} 복약</dt>
-          <dd className="mt-2 text-xl font-bold text-ink">{label(rate)}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="mx-4 mt-3 text-center lg:hidden">
+      <h2 className="flex items-center gap-3 text-base font-semibold text-olive-ink before:h-px before:flex-1 before:bg-olive-line after:h-px after:flex-1 after:bg-olive-line">
+        어제까지 복약률
+      </h2>
+      <dl aria-label="어제까지 복약률" className="mt-1 grid grid-cols-2 divide-x divide-olive-line">
+        {items.map(({ title, rate }) => (
+          <div key={title} className="flex flex-wrap items-baseline justify-center gap-x-2 break-keep">
+            <dt className="text-base text-ink">{title}</dt>
+            <dd className={rate.percent === null ? "text-base text-ink-sub" : "text-xl font-extrabold tabular-nums text-olive-ink"}>
+              {label(rate)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

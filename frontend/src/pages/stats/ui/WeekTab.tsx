@@ -1,11 +1,11 @@
 import { useId, useState } from "react";
-import type { WeekStats } from "../api/stats";
+import type { AdherenceWindow, WeekStats } from "../api/stats";
 import { percentLabel, SLOT_LABEL, WEEKDAY_LABEL } from "./label";
 
 // A-4 일주일 탭 (REQ-MED-021, 명세 7-D week): 어제까지 7일의 요일별 막대 + 시간대 4개 복용률
 const BAR_HEIGHT = 82; // 막대 칸 높이(px). 100%일 때 이 높이
 
-export default function WeekTab({ week }: { week: WeekStats }) {
+export default function WeekTab({ week, last30Days }: { week: WeekStats; last30Days?: AdherenceWindow }) {
   const gradient = useId();
   const [hintOpen, setHintOpen] = useState(false);
   const hintId = useId();
@@ -14,7 +14,14 @@ export default function WeekTab({ week }: { week: WeekStats }) {
   return (
     <>
       <section className="rounded-[24px] bg-olive-soft p-4 text-olive-ink">
-        <h2 className="text-lg font-bold">최근 7일 복약률</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 className="text-lg font-bold">최근 7일 복약률</h2>
+          {last30Days && (
+            <p className="text-base">
+              최근 30일 <strong className="ml-1 tabular-nums">{percentLabel(last30Days)}</strong>
+            </p>
+          )}
+        </div>
         <p className={week.adherence.percent === null ? "mt-2 text-xl font-bold" : "mt-2 text-[42px] leading-tight font-extrabold tabular-nums tracking-tight"}>
           {percentLabel(week.adherence)}
         </p>

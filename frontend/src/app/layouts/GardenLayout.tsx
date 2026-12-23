@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { GardenPage } from "@/pages/garden";
+import { GardenPage, type GardenResponse } from "@/pages/garden";
 import { GardenStats } from "@/pages/stats";
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
 
 export default function GardenLayout() {
+  const [garden, setGarden] = useState<GardenResponse | null>(null);
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const panel = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
@@ -25,9 +26,9 @@ export default function GardenLayout() {
   return (
     <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:px-4 lg:pb-12">
       <div ref={panel} className={fits ? "lg:sticky lg:top-24" : undefined}>
-        <GardenPage />
+        <GardenPage garden={garden} setGarden={setGarden} />
       </div>
-      {desktop && <GardenStats />}
+      {desktop && <GardenStats last30Days={garden?.adherence.last_30_days} />}
     </div>
   );
 }
