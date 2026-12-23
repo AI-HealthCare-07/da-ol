@@ -9,6 +9,15 @@ COLOR_NC=$(tput sgr0)
 cd "$(dirname "$0")/.."
 source ./envs/.prod.env
 
+# 백엔드는 True·1도 켜짐으로 읽지만 프론트는 소문자 true만 켜짐으로 읽어서, 한쪽만 켜지지 않게 여기서 막음
+case "${DEMO_ENABLED-false}" in
+  true | false) ;;
+  *)
+    echo "${COLOR_RED}envs/.prod.env의 DEMO_ENABLED는 소문자 true 또는 false로 적어 주세요.${COLOR_NC}"
+    exit 1
+    ;;
+esac
+
 # ---------- 도커 이미지 빌드 및 푸시 함수 ----------
 build_and_push () {
   local docker_user=$1
@@ -82,10 +91,12 @@ for choice in $selections; do
       web_version="${WEB_VERSION:?envs/.prod.env에 WEB_VERSION을 넣어 주세요}"
       echo "${COLOR_BLUE}프론트 배포 버젼: ${web_version} (.prod.env의 WEB_VERSION)${COLOR_NC}"
       # Vite는 빌드 시점에 값이 들어감. 카카오 client_id는 REST API 키와 같은 값, 웹 푸시 공개키는 .prod.env의 VITE_VAPID_PUBLIC_KEY
+      # 둘러보기 버튼은 백엔드와 같은 .prod.env의 DEMO_ENABLED로 켜고 끔(값이 바뀌면 프론트도 다시 빌드)
       build_and_push ${docker_user} ${docker_repo} "Frontend" ${web_version} "frontend/Dockerfile" "frontend" \
         --build-arg VITE_KAKAO_CLIENT_ID="${KAKAO_REST_API_KEY}" \
         --build-arg VITE_KAKAO_REDIRECT_URI="${KAKAO_REDIRECT_URI}" \
-        --build-arg VITE_VAPID_PUBLIC_KEY="${VITE_VAPID_PUBLIC_KEY}"
+        --build-arg VITE_VAPID_PUBLIC_KEY="${VITE_VAPID_PUBLIC_KEY}" \
+        --build-arg VITE_DEMO_ENABLED="${DEMO_ENABLED:-false}"
       DEPLOY_SERVICES+=("nginx")
       ;;
     *)
