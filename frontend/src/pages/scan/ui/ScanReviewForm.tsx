@@ -241,6 +241,7 @@ export default function ScanReviewForm({
   /** 약 한 줄 추가: 새 줄을 서버에 저장하고(명세 6장 PATCH, line_no 없이 보내면 새 줄), 응답에서 새 줄만 목록에 붙입니다
    * 화면에서 이미 고친 줄은 그대로 둡니다. 빠진 약 [이 약 추가하기]와 [+ 약 추가하기]가 같이 씁니다 */
   const addDrug = async (drugName: string, drugId: number | null, fromMissing = false): Promise<boolean> => {
+    if (adding || saving) return false;
     setAdding(true);
     setFormError("");
     try {
@@ -297,7 +298,7 @@ export default function ScanReviewForm({
   const errors = Object.fromEntries(drugs.map((d) => [d.key, kept(d) ? validate(d) : []]));
   const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
-  const canSave = !saving && !blockReason;
+  const canSave = !adding && !saving && !blockReason;
 
   /** [확인 및 저장]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장(직접 입력과 같음) */
   const onSaveClick = async() => {
