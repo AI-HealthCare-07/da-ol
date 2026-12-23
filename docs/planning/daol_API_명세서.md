@@ -59,7 +59,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 | code | HTTP | 언제 |
 | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | 토큰이 없거나 만료됨 → 프론트가 재발급을 시도합니다 |
-| `PROFILE_REQUIRED` | 403 | 추가 정보 입력 또는 필수 약관 동의 전 회원이 다른 API를 호출함 → 추가 정보 입력 화면으로 보냅니다. 예외 API: `/auth/*`, `GET /users/me`, `POST /users/me/profile`, (2차) 파트너 쪽 API 3개 `POST /partner-invites/{token}/accept`·`GET /partner-links/me`·`DELETE /partner-links/{id}`(7-G, 추가 정보 입력 전 파트너가 부름) |
+| `PROFILE_REQUIRED` | 403 | 추가 정보 입력 또는 필수 약관 동의 전 회원이 다른 API를 호출함 → 추가 정보 입력 화면으로 보냅니다. 예외 API: `/auth/*`, `GET /users/me`, `POST /users/me/profile`, (2차) 파트너 쪽 API 3개 `POST /partner-invites/{token}/accept`·`GET /partner-links/me`·`DELETE /partner-links/{id}`(7-G, 추가 정보 입력 전 파트너가 부름), (2차) `DELETE /users/me`(파트너 간단 가입 회원도 탈퇴할 수 있게, #356 리뷰) |
 | `NOT_FOUND` | 404 | 대상이 없거나 다른 회원의 데이터. 없는 주소를 부른 경우도 같음("요청한 주소를 찾을 수 없어요") |
 | `METHOD_NOT_ALLOWED` | 405 | 주소는 있는데 지원하지 않는 방식(GET·POST 등)으로 부름. 프론트 호출 실수일 때만 생김("지원하지 않는 요청 방식이에요") |
 | `VALIDATION_ERROR` | 422 | 입력값 오류. 대표 `message`는 "입력한 내용을 확인해 주세요"이고, 항목별 사유는 `fields`에 `{ "필드 경로": "사유 문장" }` 형식으로 담습니다(아래 예시) |
@@ -3728,10 +3728,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ### [DELETE] /api/v1/users/me
 - 설명: 카카오 앱 연결을 끊고 계정을 즉시 비활성화(`withdrawn`)하며, 리프레시 토큰과 쿠키를 모두 무효화합니다.
-- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
-- 관련 요구사항: REQ-USER-011
-- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업)
-- 관련 테이블: `users`, `refresh_tokens`, `document_pages`
+- 인증: 필요 (`get_logged_in_user`, 1-1 `PROFILE_REQUIRED` 예외. 2차 파트너 간단 가입 회원은 추가 정보 입력 전이라도 탈퇴할 수 있음)
+- 관련 요구사항: REQ-USER-011, REQ-NOTI-006
+- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업), E-5 파트너 화면(`회원탈퇴`)
+- 관련 테이블: `users`, `refresh_tokens`, `document_pages`, `partner_links`
 - Request Body: 없음
 - Response Body (204): 없음 (`Set-Cookie`로 `refresh_token` 쿠키 삭제)
 - 에러:
@@ -3741,6 +3741,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 카카오 연결 끊기를 먼저 수행한 뒤 DB 상태를 변경합니다. 카카오 호출 실패(502) 시 탈퇴는 진행되지 않으며 화면에는 `"잠시 후 다시 시도해 주세요"`를 안내합니다.
   - 탈퇴 즉시 `users.status = 'withdrawn'`, `users.withdrawn_at = 현재 시각`으로 전환되어 기존 액세스·리프레시 토큰으로 모든 API 접근이 차단됩니다.
   - 탈퇴 후 30일 동안은 같은 카카오 계정으로 재가입할 수 없습니다(`POST /api/v1/auth/kakao`에서 `403 REJOIN_RESTRICTED`).
+  - (2차, NOTI-006) 탈퇴하면 그 회원이 회원 쪽이든 파트너 쪽이든 열린 파트너 연결(`invited`·`active`·`paused`)을 모두 `ended`로 바꿉니다(`ended_by` = 탈퇴한 회원, 초대 토큰 지움). 상대 화면에서도 연결이 사라지고 알림도 멈춥니다(#356 리뷰).
   - 10분 주기 정리 작업(`app/jobs/cleanup.py`의 `purge_withdrawn_users`)이 `withdrawn_at + 30일`이 지난 회원의 프로필·처방전 저장 파일과 `users` 행(CASCADE로 건강 프로필·처방·복약·챗봇 데이터 포함)을 영구 삭제합니다. 파일 삭제가 하나라도 실패하면 회원 행을 지우지 않고 다음 주기에 다시 시도합니다.
 
 <!-- 재경 END -->
@@ -4219,3 +4220,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 1-1 `PROFILE_REQUIRED` 예외 API에 파트너 쪽 API 3개 추가(민정 구역, 12/22 팀장 결정으로 고치고 8장 7번 리뷰 요청). 7-G 친구 찾기에서 `allowed_msg` 조건 빼기(카카오가 더 이상 쓰지 않음), 받는 사람 한 명일 때 실패가 에러 응답으로 오는 경우 추가(카카오 공식 문서) |
 | 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
 | 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
+| 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |

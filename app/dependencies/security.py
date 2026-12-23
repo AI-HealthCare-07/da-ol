@@ -2,7 +2,8 @@
 
 - 인증이 필요한 API는 `Depends(get_request_user)`를 씁니다. 추가 정보 입력 전 회원은 403 `PROFILE_REQUIRED`.
 - `PROFILE_REQUIRED` 예외 API(`/auth/*`, `GET /users/me`, `POST /users/me/profile`, 파트너 쪽 API 3개
-  `POST /partner-invites/{token}/accept`·`GET /partner-links/me`·`DELETE /partner-links/{id}`(명세 7-G))만
+  `POST /partner-invites/{token}/accept`·`GET /partner-links/me`·`DELETE /partner-links/{id}`(명세 7-G),
+  `DELETE /users/me`(파트너 간단 가입 회원도 탈퇴))만
   `get_logged_in_user`를 씁니다.
 """
 
