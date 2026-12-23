@@ -165,3 +165,17 @@ def test_how_to_take_skipped_meals():
     how_to_take = _how_to_take(drug([breakfast, lunch, unknown]))
     assert (how_to_take["dose_times"], how_to_take["skipped_meals"]) == (["08:30"], ["lunch"])
     assert _how_to_take(drug([dose(1, "bedtime")]))["skipped_meals"] == []
+
+
+def test_how_to_take_unconfirmed_dose_nos():
+    # 끼니를 모르는 회차(meal_unknown)와 복용법을 모르는 회차(timing_unknown)만 번호로 안내 (7-1 비고, #359 리뷰)
+    needs_check = {"schedule_status": "needs_check"}
+    lunch = dose(1, "after_meal", "lunch", 30) | {"dose_time": "13:00"}
+    no_meal = dose(2, "after_meal", None, 30) | needs_check | {"reason": "meal_unknown"}
+    dinner = dose(3, "after_meal", "dinner", 30) | needs_check | {"reason": "meal_skipped"}
+    no_timing = dose(4, None) | needs_check | {"reason": "timing_unknown"}
+    how_to_take = _how_to_take(drug([lunch, no_meal, dinner, no_timing]))
+    assert how_to_take["dose_times"] == ["13:00"]
+    assert how_to_take["skipped_meals"] == ["dinner"]
+    assert how_to_take["unconfirmed_dose_nos"] == [2, 4]
+    assert _how_to_take(drug([lunch]))["unconfirmed_dose_nos"] == []
