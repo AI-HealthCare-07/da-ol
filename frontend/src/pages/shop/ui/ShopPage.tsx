@@ -85,8 +85,8 @@ function ownedLabel(item: DisplayItem, selected: boolean) {
   if (item.code === "pine_bonsai") return "보유 중";
   if (!selected) return "키우기";
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <svg aria-hidden="true" className="size-[1.25em] shrink-0" viewBox="0 0 24 24" fill="none">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap @max-[136px]:gap-1">
+      <svg aria-hidden="true" className="size-[1.25em] shrink-0 @max-[136px]:size-[1em]" viewBox="0 0 24 24" fill="none">
         <path d="M3.5 12.5 9.5 18 20.5 6" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       키우는 중
@@ -250,9 +250,9 @@ export default function ShopPage() {
           type="button"
           aria-haspopup="dialog"
           onClick={() => setDetailCode(item.code)}
-          className={`tap relative w-full items-center overflow-hidden rounded-3xl p-4 text-center shadow-card hover:ring-2 hover:ring-inset hover:ring-olive-line ${holiday
+          className={`tap relative isolate w-full items-center overflow-hidden rounded-3xl p-4 text-center shadow-card hover:ring-2 hover:ring-inset hover:ring-olive-line ${holiday
             ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-whitegold-light to-cream ring-1 ring-inset ring-whitegold"
-            : "flex h-full flex-col bg-white"}`}
+            : "flex h-full flex-col bg-white max-[360px]:px-2"}`}
         >
           {holiday && <HolidayTrim />}
           {locked && !holiday && (
@@ -268,7 +268,7 @@ export default function ShopPage() {
             {item.name}
             {holiday && <span className="text-sm font-medium text-ink-sub">{locked || "12월 한정"}</span>}
           </span>
-          <span className={`relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full font-bold ${labelStyle} ${holiday ? "" : "mt-auto"}`}>
+          <span className={`@container relative mx-auto flex min-h-12 w-full max-w-56 items-center justify-center rounded-full font-bold ${labelStyle} ${holiday ? "" : "mt-auto"}`}>
             {item.owned ? ownedLabel(item, isNext(item)) : <Price item={item} />}
           </span>
         </button>
@@ -283,14 +283,14 @@ export default function ShopPage() {
           {picked}
         </p>
       )}
-      <div className="min-w-0 lg:sticky lg:top-20">
-        <section className="flex items-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
+      <div className="min-w-0 lg:sticky lg:top-6">
+        <section className="flex flex-wrap items-center justify-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
           <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
-          <div className="min-w-0 flex-1 break-words">
+          <div className="grow-[100] whitespace-nowrap">
             <p className="text-base font-bold text-olive-ink">내 포인트</p>
             <p className={`text-[28px] font-extrabold leading-tight tabular-nums ${shop.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{shop.point_balance}P</p>
           </div>
-          <Link to="/points" className="tap flex shrink-0 items-center rounded-full bg-white px-3 text-[15px] font-bold text-olive-ink shadow-card hover:bg-leaf-soft">
+          <Link to="/points" className="tap flex grow items-center justify-center whitespace-nowrap rounded-full bg-white px-3 text-[15px] font-bold text-olive-ink shadow-card hover:bg-leaf-soft">
             포인트 내역
           </Link>
         </section>
