@@ -31,37 +31,50 @@ export default function PartnerSection() {
   // 카카오 추가 동의에서 돌아올 때 콜백이 남긴 표시. 한 번 읽고 주소의 state는 비웁니다
   const [returned] = useState(() => loc.state as { partnerAfter?: "invite" | "consented"; partnerError?: string } | null);
   const [links, setLinks] = useState<PartnerLinksResponse | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [completed, setCompleted] = useState("");
+  const loading = useRef(false);
   const [agree, setAgree] = useState(returned?.partnerAfter === "invite");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(returned?.partnerError ?? "");
-  const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const autoInvited = useRef(false);
 
-  const load = useCallback(
-    () =>
-      getPartnerLinks()
-        .then((res) => {
-          setLinks(res);
-          return res;
-        })
-        .catch(() => {
-          setError("파트너 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요");
-          return null;
-        }),
-    [],
-  );
+  const load = useCallback(() => {
+    if (loading.current) return Promise.resolve(null);
+    loading.current = true;
+    return getPartnerLinks()
+      .then((res) => {
+        setLinks(res);
+        setCompleted("");
+        return res;
+      })
+      .catch(() => {
+        setLoadFailed(true);
+        return null;
+      })
+      .finally(() => { loading.current = false; });
+  }, []);
+
+  // 변경 직후에는 이전 링크가 만료될 수 있다. 재시도는 조회만 반복한다.
+  const reload = useCallback((message: string) => {
+    setLinks(null);
+    setLoadFailed(false);
+    setCompleted(message);
+    return load();
+  }, [load]);
 
   const consentThen = useCallback(
     async (after?: "invite") => {
       if (USE_MOCK) {
         await saveKakaoConsent("mock"); // 가짜 모드는 카카오로 보내지 않고 동의한 것으로 봄
-        await load();
+        await reload("카카오 동의를 마쳤어요.");
         return;
       }
       goKakaoConsent(HERE, after);
     },
-    [load],
+    [reload],
   );
 
   const invite = useCallback(async () => {
@@ -69,14 +82,14 @@ export default function PartnerSection() {
     setError("");
     try {
       await createPartnerInvite();
-      await load();
+      await reload("초대 링크를 만들었어요.");
     } catch (e) {
       if (e instanceof ApiError && e.code === "KAKAO_CONSENT_REQUIRED") return void consentThen("invite");
       setError(e instanceof ApiError ? e.message : "초대 링크를 만들지 못했어요. 다시 시도해 주세요");
     } finally {
       setBusy(false);
     }
-  }, [consentThen, load]);
+  }, [consentThen, reload]);
 
   useEffect(() => {
     if (returned) void navigate(HERE, { replace: true, state: null });
@@ -96,7 +109,7 @@ export default function PartnerSection() {
     try {
       await endPartnerLink(link.partner_link_id);
       setConfirmEnd(false);
-      await load();
+      await reload(link.status === "invited" ? "초대를 취소했어요." : "파트너 연결을 끊었어요.");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요");
     } finally {
@@ -107,7 +120,7 @@ export default function PartnerSection() {
   const copy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
+      setCopiedUrl(url);
     } catch {
       setError("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요");
     }
@@ -130,8 +143,24 @@ export default function PartnerSection() {
         <div className={CARD}>
           <p className="text-[16px] text-ink-sub">약을 깜빡하면 가족에게 카카오톡으로 알려요. 카카오로 시작하면 쓸 수 있어요.</p>
         </div>
+      ) : loadFailed ? (
+        <div className={`${CARD} text-center text-balance break-keep`}>
+          <div role="alert">
+            <p className="font-bold">{completed || "파트너 정보를 불러오지 못했어요"}</p>
+            <p className="mt-2 text-ink-sub">
+              {completed ? "변경된 파트너 정보를 불러오지 못했어요." : "잠시 후 다시 시도해 주세요."}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="tap mt-4 rounded-2xl olive-action px-6 font-bold"
+            onClick={() => void reload(completed)}
+          >
+            다시 불러오기
+          </button>
+        </div>
       ) : !links ? (
-        !error && <p className="text-ink-sub">불러오는 중이에요…</p>
+        <p role="status" className="text-ink-sub">파트너 정보를 불러오는 중이에요…</p>
       ) : own === null ? (
         <div className={`${CARD} space-y-4`}>
           <p className="text-[16px] text-ink-sub">
@@ -158,7 +187,7 @@ export default function PartnerSection() {
           {own.invite_expires_at && <p className="text-[15px] text-ink-sub">{kstDateTime(own.invite_expires_at)}까지 쓸 수 있어요.</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className={SECONDARY} onClick={() => void copy(own.invite_url!)}>
-              {copied ? "복사했어요" : "링크 복사"}
+              {copiedUrl === own.invite_url ? "복사했어요" : "링크 복사"}
             </button>
             {"share" in navigator ? (
               <button type="button" className={SECONDARY} onClick={() => void share(own.invite_url!)}>
