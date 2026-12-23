@@ -84,6 +84,36 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
   );
 }
 
+// 항목 단위로 줄을 바꾸고, 줄 맨 앞의 구분점은 바깥 여백에 가린다.
+function DoseValues({ values }: { values: string[] }) {
+  return (
+    <span className="flex flex-wrap gap-x-4 overflow-clip break-keep">
+      {values.map((value, i) => (
+        <span key={i} className="relative min-w-0">
+          {i > 0 && <span aria-hidden className="absolute -left-4 w-4 text-center"> · </span>}
+          {value}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// '1 정씩'처럼 공백이 있는 용량도 서버 문장을 고치지 않고 한 덩어리로 배치한다.
+function doseSentence({ easy_text: text, dose_per_time: dose }: HowToTake) {
+  const amount = dose.text.trim();
+  if (!dose.parsed || !/\s/.test(amount)) return text;
+  const phrase = `${amount}씩`;
+  const start = text.indexOf(phrase);
+  if (start < 0) return text;
+  return (
+    <>
+      {text.slice(0, start)}
+      <span className="inline-block max-w-full">{phrase}</span>
+      {text.slice(start + phrase.length)}
+    </>
+  );
+}
+
 /**
  * 필요시 약(as_needed)은 시각이 원래 없어서 '복용 시간 확인 필요' 대신 '필요할 때 복용'(홈 영역 이름과 같음)을 보이고,
  * times_per_day는 하루 최대 횟수로 씁니다(12/09 회의 안건 5, #190 리뷰)
@@ -94,20 +124,20 @@ function HowToTakeText({ how }: { how: HowToTake }) {
     how.dose_per_time.text,
     how.times_per_day !== null && (how.as_needed ? `하루 최대 ${how.times_per_day}회` : `하루 ${how.times_per_day}회`),
     how.total_days !== null && `${how.total_days}일`,
-  ].filter(Boolean);
+  ].filter((value): value is string => typeof value === "string" && value.length > 0);
   const needsCheck = !how.as_needed && how.dose_times.length === 0;
-  const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : how.dose_times.join(" · ");
+  const when = how.as_needed ? "필요할 때 복용" : needsCheck ? "복용 시간 확인 필요" : <DoseValues values={how.dose_times} />;
   const skipped = MEAL_OPTIONS.filter((m) => how.skipped_meals.includes(m.value)).map((m) => m.label);
   return (
     <div className="mt-2 rounded-2xl bg-cream p-4">
-      <p className="text-lg font-bold tabular-nums">{summary.join(" · ")}</p>
+      <p className="text-lg font-bold tabular-nums"><DoseValues values={summary} /></p>
       <p className={`mt-2 font-bold tabular-nums ${needsCheck ? "text-sun-ink" : "text-olive-ink"}`}>{when}</p>
       {skipped.length > 0 && (
         <p className="mt-2 rounded-xl bg-whitegold-light p-2 leading-7 break-keep text-sun-ink">
           {skipped.join("·")}을 드시지 않는 일과라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요
         </p>
       )}
-      <p className="mt-2 border-t border-line pt-2 leading-7">{how.easy_text}</p>
+      <p className="mt-2 border-t border-line pt-2 leading-7 text-pretty break-keep">{doseSentence(how)}</p>
     </div>
   );
 }
