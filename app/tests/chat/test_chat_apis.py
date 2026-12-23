@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from httpx import ASGITransport, AsyncClient
 from starlette import status
 from tortoise.contrib.test import TestCase
+from tortoise.exceptions import OperationalError
 
 from app.apis.v1.chat_routers import get_chat_llm
 from app.core import config
@@ -280,6 +281,14 @@ class TestChatApis(TestCase):
     async def test_search_failure_answers_with_drugs_only(self):
         drug = await self.add_drug()
         self.search_mock.side_effect = EmbeddingFailed("status=500")
+        self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
+        assert events[2][1]["items"] == [{"drug_id": drug.id, "name": "의약품개요정보(e약은요): 가상정"}]
+
+    async def test_search_db_error_answers_with_drugs_only(self):
+        drug = await self.add_drug()
+        self.search_mock.side_effect = OperationalError("rag_chunks 조회 실패")
         self.use_llm(stream_response(["답"]))
         events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
         assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]

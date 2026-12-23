@@ -595,7 +595,7 @@ def _split_interaction(text: str) -> tuple[str, str]:
 
 
 async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
-    """생활 지침 조각 검색. 임베딩 실패 또는 2초 초과 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
+    """생활 지침 조각 검색. 검색 실패 또는 2초 초과 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
     try:
         async with asyncio.timeout(GUIDELINE_SEARCH_TIMEOUT_SEC):
             return await search_chunks(question, user_id=user_id)
@@ -604,6 +604,9 @@ async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
         return []
     except EmbeddingFailed as e:
         logger.warning("chat guideline search failed: %s", e)
+        return []
+    except Exception as e:  # 조각 조회 DB 오류
+        logger.warning("chat guideline search failed: error=%s", type(e).__name__)
         return []
 
 
