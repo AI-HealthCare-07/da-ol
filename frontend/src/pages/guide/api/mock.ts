@@ -326,8 +326,10 @@ const GUIDE_LIST: GuideListResponse = {
   total: 3,
 };
 
-export function mockGetGuides(): Promise<GuideListResponse> {
-  return Promise.resolve(structuredClone(GUIDE_LIST));
+export function mockGetGuides(page = 1): Promise<GuideListResponse> {
+  const { items, size, total } = GUIDE_LIST;
+  const rows = structuredClone(items.slice((page - 1) * size, page * size));
+  return Promise.resolve({ page, size, total, items: rows });
 }
 
 // D-1 가짜 목록과 맞춥니다: 만드는 중·실패 번호만 따로, 나머지는 완성

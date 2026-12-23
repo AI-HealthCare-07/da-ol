@@ -25,20 +25,32 @@ export default function GuideListPage() {
   const [data, setData] = useState<GuideListResponse | null>(null);
   const [error, setError] = useState("");
 
-  const [retry, setRetry] = useState(0);
+  const [request, setRequest] = useState<{ page: number } | null>({ page: 1 });
   useEffect(() => {
+    if (!request) return;
     let active = true;
-    getGuides()
-      .then((response) => { if (active) setData(response); })
+    getGuides(request.page)
+      .then((response) => {
+        if (!active) return;
+        setData((prev) => {
+          if (!prev || response.page === 1) return response;
+          // 조회 사이에 처방 순서가 바뀌어도 같은 카드는 한 번만 표시한다.
+          const items = new Map(prev.items.map((g) => [g.prescription_id, g]));
+          for (const guide of response.items) items.set(guide.prescription_id, guide);
+          return { ...response, items: Array.from(items.values()) };
+        });
+        setRequest(null);
+      })
       .catch(() => { if (active) setError("가이드 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
     return () => { active = false; };
-  }, [retry]);
+  }, [request]);
 
-  if (error) return <LoadStatus error={error} onRetry={() => {
+  const retry = () => {
+    if (!request) return;
     setError("");
-    setRetry((n) => n + 1);
-  }} />;
-  if (!data) return <LoadStatus />;
+    setRequest({ page: request.page });
+  };
+  if (!data) return error ? <LoadStatus error={error} onRetry={retry} /> : <LoadStatus />;
 
   return (
     <div className="px-4 pt-2 pb-6">
@@ -83,6 +95,23 @@ export default function GuideListPage() {
             );
           })}
         </ul>
+      )}
+      {error ? (
+        <div className="mt-6 flex items-center justify-between gap-2">
+          <p role="alert" className="break-keep text-ink-sub">더 불러오지 못했어요</p>
+          <button type="button" className="tap shrink-0 rounded-xl border border-olive-line bg-white px-4 font-bold text-olive-ink" onClick={retry}>
+            다시 시도
+          </button>
+        </div>
+      ) : data.page * data.size < data.total && (
+        <button
+          type="button"
+          className="tap mt-6 w-full rounded-2xl border border-olive-line bg-white px-4 font-bold text-olive-ink enabled:hover:bg-leaf-soft"
+          disabled={request !== null}
+          onClick={() => setRequest({ page: data.page + 1 })}
+        >
+          {request ? "불러오는 중…" : "가이드 더 보기"}
+        </button>
       )}
     </div>
   );
