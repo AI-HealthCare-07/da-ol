@@ -161,7 +161,7 @@ interface ContentProps {
 function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
   const [year, month] = garden.month.split("-").map(Number);
   const offset = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 1일 앞 빈칸 수 (일요일 시작)
-  const hasEditableDays = garden.days.some((day) => pillboxPath(day.date, garden.today) !== null);
+  const paths = garden.days.map((day) => pillboxPath(day.date, garden.today));
 
   // 화단의 empty만으로는 오늘 복약이 진행 중인지 예정이 없는지 알 수 없다.
   const today = garden.days.find((day) => day.date === garden.today && day.state === "empty");
@@ -200,8 +200,17 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
         </div>
         <div inert={changing} className="mt-2 grid grid-cols-7 gap-y-2">
           {Array.from({ length: offset }, (_, i) => <span key={i} aria-hidden="true" />)}
-          {garden.days.map((day) => (
-            <GardenDayCell key={day.date} emptyMonth={empty} todayStatus={todayStatus} day={day} today={garden.today} />
+          {garden.days.map((day, i) => (
+            <GardenDayCell
+              key={day.date}
+              emptyMonth={empty}
+              todayStatus={todayStatus}
+              day={day}
+              today={garden.today}
+              path={paths[i]}
+              joinLeft={Boolean(paths[i - 1]) && (offset + i) % 7 !== 0}
+              joinRight={Boolean(paths[i + 1]) && (offset + i) % 7 !== 6}
+            />
           ))}
         </div>
       </section>
@@ -223,7 +232,7 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
           </li>
         </ul>
       )}
-      {hasEditableDays && (
+      {paths.some(Boolean) && (
         <p className="mx-4 mt-4 text-center text-base break-keep text-olive-ink">
           <span className="font-bold underline decoration-2 underline-offset-4">밑줄</span>이 있는 날짜는 복약 기록을 수정할 수 있어요
         </p>

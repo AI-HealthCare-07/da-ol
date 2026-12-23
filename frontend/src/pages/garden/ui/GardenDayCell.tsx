@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { pillboxPath, type DayState, type GardenDay } from "../api/garden";
+import type { DayState, GardenDay } from "../api/garden";
 import DayPlant from "./DayPlant";
 import GardenFence from "./GardenFence";
 
@@ -15,13 +15,16 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 export type TodayStatus = "진행 중" | "복약 예정 없음" | "홈에서 확인";
 
 interface Props {
+  path: string | null;
+  joinLeft: boolean;
+  joinRight: boolean;
   todayStatus?: TodayStatus;
   day: GardenDay;
   emptyMonth: boolean;
   today: string; // 화단 응답의 today
 }
 
-export default function GardenDayCell({ day, today, emptyMonth, todayStatus }: Props) {
+export default function GardenDayCell({ day, today, emptyMonth, todayStatus, path, joinLeft, joinRight }: Props) {
   const [year, month, date] = day.date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, date)).getUTCDay()];
   const isToday = day.date === today;
@@ -30,15 +33,17 @@ export default function GardenDayCell({ day, today, emptyMonth, todayStatus }: P
     : day.state !== "empty" ? STATE_LABEL[day.state]
     : isToday ? todayStatus ?? "확인 중" : "복약 예정 없음";
   const label = `${month}월 ${date}일 ${weekday}요일${isToday ? " 오늘" : ""}, ${status}`;
-  const path = pillboxPath(day.date, today);
   // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
   const cell = "min-h-12 flex flex-col items-center rounded-xl justify-center";
   const content = (
     <>
       <span
         aria-current={isToday ? "date" : undefined}
-        className={`grid size-7 place-items-center rounded-full leading-none tabular-nums ${
-          isToday ? "bg-sun/60 font-bold text-ink" : path ? "font-bold text-olive-ink" : day.date > today ? "text-ink-sub/90" : "text-ink-sub"
+        className={`grid size-7 place-items-center leading-none tabular-nums ${
+          isToday ? "rounded-full bg-sun/40 font-black text-ink"
+            : path ? "font-bold text-olive-ink"
+            : isFuture ? "font-normal text-[#757575]"
+            : "font-semibold text-ink"
         }`}
       >
         <span className="relative [text-box:trim-both_cap_alphabetic]">
@@ -66,7 +71,14 @@ export default function GardenDayCell({ day, today, emptyMonth, todayStatus }: P
     );
   }
   return (
-    <Link to={path} aria-label={`${label}, 복약 기록 수정`} className={`${cell} hover:bg-leaf-soft active:bg-olive-soft motion-safe:transition-transform motion-safe:duration-[120ms] motion-safe:ease-out motion-safe:active:scale-[0.97]`}>
+    <Link
+      to={path}
+      aria-label={`${label}, 복약 기록 수정`}
+      className={`${cell} relative isolate before:absolute before:-inset-y-0.5 before:-z-10 before:bg-leaf-soft
+        ${joinLeft ? "before:left-0" : "before:left-0.5 before:rounded-l-[10px]"}
+        ${joinRight ? "before:right-0" : "before:right-0.5 before:rounded-r-[10px]"}
+        hover:before:bg-olive-soft active:before:bg-olive-line`}
+    >
       {content}
     </Link>
   );
