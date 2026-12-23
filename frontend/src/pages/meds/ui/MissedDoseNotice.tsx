@@ -4,7 +4,7 @@
 export default function MissedDoseNotice({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <div className="mt-2 rounded-xl bg-whitegold-light px-4 py-2 text-[15px]">
+    <div className="mt-2 rounded-xl bg-whitegold-light p-2 text-base break-keep">
       <p className="font-bold text-sun-ink">약이 {count}회분 남았어요</p>
       <p className="text-ink-sub">남은 약은 약사·의사와 상의하세요</p>
     </div>

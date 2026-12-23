@@ -141,7 +141,7 @@ export default function MedItemPage() {
           </span>
         )}
         <div className="min-w-0 space-y-1">
-          <h2 className="text-balance text-2xl font-extrabold text-olive-ink max-[359px]:text-xl">{item.drug_name}</h2>
+          <h2 className="text-balance text-lg font-bold text-olive-ink">{item.drug_name}</h2>
           {/* 성분명·제조사는 공공데이터에 없는 약이면 null이라 숨김 */}
           {/* 상품명에 성분명이 이미 들어 있으면 줄을 따로 두지 않음 */}
           {extraIngredient(item.drug_name, item.ingredient_name) && <p className="text-ink-sub">{item.ingredient_name}</p>}
@@ -153,8 +153,8 @@ export default function MedItemPage() {
       {item.drowsiness_label && (
         <section className="rounded-3xl bg-white p-4 shadow-card">
           <DrowsinessBadge label={item.drowsiness_label} />
-          <p className="mt-2 font-semibold">약 주의사항에 이런 내용이 있어요</p>
-          <ul className="mt-2 space-y-2 rounded-xl bg-whitegold-light p-4 leading-7">
+          <p className="mt-2 text-base font-bold">약 주의사항에 이런 내용이 있어요</p>
+          <ul className="mt-2 space-y-2 rounded-xl bg-whitegold-light p-2 leading-7">
             {item.drowsiness_lines.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -164,19 +164,19 @@ export default function MedItemPage() {
 
       {/* 2. 내 복용 정보 */}
       <section className="rounded-3xl bg-white p-4 shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xl font-extrabold max-[359px]:text-lg">내 복용 정보</h3>
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-4">
+          <h3 className="text-lg font-bold">내 복용 정보</h3>
           {editable.length > 0 && !editing && (
-            <button type="button" className="tap rounded-full bg-leaf-soft px-4 font-bold text-olive-ink hover:bg-olive-soft max-[359px]:px-2" onClick={() => setEditing(true)}>
+            <button type="button" className="tap -mt-2 rounded-full bg-leaf-soft px-4 font-bold text-olive-ink hover:bg-olive-soft max-[359px]:px-2" onClick={() => setEditing(true)}>
               복용 시각 수정
             </button>
           )}
         </div>
-        <p className="mt-2 text-lg font-semibold">
+        <p className="mt-2 text-base font-medium">
           {item.dose_per_time.text} · {item.condition_summary}
         </p>
         <p className="mt-2 flex flex-wrap items-center gap-2 tabular-nums">
-          <span className={`rounded-full px-2 py-1 font-bold ${item.remaining_days === 0 ? "bg-surface-muted text-ink-sub" : "bg-leaf-soft text-olive-ink"}`}>
+          <span className={`rounded-full px-4 py-2 font-bold ${item.remaining_days === 0 ? "bg-surface-muted text-ink-sub" : "bg-leaf-soft text-olive-ink"}`}>
             {remainingLabel(item.start_date, item.remaining_days, today)}
           </span>
           <span className="text-ink-sub">{item.start_date} ~ {item.end_date}</span>
@@ -188,7 +188,7 @@ export default function MedItemPage() {
             <li key={d.condition_id} className="py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="break-keep text-ink-sub">{d.dose_no}회차 · {d.condition_label}</span>
-                <span className={`ml-auto font-bold tabular-nums ${d.dose_time ? "text-lg text-olive-ink" : "rounded-lg bg-whitegold-light px-2 py-1 text-sun-ink"}`}>
+                <span className={`ml-auto font-bold tabular-nums ${d.dose_time ? "text-base text-olive-ink" : "rounded-lg bg-whitegold-light px-2 py-1 text-sun-ink"}`}>
                   {d.dose_time ?? "시각 확인 필요" /* 복용 조건 확인 필요 회차는 시각을 계산할 수 없어서 null */}
                   {d.is_adjusted && <span className="ml-2 text-base font-normal text-ink-sub">(직접 바꿈)</span>}
                 </span>
@@ -213,7 +213,7 @@ export default function MedItemPage() {
       {/* 3. 약 정보 (접기·펼치기) */}
       {item.drug_info ? (
         <section className="rounded-3xl bg-white p-4 shadow-card">
-          <h3 className="text-xl font-extrabold max-[359px]:text-lg">약 정보</h3>
+          <h3 className="text-lg font-bold">약 정보</h3>
           {INFO_SECTIONS.map(([key, label]) => {
             // !: 바깥에서 drug_info가 있는지 확인했지만, map 안쪽 함수까지는 TypeScript가 그 확인을 따라오지 못해서 붙임
             const text = item.drug_info![key];
@@ -225,7 +225,7 @@ export default function MedItemPage() {
               // 펼치면 제목 줄이 sticky로 헤더(top-14) 바로 아래에 붙어 따라와서, 긴 원문 중간에서도 바로 접을 수 있음.
               // sticky는 부모(details) 안에서만 붙어 있어서 그 섹션을 다 내려가면 자연스럽게 같이 올라감. bg-white는 아래 글자가 비치지 않게
               <details key={key} className="group border-b border-line first-of-type:mt-2" onToggle={keepSummaryInView}>
-                <summary className="tap flex cursor-pointer items-center justify-between bg-white py-2 text-lg font-bold group-open:text-olive-ink group-open:sticky group-open:top-14 group-open:z-[5]">
+                <summary className="tap flex cursor-pointer items-center justify-between bg-white py-2 text-base font-bold group-open:text-olive-ink group-open:sticky group-open:top-14 group-open:z-[5]">
                   {label}
                   <span className="flex items-center gap-2 text-base font-normal text-olive">
                     <span className="hidden group-open:inline">접기</span> {/* 펼쳤을 때만 '접기' 글자 */}
