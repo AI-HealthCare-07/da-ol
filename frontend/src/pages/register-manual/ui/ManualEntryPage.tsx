@@ -165,7 +165,9 @@ export default function ManualEntryPage() {
   /** [등록 완료]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장 */
   const onSubmitClick = async () => {
     if (!canSubmit) return;
+    setSaving(true);
     if (await needsProfilePrompt()) {
+      setSaving(false);
       setProfileStep("ask");
       return;
     }
@@ -207,7 +209,7 @@ export default function ManualEntryPage() {
           ))}
         </ol>
       </div>
-      <div className="min-w-0 lg:[&>section:first-child]:mt-0">
+      <fieldset disabled={saving || profileStep !== null} className="min-w-0 lg:[&>section:first-child]:mt-0">
         {drugs.map((d, i) => (
           <DrugCard
             key={d.key}
@@ -229,7 +231,7 @@ export default function ManualEntryPage() {
               setDrugs((list) => [...list, added]);
               setScrollKey(added.key);
             }}
-            className="tap mt-6 w-full rounded-2xl border-2 border-dashed border-olive-line bg-white py-4 text-lg font-bold text-olive-ink shadow-card hover:border-olive hover:bg-leaf-soft"
+            className="tap mt-6 w-full rounded-2xl border-2 border-dashed border-olive-line bg-white py-4 text-lg font-bold text-olive-ink shadow-card enabled:hover:border-olive enabled:hover:bg-leaf-soft disabled:opacity-50"
           >
             + 약 추가하기
           </button>
@@ -247,7 +249,7 @@ export default function ManualEntryPage() {
           </button>
         </div>
 
-      </div>
+      </fieldset>
       <ProfilePrompt step={profileStep} onStep={setProfileStep} onContinue={() => void submit()} isFemale={me?.gender === "female"} />
     </div>
   );
