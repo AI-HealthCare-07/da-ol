@@ -136,7 +136,13 @@ export default function ProfileSetupPage() {
     else if (ageOn(birth, today) < 14) birthError = "만 14세 이상만 가입할 수 있어요";
   }
   const allAgreed = CONSENTS.every((c) => agreed[c.type]);
-  const canSubmit = trimmed.length >= 1 && !nameError && birth && !birthError && gender && allAgreed && !saving;
+  const remaining = [
+    (!trimmed || nameError) && "이름",
+    (!birth || birthError) && "생년월일",
+    !gender && "성별",
+    !allAgreed && "약관 동의",
+  ].filter(Boolean);
+  const canSubmit = remaining.length === 0 && !saving;
 
   const toggleAll = () => {
     clearServerError("consents");
@@ -316,9 +322,18 @@ export default function ProfileSetupPage() {
       </section>
 
       <div ref={actionBar} className="sticky bottom-0 -mx-4 mt-auto bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <p id="profile-remaining" role="status" className="flex flex-wrap items-center justify-center gap-x-3 text-[15px] leading-6 text-ink-sub not-empty:mb-2">
+          {remaining.length > 0 && (
+            <>
+              <strong className="text-olive-ink">남은 항목</strong>
+              <span>{remaining.join(" · ")}</span>
+            </>
+          )}
+        </p>
         <button
           onClick={() => setConfirming(true)}
           disabled={!canSubmit}
+          aria-describedby={remaining.length ? "profile-remaining" : undefined}
           className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
         >
           시작하기
