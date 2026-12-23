@@ -117,7 +117,7 @@ export default function GardenPage({ garden, setGarden }: GardenPageProps) {
             {garden.streak != null && garden.streak > 0 && (
               <section className="flex flex-col items-center justify-center gap-2 px-2 text-olive-ink only:col-span-2">
                 <h2 className="text-base font-bold">연속 기록</h2>
-                <div className="flex flex-wrap items-center justify-center gap-2">
+                <div className="flex w-full items-center justify-center gap-2">
                   <StreakFairy />
                   <p className="inline-flex items-baseline gap-1 whitespace-nowrap tabular-nums text-[28px] font-extrabold leading-none tracking-tight max-[360px]:text-2xl">
                     <span className="leading-none">{garden.streak}</span><span className="text-lg font-bold leading-none">일째</span>
