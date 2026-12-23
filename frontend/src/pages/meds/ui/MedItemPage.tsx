@@ -25,6 +25,11 @@ const DAY_TYPE_LABEL = { weekday: "평일", weekend: "주말" } as const; // 시
 
 const HEADER_HEIGHT = 56; // 상단 헤더(h-14). 펼친 섹션 제목 줄이 이 아래에 붙음
 
+function scrollToPosition(top: number) {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top, behavior: reducedMotion ? "instant" : "smooth" });
+}
+
 /**
  * 섹션을 접었을 때 제목 줄이 화면 위로 밀려나 있으면 제목이 보이는 곳으로 스크롤을 돌려줍니다.
  * 긴 원문 중간에서 접으면 화면이 아래쪽에 남아 방금 접은 곳을 잃어버리기 때문입니다.
@@ -34,7 +39,7 @@ function keepSummaryInView(e: SyntheticEvent<HTMLDetailsElement>) {
   const details = e.currentTarget;
   if (details.open) return;
   const top = details.getBoundingClientRect().top; // 화면 맨 위에서 섹션까지 거리(위로 밀려 있으면 음수)
-  if (top < HEADER_HEIGHT) window.scrollTo({ top: window.scrollY + top - HEADER_HEIGHT - 8, behavior: "smooth" });
+  if (top < HEADER_HEIGHT) scrollToPosition(window.scrollY + top - HEADER_HEIGHT - 8);
 }
 
 export default function MedItemPage() {
@@ -238,7 +243,7 @@ export default function MedItemPage() {
         <p className="rounded-3xl bg-white px-4 py-6 text-center text-ink-sub shadow-card">이 약은 안내 정보가 없어요</p>
       )}
 
-      <ScrollTopButton />
+      <ScrollTopButton onClick={() => scrollToPosition(0)} />
     </div>
   );
 }
