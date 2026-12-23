@@ -6,6 +6,7 @@ import { ApiError } from "@/shared/api/client";
 import { DEMO_ENABLED } from "@/shared/config/env";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
+import "./LoginPage.css";
 
 const DEMO_UNAVAILABLE_MESSAGE = "지금은 둘러보기를 쓸 수 없어요";
 
@@ -42,18 +43,16 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-12 px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] short-screen:gap-6 sm:px-6">
-      <div className="text-center">
-        <h1 className="flex items-center justify-center gap-2 font-brand text-[44px] leading-none text-olive-ink short-screen:text-4xl">
-          <img src="/icons/logo-mark.png" alt="" className="size-16 short-screen:size-14" />
+    <main className="login-page mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:px-6">
+      <div className="login-intro text-center">
+        <h1 className="flex items-center justify-center gap-2 font-brand leading-none text-olive-ink">
+          <img src="/icons/logo-mark.png" alt="" className="login-mark" />
           <span className="translate-y-2">다올</span>
         </h1>
         <p className="mx-auto mt-4 max-w-[22rem] text-lg leading-7 font-medium text-balance break-keep text-ink-sub max-[359px]:text-base">
           처방전 한 장으로 복약 안내와 생활 습관 가이드를 받아보세요
         </p>
-        <div aria-hidden="true" className={`relative mx-auto mt-8 aspect-square overflow-hidden rounded-full bg-leaf-soft short-screen:mt-4 ${
-          error ? "w-[min(56vw,24dvh,208px)]" : "w-[min(68vw,32dvh,260px)]"
-        }`}>
+        <div aria-hidden="true" className="login-illustration relative mx-auto aspect-square overflow-hidden rounded-full bg-leaf-soft">
           <svg viewBox="0 0 260 260" className="absolute inset-0 size-full">
             <circle cx="195" cy="60" r="22" className="fill-whitegold" />
             <path d="M0 172Q60 139 153 182T260 177V260H0Z" className="fill-olive-soft" />
@@ -64,32 +63,34 @@ export default function LoginPage() {
           <img src={wavingFairy} alt="" className="absolute bottom-[17%] left-1/2 h-[68%] w-auto -translate-x-1/2" />
         </div>
       </div>
-      <div>
+      <div className="login-actions">
         {error && (
-          <p role="alert" className="mb-4 rounded-2xl bg-error-soft p-4 text-center leading-7 break-keep text-error [overflow-wrap:anywhere]">
+          <p role="alert" className="mb-4 rounded-2xl bg-error-soft p-4 text-center leading-7 text-balance break-keep text-error [overflow-wrap:anywhere]">
             {error}
           </p>
         )}
-        <button
-          type="button"
-          className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919] disabled:opacity-50"
-          onClick={() => {
-            if (!goKakaoLogin({ returnTo, withFriends })) setStartError(KAKAO_LOGIN_UNAVAILABLE);
-          }}
-          disabled={starting}
-        >
-          카카오로 시작하기
-        </button>
-        {DEMO_ENABLED && (
+        <div className="login-buttons">
           <button
             type="button"
-            className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 enabled:hover:bg-leaf-soft disabled:text-ink-sub disabled:no-underline"
-            onClick={startDemo}
+            className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919] disabled:opacity-50"
+            onClick={() => {
+              if (!goKakaoLogin({ returnTo, withFriends })) setStartError(KAKAO_LOGIN_UNAVAILABLE);
+            }}
             disabled={starting}
           >
-            {starting ? "둘러보기를 준비하는 중…" : "로그인 없이 둘러보기"}
+            카카오로 시작하기
           </button>
-        )}
+          {DEMO_ENABLED && (
+            <button
+              type="button"
+              className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 enabled:hover:bg-leaf-soft disabled:text-ink-sub disabled:no-underline"
+              onClick={startDemo}
+              disabled={starting}
+            >
+              {starting ? "둘러보기를 준비하는 중…" : "로그인 없이 둘러보기"}
+            </button>
+          )}
+        </div>
       </div>
     </main>
   );
