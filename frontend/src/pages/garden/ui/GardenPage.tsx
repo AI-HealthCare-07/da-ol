@@ -24,7 +24,7 @@ interface GardenPageProps {
 
 export default function GardenPage({ garden, setGarden }: GardenPageProps) {
   const navigate = useNavigate();
-  const swipe = useSwipe({ onSwipeLeft: () => navigate("/") });
+  const swipe = useSwipe({ onSwipeLeft: () => navigate("/"), cancelOnVerticalMove: true });
   // 보는 달은 주소 /garden?month=YYYY-MM (없으면 이번 달). 약통에 갔다가 뒤로 와도 보던 달이 열림
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? undefined;
