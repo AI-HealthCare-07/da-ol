@@ -1,6 +1,6 @@
 import DoneCheck from "@/shared/ui/DoneCheck";
 import fairyCamera from "../assets/fairy-camera.png";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DemoKakaoNotice } from "@/features/user";
@@ -42,7 +42,8 @@ export default function ScanUploadPage() {
   const { me, startKakao } = useAuth();
   const [docType, setDocType] = useState<DocType>("prescription");
   const [files, setFiles] = useState<Picked[]>([]);
-  const [notice, setNotice] = useState("");
+  const [rejected, setRejected] = useState<{ name: string; reason: string }[]>([]);
+  const rejectedRef = useRef<HTMLDivElement>(null);
   const [uploadError, setUploadError] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -50,20 +51,25 @@ export default function ScanUploadPage() {
 
   const total = files.reduce((s, f) => s + f.file.size, 0);
 
+  useEffect(() => {
+    rejectedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [rejected]);
+
   const addFiles = (list: FileList | null) => {
-    if (uploading || !list) return;
+    if (uploading || !list?.length) return;
     setUploadError("");
-    const added: Picked[] = [];
-    let msg = "";
+    const next = [...files];
+    const skipped = [];
     for (const file of Array.from(list)) {
-      if (!ACCEPT.includes(file.type)) msg = "jpg, png, pdf 파일만 올릴 수 있어요";
-      else if (file.size > MAX_FILE) msg = "파일 용량이 너무 커요. 한 개에 10MB, 모두 합쳐 30MB까지 올릴 수 있어요";
-      else added.push({ key: nextKey++, file });
+      const reasons = [];
+      if (!ACCEPT.includes(file.type)) reasons.push("JPG, PNG, PDF만 올릴 수 있어요");
+      if (file.size > MAX_FILE) reasons.push("파일 크기가 10MB를 넘어요");
+      if (next.length >= MAX_PAGES) reasons.push(`파일은 최대 ${MAX_PAGES}개까지 선택할 수 있어요`);
+      if (reasons.length) skipped.push({ name: file.name, reason: reasons.join(" · ") });
+      else next.push({ key: nextKey++, file });
     }
-    const next = [...files, ...added];
-    if (next.length > MAX_PAGES) msg = "한 번에 10장까지 올릴 수 있어요";
-    setFiles(next.slice(0, MAX_PAGES));
-    setNotice(msg);
+    setFiles(next);
+    setRejected(skipped);
   };
 
   const move = (i: number, dir: -1 | 1) => {
@@ -81,7 +87,7 @@ export default function ScanUploadPage() {
   const upload = async () => {
     if (!canUpload) return;
     setUploading(true);
-    setNotice("");
+    setRejected([]);
     setUploadError("");
     try {
       const res = await createScan(
@@ -203,7 +209,19 @@ export default function ScanUploadPage() {
           />
         </fieldset>
 
-        {notice && <p className="mt-2 rounded-2xl bg-error-soft p-4 text-base text-error">{notice}</p>}
+        {rejected.length > 0 && (
+          <div ref={rejectedRef} role="alert" className="mt-4 scroll-mt-16 scroll-mb-56 rounded-2xl bg-error-soft p-4 text-base lg:scroll-mb-40">
+            <p className="font-bold text-error">파일 {rejected.length}개를 제외했어요</p>
+            <ul className="mt-3 space-y-3">
+              {rejected.map(({ name, reason }, i) => (
+                <li key={i}>
+                  <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
+                  <p className="break-keep text-ink-sub">{reason}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* 고른 파일 */}
         {files.length > 0 && (
