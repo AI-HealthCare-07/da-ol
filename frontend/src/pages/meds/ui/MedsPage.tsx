@@ -9,6 +9,7 @@ import {
   getPrescription,
   getPrescriptions,
   type PrescriptionDetail,
+  type PrescriptionListItem,
   type PrescriptionListResponse,
   type PrescriptionTab,
   type PrescriptionSummary,
@@ -18,6 +19,31 @@ import DrowsinessBadge from "./DrowsinessBadge";
 import MissedDoseNotice from "./MissedDoseNotice";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
+
+function ConditionSummary({ item }: { item: PrescriptionListItem }) {
+  const { condition_summary: summary, schedule_status, reason } = item;
+  if (schedule_status !== "needs_check") {
+    return <p className="mt-1 text-balance break-keep text-base text-ink-sub">{summary}</p>;
+  }
+
+  // 서버 요약 끝에 붙은 확인 문구만 분리한다. 회차별로 다른 복용법은 원문을 유지한다.
+  const suffix = " · 끼니 확인 필요";
+  const mealOnly = summary.endsWith(suffix) && !summary.includes(",");
+  const label = mealOnly ? "끼니 확인 필요"
+    : summary.includes("확인 필요") ? summary
+    : reason === "meal_skipped" ? "시각 확인 필요" : "복용 조건 확인 필요";
+  const text = mealOnly ? summary.slice(0, -suffix.length) : label === summary ? "" : summary;
+  return (
+    <>
+      {text && <p className="mt-1 text-balance break-keep text-base text-ink-sub">{text}</p>}
+      <p className="mt-2 w-fit rounded-lg bg-whitegold-light px-2 py-1 text-base font-bold break-keep text-sun-ink">{label}</p>
+    </>
+  );
+}
+
+function hospitalName(p: PrescriptionSummary): string {
+  return p.hospital_name?.trim() || "병원 이름 없음";
+}
 
 function prescriptionDate(p: PrescriptionSummary): string {
   return p.prescribed_date
@@ -181,9 +207,9 @@ export default function MedsPage() {
       {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
       {last && prescriptions.size === 0 && (
       <div className="rounded-3xl bg-white px-4 py-6 text-center shadow-card">
-        <p className="text-lg font-semibold text-ink-sub">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
+        <p className="text-base font-bold text-ink-sub">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
         {tab === "active" && (
-          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-olive px-6 text-lg font-bold text-white">
+          <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-olive px-6 text-base font-bold text-white">
             처방 등록하기
           </Link>
         )}
@@ -192,20 +218,23 @@ export default function MedsPage() {
       {Array.from(prescriptions.values()).map((p) => (
         <section key={p.prescription_id} className={`mb-6 rounded-3xl bg-white shadow-card ${guideId === String(p.prescription_id) ? "ring-2 ring-olive" : ""}`}>
         {/* 처방 묶음 헤더: 누르면 펼쳐서 약마다 회차별 복용 시각을 보여 줌 (와이어프레임 C-1 처방 상세) */}
-          <div className="flex items-center justify-between gap-2 rounded-t-3xl bg-olive-soft p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-3xl bg-olive-soft p-4">
             <button
               type="button"
               onClick={() => toggle(p.prescription_id)}
               aria-expanded={openId === p.prescription_id} // 화면 읽기 프로그램에 펼침·접힘을 알려 줌
-              className="tap group min-w-0 flex-1 rounded-lg text-left"
+              className="tap group min-w-0 flex-[1_1_7.5em] rounded-lg text-left"
             >
-              <span className="flex items-center gap-2 text-xl font-extrabold text-olive-ink max-[359px]:text-lg">
-                <span className="text-balance break-keep [overflow-wrap:anywhere]">{p.hospital_name ?? "병원 이름 없음"}</span>
+              <span className="block text-lg font-bold text-balance break-keep text-olive-ink [overflow-wrap:anywhere]">
+                {hospitalName(p)}
+              </span>
+              <span className="mt-1 block text-base text-ink-sub">{prescriptionDate(p)}</span>
+              <span className="mt-1 flex items-center gap-1 text-base font-bold text-olive-ink">
+                {openId === p.prescription_id ? "복용 시각 접기" : "복용 시각 보기"}
                 <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5 shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
                   <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </span>
-              <span className="mt-1 block text-base text-ink-sub">{prescriptionDate(p)}</span>
             </button>
             <Link
               to={`/meds/guides/${p.prescription_id}`}
@@ -214,10 +243,14 @@ export default function MedsPage() {
               state={{ medsTab: tab }}
               replace={!!(guideId || itemId)} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
               aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
-              className="tap flex flex-none items-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card max-[359px]:px-2 hover:bg-leaf-soft aria-[current=page]:bg-olive aria-[current=page]:text-white"
+              className="tap ml-auto flex flex-none items-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card max-[359px]:px-2 lg:max-xl:px-3 hover:bg-leaf-soft aria-[current=page]:bg-olive aria-[current=page]:text-white"
             >
               가이드 보기
+              <span className="sr-only"> {hospitalName(p)} {prescriptionDate(p)}</span>
             </Link>
+            {p.needs_check_count > 0 && (
+              <p className="w-full text-base font-bold text-sun-ink">복용 조건 확인 필요 · 약 {p.needs_check_count}개</p>
+            )}
           </div>
         {openId === p.prescription_id && !details[openId] && (
           detailError ? <LoadStatus error={detailError} onRetry={() => {
@@ -225,7 +258,6 @@ export default function MedsPage() {
             setDetailRetry((n) => n + 1);
           }} /> : <LoadStatus />
         )}
-        {p.needs_check_count > 0 && <p className="mx-4 mt-4 rounded-xl bg-whitegold-light px-4 py-2 font-bold text-sun-ink">복용 조건 확인 필요</p>}
 
         {/* 약 카드: 누르면 C-2 약 상세 */}
         {p.items.map((it) => (
@@ -247,7 +279,7 @@ export default function MedsPage() {
                     <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>
                   )}
                 </p>
-                <p className="mt-1 break-keep text-base text-ink-sub">{it.condition_summary}</p>
+                <ConditionSummary item={it} />
               </div>
               <span className="flex shrink-0 items-center gap-2 font-bold text-olive">
                 <span className={`rounded-full px-2 py-1 tabular-nums ${it.remaining_days === 0 ? "bg-surface-muted text-ink-sub" : "bg-leaf-soft text-olive-ink"}`}>
