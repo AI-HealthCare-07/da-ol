@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
+import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
 import CoinIcon from "@/shared/ui/CoinIcon";
 import TabIcon from "./TabIcon";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
 
 interface RouteHandle {
-  tab?: "home" | "meds" | "guides" | "my" | "shop";
+  tab?: "home" | "meds" | "guides" | "my" | "shop" | "chat";
   title?: string;
   paneTitle?: string; // PC 두 열 화면에서 오른쪽 본문 위에 표시할 제목
   hideChat?: boolean;
@@ -34,6 +35,8 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const { me, startKakao } = useAuth();
   const points = useHeaderPoints();
   const isHome = handle.tab === "home";
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const mobileTitle = !isDesktop && handle.tab ? handle.title : undefined;
   const tabsRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -97,43 +100,53 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       </aside>
 
       <div className="mx-auto flex min-h-screen max-w-(--app-w) flex-col">
-        <header className={`sticky top-0 z-10 flex items-center justify-between px-5 backdrop-blur ${isHome ? "h-[68px] bg-olive-soft lg:h-24 lg:bg-cream/95" : "h-14 bg-cream/95"}`}>
-          {sub ? (
-            <>
-              <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
-                ‹
-              </button>
-              <h1 className={handle.paneTitle ? "text-lg font-bold lg:hidden" : "text-lg font-bold"}>{handle.title}</h1>
-              {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
-              <span className="w-12" />
-            </>
-          ) : (
-            <>
-              <Link to="/" className="tap flex shrink-0 items-center gap-1 font-brand text-[18.8px] leading-none text-olive-ink lg:invisible" aria-label="다올 홈">
-                <img src="/icons/logo-mark.png" alt="" className="size-[26px] translate-y-px" />
-                <span className="translate-y-[4px] lg:translate-y-[5px]">다올</span>
-              </Link>
-              {isHome && (
-                <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-                  <Link
-                    to="/shop"
-                    className="tap flex min-w-0 items-center gap-1 font-brand text-[17px] leading-none text-olive-ink lg:gap-1.5 lg:text-xl"
-                    aria-label={points === null ? "꽃 상점" : `포인트 ${points}P, 꽃 상점 열기`}
-                  >
-                    <CoinIcon className="size-6 shrink-0 lg:size-7" />
-                    <span className="translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
-                  </Link>
-                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-olive-ink lg:hidden">
-                    <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6 fill-current">
-                      <circle cx="16" cy="8.5" r="6" />
-                      <path d="M3 26c0-5 5-9 13-9s13 4 13 9c0 2-1 3-3 3H6c-2 0-3-1-3-3Z" />
-                    </svg>
-                  </Link>
-                </div>
-              )}
-            </>
-          )}
-        </header>
+        {/* 내 화단과 같은 96px에서 카드가 시작하도록 본문 상단 8px을 제외한 높이를 씁니다. */}
+        {isDesktop && handle.tab && !isHome ? (
+          <header className="flex h-22 shrink-0 items-center px-7 pt-2">
+            <h1 className={handle.tab === "shop" ? "sr-only" : "pt-3 text-[26px] leading-[1.2] font-black"}>{handle.title}</h1>
+          </header>
+        ) : (
+          <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
+            {sub && !mobileTitle ? (
+              <>
+                <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
+                  ‹
+                </button>
+                <h1 className={handle.paneTitle ? "text-lg font-bold lg:hidden" : "text-lg font-bold"}>{handle.title}</h1>
+                {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
+                <span className="w-12" />
+              </>
+            ) : (
+              <>
+                <Link to="/" className="tap flex shrink-0 items-center gap-1 font-brand text-[18.8px] leading-none text-olive-ink lg:invisible" aria-label="다올 홈">
+                  <img src="/icons/logo-mark.png" alt="" className="size-[26px]" />
+                  <span className="translate-y-px">다올</span>
+                </Link>
+                {mobileTitle && (
+                  <h1 className="absolute left-1/2 -translate-x-1/2 translate-y-[1.5px] text-lg font-bold whitespace-nowrap">{mobileTitle}</h1>
+                )}
+                {isHome && (
+                  <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                    <Link
+                      to="/shop"
+                      className="tap flex min-w-0 items-center gap-1 font-brand text-[17px] leading-none text-olive-ink lg:gap-1.5 lg:text-xl"
+                      aria-label={points === null ? "꽃 상점" : `포인트 ${points}P, 꽃 상점 열기`}
+                    >
+                      <CoinIcon className="size-6 shrink-0 lg:size-7" />
+                      <span className="lg:translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
+                    </Link>
+                    <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-olive-ink lg:hidden">
+                      <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6 fill-current">
+                        <circle cx="16" cy="8.5" r="6" />
+                        <path d="M3 26c0-5 5-9 13-9s13 4 13 9c0 2-1 3-3 3H6c-2 0-3-1-3-3Z" />
+                      </svg>
+                    </Link>
+                  </div>
+                )}
+              </>
+            )}
+          </header>
+        )}
 
         {me?.is_demo && (
           // 데모 안내 띠 (2차 REQ-USER-014, 와이어프레임 공통)

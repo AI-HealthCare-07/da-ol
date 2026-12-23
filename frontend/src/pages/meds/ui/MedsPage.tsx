@@ -234,7 +234,7 @@ export default function MedsPage() {
 
   return (
     <div className="px-4 pt-2 pb-6">
-      <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">내 약</h1>
+      {(guideId || itemId) && <h1 className="mb-4 text-[30px] leading-tight font-black">내 약</h1>}
       {/* 탭: 복용 중 / 복용 종료 (처방 단위, 와이어프레임 C-1). 기준은 서버가 날짜로 계산(명세 5-0 '복용 중') */}
       <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-surface-muted p-1">
         {/* as const: value를 그냥 string이 아니라 "active" | "ended"로 고정해서 setTab(PrescriptionTab)에 바로 넣을 수 있게 */}

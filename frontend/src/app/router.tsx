@@ -44,9 +44,9 @@ export const router = createBrowserRouter([
         children: [
           { path: "/", element: <HomePage />, handle: { tab: "home", wide: true } }, // A-2 (데스크톱은 약통·약 목록 두 칸)
           { path: "/garden", element: <GardenLayout />, handle: { tab: "home", wide: true } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
-          { path: "/meds", element: <ListDetail list={<MedsPage />} />, handle: { tab: "meds" } },  // C-1
-          { path: "/guides", element: <ListDetail list={<GuideListPage />} />, handle: { tab: "guides" } }, // D-1
-          { path: "/my", element: <MyPage />, handle: { tab: "my", wide: true } }, // E-1
+          { path: "/meds", element: <ListDetail list={<MedsPage />} />, handle: { tab: "meds", title: "내 약" } },  // C-1
+          { path: "/guides", element: <ListDetail list={<GuideListPage />} />, handle: { tab: "guides", title: "가이드" } }, // D-1
+          { path: "/my", element: <MyPage />, handle: { tab: "my", title: "마이페이지", wide: true } }, // E-1
         ],
       },
       {
@@ -67,7 +67,7 @@ export const router = createBrowserRouter([
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true, wide: true } }, // E-2
           { path: "/my/notifications", element: <NotificationSettingsPage />, handle: { title: "알림 설정", hideChat: true } }, // E-3 (2차, REQ-NOTI-002)
           { path: "/my/display", element: <DisplaySettingsPage />, handle: { title: "화면 설정", hideChat: true } }, // E-4 (2차, REQ-NFR-009)
-          { path: "/chat", element: <ChatPage />, handle: { title: "AI 건강 상담", hideChat: true, wide: true } }, // F-1
+          { path: "/chat", element: <ChatPage />, handle: { tab: "chat", title: "AI 건강 상담", hideChat: true, wide: true } }, // F-1
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계", wide: true } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
           { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true, wide: true } }, // A-5 (2차, REQ-MED-023). 홈·내 화단 포인트, 데스크톱 세로 탭
           { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true, wide: true } }, // A-6 (2차, REQ-MED-022). 꽃 상점의 `포인트 내역`

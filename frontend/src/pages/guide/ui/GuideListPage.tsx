@@ -93,7 +93,7 @@ export default function GuideListPage() {
 
   return (
     <div className="px-4 pt-2 pb-6">
-      <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">가이드</h1>
+      {openId && <h1 className="mb-4 text-[30px] leading-tight font-black">가이드</h1>}
       {data.items.length === 0 ? (
         <div className="rounded-3xl bg-white px-4 py-6 text-center shadow-card">
           <p className="break-keep text-lg font-semibold text-ink-sub">처방을 등록하면 가이드가 만들어져요</p>

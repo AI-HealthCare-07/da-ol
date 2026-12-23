@@ -62,7 +62,6 @@ export default function MyPage() {
 
   return (
     <div className="px-4 pt-2 pb-20">
-      <h1 className="mb-4 text-[30px] leading-tight font-black max-[359px]:text-2xl">마이페이지</h1>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="min-w-0 rounded-3xl bg-white shadow-card">
           <ProfileEditCard
