@@ -13,7 +13,7 @@ import {
 
 // '복용 조건 확인 필요' 회차 하나를 고르는 칩 (명세 6장 PATCH /dose-conditions, 와이어프레임 A-2·B-2·C-2)
 // - meal_unknown(끼니만 모름): [아침] [점심] [저녁]. 누르면 바로 끼니만 저장
-// - timing_unknown(복용법 자체를 모름): 식전·식후·취침 전 + 끼니 + 분. 다 고른 뒤 [저장]을 눌러야 저장
+// - timing_unknown(복용법 자체를 모름): 끼니 + 식전·식후·취침 전 + 분. 다 고른 뒤 [저장]을 눌러야 저장
 //   (끼니를 누르는 순간 저장하면 분을 고칠 틈이 없어서 버튼으로 받습니다)
 // - meal_skipped(일과에서 그 끼니를 안 먹음, 2차): 골라도 풀리지 않아 칩 없이 안내만 (명세 4-10)
 // 저장에 실패하면 고른 칩을 되돌려, 저장된 것처럼 보이지 않게 합니다.
@@ -111,6 +111,15 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
         </div>
       ) : (
         <>
+          {draft.timing !== "bedtime" && (
+            <div className="mb-2 grid grid-cols-3 gap-2">
+              {MEAL_OPTIONS.map((m) => (
+                <button key={m.value} type="button" className={chip(draft.meal === m.value)} aria-pressed={draft.meal === m.value} disabled={saving} onClick={() => change({ meal: m.value })}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {DOSE_TIMING_OPTIONS.map((t) => (
               <button key={t.value} type="button" className={chip(draft.timing === t.value)} aria-pressed={draft.timing === t.value} disabled={saving} onClick={() => change({ timing: t.value })}>
@@ -119,23 +128,16 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
             ))}
           </div>
           {draft.timing && draft.timing !== "bedtime" && (
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {MEAL_OPTIONS.map((m) => (
-                <button key={m.value} type="button" className={chip(draft.meal === m.value)} aria-pressed={draft.meal === m.value} disabled={saving} onClick={() => change({ meal: m.value })}>
-                  {m.label}
-                </button>
-              ))}
-              <div className="col-span-3 flex items-center gap-2">
-                <input
-                  className="tap w-20 flex-none rounded-xl border-[1.5px] border-line bg-white px-2 text-center text-lg outline-none focus:border-olive"
-                  inputMode="numeric"
-                  value={draft.offset}
-                  disabled={saving}
-                  onChange={(e) => change({ offset: e.target.value.trim() })}
-                  aria-label={`${label ?? ""} 몇 분`}
-                />
-                <span>분</span>
-              </div>
+            <div className="mt-2 grid grid-cols-3 items-center gap-2">
+              <input
+                className="tap w-full min-w-0 rounded-xl border-[1.5px] border-line bg-white px-2 text-center text-lg outline-none focus:border-olive"
+                inputMode="numeric"
+                value={draft.offset}
+                disabled={saving}
+                onChange={(e) => change({ offset: e.target.value.trim() })}
+                aria-label={`${label ?? ""} 몇 분`}
+              />
+              <span>분</span>
             </div>
           )}
           {/* 분이 0~120이 아니면 [저장]만 꺼지고 이유가 안 보여서 알려 줌. 문구는 직접 입력과 같음 */}

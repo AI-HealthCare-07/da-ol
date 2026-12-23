@@ -379,6 +379,15 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
           {d.doses.map((dose, i) => (
             <div key={i} className="mt-2 rounded-2xl bg-cream p-4">
               <p className="mb-2 font-bold text-olive-ink">{i + 1}회차</p>
+              {dose.timing !== "bedtime" && (
+                <div className="mb-2 grid grid-cols-3 gap-2">
+                  {MEAL_OPTIONS.map((m) => (
+                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
@@ -395,14 +404,9 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
                 ))}
               </div>
               {dose.timing !== "bedtime" && (
-                <div className="mt-2 grid grid-cols-3 items-center gap-2 sm:grid-cols-[repeat(3,1fr)_5rem_auto]">
-                  {MEAL_OPTIONS.map((m) => (
-                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
-                      {m.label}
-                    </button>
-                  ))}
+                <div className="mt-2 grid grid-cols-3 items-center gap-2">
                   <input
-                    className={`${base} col-span-2 w-full min-w-0 text-center sm:col-span-1`}
+                    className={`${base} w-full min-w-0 text-center`}
                     inputMode="numeric"
                     value={dose.offset}
                     onChange={(e) => setDose(i, { offset: e.target.value.trim() })}

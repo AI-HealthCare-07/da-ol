@@ -877,6 +877,15 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                 {dose.timing === null && " · 식전·식후·취침 전을 골라 주세요"}
                 {dose.timing !== null && dose.timing !== "bedtime" && dose.meal === null && " · 끼니를 골라 주세요"}
               </p>
+              {dose.timing !== "bedtime" && (
+                <div className="mb-2 grid grid-cols-3 gap-2">
+                  {MEAL_OPTIONS.map((m) => (
+                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
@@ -890,15 +899,6 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                   </button>
                 ))}
               </div>
-              {dose.timing !== "bedtime" && (
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {MEAL_OPTIONS.map((m) => (
-                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              )}
               {dose.timing !== "bedtime" && (
                 <div className="mt-2">
                   {/* 저장될 값을 그대로 보여 줌: 비면 30분으로 저장(offsetToSend). 손대지 않은 확인 필요 줄은 비운 채로 */}
