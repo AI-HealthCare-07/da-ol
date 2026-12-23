@@ -72,6 +72,7 @@ const tablet = (time: string, meal: string) => ({
   total_days: 30,
   as_needed: false,
   dose_times: [time],
+  skipped_meals: [],
   easy_text: `하루 한 번, ${meal} 식사 후 30분에 1정씩 드세요.`,
 });
 
@@ -96,7 +97,13 @@ const GUIDE_COMPLETED: GuideResponse = {
           prescription_item_id: 501,
           drug_name: "가상정1",
           has_public_data: true,
-          how_to_take: tablet("08:30", "아침"),
+          // 점심을 먹지 않는 일과: 점심 회차는 시각 없이 끼니 안내 (test_how_to_take_skipped_meals)
+          how_to_take: {
+            ...tablet("08:30", "아침"),
+            times_per_day: 2,
+            skipped_meals: ["lunch"],
+            easy_text: "하루 두 번, 아침과 점심 식사 후 30분에 1정씩 드세요.",
+          },
           cautions: textItems(
             1,
             "c",
@@ -161,6 +168,7 @@ const GUIDE_COMPLETED: GuideResponse = {
             total_days: 7,
             as_needed: false,
             dose_times: [],
+            skipped_meals: [],
             easy_text: "하루 두 번, 적당량을 바르세요. 바르는 시간은 의사·약사에게 확인해 주세요.",
           },
           cautions: [],
@@ -178,6 +186,7 @@ const GUIDE_COMPLETED: GuideResponse = {
             total_days: 5,
             as_needed: true,
             dose_times: [],
+            skipped_meals: [],
             easy_text: "필요할 때 1정씩 드세요.",
           },
           cautions: [],
