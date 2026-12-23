@@ -13,7 +13,8 @@ import { createScan, type DocType } from "../api/scan";
 // - 올리면 바로 B-2 주소(/scans/:id)로 가고, 거기서 읽는 중 → 결과 확인을 이어서 보여 줘요.
 // - 종이를 돌려 찍은 사진은 EXIF 방향이 바로(1)라 자동으로 세울 수 없어서, 촬영 안내로 막아요(12/08 PR #198 리뷰).
 
-const MB = 1024 * 1024;
+const KB = 1024;
+const MB = 1024 * KB;
 const MAX_FILE = 10 * MB;
 const MAX_TOTAL = 30 * MB;
 const MAX_FILES = 10; // 명세 TOO_MANY_PAGES(10장). PDF 쪽수는 서버가 셉니다
@@ -24,7 +25,11 @@ const DOC_TYPES: { value: DocType; label: string; hint: string }[] = [
   { value: "pill_envelope", label: "약봉투", hint: "이미 받은 약" },
 ];
 
-const fmt = (bytes: number) => `${(bytes / MB).toFixed(1)}MB`;
+function formatSize(bytes: number) {
+  if (bytes < KB) return `${bytes}B`;
+  const [unit, suffix] = bytes < MB ? [KB, "KB"] : [MB, "MB"];
+  return `${Number((bytes / unit).toFixed(1))}${suffix}`;
+}
 
 interface Picked {
   key: number;
@@ -187,21 +192,23 @@ export default function ScanUploadPage() {
         {/* 고른 파일 */}
         {files.length > 0 && (
           <section className="mt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
               <h3 className="text-lg font-bold text-olive-ink">고른 파일 {files.length}개</h3>
-              <span className={`text-base tabular-nums ${overTotal ? "font-bold text-error" : "text-ink-sub"}`}>{fmt(total)} / 30MB</span>
+              <span className={`text-base tabular-nums ${overTotal ? "font-bold text-error" : "text-ink-sub"}`}>
+                {overTotal ? `${formatSize(total - MAX_TOTAL)} 초과` : `${formatSize(total)} / ${formatSize(MAX_TOTAL)}`}
+              </span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-muted">
               <div className={`h-full ${overTotal ? "bg-error" : "bg-olive"}`} style={{ width: `${Math.min(100, (total / MAX_TOTAL) * 100)}%` }} />
             </div>
-            {overTotal && <p className="mt-2 rounded-2xl bg-error-soft p-4 text-base text-error">모두 합쳐 30MB까지 올릴 수 있어요. 파일을 빼 주세요</p>}
+            {overTotal && <p className="mt-2 rounded-2xl bg-error-soft p-4 text-base text-balance break-keep text-error">전체 용량이 30MB를 넘었어요. 파일을 빼 주세요.</p>}
             <ul className="mt-2 grid gap-2">
               {files.map((f, i) => (
                 <li key={f.key} className="rounded-2xl bg-white p-4 shadow-card">
                   <div className="flex items-center gap-2">
                   <span className="grid size-7 flex-none place-items-center rounded-full bg-olive-soft font-bold text-olive-ink">{i + 1}</span>
                   <span className="min-w-0 flex-1 truncate font-semibold">{f.file.name}</span>
-                  <span className="flex-none tabular-nums text-ink-sub">{fmt(f.file.size)}</span>
+                  <span className="flex-none tabular-nums text-ink-sub">{formatSize(f.file.size)}</span>
                   </div>
                   <div className="mt-2 flex justify-end gap-2">
                   <button type="button" className={moveButton} disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
