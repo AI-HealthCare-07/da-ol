@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { DemoKakaoNotice } from "@/features/user";
+import { ApiError } from "@/shared/api/client";
+import { deletePrescription, getPrescription, updatePrescription, type PrescriptionDetail } from "@/shared/api/prescriptions";
+import LoadStatus from "@/shared/ui/LoadStatus";
+import { fieldErrors, readChanges } from "../prescriptionChanges";
+import PrescriptionEditor from "./PrescriptionEditor";
+
+export type Result = PrescriptionDetail | "deleted" | "missing";
+
+type Props = {
+  id: number;
+  deleting: boolean;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
+  close: () => void;
+  onDone: (result: Result) => void;
+};
+
+export default function PrescriptionForm({ id, deleting, saving, setSaving, close, onDone }: Props) {
+  const { me, startKakao } = useAuth();
+  const [detail, setDetail] = useState<PrescriptionDetail | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [loadError, setLoadError] = useState("");
+  const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [missing, setMissing] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  const blocked = deleting && (me?.is_demo || forbidden);
+  const form = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (blocked) return;
+    let active = true;
+    getPrescription(id)
+      .then((data) => { if (active) setDetail(data); })
+      .catch((error) => {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 404) setMissing(true);
+        else setLoadError("처방을 불러오지 못했어요");
+      });
+    return () => { active = false; };
+  }, [id, retry, blocked]);
+
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
+
+  if (blocked) return (
+    <div className="overflow-y-auto p-5">
+      <DemoKakaoNotice message="처방 삭제는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
+    </div>
+  );
+  if (missing) return (
+    <div className="p-5">
+      <p role="alert">이 처방을 더 이상 찾을 수 없어요.</p>
+      <button type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("missing")}>목록 새로고침</button>
+    </div>
+  );
+  if (loadError) return <LoadStatus error={loadError} onRetry={() => {
+    setLoadError("");
+    setRetry((n) => n + 1);
+  }} />;
+  if (!detail) return <LoadStatus />;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!detail || saving) return;
+    const change = deleting ? null : readChanges(detail, new FormData(event.currentTarget));
+    setMessage("");
+    if (change) {
+      setErrors(change.errors);
+      if (Object.keys(change.errors).length) return;
+      if (!Object.keys(change.body).length) {
+        setMessage("변경한 내용이 없어요.");
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      if (change) {
+        onDone(await updatePrescription(id, change.body));
+      } else {
+        await deletePrescription(id);
+        onDone("deleted");
+      }
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === 404) setMissing(true);
+        else if (error.code === "DEMO_NOT_ALLOWED") setForbidden(true);
+        else {
+          if (change && error.fields) setErrors(fieldErrors(error.fields, change.body));
+          setMessage(error.fields?.body ?? error.message);
+        }
+      } else {
+        setMessage("처리 결과를 확인하지 못했어요. 목록에서 다시 확인해 주세요.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form ref={form} onSubmit={submit} className="flex min-h-0 flex-col">
+      <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-5">
+        {deleting ? (
+          <>
+            <div className="rounded-2xl bg-cream p-4">
+              <p className="font-bold text-olive-ink wrap-anywhere">{detail.hospital_name || "병원 이름 없음"}</p>
+              <p className="mt-1 text-ink-sub">{detail.prescribed_date ? `${detail.prescribed_date} 처방` : `${detail.created_at.slice(0, 10)} 등록`} · 약 {detail.items.length}개</p>
+              <ul className="mt-3 space-y-1 border-t border-line pt-3">
+                {detail.items.map((item) => <li key={item.prescription_item_id} className="wrap-anywhere">{item.drug_name}</li>)}
+              </ul>
+            </div>
+            <p className="mt-4 text-lg font-bold">이 처방을 삭제할까요?</p>
+            <p className="mt-2 break-keep">이 처방의 약과 시간표, 지난 복약 기록, 가이드도 함께 삭제돼요. 삭제하면 되돌릴 수 없어요.</p>
+          </>
+        ) : (
+          <fieldset disabled={saving} className="min-w-0">
+            <PrescriptionEditor detail={detail} errors={errors} />
+          </fieldset>
+        )}
+      </div>
+      <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        {message && <p role="alert" className="mb-3 text-error">{message}</p>}
+        <div className="flex gap-2">
+          <button type="button" className="tap flex-1 rounded-2xl bg-surface-muted font-bold" onClick={close} disabled={saving}>취소</button>
+          <button type="submit" disabled={saving} className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}>
+            {saving ? "처리 중…" : deleting ? "삭제" : "저장"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

@@ -16,6 +16,8 @@ import {
 } from "@/shared/api/prescriptions";
 import { onDoseChanged } from "../doseChanges";
 import DrowsinessBadge from "./DrowsinessBadge";
+import type { Result } from "./PrescriptionForm";
+import PrescriptionActions from "./PrescriptionActions";
 import MissedDoseNotice from "./MissedDoseNotice";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
@@ -105,6 +107,7 @@ export default function MedsPage() {
   // 조회 사이에 처방 순서가 바뀌어 페이지 경계에 같은 처방이 와도 한 번만 표시한다.
   const prescriptions = new Map(pages.flatMap((page) => page.items.map((p) => [p.prescription_id, p] as const)));
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   // 처방 상세 (와이어프레임 C-1 '헤더를 펼치면'): 한 번에 하나만 펼침. null = 모두 접힘
   const [openId, setOpenId] = useState<number | null>(initial?.openId ?? null);
   // 불러온 처방 상세 (처방 번호 → 상세). 한 번 불러온 처방은 다시 펼쳐도 또 부르지 않으려고 모아 둠
@@ -200,8 +203,28 @@ export default function MedsPage() {
     setError("");
     setOpenId(null);
     setDetailError("");
+    setNotice("");
     setTab(next);
   };
+
+  function onPrescriptionChange(p: PrescriptionSummary, result: Result) {
+    const updated = typeof result !== "string" ? result : null;
+    const nextTab = updated ? (updated.is_active ? "active" : "ended") : tab;
+    const selected = guideId === String(p.prescription_id)
+      || p.items.some((item) => String(item.prescription_item_id) === itemId);
+    if (selected || (nextTab !== tab && (guideId || itemId))) {
+      void navigate("/meds", { replace: true, state: { medsTab: nextTab } });
+    }
+    restoring.current = null;
+    setTab(nextTab);
+    setOpenId(updated && openId === p.prescription_id ? openId : null);
+    setDetails(updated ? { [updated.prescription_id]: updated } : {});
+    setDetailError("");
+    setError("");
+    setPages([]);
+    setRequest({ page: 1 });
+    setNotice(result === "deleted" ? "처방을 삭제했어요." : result === "missing" ? "목록에서 찾을 수 없는 처방이에요." : "처방을 수정했어요.");
+  }
 
   const toggle = (id: number) => {
     restoring.current = null;
@@ -232,6 +255,12 @@ export default function MedsPage() {
         </button>
       ))}
     </div>
+      {notice && (
+        <div className="mb-4 flex items-center justify-between rounded-2xl bg-leaf-soft px-4 text-olive-ink">
+          <p role="status">{notice}</p>
+          <button type="button" aria-label="안내 닫기" className="tap text-xl" onClick={() => setNotice("")}>×</button>
+        </div>
+      )}
       {!error && !last && <LoadStatus />}
       {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
       {last && prescriptions.size === 0 && (
@@ -265,21 +294,24 @@ export default function MedsPage() {
                 </svg>
               </span>
             </button>
-            <Link
-              to={`/meds/guides/${p.prescription_id}`}
-              ref={guideId === String(p.prescription_id) ? selectedLink : null}
-              onClick={rememberPosition}
-              state={{
-                medsTab: tab,
-                guidePrescription: { id: p.prescription_id, hospital: hospitalName(p), date: prescriptionDate(p) },
-              }}
-              replace={!!(guideId || itemId)} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
-              aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
-              className="tap ml-auto flex flex-none items-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card max-[359px]:px-2 lg:max-xl:px-3 hover:bg-leaf-soft aria-[current=page]:bg-olive aria-[current=page]:text-white"
-            >
-              가이드 보기
-              <span className="sr-only"> {hospitalName(p)} {prescriptionDate(p)}</span>
-            </Link>
+            <div className="ml-auto flex items-center gap-2">
+              <Link
+                to={`/meds/guides/${p.prescription_id}`}
+                ref={guideId === String(p.prescription_id) ? selectedLink : null}
+                onClick={rememberPosition}
+                state={{
+                  medsTab: tab,
+                  guidePrescription: { id: p.prescription_id, hospital: hospitalName(p), date: prescriptionDate(p) },
+                }}
+                replace={!!(guideId || itemId)} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
+                aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
+                className="tap flex flex-none items-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card max-[359px]:px-2 lg:max-xl:px-3 hover:bg-leaf-soft aria-[current=page]:bg-olive aria-[current=page]:text-white"
+              >
+                가이드 보기
+                <span className="sr-only"> {hospitalName(p)} {prescriptionDate(p)}</span>
+              </Link>
+              <PrescriptionActions prescription={p} hospital={hospitalName(p)} date={prescriptionDate(p)} onChange={(result) => onPrescriptionChange(p, result)} />
+            </div>
             {p.needs_check_count > 0 && (
               <p className="w-full text-base font-bold text-sun-ink">복용 조건 확인 필요 · 약 {p.needs_check_count}개</p>
             )}

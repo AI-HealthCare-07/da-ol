@@ -1,0 +1,54 @@
+import { useId } from "react";
+import type { PrescriptionDetail } from "@/shared/api/prescriptions";
+
+type Errors = Record<string, string>;
+
+function Field({ label, name, errors, value, maxLength, type = "text" }: {
+  label: string; name: string; errors: Errors; value: string | null;
+  maxLength?: number; type?: "text" | "date" | "days" | "memo";
+}) {
+  const id = useId();
+  const error = errors[name];
+  const props = {
+    id, name, maxLength, defaultValue: value ?? "",
+    "aria-invalid": !!error, "aria-describedby": error ? id + "-error" : undefined,
+    className: "block min-h-12 w-full min-w-0 rounded-xl border border-olive-line bg-white px-3 py-2 font-normal text-ink aria-invalid:border-error",
+  };
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1 block font-bold">{label}</label>
+      {type === "memo" ? <textarea {...props} rows={2} />
+        : <input {...props} type={type === "date" ? "date" : "text"} inputMode={type === "days" ? "numeric" : undefined} />}
+      {error && <p id={id + "-error"} className="mt-1 text-error">{error}</p>}
+    </div>
+  );
+}
+
+export default function PrescriptionEditor({ detail, errors }: { detail: PrescriptionDetail; errors: Errors }) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Field name="hospital_name" label="병원명" value={detail.hospital_name} maxLength={100} errors={errors} />
+      <div>
+        <Field name="prescribed_date" label="처방일" type="date" value={detail.prescribed_date} errors={errors} />
+        <p className="mt-1 break-keep text-ink-sub">처방일을 바꿔도 복용 시작일은 그대로예요.</p>
+      </div>
+      <div className="lg:col-span-2">
+        <Field name="memo" label="메모" type="memo" value={detail.memo} maxLength={500} errors={errors} />
+      </div>
+      <div className="lg:col-span-2">
+        <h3 className="text-lg font-bold text-olive-ink">약별 복용 정보</h3>
+        <p className="mt-1 break-keep text-ink-sub">처방전에 적힌 내용과 다르게 등록된 부분만 고쳐 주세요. 지난 복약 기록은 바뀌지 않아요.</p>
+      </div>
+      {detail.items.map((item) => (
+        <div key={item.prescription_item_id} className="rounded-2xl bg-cream p-4 lg:col-span-2" role="group" aria-label={item.drug_name}>
+          <p className="font-bold wrap-anywhere">{item.drug_name}</p>
+          <p className="mt-1 text-ink-sub">{item.start_date} 시작 · {item.is_as_needed ? "필요시" : `하루 ${item.times_per_day}회`}</p>
+          <div className="mt-3 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1">
+            <Field name={`dose-${item.prescription_item_id}`} label="1회 용량" value={item.dose_per_time.text} maxLength={50} errors={errors} />
+            <Field name={`days-${item.prescription_item_id}`} label="복용 일수" type="days" value={String(item.total_days)} errors={errors} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
