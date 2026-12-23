@@ -8,6 +8,7 @@ import { ageOn, dotDate, isValidDate, todayKST } from "@/shared/lib/date";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import { genderLabel } from "@/shared/lib/user";
 import { TERMS } from "@/shared/config/terms";
+import DoneCheck from "@/shared/ui/DoneCheck";
 
 // A-1-2 추가 정보 입력 + 약관 동의 (REQ-USER-002, 명세 4장 POST /users/me/profile)
 // - 이름·생년월일·성별은 나중에 바꿀 수 없어서(REQ-USER-009) 저장 전에 한 번 더 보여 줍니다.
@@ -389,9 +390,9 @@ function Check({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-lg font-bold text-white ${on ? "border-olive bg-olive" : "border-olive-line bg-white"}`}
+      className={`flex size-[30px] flex-none items-center justify-center rounded-full border-2 text-white ${on ? "border-olive bg-olive" : "border-olive-line bg-white"}`}
     >
-      {on ? "✓" : ""}
+      <DoneCheck checked={on} />
     </span>
   );
 }
