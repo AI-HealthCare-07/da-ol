@@ -35,3 +35,6 @@ uploads/
 
 # 측정 스크립트 실행 중 임시 폴더 (중단 시 잔여, compare_models.start_run)
 docs/guide_model_runs/*_tmp/
+
+# 측정 스크립트 결과 폴더 (load_chat.py 등의 out_chat/, 회원 번호가 든 sessions.csv)
+/out*/
