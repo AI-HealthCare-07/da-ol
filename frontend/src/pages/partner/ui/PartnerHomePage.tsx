@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
 import { endPartnerLink, getPartnerLinks } from "@/shared/api/partner";
 import type { PartnerLinksResponse } from "@/shared/api/types";
+import { withdrawPartner } from "../api/withdraw";
 import { CARD, ErrorText, Modal, PartnerFrame, PRIMARY, SECONDARY } from "./parts";
 
 // 파트너 화면 /partner (2차, REQ-NOTI-006). 카카오톡 알림의 [다올 열기]가 여는 곳
 // 내가 챙기는 회원과 [연결 끊기]만 보여 줍니다. 회원의 복용 기록·통계는 보여 주지 않습니다(NFR-018).
+// 추가 정보 입력 전 파트너는 마이페이지(E-1)에 못 가므로 로그아웃·회원탈퇴를 이 화면에 둡니다(#356 리뷰).
 
 export default function PartnerHomePage() {
   const { me, signOut } = useAuth();
@@ -18,6 +20,9 @@ export default function PartnerHomePage() {
   const [ending, setEnding] = useState<{ id: number; nickname: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const [withdrawing, setWithdrawing] = useState<"confirm" | "busy" | null>(null);
+  const [withdrawError, setWithdrawError] = useState("");
 
   const load = useCallback(() => {
     getPartnerLinks()
@@ -41,6 +46,19 @@ export default function PartnerHomePage() {
       setError(e instanceof ApiError ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const withdraw = async () => {
+    setWithdrawing("busy");
+    setWithdrawError("");
+    try {
+      await withdrawPartner();
+      await signOut();
+      void navigate("/login", { replace: true, state: { error: "회원탈퇴가 완료되었어요. 30일 후 모든 기록이 삭제돼요." } });
+    } catch (e) {
+      setWithdrawError(e instanceof ApiError ? e.message : "탈퇴를 처리하지 못했어요. 잠시 후 다시 시도해 주세요");
+      setWithdrawing("confirm");
     }
   };
 
@@ -88,9 +106,21 @@ export default function PartnerHomePage() {
                 다올 시작하기
               </Link>
             </section>
-            <button type="button" className="tap w-full py-2 text-[16px] text-ink-sub underline" onClick={() => void signOut()}>
-              로그아웃
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="tap w-full py-2 text-[16px] text-ink-sub underline" onClick={() => void signOut()}>
+                로그아웃
+              </button>
+              <button
+                type="button"
+                className="tap w-full py-2 text-[16px] text-[#c0502a] underline"
+                onClick={() => {
+                  setWithdrawError("");
+                  setWithdrawing("confirm");
+                }}
+              >
+                회원탈퇴
+              </button>
+            </div>
           </>
         )}
       </div>
@@ -105,6 +135,22 @@ export default function PartnerHomePage() {
             </button>
             <button onClick={() => void end()} disabled={busy} className="tap rounded-xl bg-[#c0502a] py-2 font-bold text-white">
               {busy ? "끊는 중…" : "연결 끊기"}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {withdrawing && (
+        <Modal title="정말 탈퇴할까요?" onClose={() => withdrawing === "confirm" && setWithdrawing(null)}>
+          <p className="text-[16px] text-ink-sub">
+            파트너 연결이 모두 끊겨 더 이상 알림을 받지 않아요. 30일 후 모든 기록이 삭제되고, 그동안 다시 가입할 수 없어요.
+          </p>
+          {withdrawError && <ErrorText>{withdrawError}</ErrorText>}
+          <div className="mt-6 grid grid-cols-2 gap-2">
+            <button onClick={() => setWithdrawing(null)} disabled={withdrawing === "busy"} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+              취소
+            </button>
+            <button onClick={() => void withdraw()} disabled={withdrawing === "busy"} className="tap rounded-xl bg-[#c0502a] py-2 font-bold text-white">
+              {withdrawing === "busy" ? "처리 중…" : "탈퇴하기"}
             </button>
           </div>
         </Modal>
