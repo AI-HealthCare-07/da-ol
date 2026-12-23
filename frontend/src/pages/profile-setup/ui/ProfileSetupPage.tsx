@@ -92,6 +92,9 @@ export default function ProfileSetupPage() {
   const [viewing, setViewing] = useState<(typeof CONSENTS)[number] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const saveErrorText = useRef<HTMLParagraphElement>(null);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
 
   const today = todayKST();
@@ -113,14 +116,22 @@ export default function ProfileSetupPage() {
     setAgreed({ terms: v, privacy: v, sensitive_health: v });
   };
 
+  useLayoutEffect(() => {
+    if (!saveError) return;
+    saveButton.current?.focus({ preventScroll: true });
+    saveErrorText.current?.scrollIntoView({ block: "nearest" });
+  }, [saveError]);
+
   const closeConfirmation = () => {
     if (saving) return;
+    setSaveError("");
     setConfirming(false);
   };
 
   const submit = async () => {
     if (!canSubmit || !gender) return;
     setSaving(true);
+    setSaveError("");
     setServerErrors({});
     const body = {
       name: trimmed,
@@ -141,11 +152,11 @@ export default function ProfileSetupPage() {
       applyMe(saved);
       void navigate("/", { replace: true });
     } catch (e) {
-      setConfirming(false);
       if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) {
+        setConfirming(false);
         setServerErrors(e.fields);
       } else {
-        alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+        setSaveError(e instanceof ApiError ? e.message : "저장 여부를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
       }
     } finally {
       setSaving(false);
@@ -256,13 +267,18 @@ export default function ProfileSetupPage() {
               <dt className="text-ink-sub">성별</dt>
               <dd className="font-bold">{genderLabel(gender)}</dd>
             </dl>
+            {saveError && (
+              <p ref={saveErrorText} role="alert" className="mt-4 rounded-2xl bg-error-soft px-4 py-3 leading-6 text-balance break-keep text-error [overflow-wrap:anywhere]">
+                {saveError}
+              </p>
+            )}
           </div>
           <div className="mt-6 grid shrink-0 grid-cols-2 gap-2 [@media(max-height:420px)]:mt-3">
             <button onClick={closeConfirmation} disabled={saving} className="tap rounded-2xl bg-surface-muted py-2 text-lg font-bold">
               고칠래요
             </button>
-            <button onClick={submit} disabled={saving} className="tap rounded-2xl olive-action py-2 text-lg font-bold">
-              {saving ? "저장 중…" : "저장하기"}
+            <button ref={saveButton} onClick={submit} disabled={saving} className="tap rounded-2xl olive-action py-2 text-lg font-bold">
+              {saving ? "저장 중…" : saveError ? "다시 시도" : "저장하기"}
             </button>
           </div>
         </Modal>
