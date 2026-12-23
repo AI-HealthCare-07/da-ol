@@ -119,37 +119,56 @@ function HolidayTrim() {
 export default function ShopPage() {
   const [shop, setShop] = useState<ShopItemsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null); // 구매·고르기 결과 한 줄
+  const [notice, setNotice] = useState<{ message: string; purchased?: boolean; hint?: string } | null>(null);
+  const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
-    if (!picked) return;
+    if (!picked || loading || error) return;
     const timer = window.setTimeout(() => setPicked(null), 3500);
     return () => window.clearTimeout(timer);
-  }, [picked]);
+  }, [picked, loading, error]);
 
-  const [detail, setDetail] = useState<DisplayItem | null>(null);
+  const [detailCode, setDetailCode] = useState<string | null>(null);
+  const detail = shop?.items.find((item) => item.code === detailCode)
+    ?? (detailCode === orchid.code ? orchid : null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [purchasedId, setPurchasedId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
+  const latestLoad = useRef(0);
   const load = useCallback(() => {
+    const request = ++latestLoad.current;
     getShopItems()
       .then((s) => {
+        if (request !== latestLoad.current) return;
         setShop(s);
         setHeaderPoints(s.point_balance);
         setError(null);
       })
-      .catch(() => setError("상점을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"));
+      .catch(() => {
+        if (request === latestLoad.current) setError("상점을 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
+      })
+      .finally(() => {
+        if (request === latestLoad.current) setLoading(false);
+      });
   }, []);
 
   useEffect(load, [load]);
 
+  const refresh = () => {
+    setLoading(true);
+    load();
+  };
+
+  const detailOpen = !!detail;
   useEffect(() => {
     const panel = dialog.current;
-    if (!panel || !detail) return;
+    if (!panel || !detailOpen) return;
     panel.showModal();
-    return () => panel.close();
-  }, [detail]);
+    return () => {
+      panel.close();
+    };
+  }, [detailOpen]);
 
   const buy = async (confirm: ShopItem) => {
     if (!confirm.purchasable || sending) return;
@@ -158,16 +177,29 @@ export default function ShopPage() {
     try {
       const result = await purchaseItem(confirm.flower_type_id);
       const message = `${josa(confirm.name, "을", "를")} 구매했어요.`;
-      setNotice(confirm.code === "pine_bonsai" ? message : `${message} ‘키우기’를 눌러 선택하세요.`);
+      setNotice({ message, purchased: true, hint: confirm.code === "pine_bonsai" ? undefined : "‘키우기’를 눌러 선택하세요." });
       setPurchasedId(confirm.flower_type_id);
+      // 목록 재조회 전에도 구매 응답의 잔액과 보유 상태를 함께 반영합니다.
+      setShop((current) => current && ({
+        ...current,
+        point_balance: result.point_balance,
+        items: current.items.map((item) => {
+          if (item.flower_type_id === result.flower_type_id) {
+            return { ...item, owned: true, purchasable: false, points_short: 0 };
+          }
+          if (item.owned || item.price_points === null) return item;
+          const short = Math.max(0, item.price_points - result.point_balance);
+          return { ...item, points_short: short, purchasable: item.purchasable && short === 0 };
+        }),
+      }));
       setHeaderPoints(result.point_balance);
     } catch (err) {
       // 그사이 포인트가 바뀌었거나 이미 산 경우 등(409): 서버 문구를 보여 주고 목록을 새로 받음
-      setNotice(err instanceof ApiError ? err.message : "사지 못했어요. 다시 시도해 주세요");
+      setNotice({ message: err instanceof ApiError ? err.message : "사지 못했어요. 다시 시도해 주세요" });
     } finally {
       setSending(false);
-      setDetail(null);
-      load();
+      setDetailCode(null);
+      refresh();
     }
   };
 
@@ -175,28 +207,23 @@ export default function ShopPage() {
     setPicked(null);
     setSending(true);
     try {
-      await setNextFlower(item.is_default ? null : item.flower_type_id);
+      const result = await setNextFlower(item.is_default ? null : item.flower_type_id);
+      setShop((current) => current && { ...current, next_flower_type_id: result.next_flower_type_id });
       setNotice(null);
       setPicked(`다음부터 ${josa(item.name, "을", "를")} 키워요.`);
     } catch (err) {
-      setNotice(err instanceof ApiError ? (err.fields?.flower_type_id ?? err.message) : "고르지 못했어요. 다시 시도해 주세요");
+      setNotice({ message: err instanceof ApiError ? (err.fields?.flower_type_id ?? err.message) : "고르지 못했어요. 다시 시도해 주세요" });
     } finally {
       setSending(false);
-      setDetail(null);
-      load();
+      setDetailCode(null);
+      refresh();
     }
   };
 
-  if (error) {
-    return <LoadStatus error={error} onRetry={() => {
-      setError(null);
-      setShop(null);
-      load();
-    }} />;
-  }
-  if (!shop) return <LoadStatus />;
+  if (!shop) return error && !loading ? <LoadStatus error={error} onRetry={refresh} /> : <LoadStatus />;
 
-  const isNext = (item: DisplayItem) => item.flower_type_id !== null && (shop.next_flower_type_id === null ? item.is_default : item.flower_type_id === shop.next_flower_type_id);
+  const nextId = shop.next_flower_type_id;
+  const isNext = (item: DisplayItem) => item.flower_type_id !== null && (nextId === null ? item.is_default : item.flower_type_id === nextId);
 
   const seasonal = shop.items.filter((item) => item.code === "poinsettia");
   const regular: DisplayItem[] = shop.items.filter((item) => item.code !== "poinsettia");
@@ -222,7 +249,7 @@ export default function ShopPage() {
         <button
           type="button"
           aria-haspopup="dialog"
-          onClick={() => setDetail(item)}
+          onClick={() => setDetailCode(item.code)}
           className={`tap relative w-full items-center overflow-hidden rounded-3xl p-4 text-center shadow-card hover:ring-2 hover:ring-inset hover:ring-olive-line ${holiday
             ? "grid grid-cols-[42%_1fr] gap-x-2 bg-linear-to-b from-whitegold-light to-cream ring-1 ring-inset ring-whitegold"
             : "flex h-full flex-col bg-white"}`}
@@ -251,6 +278,11 @@ export default function ShopPage() {
 
   return (
     <div className="px-4 pt-2 lg:split-layout">
+      {picked && !error && (
+        <p role="status" className="pointer-events-none fixed top-20 right-0 left-[var(--app-side,0px)] z-20 mx-auto w-fit max-w-[90%] rounded-full bg-olive-ink px-5 py-3 font-bold text-white shadow-md">
+          {picked}
+        </p>
+      )}
       <div className="min-w-0 lg:sticky lg:top-20">
         <section className="flex items-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
           <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
@@ -264,15 +296,33 @@ export default function ShopPage() {
         </section>
         <p className="mt-4 break-keep text-base text-ink-sub">하루 약을 다 먹어 꽃이 피면 5P가 쌓여요. 포인트는 꽃 상점에서만 써요.</p>
 
-        {picked && (
-          <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-olive-ink px-5 py-3 font-bold text-white shadow-md">
-            {picked}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="mt-4 rounded-2xl bg-white px-4 py-3 text-base text-ink shadow-card">
-            {notice}
-          </p>
+        {error ? (
+          <div className="fixed inset-x-4 top-16 z-20 mx-auto max-w-md rounded-2xl bg-white p-4 shadow-md lg:static lg:mt-4 lg:max-w-none lg:shadow-card">
+            <div role="status" className="break-keep">
+              <p className="font-bold text-olive-ink">{notice?.message ?? picked}</p>
+              <p className="mt-1 text-ink-sub">상품 목록을 갱신하지 못했어요.</p>
+            </div>
+            <button type="button" disabled={loading} onClick={refresh}
+              className="tap mt-3 w-full rounded-full bg-olive font-bold text-white disabled:opacity-70">
+              {loading ? "불러오는 중…" : "목록 다시 불러오기"}
+            </button>
+          </div>
+        ) : notice && (
+          <div className="fixed inset-x-4 bottom-[calc(var(--tabs-height,0px)+1rem)] z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-white py-3 pl-4 pr-1 shadow-lg ring-1 ring-inset ring-line lg:static lg:mt-4 lg:max-w-none lg:px-4 lg:shadow-card lg:ring-0">
+            {notice.purchased && (
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-olive-soft text-olive lg:hidden">
+                <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 12.5 9.5 18 20 6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            )}
+            <p role="status" className="flex-1 break-keep text-base wrap-anywhere">
+              <span className="font-bold text-ink lg:font-normal">{notice.message}</span>
+              {notice.hint && <span className="block text-ink-sub lg:inline lg:text-ink"> {notice.hint}</span>}
+            </p>
+            <button type="button" aria-label="안내 닫기" onClick={() => setNotice(null)}
+              className="tap size-12 shrink-0 rounded-full text-2xl text-ink-sub lg:hidden">×</button>
+          </div>
         )}
 
         {seasonal.length > 0 && <ul className="mt-4 grid">{seasonal.map(renderItem)}</ul>}
@@ -289,14 +339,14 @@ export default function ShopPage() {
           className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-[32px] bg-white text-center text-ink shadow-xl backdrop:bg-black/30 backdrop:backdrop-blur-md"
           onCancel={(event) => {
             event.preventDefault();
-            if (!sending) setDetail(null);
+            if (!sending) setDetailCode(null);
           }}
           onClick={(event) => {
-            if (event.target === event.currentTarget && !sending) setDetail(null);
+            if (event.target === event.currentTarget && !sending) setDetailCode(null);
           }}
         >
           <div className="relative px-5 pb-5 pt-8">
-            <button type="button" aria-label="닫기" disabled={sending} onClick={() => setDetail(null)}
+            <button type="button" aria-label="닫기" disabled={sending} onClick={() => setDetailCode(null)}
               className="tap absolute right-2 top-2 z-10 rounded-full bg-cream text-2xl text-ink-sub hover:bg-surface-muted">×</button>
             <ShopFlower item={detail} className="mx-auto size-[min(180px,28dvh)] max-w-full" />
             <h2 id="plant-title" className="mt-2 text-2xl font-extrabold text-olive-ink">{detail.name}</h2>
