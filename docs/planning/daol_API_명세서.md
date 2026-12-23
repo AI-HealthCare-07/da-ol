@@ -1031,7 +1031,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 설명: 그날 복용 기록을 보고 꽃(`daily_flowers`)을 피우거나 지웁니다.
 - 관련 요구사항: REQ-MED-017, REQ-MED-018, REQ-MED-019
 - 부르는 곳: `PATCH /intakes`(민정), `recalculate_schedule()` 5단계, `create_prescription()` 6단계(오늘 기록이 생기면 부름)
-- 관련 테이블: `intake_logs`(읽기), `daily_flowers`
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`, `garden_profiles`(`longest_streak` 쓰기)
 - 시그니처:
 
   ```python
@@ -1048,6 +1048,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 처리 순서:
   1. 그날 회원의 `intake_logs` 중 `is_as_needed = false`인 기록의 상태를 읽습니다.
   2. 쉼표(`is_rest_day = true`)가 이미 적용된 날이면 행을 지우거나 덮어쓰지 않고 그대로 두고 `bloomed: false`, `just_bloomed: false`입니다. 그 외(`is_rest_day = false` 또는 행 없음)는 기록이 0건이거나 하나라도 `taken`이 아니면 그날 `daily_flowers` 행을 지우고 `bloomed: false`, `just_bloomed: false`입니다.
+  3. 판정할 때마다 `garden_profiles.longest_streak`을 `today` 이하 전체 기록으로 다시 계산해 저장합니다. 행이 없고 값이 0이면 만들지 않습니다(REQ-MED-018).
 - 비고:
   - 부르는 쪽이 다른 행보다 먼저 회원 행을 잠근 뒤 부릅니다(`PATCH /intakes`·`create_prescription()`·`recalculate_schedule()` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하고, 잠금 순서 차이로 인한 교착을 막기 위함입니다.
   - 함수는 `app/services/intake_service.py`, `FlowerJudged`는 `app/dtos/intake.py`에 둡니다.
@@ -3773,8 +3774,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   { "push_subscription_id": 3, "created_at": "2026-12-20T09:00:00+09:00" }
   ```
 - 비고:
-  - 같은 `endpoint`가 있으면 새로 만들지 않고 키와 회원을 지금 회원으로 바꿉니다(같은 기기에서 다른 회원이 로그인해 켠 경우).
-  - 에러: `VALIDATION_ERROR`(422) `endpoint`가 `https://`로 시작하지 않거나 500자를 넘음, `keys` 칸 없음. 응답은 공통 형식(1-1: `message`와 칸별 `fields`)이고, 화면은 "알림을 켜지 못했어요. 다시 시도해 주세요"를 고정 문구로 보여 줍니다(12/19)
+  - 같은 `endpoint`가 있으면 새로 만들지 않고 키와 회원을 지금 회원으로 바꿉니다(같은 기기에서 다른 회원이 로그인해 켠 경우). 같은 새 `endpoint` 요청이 동시에 와도 행은 하나이고, 늦은 요청은 먼저 만든 행을 바꾸고 200을 돌려줍니다.
+  - 푸시 호스트 허용 목록: 서버가 `endpoint`로 직접 요청을 보내므로 브라우저 푸시 서버만 받습니다(SSRF 막기). `fcm.googleapis.com`(크롬 계열), `updates.push.services.mozilla.com`(파이어폭스), `*.push.apple.com`(사파리·아이폰 홈 화면 앱), `*.notify.windows.com`(엣지). 기본 포트(443)만, 주소에 사용자 정보가 있으면 안 되고, 호스트 이름은 영문·숫자·하이픈만 씁니다(빈 칸·백슬래시·`%` 거절).
+  - 에러: `VALIDATION_ERROR`(422) `endpoint`가 `https://`로 시작하지 않거나 허용 목록 밖 호스트이거나 500자를 넘음, `keys` 칸 없음. 응답은 공통 형식(1-1: `message`와 칸별 `fields`)이고, 화면은 "알림을 켜지 못했어요. 다시 시도해 주세요"를 고정 문구로 보여 줍니다(12/19)
 
 ### [DELETE] /api/v1/push-subscriptions?endpoint=
 - 설명: 이 기기의 웹 푸시를 끕니다(알림 설정 탭 '알림 끄기', 로그아웃).
@@ -3792,7 +3794,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 보내기
   1. `notifications`에 (`user_id`, `subject_user_id` = 본인, `type = dose`, `channel = web_push`, `log_date`, `scheduled_time`) 행을 먼저 넣습니다. unique에 걸리면 이미 보낸 회차라 건너뜁니다(워커가 여러 번 돌아도 한 번만).
   2. 그 회원의 모든 구독에 보냅니다. 내용: `title` "다올", `body` "19:30 약 드실 시간이에요 (2개)"(잠금 화면에 보이므로 약 이름 없음), `url` 홈 + 해당 회차 펼침(`/?date=YYYY-MM-DD&time=HH:MM`. 홈이 `time`과 같은 시각, 없으면 30분 안에서 가장 가까운 칸을 펼치고, 맞는 칸이 없으면 첫 안 먹은 칸을 엶).
-  3. 하나라도 성공하면 `sent_at`을 적고, 모두 실패하면 `fail_reason`(`api_error`)을 적습니다. 404·410 응답을 받은 구독은 지웁니다.
+  3. 하나라도 성공하면 `sent_at`을 적고, 모두 실패하면 `fail_reason`(`api_error`)을 적습니다. 404·410 응답을 받은 구독은 지웁니다. 허용 목록 밖 `endpoint`(목록을 넣기 전에 저장된 행)는 보내지 않고 지웁니다.
 - 테스트에서는 실제 푸시 서버를 부르지 않고 가짜 보내기 함수를 씁니다(AGENTS.md 5장).
 - 구현: `app/jobs/`에 작업, `app/worker.py`의 cron에 등록. 보내기는 `pywebpush`.
 
@@ -4222,3 +4224,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
 | 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
 | 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
+| 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF, 호스트 문자 확인 #366 리뷰), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
+| 2026-12-23 | 재경 | 4장 `[내부] judge_flower()`에 `garden_profiles.longest_streak` 전체 재계산·저장 및 관련 테이블 추가(REQ-MED-018, #368) |

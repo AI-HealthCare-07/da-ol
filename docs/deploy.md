@@ -80,7 +80,7 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
    ```
    마지막 로그에 `demo template ready`가 나오면 성공입니다. 약을 못 찾았거나 가이드가 실패하면 README의 "데모 원본 회원 만들기"를 봅니다. 이 단계를 안 하면 로그인 화면의 [로그인 없이 둘러보기]가 "지금은 둘러보기를 쓸 수 없어요"(503)가 됩니다.
-   둘러보기를 열려면 서버 `.env`에 `DEMO_ENABLED=true`를 넣고 fastapi를 다시 띄웁니다. 끄려면 `false`로 바꾸면 `POST /auth/demo`가 404가 됩니다.
+   둘러보기를 열려면 맥의 `envs/.prod.env`에 `DEMO_ENABLED=true`(소문자)를 넣고, 3장대로 `APP_VERSION`·`WEB_VERSION`을 올린 뒤 `./scripts/deployment.sh`로 **백엔드와 프론트를 같이**(`1 2`) 배포합니다. 백엔드는 이 값으로 `POST /auth/demo`를 열고, 프론트는 빌드할 때 같은 값(`VITE_DEMO_ENABLED`)을 받아 로그인 화면에 [로그인 없이 둘러보기]를 보여 줍니다. 서버 `.env`만 바꾸면 버튼이 나오지 않습니다(12/23 배포, 프론트 v1.0.3에서 겪음). 끄려면 `false`로 바꿔 똑같이 배포하면 `POST /auth/demo`가 404가 되고 버튼도 사라집니다.
 
 > `scripts/certbot.sh`는 템플릿에서 온 스크립트입니다. 두 파일을 받는 주소가 바뀌어서 지금은 그대로 쓰면 실패하니, 위 순서를 따르세요.
 
