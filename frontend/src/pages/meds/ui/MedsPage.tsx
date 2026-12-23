@@ -12,6 +12,7 @@ import {
   type PrescriptionTab,
   type PrescriptionSummary,
 } from "@/shared/api/prescriptions";
+import { onDoseChanged } from "../doseChanges";
 import DrowsinessBadge from "./DrowsinessBadge";
 import MissedDoseNotice from "./MissedDoseNotice";
 
@@ -61,6 +62,23 @@ export default function MedsPage() {
       });
     return () => { active = false; };
   }, [tab, request]);
+
+  // 펼친 처방은 아래 조회를 다시 시작하고, 접어 둔 처방은 다음에 펼칠 때 불러온다.
+  useEffect(() => onDoseChanged((id, change) => {
+    // 조건 저장 응답은 남은 회차 수이므로 약별 요약과 확인할 약 개수는 목록에서 다시 받는다.
+    if (change === "condition") {
+      setError("");
+      const changed = pages.find((page) => page.items.some((p) => p.prescription_id === id));
+      setRequest({ page: changed?.page ?? 1 });
+    }
+    if (id === openId) setDetailError("");
+    setDetails((prev) => {
+      if (id !== openId && !prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }), [openId, pages]);
 
   // 탭을 바꾸거나 다른 처방을 펼치면 이전 조회가 늦게 끝나도 무시한다.
   useEffect(() => {

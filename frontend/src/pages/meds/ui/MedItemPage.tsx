@@ -6,6 +6,7 @@ import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
 import IntakeIcon from "@/shared/ui/IntakeIcon";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
+import { notifyDoseChanged } from "../doseChanges";
 import DrowsinessBadge from "./DrowsinessBadge";
 import MissedDoseNotice from "./MissedDoseNotice";
 import ScrollTopButton from "./ScrollTopButton";
@@ -196,7 +197,14 @@ export default function MedItemPage() {
               {/* 확인 필요 회차마다 고르기 칩. 저장할 때마다 약 상세를 다시 불러옴(명세 5장 C-2 비고, 6장) */}
               {d.reason && (
                 <div className="my-2">
-                  <DoseConditionPicker conditionId={d.condition_id} reason={d.reason} onSaved={load} />
+                  <DoseConditionPicker
+                    conditionId={d.condition_id}
+                    reason={d.reason}
+                    onSaved={() => {
+                      notifyDoseChanged(item.prescription.prescription_id, "condition");
+                      load();
+                    }}
+                  />
                 </div>
               )}
             </li>
@@ -205,7 +213,15 @@ export default function MedItemPage() {
         {/* 시각 수정 (REQ-MED-010). 저장할 때마다 약 상세를 다시 불러와 시각·직접 바꿈 표시를 서버 값으로 맞춤 */}
         {editing && editable.length > 0 && (
           <div className="mt-4 border-t border-line pt-4">
-            <DoseTimeEditor doses={editable} today={today} onSaved={load} onClose={() => setEditing(false)} />
+            <DoseTimeEditor
+              doses={editable}
+              today={today}
+              onSaved={() => {
+                notifyDoseChanged(item.prescription.prescription_id, "time");
+                load();
+              }}
+              onClose={() => setEditing(false)}
+            />
           </div>
         )}
       </section>
