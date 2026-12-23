@@ -21,3 +21,18 @@ export const FLOWER_LOOKS: Record<string, FlowerLook> = {
 export function flowerLook(code: string | null | undefined): FlowerLook {
   return (code && FLOWER_LOOKS[code]) || DAISY;
 }
+
+const flowers: Record<string, { image: string; name: string }> = {
+  daisy: { image: "daisy", name: "데이지" },
+  tulip: { image: "tulip", name: "튤립" },
+  sunflower: { image: "sunflower", name: "해바라기" },
+  poinsettia: { image: "poinsettia", name: "포인세티아" },
+  pine_bonsai: { image: "bonsai", name: "소나무 분재" },
+  orchid: { image: "orchid-bare", name: "난초" },
+};
+
+// 화단에서 null은 기본 꽃이다. 새 상품 코드는 지원하기 전까지 종류를 추정하지 않는다.
+export function flowerFront(code: string | null) {
+  const key = code ?? "daisy";
+  return Object.hasOwn(flowers, key) ? flowers[key] : undefined;
+}
