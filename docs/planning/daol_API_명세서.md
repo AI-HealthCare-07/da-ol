@@ -1031,7 +1031,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 설명: 그날 복용 기록을 보고 꽃(`daily_flowers`)을 피우거나 지웁니다.
 - 관련 요구사항: REQ-MED-017, REQ-MED-018, REQ-MED-019
 - 부르는 곳: `PATCH /intakes`(민정), `recalculate_schedule()` 5단계, `create_prescription()` 6단계(오늘 기록이 생기면 부름)
-- 관련 테이블: `intake_logs`(읽기), `daily_flowers`
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`, `garden_profiles`(`longest_streak` 쓰기)
 - 시그니처:
 
   ```python
@@ -1048,6 +1048,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 처리 순서:
   1. 그날 회원의 `intake_logs` 중 `is_as_needed = false`인 기록의 상태를 읽습니다.
   2. 쉼표(`is_rest_day = true`)가 이미 적용된 날이면 행을 지우거나 덮어쓰지 않고 그대로 두고 `bloomed: false`, `just_bloomed: false`입니다. 그 외(`is_rest_day = false` 또는 행 없음)는 기록이 0건이거나 하나라도 `taken`이 아니면 그날 `daily_flowers` 행을 지우고 `bloomed: false`, `just_bloomed: false`입니다.
+  3. 판정할 때마다 `garden_profiles.longest_streak`을 `today` 이하 전체 기록으로 다시 계산해 저장합니다. 행이 없고 값이 0이면 만들지 않습니다(REQ-MED-018).
 - 비고:
   - 부르는 쪽이 다른 행보다 먼저 회원 행을 잠근 뒤 부릅니다(`PATCH /intakes`·`create_prescription()`·`recalculate_schedule()` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하고, 잠금 순서 차이로 인한 교착을 막기 위함입니다.
   - 함수는 `app/services/intake_service.py`, `FlowerJudged`는 `app/dtos/intake.py`에 둡니다.
@@ -4227,3 +4228,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
 | 2026-12-23 | 설아 | 7-D 월간·연간 통계에 대표 꽃 코드 `representative_flower_code` 추가 (REQ-MED-021) |
 | 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF, 호스트 문자 확인 #366 리뷰), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
+| 2026-12-23 | 재경 | 4장 `[내부] judge_flower()`에 `garden_profiles.longest_streak` 전체 재계산·저장 및 관련 테이블 추가(REQ-MED-018, #368) |

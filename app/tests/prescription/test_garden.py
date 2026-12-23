@@ -1,12 +1,12 @@
 """내 화단 GET /gardens/me (명세 7-A, REQ-MED-006·018·020) 테스트.
 
 날짜 칸: 꽃(flower) / 빈 흙(soil) / 빈 칸(empty). 순응도: 어제까지 7일·30일, 필요시 약 제외.
-연속 기록(streak): 어제(오늘 다 먹었으면 오늘 포함)까지 연속 복용 완료 일수, 예정 없는 날·쉼표 건너뛰기.
+연속 기록(streak)·최장 연속 기록(longest_streak): 예정 없는 날·쉼표 건너뛰기, 취소·중간 날짜 변경 시 재계산.
 화단 앨범(MED-020): month로 가입한 달 ~ 이번 달을 고름.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from fastapi import BackgroundTasks
@@ -23,14 +23,17 @@ from app.models.enums import DayType, IntakeStatus
 from app.models.garden import DailyFlower, FlowerType, GardenProfile
 from app.models.intake import IntakeLog
 from app.models.users import DailyRoutine, User
+from app.services import intake_service
 from app.services.garden_service import (
     GardenMonthOutOfRangeError,
     adherence_window,
+    calculate_longest_streak,
     calculate_streak,
     day_state,
     get_garden,
     month_days,
 )
+from app.services.prescription_edit_service import delete_prescription
 from app.services.prescription_service import create_prescription
 from app.tests.prescription.test_daily_intakes import as_needed_line, bedtime_line
 
@@ -99,6 +102,58 @@ def test_calculate_streak():
     )
     assert calculate_streak(today, {date(2026, 12, 9): (1, 1), date(2026, 12, 10): (1, 1)}, rest_days=rest) == 1
     assert calculate_streak(today, {date(2026, 12, 10): (1, 1), today: (1, 1)}, rest_days={today}) == 1
+
+
+def test_calculate_longest_streak():
+    today = date(2026, 12, 11)
+    assert calculate_longest_streak(today, {}) == 0
+    assert calculate_longest_streak(today, {today: (1, 1)}) == 1
+    # 예전 연속(3일)이 현재 연속(1일)보다 길면 최장 기록(3일) 반환
+    assert (
+        calculate_longest_streak(
+            today,
+            {
+                date(2026, 12, 4): (1, 1),
+                date(2026, 12, 5): (1, 1),
+                date(2026, 12, 6): (1, 1),
+                date(2026, 12, 7): (0, 1),
+                date(2026, 12, 10): (1, 1),
+                today: (0, 1),
+            },
+        )
+        == 3
+    )
+    # 부분 복용(1/2)은 연속을 끊음
+    assert (
+        calculate_longest_streak(
+            today,
+            {date(2026, 12, 8): (2, 2), date(2026, 12, 9): (1, 2), date(2026, 12, 10): (1, 1)},
+        )
+        == 1
+    )
+    # 예정 없는 날(누락·total==0)과 쉼표 날은 끊지 않고 일수에도 미포함
+    assert (
+        calculate_longest_streak(
+            today,
+            {
+                date(2026, 12, 7): (1, 1),
+                date(2026, 12, 8): (0, 0),
+                date(2026, 12, 10): (0, 1),
+                today: (1, 1),
+            },
+            rest_days={date(2026, 12, 10)},
+        )
+        == 2
+    )
+    assert calculate_longest_streak(today, {date(2026, 12, 10): (1, 1)}, rest_days={date(2026, 12, 10)}) == 0
+    # 미래 날짜는 무시
+    assert (
+        calculate_longest_streak(
+            today,
+            {today: (1, 1), date(2026, 12, 12): (1, 1), date(2026, 12, 13): (1, 1)},
+        )
+        == 1
+    )
 
 
 # ---- get_garden() (DB) ----
@@ -440,3 +495,142 @@ class GardenTest(TestCase):
             body = response.json()
             assert body["code"] == "VALIDATION_ERROR"
             assert body["fields"] == {"month": "볼 수 없는 달이에요"}
+
+
+class LongestStreakTest(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.user = await User.create(kakao_id="kakao-longest", nickname="최장기록", is_profile_completed=True)
+        self.other = await User.create(kakao_id="kakao-longest-other", nickname="다른회원", is_profile_completed=True)
+
+    async def create_logs(self, start: date, total_days: int, *, user: User | None = None) -> int:
+        reg_at = datetime.combine(start, time(7, 0), tzinfo=KST)
+        async with in_transaction() as conn:
+            created = await create_prescription(
+                conn,
+                (user or self.user).id,
+                {"drugs": [bedtime_line("다올캡슐", start=start, total_days=total_days)]},
+                source="ocr",
+                background_tasks=BackgroundTasks(),
+                now=reg_at,
+            )
+        return created.prescription_id
+
+    async def set_intake(
+        self,
+        log_date: date,
+        new_status: Literal["taken", "pending"],
+        *,
+        now: datetime = NOW,
+        prescription_id: int | None = None,
+    ) -> None:
+        query = IntakeLog.filter(user_id=self.user.id, log_date=log_date)
+        if prescription_id is not None:
+            query = query.filter(prescription_item__prescription_id=prescription_id)
+        log = await query.get()
+        async with in_transaction() as conn:
+            await intake_service.update_intake(conn, self.user.id, log.id, new_status, now=now)
+
+    async def test_longest_streak_updates_and_recomputes_on_cancel(self):
+        await self.create_logs(date(2026, 12, 8), 5)  # 12/8 ~ 12/12
+        await self.set_intake(date(2026, 12, 8), "taken")
+        await self.set_intake(date(2026, 12, 9), "taken")
+        await self.set_intake(date(2026, 12, 10), "taken")
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 3
+
+        # 중간 날짜 취소: 최장 기록도 3 → 1로 내려감
+        await self.set_intake(date(2026, 12, 9), "pending")
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 1
+
+        # 12/10~12/11 연속 2일 완료 → 최장 기록 1 → 2
+        await self.set_intake(date(2026, 12, 11), "taken")
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 2
+
+    async def test_longest_streak_zero_does_not_create_profile(self):
+        await self.create_logs(date(2026, 12, 10), 2)
+        assert not await GardenProfile.filter(user_id=self.user.id).exists()
+
+    async def test_longest_streak_skips_rest_day_and_as_needed_and_other_user(self):
+        await self.create_logs(date(2026, 12, 8), 4)
+        await self.create_logs(date(2026, 12, 8), 4, user=self.other)
+        await IntakeLog.filter(user_id=self.other.id).update(status=IntakeStatus.TAKEN)
+        await DailyFlower.create(user_id=self.other.id, log_date=date(2026, 12, 9), is_rest_day=True)
+
+        await self.set_intake(date(2026, 12, 8), "taken")
+        await self.set_intake(date(2026, 12, 10), "taken")
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 1  # 타 회원 쉼표·기록 제외
+
+        await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 12, 9), is_rest_day=True)
+        sample = await IntakeLog.get(user_id=self.user.id, log_date=date(2026, 12, 10))
+        await IntakeLog.create(
+            user_id=self.user.id,
+            prescription_item_id=sample.prescription_item_id,
+            log_date=date(2026, 12, 10),
+            dose_text=sample.dose_text,
+            is_as_needed=True,
+            status=IntakeStatus.PENDING,
+        )
+        await self.set_intake(date(2026, 12, 11), "taken")
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 3
+
+    async def test_longest_streak_recomputes_when_middle_day_gets_pending_without_flower(self):
+        await self.create_logs(date(2026, 12, 8), 3)  # 12/8 ~ 12/10
+        middle = await IntakeLog.get(user_id=self.user.id, log_date=date(2026, 12, 9))
+        item_id, dose_text = middle.prescription_item_id, middle.dose_text
+        await middle.delete()
+
+        await self.set_intake(date(2026, 12, 8), "taken")
+        await self.set_intake(date(2026, 12, 10), "taken")
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 2
+
+        await IntakeLog.create(
+            user_id=self.user.id,
+            prescription_item_id=item_id,
+            log_date=date(2026, 12, 9),
+            dose_text=dose_text,
+            is_as_needed=False,
+            status=IntakeStatus.PENDING,
+        )
+        async with in_transaction() as conn:
+            await intake_service.judge_flower(conn, self.user.id, date(2026, 12, 9), today=date(2026, 12, 11))
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 1
+
+    async def test_longest_streak_preserves_point_balance(self):
+        await GardenProfile.create(user_id=self.user.id, point_balance=50)
+        await self.create_logs(date(2026, 12, 11), 1)
+        await self.set_intake(date(2026, 12, 11), "taken")
+        profile = await GardenProfile.get(user_id=self.user.id)
+        assert (profile.point_balance, profile.longest_streak) == (55, 1)
+
+    async def test_longest_streak_longer_than_30_days(self):
+        await self.create_logs(date(2026, 11, 24), 35)  # 11/24 ~ 12/28
+        await IntakeLog.filter(user_id=self.user.id, log_date__lte=date(2026, 12, 28)).update(status=IntakeStatus.TAKEN)
+        async with in_transaction() as conn:
+            await intake_service.judge_flower(conn, self.user.id, date(2026, 12, 28), today=date(2026, 12, 28))
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 35
+
+    async def test_longest_streak_decreases_when_past_prescription_deleted(self):
+        # 12/8~12/10 처방 A, 12/11 처방 B 모두 복용(4) → 12/11에 A 삭제 → 오늘 꽃은 유지돼도 최장은 1
+        rx_a = await self.create_logs(date(2026, 12, 8), 3)
+        rx_b = await self.create_logs(date(2026, 12, 11), 1)
+        await self.set_intake(date(2026, 12, 8), "taken", prescription_id=rx_a)
+        await self.set_intake(date(2026, 12, 9), "taken", prescription_id=rx_a)
+        await self.set_intake(date(2026, 12, 10), "taken", prescription_id=rx_a)
+        await self.set_intake(date(2026, 12, 11), "taken", prescription_id=rx_b)
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 4
+
+        await delete_prescription(self.user.id, rx_a, now=NOW)
+        assert await DailyFlower.filter(user_id=self.user.id, log_date=date(2026, 12, 11)).exists()
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 1
+
+    async def test_longest_streak_increases_when_missed_prescription_deleted(self):
+        # 12/8~12/11 처방 A 모두 복용, 12/9 처방 B 놓침(2) → B 삭제 → 오늘 꽃은 유지돼도 최장은 4
+        rx_a = await self.create_logs(date(2026, 12, 8), 4)
+        rx_b = await self.create_logs(date(2026, 12, 9), 1)
+        for day in range(8, 12):
+            await self.set_intake(date(2026, 12, day), "taken", prescription_id=rx_a)
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 2
+
+        await delete_prescription(self.user.id, rx_b, now=NOW)
+        assert await DailyFlower.filter(user_id=self.user.id, log_date=date(2026, 12, 11)).exists()
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 4
