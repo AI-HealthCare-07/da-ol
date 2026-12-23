@@ -205,7 +205,7 @@ export default function ChatPage() {
   }
 
   const toolbar = (
-    <div className="sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 bg-cream py-2 lg:flex-row-reverse lg:items-center lg:gap-4">
+    <div className="sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0">
       <div className="flex shrink-0 items-center justify-between gap-2 font-bold text-olive-ink">
         {desktop ? null : view === "chat" ? (
           <button
@@ -275,9 +275,9 @@ export default function ChatPage() {
   let answerCount = 0;
 
   return (
-    <div className="px-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
+    <div className="px-4 pt-2 lg:grid lg:min-h-[380px] lg:flex-1 lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
       {desktop && (
-        <aside className="sticky-summary z-10 rounded-3xl bg-white p-4 shadow-card">
+        <aside className="max-h-full overflow-y-auto rounded-3xl bg-white p-4 shadow-card">
           <h2 className="-mx-4 -mt-4 mb-4 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-olive-ink">이전 대화</h2>
           <SessionList
             refreshKey={historyVersion}
@@ -288,9 +288,9 @@ export default function ChatPage() {
           />
         </aside>
       )}
-      <div className="min-w-0 lg:flex lg:min-h-[calc(100dvh-88px)] lg:flex-col">
-        <div className="max-lg:pb-40 lg:flex-1">
-          {toolbar}
+      <div className="min-w-0 lg:flex lg:h-full lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-leaf-soft lg:p-4 lg:shadow-card">
+        {toolbar}
+        <div className="max-lg:pb-40 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
           {bannerView}
           <div className="mb-6 flex items-start gap-2 lg:max-w-[85%]">
             <ChatFairy pose="think" />
@@ -331,12 +331,12 @@ export default function ChatPage() {
             if (!m.emergency && !m.outOfScope && m.status === "done" && m.text) answerCount++;
             return <AnswerBubble key={m.id} message={m} alternate={alternate} onRetry={() => retry(m)} />;
           })}
-          <div ref={bottomRef} className="scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
+          <div ref={bottomRef} className="max-lg:scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
         </div>
 
         <form
           onSubmit={onSubmit}
-          className="max-lg:app-bar z-[5] bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+          className="max-lg:app-bar z-[5] max-lg:bg-cream max-lg:px-4 lg:shrink-0 pt-4 max-lg:pb-[max(16px,env(safe-area-inset-bottom))]"
         >
           <div className="flex gap-2">
             <textarea

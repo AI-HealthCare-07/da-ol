@@ -37,6 +37,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const points = useHeaderPoints();
   const isHome = handle.tab === "home";
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const desktopChat = isDesktop && handle.tab === "chat";
   const mobileTitle = !isDesktop && handle.tab ? handle.title : undefined;
   const tabsRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -75,7 +76,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               to={t.to}
               end={t.end}
               className={({ isActive }) =>
-                `tap flex items-center gap-2 rounded-xl px-3 text-[17px] ${t.to === "/chat" ? "[@media(min-height:700px)]:hidden" : ""} ${isActive ? "bg-leaf-soft font-bold text-olive" : "font-medium text-ink-sub hover:bg-cream"}`
+                `tap flex items-center gap-2 rounded-xl px-3 text-[17px] ${t.to === "/chat" && !isActive ? "[@media(min-height:700px)]:hidden" : ""} ${isActive ? "bg-leaf-soft font-bold text-olive" : "font-medium text-ink-sub hover:bg-cream"}`
               }
             >
               {({ isActive }) => (
@@ -100,7 +101,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         )}
       </aside>
 
-      <div className="mx-auto flex min-h-screen max-w-(--app-w) flex-col">
+      <div className={`mx-auto flex min-h-screen max-w-(--app-w) flex-col ${desktopChat ? "h-dvh" : ""}`}>
         {/* 내 화단과 같은 96px에서 카드가 시작하도록 본문 상단 8px을 제외한 높이를 씁니다. */}
         {isDesktop && handle.tab && !isHome ? (
           <header className="flex h-22 shrink-0 items-center px-7 pt-2">
@@ -159,7 +160,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           </div>
         )}
 
-        <main ref={mainRef} className="flex-1 pb-[calc(var(--tabs-height,0px)+1.5rem)]">
+        <main ref={mainRef} className={`flex-1 pb-[calc(var(--tabs-height,0px)+1.5rem)] ${desktopChat ? "flex min-h-0 flex-col" : ""}`}>
           <Outlet context={handle.paneTitle} />
         </main>
       </div>
