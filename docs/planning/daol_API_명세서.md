@@ -3774,7 +3774,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
 - 비고:
   - 같은 `endpoint`가 있으면 새로 만들지 않고 키와 회원을 지금 회원으로 바꿉니다(같은 기기에서 다른 회원이 로그인해 켠 경우). 같은 새 `endpoint` 요청이 동시에 와도 행은 하나이고, 늦은 요청은 먼저 만든 행을 바꾸고 200을 돌려줍니다.
-  - 푸시 호스트 허용 목록: 서버가 `endpoint`로 직접 요청을 보내므로 브라우저 푸시 서버만 받습니다(SSRF 막기). `fcm.googleapis.com`(크롬 계열), `updates.push.services.mozilla.com`(파이어폭스), `*.push.apple.com`(사파리·아이폰 홈 화면 앱), `*.notify.windows.com`(엣지). 기본 포트(443)만, 주소에 사용자 정보가 있으면 안 됩니다.
+  - 푸시 호스트 허용 목록: 서버가 `endpoint`로 직접 요청을 보내므로 브라우저 푸시 서버만 받습니다(SSRF 막기). `fcm.googleapis.com`(크롬 계열), `updates.push.services.mozilla.com`(파이어폭스), `*.push.apple.com`(사파리·아이폰 홈 화면 앱), `*.notify.windows.com`(엣지). 기본 포트(443)만, 주소에 사용자 정보가 있으면 안 되고, 호스트 이름은 영문·숫자·하이픈만 씁니다(빈 칸·백슬래시·`%` 거절).
   - 에러: `VALIDATION_ERROR`(422) `endpoint`가 `https://`로 시작하지 않거나 허용 목록 밖 호스트이거나 500자를 넘음, `keys` 칸 없음. 응답은 공통 형식(1-1: `message`와 칸별 `fields`)이고, 화면은 "알림을 켜지 못했어요. 다시 시도해 주세요"를 고정 문구로 보여 줍니다(12/19)
 
 ### [DELETE] /api/v1/push-subscriptions?endpoint=
@@ -4223,4 +4223,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
 | 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
 | 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
-| 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
+| 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF, 호스트 문자 확인 #366 리뷰), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
