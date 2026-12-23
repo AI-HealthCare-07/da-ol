@@ -4,6 +4,7 @@ POST·DELETE /push-subscriptions. 같은 기기(endpoint)는 한 행이라 다�
 """
 
 from typing import Any
+from unittest.mock import patch
 
 from httpx import ASGITransport, AsyncClient
 from starlette import status
@@ -58,6 +59,26 @@ class PushSubscriptionsApiTest(TestCase):
         row = await PushSubscription.get(endpoint=ENDPOINT)
         assert (row.user_id, row.p256dh, row.auth) == (self.other.id, "new-p", "new-a")
         assert response.json()["push_subscription_id"] == first.json()["push_subscription_id"]
+
+    async def test_post_same_new_endpoint_at_once_updates_row_instead_of_500(self) -> None:
+        # 같은 회원이 두 번 눌러 두 요청이 모두 '없음'을 본 뒤 만들려는 경우: 늦은 쪽이 unique에 걸려도 그 행을 바꿈
+        first = await self.call("POST", "/push-subscriptions", subscription_body())
+        real_get_or_none = PushSubscription.get_or_none
+
+        async def miss_once(*args, **kwargs):
+            if kwargs.get("endpoint") == ENDPOINT and not hasattr(miss_once, "missed"):
+                miss_once.missed = True
+                return None
+            return await real_get_or_none(*args, **kwargs)
+
+        with patch.object(PushSubscription, "get_or_none", miss_once):
+            response = await self.call("POST", "/push-subscriptions", subscription_body(p256dh="new-p", auth="new-a"))
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["push_subscription_id"] == first.json()["push_subscription_id"]
+        row = await PushSubscription.get(endpoint=ENDPOINT)
+        assert (row.user_id, row.p256dh, row.auth) == (self.user.id, "new-p", "new-a")
+        assert await PushSubscription.all().count() == 1
 
     async def test_post_invalid_body_returns_422_and_saves_nothing(self) -> None:
         bad_bodies = {
