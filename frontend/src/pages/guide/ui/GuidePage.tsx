@@ -6,6 +6,10 @@ import { ApiError } from "@/shared/api/client";
 import {
   getPrescriptionGuides,
   isDone,
+  regenerateGuides,
+  retryGuides,
+  type GuideRetryResponse,
+  type InProgress,
   type DatedSource,
   type GuideResponse,
 } from "../api/guide";
@@ -36,12 +40,18 @@ function ratableGuideId(data: GuideResponse, tab: Tab): number | null {
   return "content" in guide ? guide.guide_id : null;
 }
 
+// 202에는 본문이 없으므로 진행 중인 탭만 교체하고 완료된 탭은 유지한다.
+function progressOf({ guide_id, status }: GuideRetryResponse[Tab]): InProgress | null {
+  return status === "generating" || status === "verifying" ? { guide_id, status } : null;
+}
+
 export default function GuidePage() {
   const { prescriptionId: param } = useParams();
   const prescriptionId = Number(param);
   const navigate = useNavigate();
   const { me, startKakao } = useAuth();
   const [data, setData] = useState<GuideResponse | null>(null);
+  const [sending, setSending] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("medication");
   const [pollRound, setPollRound] = useState(0); // [다시 시도]·[다시 만들기]가 받아들여지면 조회를 다시 시작
@@ -86,6 +96,28 @@ export default function GuidePage() {
     setLoadFailed(false);
     setPollRound((n) => n + 1);
   };
+  // 재시도는 처방 단위이므로 전송 중 탭을 바꿔도 중복 요청을 막는다.
+  const requestGeneration = async (action: "retry" | "regenerate") => {
+    if (sending) return;
+    setSending(true);
+    try {
+      const request = action === "retry" ? retryGuides : regenerateGuides;
+      const accepted = await request(prescriptionId);
+      setData((prev) => prev && ({
+        ...prev,
+        medication: progressOf(accepted.medication) ?? prev.medication,
+        lifestyle: progressOf(accepted.lifestyle) ?? prev.lifestyle,
+      }));
+    } catch (e) {
+      // 다른 곳에서 이미 상태가 변경된 경우도 현재 상태를 다시 조회한다.
+      const conflict = action === "retry" ? "GUIDE_NOT_FAILED" : "GUIDE_NOT_COMPLETED";
+      if (!(e instanceof ApiError && e.code === conflict)) throw e;
+    } finally {
+      setSending(false);
+    }
+    restartPolling();
+  };
+  const retryProps = { sending, onRetry: () => requestGeneration("retry") };
   const loadError = loadFailed && (
     <div className="mb-4 rounded-3xl bg-white px-4 py-6 text-center shadow-card">
       <p role="alert" className="text-balance break-keep font-bold">
@@ -130,9 +162,9 @@ export default function GuidePage() {
           </div>
           {loadError}
           {loadFailed && !isDone(data[tab].status) ? null : tab === "medication" ? (
-            <MedicationGuide guide={data.medication} prescriptionId={prescriptionId} onRetried={restartPolling} />
+            <MedicationGuide guide={data.medication} {...retryProps} />
           ) : (
-            <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
+            <LifestyleGuide guide={data.lifestyle} {...retryProps} />
           )}
           {feedbackGuideId !== null && <GuideFeedback key={feedbackGuideId} guideId={feedbackGuideId} />}
         </>
@@ -156,7 +188,7 @@ export default function GuidePage() {
             onStart={startKakao}
           />
         ) : (
-          <GuideRegenerate prescriptionId={prescriptionId} regenLeft={regenLeft} onRegenerated={restartPolling} />
+          <GuideRegenerate regenLeft={regenLeft} sending={sending} onRegenerate={() => requestGeneration("regenerate")} />
         ))}
       {data && <GuideFooter sources={activeSources(data, tab)} disclaimer={data.disclaimer} />}
     </div>

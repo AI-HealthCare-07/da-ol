@@ -1,7 +1,7 @@
 import type { Done, LifestyleContent, LifestyleGuide as Guide, LifestyleItem } from "../api/guide";
 import CheckNotice from "./CheckNotice";
 import Fold from "./Fold";
-import GuideFailed from "./GuideFailed";
+import GuideFailed, { type RetryProps } from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
 
 // D-2 생활습관 가이드 탭 (REQ-GUIDE-002, 명세 7-1 lifestyle)
@@ -13,13 +13,11 @@ const EMPTY_TEXT: Record<Done<LifestyleContent>["status"], string> = {
   completed_with_replacements: "자세한 생활 주의사항은 의사·약사에게 확인해 주세요", // 검사로 카드가 모두 빠진 경우
 };
 
-interface Props {
+interface Props extends RetryProps {
   guide: Guide;
-  prescriptionId: number;
-  onRetried: () => void;
 }
 
-export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Props) {
+export default function LifestyleGuide({ guide, ...retryProps }: Props) {
   switch (guide.status) {
     case "generating":
     case "verifying":
@@ -49,7 +47,7 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
       );
     }
     case "failed":
-      return <GuideFailed prescriptionId={prescriptionId} onRetried={onRetried} />;
+      return <GuideFailed {...retryProps} />;
   }
 }
 

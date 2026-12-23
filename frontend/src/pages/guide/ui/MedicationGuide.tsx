@@ -4,7 +4,7 @@ import { FALLBACK_FIXED_TEXT } from "../api/constants";
 import type { Check, HowToTake, MedicationDrug, MedicationGuide as Guide } from "../api/guide";
 import CheckNotice from "./CheckNotice";
 import Fold, { FOLD_OVER } from "./Fold";
-import GuideFailed from "./GuideFailed";
+import GuideFailed, { type RetryProps } from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
 import { VerifiedLegend, VerifiedMark } from "./VerifiedMark";
 
@@ -19,13 +19,11 @@ const WAIT_MESSAGES = [
   "쉬운 말로 다듬고 있어요",
 ];
 
-interface Props {
+interface Props extends RetryProps {
   guide: Guide;
-  prescriptionId: number;
-  onRetried: () => void;
 }
 
-export default function MedicationGuide({ guide, prescriptionId, onRetried }: Props) {
+export default function MedicationGuide({ guide, ...retryProps }: Props) {
   switch (guide.status) {
     case "generating":
     case "verifying":
@@ -41,7 +39,7 @@ export default function MedicationGuide({ guide, prescriptionId, onRetried }: Pr
         </div>
       );
     case "failed":
-      return <GuideFailed prescriptionId={prescriptionId} fallbackDrugs={guide.fallback?.drugs} onRetried={onRetried} />;
+      return <GuideFailed {...retryProps} fallbackDrugs={guide.fallback?.drugs} />;
   }
 }
 

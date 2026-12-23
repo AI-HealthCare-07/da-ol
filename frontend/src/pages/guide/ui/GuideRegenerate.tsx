@@ -1,39 +1,33 @@
 import { useState } from "react";
 import { ApiError } from "@/shared/api/client";
-import { regenerateGuides } from "../api/guide";
 
 // D-2 [가이드 다시 만들기] (2차 REQ-GUIDE-005, 명세 7-2-1, 와이어프레임 D-2)
 // 다 만든 복약 가이드에서만 보입니다. 확인 팝업 → 202면 7-1 폴링을 다시 시작해 진행 화면으로 바뀝니다.
-// 429 RATE_LIMITED는 지금 가이드를 그대로 두고 안내만, 409 GUIDE_NOT_COMPLETED는 7-1을 다시 불러 현재 상태를 표시합니다.
+// 429 RATE_LIMITED는 지금 가이드를 그대로 두고 안내만 표시합니다.
 
 const LIMIT_MESSAGE = "오늘은 더 이상 다시 만들 수 없어요";
 
 interface Props {
-  prescriptionId: number;
+  sending: boolean;
   regenLeft: number;
-  onRegenerated: () => void; // 7-1 폴링 다시 시작
+  onRegenerate: () => Promise<void>;
 }
 
-export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerated }: Props) {
+export default function GuideRegenerate({ sending, regenLeft, onRegenerate }: Props) {
   const [open, setOpen] = useState(false);
-  const [sending, setSending] = useState(false);
   const [limited, setLimited] = useState(false);
   const [error, setError] = useState("");
 
   const regenerate = async () => {
-    setSending(true);
+    if (sending) return;
     setError("");
     try {
-      await regenerateGuides(prescriptionId);
-      setOpen(false);
-      onRegenerated();
+      await onRegenerate();
     } catch (e) {
-      setOpen(false);
       if (e instanceof ApiError && e.code === "RATE_LIMITED") setLimited(true);
-      else if (e instanceof ApiError && e.code === "GUIDE_NOT_COMPLETED") onRegenerated();
       else setError(e instanceof ApiError ? e.message : "잠시 후 다시 시도해 주세요");
     } finally {
-      setSending(false);
+      setOpen(false);
     }
   };
 
@@ -50,6 +44,7 @@ export default function GuideRegenerate({ prescriptionId, regenLeft, onRegenerat
       <button
         type="button"
         className="tap mx-auto flex items-center justify-center gap-2 rounded-lg px-3 text-base font-medium text-ink-sub hover:underline focus-visible:underline"
+        disabled={sending}
         onClick={() => setOpen(true)}
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
