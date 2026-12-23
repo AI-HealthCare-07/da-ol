@@ -10,7 +10,6 @@ import GardenDayCell from "./GardenDayCell";
 import GardenMonthNav from "./GardenMonthNav";
 import StreakFairy from "./StreakFairy";
 import NextFlowerRow from "./NextFlowerRow";
-import AdherenceSummary from "./AdherenceSummary";
 
 // A-3 내 화단 (REQ-MED-019, 명세 7-A GET /gardens/me): 달력 칸마다 그날 꽃·빈 흙, 위쪽에 연속 기록·다음 꽃
 // 홈 요일 줄에 없는 지난주 날짜 칸을 누르면 그날 약통(홈)으로 이동합니다(GardenDayCell).
@@ -100,24 +99,18 @@ export default function GardenPage({ garden, setGarden }: GardenPageProps) {
     <div className="pb-6 lg:pb-2">
       <div className="bg-olive-soft pb-4 lg:rounded-[24px] lg:pt-4" {...swipe}>
         <header className="mx-4 mb-2 flex items-center justify-between lg:sr-only">
-          <h1 className="text-[30px] font-black leading-tight max-[359px]:text-2xl">내 화단</h1>
-          <div className="flex items-center gap-2 lg:hidden">
-            <Link to="/" className="tap inline-flex items-center justify-center font-bold text-olive-ink">홈 ›</Link>
-            <Link
-              to="/stats"
-              className="tap inline-flex items-center gap-2 rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card hover:bg-leaf-soft active:shadow-none"
-            >
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                <rect x="2" y="10" width="4" height="8" rx="2" />
-                <rect x="8" y="2" width="4" height="16" rx="2" />
-                <rect x="14" y="6" width="4" height="12" rx="2" />
-              </svg>
-              복약 통계
-              <svg aria-hidden="true" width="12" height="16" viewBox="0 0 12 16" fill="none">
-                <path d="m3.5 3 5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </Link>
-          </div>
+          <h1 className="text-[28px] font-black leading-tight">내 화단</h1>
+          <Link
+            to="/stats"
+            className="tap inline-flex items-center gap-1 rounded-full bg-white px-2 text-base font-bold whitespace-nowrap text-olive-ink shadow-card hover:bg-leaf-soft active:shadow-none min-[390px]:px-3 lg:hidden"
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <rect x="2" y="10" width="4" height="8" rx="2" />
+              <rect x="8" y="2" width="4" height="16" rx="2" />
+              <rect x="14" y="6" width="4" height="12" rx="2" />
+            </svg>
+            복약 통계
+          </Link>
         </header>
         {garden ? (
           <div className="mx-4 grid grid-cols-2 divide-x divide-olive-line rounded-2xl bg-white shadow-card py-2 lg:py-4 text-center">
@@ -137,7 +130,6 @@ export default function GardenPage({ garden, setGarden }: GardenPageProps) {
         ) : !error && (
           <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white shadow-card lg:h-32" />
         )}
-        {garden && <AdherenceSummary adherence={garden.adherence} />}
       </div>
 
       <div className="bg-olive-soft lg:bg-transparent">
