@@ -11,8 +11,8 @@ import WithdrawSection from "./WithdrawSection";
 // 내 정보는 AuthProvider가 앱 시작 때 GET /users/me로 받아 둔 값을 씁니다.
 
 // 값이 null이면 그 줄을 숨깁니다(이메일은 카카오에서 받은 경우에만 있음)
-const INFO_ROWS: { label: string; value: (me: Me) => string | null }[] = [
-  { label: "이메일", value: (me) => me.email },
+const INFO_ROWS: { label: string; wrap?: boolean; value: (me: Me) => string | null }[] = [
+  { label: "이메일", wrap: true, value: (me) => me.email },
   { label: "이름", value: (me) => me.name },
   { label: "생년월일", value: (me) => (me.birth_date ? dotDate(me.birth_date) : null) },
   { label: "성별", value: (me) => (me.gender ? genderLabel(me.gender) : null) },
@@ -74,13 +74,17 @@ export default function MyPage() {
           {/* REQ-USER-008 조회 항목. 이름·생년월일·성별은 수정할 수 없어요(REQ-USER-009) */}
           <section className="px-4" aria-label="회원 정보">
             <dl className="divide-y divide-line py-2 text-[17px] empty:hidden">
-              {INFO_ROWS.map(({ label, value }) => {
+              {INFO_ROWS.map(({ label, value, wrap }) => {
                 const v = value(me);
                 if (v === null) return null;
                 return (
-                  <div key={label} className="flex items-baseline justify-between gap-4 py-2">
+                  <div key={label} className={`flex items-baseline justify-between gap-x-4 gap-y-1 py-2 ${wrap ? "flex-wrap" : ""}`}>
                     <dt className="shrink-0 text-ink-sub">{label}</dt>
-                    <dd className="min-w-0 text-right font-bold tabular-nums [overflow-wrap:anywhere]">{v}</dd>
+                    <dd className={`min-w-0 font-bold tabular-nums [overflow-wrap:anywhere] ${wrap ? "max-w-full text-balance" : "text-right"}`}>
+                      {wrap ? v.split(/(?<=[.@])/).map((part, i) => (
+                        <span key={i}>{i > 0 && <wbr />}{part}</span>
+                      )) : v}
+                    </dd>
                   </div>
                 );
               })}

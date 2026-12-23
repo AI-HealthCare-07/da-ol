@@ -180,12 +180,12 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
   );
 
   return (
-    <section aria-label="프로필">
-      <div className="flex items-center gap-4 rounded-t-3xl bg-olive-soft p-4 max-[380px]:gap-2">
+    <section aria-label="프로필" className="@container">
+      <div className="flex items-center gap-4 rounded-t-3xl bg-olive-soft p-4 max-[380px]:gap-2 @max-[19em]:grid @max-[19em]:grid-cols-[auto_minmax(0,1fr)_auto] @max-[19em]:gap-2">
         {avatar}
-        <div className="min-w-0 flex-1">
-          <p className="text-xl font-extrabold text-olive-ink [overflow-wrap:anywhere]">{profile.nickname}</p>
-          <p className="mt-1 text-balance break-keep text-base text-ink-sub">
+        <div className="min-w-0 flex-1 @max-[19em]:contents">
+          <p className="text-xl font-extrabold text-balance text-olive-ink [overflow-wrap:anywhere]">{profile.nickname}</p>
+          <p className="mt-1 text-balance break-keep text-base text-ink-sub @max-[19em]:col-span-full @max-[19em]:row-start-2 @max-[19em]:mt-0">
             {isDemo ? "둘러보기 체험 중" : "카카오 계정으로 로그인 중"}
           </p>
         </div>
