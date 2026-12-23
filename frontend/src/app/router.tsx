@@ -44,7 +44,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/", element: <HomePage />, handle: { tab: "home", wide: true } }, // A-2 (데스크톱은 약통·약 목록 두 칸)
           { path: "/garden", element: <GardenLayout />, handle: { tab: "home", wide: true } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
-          { path: "/meds", element: <MedsPage />, handle: { tab: "meds" } },  // C-1
+          { path: "/meds", element: <ListDetail list={<MedsPage />} />, handle: { tab: "meds" } },  // C-1
           { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
           { path: "/my", element: <MyPage />, handle: { tab: "my", wide: true } }, // E-1
         ],
@@ -56,14 +56,14 @@ export const router = createBrowserRouter([
           { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true, wide: true } }, // B-1-3
           { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true, wide: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },
-          { path: "/meds/items/:itemId", element: <ListDetail list={<MedsPage />} detail={<MedItemPage />} />, handle: { title: "약 상세", wide: true } },  // C-2
+          { path: "/meds/items/:itemId", element: <ListDetail list={<MedsPage />} detail={<MedItemPage />} />, handle: { title: "약 상세", paneTitle: "약 상세", wide: true } },  // C-2
           // C-1 [가이드 보기] → D-2. 데스크톱은 왼쪽 내 약 목록 + 오른쪽 가이드 (세로 탭은 `내 약`에 표시)
           {
             path: "/meds/guides/:prescriptionId",
             element: <ListDetail list={<MedsPage />} detail={<GuidePage />} />,
-            handle: { title: "가이드", hideChat: true, wide: true },
+            handle: { title: "가이드", paneTitle: "가이드", hideChat: true, wide: true },
           },
-          { path: "/guides/:prescriptionId", element: <ListDetail list={<GuideListPage />} detail={<GuidePage />} />, handle: { title: "가이드", hideChat: true, wide: true } }, // D-2. 데스크톱은 왼쪽 가이드 목록 + 오른쪽 가이드 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
+          { path: "/guides/:prescriptionId", element: <ListDetail list={<GuideListPage />} detail={<GuidePage />} />, handle: { title: "가이드", paneTitle: "가이드 상세", hideChat: true, wide: true } }, // D-2. 데스크톱은 왼쪽 가이드 목록 + 오른쪽 가이드 (화면 안에 [챗봇에게 더 물어보기]가 있어 떠 있는 버튼은 숨김)
           { path: "/my/health", element: <HealthProfilePage />, handle: { title: "건강 프로필", hideChat: true, wide: true } }, // E-2
           { path: "/my/notifications", element: <NotificationSettingsPage />, handle: { title: "알림 설정", hideChat: true } }, // E-3 (2차, REQ-NOTI-002)
           { path: "/my/display", element: <DisplaySettingsPage />, handle: { title: "화면 설정", hideChat: true } }, // E-4 (2차, REQ-NFR-009)

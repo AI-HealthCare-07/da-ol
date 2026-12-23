@@ -9,6 +9,7 @@ import wavingFairy from "@/shared/assets/fairy-wave.webp";
 interface RouteHandle {
   tab?: "home" | "meds" | "guides" | "my" | "shop";
   title?: string;
+  paneTitle?: string; // PC 두 열 화면에서 오른쪽 본문 위에 표시할 제목
   hideChat?: boolean;
   wide?: boolean; // 데스크톱 본문을 1120px로 넓힘 (두 칸 화면)
 }
@@ -102,7 +103,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
               <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
                 ‹
               </button>
-              <h1 className="text-lg font-bold">{handle.title}</h1>
+              <h1 className={handle.paneTitle ? "text-lg font-bold lg:hidden" : "text-lg font-bold"}>{handle.title}</h1>
               {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
               <span className="w-12" />
             </>
@@ -145,7 +146,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         )}
 
         <main ref={mainRef} className="flex-1 pb-[calc(var(--tabs-height,0px)+1.5rem)]">
-          <Outlet />
+          <Outlet context={handle.paneTitle} />
         </main>
       </div>
 
