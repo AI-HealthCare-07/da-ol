@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { saveProfile, type ConsentType } from "@/shared/api/auth";
+import { getMe, saveProfile, type ConsentType } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
 import { useAuth } from "@/app/providers/AuthProvider";
@@ -131,14 +131,18 @@ export default function ProfileSetupPage() {
     try {
       const saved = USE_MOCK
         ? { ...me!, name: trimmed, birth_date: birth, gender, is_profile_completed: true }
-        : await saveProfile(body);
+        : await saveProfile(body).catch(async (error: unknown) => {
+            if (!(error instanceof ApiError) || error.code !== "PROFILE_ALREADY_COMPLETED") throw error;
+            // 다른 탭에서 먼저 가입한 경우 저장된 회원 정보로 화면 진입 조건을 갱신합니다.
+            const current = await getMe();
+            if (!current.is_profile_completed) throw error;
+            return current;
+          });
       applyMe(saved);
       void navigate("/", { replace: true });
     } catch (e) {
       setConfirming(false);
-      if (e instanceof ApiError && e.code === "PROFILE_ALREADY_COMPLETED") {
-        void navigate("/", { replace: true });
-      } else if (e instanceof ApiError && e.fields) {
+      if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) {
         setServerErrors(e.fields);
       } else {
         alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
