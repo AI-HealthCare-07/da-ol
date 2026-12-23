@@ -138,7 +138,8 @@ def summarize(results: list[dict]) -> str:
     error_event = sum(r["last_event"] == "error" for r in results)
     not_llm = sum(("out_of_scope" in r["events"]) or ("emergency" in r["events"]) for r in results)
     over = sum(r["total_sec"] > ANSWER_LIMIT_SEC for r in results)
-    exc = sum(bool(r["error"]) and r["http"] is None for r in results)
+    # 연결 실패 + 200으로 시작했지만 done·error 없이 끝난 것(답변 도중 끊김)
+    exc = sum(r["http"] in (None, 200) and r["last_event"] not in ("done", "error") for r in results)
     other_http = sum(n for code, n in http.items() if code not in (200, 409, 429, None))
     totals = sorted(r["total_sec"] for r in results if r["last_event"] == "done")
     slowest = f"{totals[-1]:.1f}s" if totals else "-"
