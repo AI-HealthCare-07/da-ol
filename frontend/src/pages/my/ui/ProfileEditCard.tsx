@@ -1,5 +1,5 @@
 // E-1 프로필 카드: 사진·닉네임 수정 (REQ-USER-009, 명세 7-F PATCH /users/me). 데모 회원은 사진 올리기 대신 안내 (REQ-USER-014)
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import type { Me } from "@/shared/api/types";
@@ -20,6 +20,11 @@ interface Props {
 
 export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const photoButton = useRef<HTMLButtonElement>(null);
+  const nicknameInput = useRef<HTMLInputElement>(null);
+  const saveError = useRef<HTMLParagraphElement>(null);
+  const pendingFocus = useRef<"edit" | "photo" | "nickname" | "error" | null>(null);
   const [loadedAvatar, setLoadedAvatar] = useState<{ src: string; objectUrl: string } | null>(null);
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname);
@@ -36,6 +41,20 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
   const avatarUrl =
     profileImageUrl && loadedAvatar?.src === profileImageUrl ? loadedAvatar.objectUrl : null;
   const isDemo = profile.is_demo;
+
+  // 편집 화면이 바뀌거나 저장 중 잠긴 입력이 다시 활성화된 뒤에만 이동한다.
+  useLayoutEffect(() => {
+    if (saving || !pendingFocus.current) return;
+    const targets = {
+      edit: editButton.current,
+      photo: photoButton.current ?? nicknameInput.current,
+      nickname: nicknameInput.current,
+      error: saveError.current,
+    };
+    const target = targets[pendingFocus.current];
+    pendingFocus.current = null;
+    target?.focus();
+  });
 
   // 저장된 프로필 이미지는 인증 헤더가 필요해 apiBlob()으로 받아 ObjectURL로 표시합니다.
   useEffect(() => {
@@ -79,6 +98,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
   };
 
   const openEdit = () => {
+    pendingFocus.current = isDemo ? "nickname" : "photo";
     setNickname(profile.nickname);
     updatePickedFile(null);
     setRemoveImage(false);
@@ -88,6 +108,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
   };
 
   const cancelEdit = () => {
+    pendingFocus.current = "edit";
     setNickname(profile.nickname);
     updatePickedFile(null);
     setRemoveImage(false);
@@ -95,25 +116,34 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
     setEditing(false);
   };
 
+  // 잘못된 사진을 고른 뒤 닉네임만 저장해도 이전 선택이나 삭제가 반영되지 않게 한다.
+  const rejectPhoto = (message: string) => {
+    pendingFocus.current = "photo";
+    updatePickedFile(null);
+    setRemoveImage(false);
+    setImageError(message);
+  };
+
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
 
-    setImageError("");
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      setImageError("JPG 또는 PNG 사진만 올릴 수 있어요");
+      rejectPhoto("JPG 또는 PNG 사진만 올릴 수 있어요");
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setImageError("5MB 이하의 사진만 올릴 수 있어요");
+      rejectPhoto("5MB 이하의 사진만 올릴 수 있어요");
       return;
     }
+    setImageError("");
     updatePickedFile(file);
     setRemoveImage(false);
   };
 
   const handleRemovePhoto = () => {
+    pendingFocus.current = "photo";
     updatePickedFile(null);
     setRemoveImage(true);
     setImageError("");
@@ -133,10 +163,11 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
     const len = Array.from(trimmed).length;
     if (nicknameChanged && (len < NICKNAME_MIN || len > NICKNAME_MAX)) {
       setNicknameError("닉네임은 2~10자로 입력해 주세요");
+      nicknameInput.current?.focus();
       return;
     }
     if (!hasChanges) {
-      setEditing(false);
+      cancelEdit();
       return;
     }
 
@@ -151,16 +182,18 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       if (!updated.profile_image_url) setLoadedAvatar(null);
       updatePickedFile(null);
       setRemoveImage(false);
+      pendingFocus.current = "edit";
       setEditing(false);
       setNotice("내 정보를 저장했어요");
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.fields?.nickname) setNicknameError(err.fields.nickname);
-        else if (err.code === "NICKNAME_ALREADY_EXISTS") setNicknameError(err.message);
-        else if (IMAGE_ERROR_CODES.has(err.code)) setImageError(err.message);
-        else setError(err.message);
+      if (err instanceof ApiError && (err.fields?.nickname || err.code === "NICKNAME_ALREADY_EXISTS")) {
+        pendingFocus.current = "nickname";
+        setNicknameError(err.fields?.nickname ?? err.message);
+      } else if (err instanceof ApiError && IMAGE_ERROR_CODES.has(err.code)) {
+        rejectPhoto(err.message);
       } else {
-        setError("저장하지 못했어요. 잠시 후 다시 시도해 주세요");
+        pendingFocus.current = "error";
+        setError(err instanceof ApiError ? err.message : "저장하지 못했어요. 잠시 후 다시 시도해 주세요");
       }
     } finally {
       setSaving(false);
@@ -191,6 +224,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
         </div>
         {!editing && (
           <button
+            ref={editButton}
             type="button"
             onClick={openEdit}
             className="tap shrink-0 rounded-full bg-white px-4 font-bold text-olive-ink shadow-card hover:bg-leaf-soft max-[359px]:px-2"
@@ -207,7 +241,7 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
       )}
 
       {editing && (
-        <form onSubmit={(e) => void handleSubmit(e)} className="mx-4 space-y-6 border-b border-line py-4">
+        <form onSubmit={(e) => void handleSubmit(e)} className="mx-4 space-y-6 border-b border-line py-4 [&_button]:scroll-mb-[calc(var(--tabs-height,0px)+1rem)]">
           <div>
             <p className="mb-2 text-lg font-bold">프로필 사진</p>
             {isDemo ? (
@@ -237,8 +271,10 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
                   className="hidden"
                 />
                 <button
+                  ref={photoButton}
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  aria-describedby={imageError ? "my-photo-error" : "my-photo-hint"}
                   disabled={saving}
                   className="tap rounded-xl border-[1.5px] border-line bg-white px-4 text-base font-bold text-ink"
                 >
@@ -257,10 +293,10 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               </div>
             )}
             {!isDemo && (
-              <p className="mt-2 text-base text-ink-sub">JPG · PNG, 5MB 이하</p>
+              <p id="my-photo-hint" className="mt-2 text-base text-ink-sub">JPG · PNG, 5MB 이하</p>
             )}
             {imageError && (
-              <p role="alert" className="mt-2 text-base text-error">
+              <p id="my-photo-error" role="alert" className="mt-2 text-base text-pretty break-keep text-error">
                 {imageError}
               </p>
             )}
@@ -271,7 +307,10 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               닉네임
             </label>
             <input
+              ref={nicknameInput}
               id="my-nickname"
+              aria-invalid={!!nicknameError}
+              aria-describedby={nicknameError ? "my-nickname-error" : undefined}
               type="text"
               value={nickname}
               onChange={(e) => {
@@ -280,18 +319,18 @@ export default function ProfileEditCard({ profile, onUpdated, onStartKakao }: Pr
               }}
               maxLength={10}
               disabled={saving}
-              className="tap w-full rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg outline-none focus:border-olive"
+              className="tap w-full scroll-mb-40 rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg outline-none focus:border-olive aria-invalid:border-error"
               placeholder="2~10자 입력"
             />
             {nicknameError && (
-              <p role="alert" className="mt-2 text-base text-error">
+              <p id="my-nickname-error" role="alert" className="mt-2 text-base text-error">
                 {nicknameError}
               </p>
             )}
           </div>
 
           {error && (
-            <p role="alert" className="rounded-xl bg-error-soft p-4 text-base text-error">
+            <p ref={saveError} tabIndex={-1} role="alert" className="rounded-xl bg-error-soft p-4 text-base text-error">
               {error}
             </p>
           )}
