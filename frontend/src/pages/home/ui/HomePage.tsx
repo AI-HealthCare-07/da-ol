@@ -616,9 +616,9 @@ export default function HomePage() {
         return (
           <section key={`${s.scheduled_time}-${k}`} className="mx-4 mb-2 rounded-2xl bg-white p-4 shadow-card">
             <p className="mb-2 flex items-baseline gap-2 text-base font-semibold text-ink-sub">
-              <b className="text-[17px] text-ink">{slotName(s)}</b> {s.scheduled_time}
+              <b className="text-[17px] text-ink">{slotName(s)}</b> {s.slot_label && s.scheduled_time}
               <span className={`ml-auto text-sm font-bold ${n === s.items.length ? "text-olive-ink" : "text-sun-ink"}`}>
-                {s.items.length}개 중 {n}개
+                {n}/{s.items.length}개 완료
               </span>
             </p>
             {s.items.map((it) => {
@@ -631,7 +631,7 @@ export default function HomePage() {
                   onClick={() => toggleItem(k, it.intake_id)}
                   disabled={!editable || saving}
                   aria-pressed={on}
-                  className={`flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-leaf-soft" : "bg-cream"}`}
+                  className={`tap flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-leaf-soft" : "bg-cream"}`}
                 >
                   <IntakeIcon taken={on} />
                   <span className="min-w-0 flex-1 wrap-anywhere">
@@ -647,16 +647,19 @@ export default function HomePage() {
                     <DoneCheck checked={on} />
                   </span>
                 </button>
-                {canEditTime && (
+                {canEditTime ? (
                   <button
                     type="button"
-                    className="tap flex-none rounded-xl border-[1.5px] border-line px-4 max-[350px]:px-2 text-[14px]"
+                    aria-label={`${it.drug_name} ${s.scheduled_time} 시각 수정`}
+                    className="tap w-20 flex-none rounded-xl border-[1.5px] border-line text-[14px]"
                     onClick={() =>
                       setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
                     }
                   >
                     시각 수정
                   </button>
+                ) : home.is_today && it.schedule_id !== null && (
+                  <span className="w-20 flex-none text-center text-sm font-semibold text-olive">복용 완료</span>
                 )}
                 </div>
               );
