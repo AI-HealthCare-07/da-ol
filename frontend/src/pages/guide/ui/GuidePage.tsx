@@ -42,6 +42,7 @@ export default function GuidePage() {
   const navigate = useNavigate();
   const { me, startKakao } = useAuth();
   const [data, setData] = useState<GuideResponse | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("medication");
   const [pollRound, setPollRound] = useState(0); // [다시 시도]·[다시 만들기]가 받아들여지면 조회를 다시 시작
 
@@ -52,17 +53,26 @@ export default function GuidePage() {
     }
     const ctrl = new AbortController();
     let timer: number | undefined;
+    let canRetryPoll = false;
 
     const tick = async () => {
       try {
         const res = await getPrescriptionGuides(prescriptionId, ctrl.signal);
         if (ctrl.signal.aborted) return;
         setData(res);
+        canRetryPoll = true;
         if (!isDone(res.medication.status) || !isDone(res.lifestyle.status)) timer = window.setTimeout(tick, POLL_MS);
       } catch (e) {
         if (ctrl.signal.aborted) return;
-        if (e instanceof ApiError && e.status === 404) void navigate("/meds", { replace: true });
-        else timer = window.setTimeout(tick, POLL_MS); // 잠깐 끊긴 것일 수 있어 계속 조회
+        if (e instanceof ApiError && e.status === 404) {
+          void navigate("/meds", { replace: true });
+        } else if (canRetryPoll) {
+          // 진행 상태를 받던 중 일시적으로 끊기면 한 번만 자동 재조회한다.
+          canRetryPoll = false;
+          timer = window.setTimeout(tick, POLL_MS);
+        } else {
+          setLoadFailed(true);
+        }
       }
     };
     void tick();
@@ -72,7 +82,20 @@ export default function GuidePage() {
     };
   }, [prescriptionId, pollRound, navigate]);
 
-  const restartPolling = () => setPollRound((n) => n + 1);
+  const restartPolling = () => {
+    setLoadFailed(false);
+    setPollRound((n) => n + 1);
+  };
+  const loadError = loadFailed && (
+    <div className="mb-4 rounded-3xl bg-white px-4 py-6 text-center shadow-card">
+      <p role="alert" className="text-balance break-keep font-bold">
+        {data ? "가이드 진행 상황을 확인하지 못했어요" : "가이드를 불러오지 못했어요"}
+      </p>
+      <button type="button" className="tap mt-4 rounded-2xl olive-action px-6 font-bold" onClick={restartPolling}>
+        다시 불러오기
+      </button>
+    </div>
+  );
   const feedbackGuideId = data ? ratableGuideId(data, tab) : null;
   // 두 탭이 공유하는 처방별 남은 횟수는 복약 응답에만 들어온다.
   const regenLeft =
@@ -83,7 +106,7 @@ export default function GuidePage() {
   return (
     <div className="px-4 pt-2 pb-6 [overflow-wrap:anywhere]">
       {!data ? (
-        <p className="py-6 text-center text-ink-sub">불러오는 중...</p>
+        loadError || <p role="status" className="py-6 text-center text-ink-sub">불러오는 중...</p>
       ) : (
         <>
           {data.used_default_profile === true && <ProfileBanner />}
@@ -105,7 +128,8 @@ export default function GuidePage() {
               </button>
             ))}
           </div>
-          {tab === "medication" ? (
+          {loadError}
+          {loadFailed && !isDone(data[tab].status) ? null : tab === "medication" ? (
             <MedicationGuide guide={data.medication} prescriptionId={prescriptionId} onRetried={restartPolling} />
           ) : (
             <LifestyleGuide guide={data.lifestyle} prescriptionId={prescriptionId} onRetried={restartPolling} />
