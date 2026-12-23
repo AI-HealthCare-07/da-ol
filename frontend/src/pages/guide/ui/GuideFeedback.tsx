@@ -3,6 +3,7 @@ import guideFairy from "@/shared/assets/fairy-guide.webp";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import sadFairy from "@/shared/assets/fairy-sad.webp";
 import { ApiError } from "@/shared/api/client";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import {
   getGuideFeedback,
   putGuideFeedback,
@@ -27,6 +28,8 @@ function summary(saved: FeedbackResponse): string {
 
 export default function GuideFeedback({ guideId }: { guideId: number }) {
   const [saved, setSaved] = useState<FeedbackResponse | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
   const [notHelpful, setNotHelpful] = useState(false); // '아쉬움'을 눌러 사유를 고르는 중
   const [reason, setReason] = useState<FeedbackReason | null>(null);
@@ -38,11 +41,11 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
     let alive = true;
     getGuideFeedback(guideId)
       .then((res) => alive && setSaved(res))
-      .catch(() => alive && setSaved({ rating: null, reason: null, reason_text: null, updated_at: null }));
+      .catch(() => alive && setLoadFailed(true));
     return () => {
       alive = false;
     };
-  }, [guideId]);
+  }, [guideId, loadAttempt]);
 
   const send = async (body: FeedbackRequest) => {
     setSending(true);
@@ -52,7 +55,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
       setEditing(false);
       setNotHelpful(false);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "잠시 후 다시 시도해 주세요");
+      setError(e instanceof ApiError ? e.message : "의견을 보내지 못했어요. 다시 시도해 주세요");
     } finally {
       setSending(false);
     }
@@ -66,7 +69,21 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
     setEditing(true);
   };
 
-  if (!saved) return null; // 불러오는 중에는 자리를 비워 둠
+  if (!saved) {
+    return (
+      <section aria-label="가이드 평가" className="mt-6 rounded-2xl bg-leaf-soft">
+        {loadFailed ? (
+          <LoadStatus
+            error="이전에 남긴 평가를 불러오지 못했어요"
+            onRetry={() => {
+              setLoadFailed(false);
+              setLoadAttempt((n) => n + 1);
+            }}
+          />
+        ) : <LoadStatus />}
+      </section>
+    );
+  }
 
   const done = saved.rating !== null && !editing;
   // 투명 여백을 제외한 새싹 끝~발끝이 세 자세 모두 이미지 칸 높이의 약 87.5%가 되도록 맞춥니다.
@@ -152,7 +169,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
                 </button>
               </div>
             )}
-            {error && <p role="alert" className="mt-2 text-error">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-balance break-keep text-error">{error}</p>}
             <div className="flex justify-center gap-3 text-base text-ink-sub">
               {notHelpful && (
                 <button type="button" className="tap" onClick={() => { setError(""); setNotHelpful(false); }}>
