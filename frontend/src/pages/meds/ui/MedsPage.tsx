@@ -20,6 +20,35 @@ import MissedDoseNotice from "./MissedDoseNotice";
 
 // C-1 내 약 목록 (REQ-MED-002, 명세 5장 GET /prescriptions)
 
+function MedicineHeading({ item, today }: { item: PrescriptionListItem; today: string }) {
+  // 상품명 끝에 붙은 괄호는 성분 정보와 같은 줄에서 한 번만 표시한다.
+  const { drug_name: name, ingredient_name } = item;
+  const suffix = name.match(/^(.+?)\s*(\([^()]+\))$/);
+  const title = suffix?.[1] ?? name;
+  const ingredient = extraIngredient(name, ingredient_name);
+  const strength = title.match(/^(.+?)(\d+(?:[./]\d+)*\s*(?:밀리그램|마이크로그램|mg|μg|g))$/i);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="min-w-0 flex-[1_1_5.6em] text-lg font-bold text-balance break-keep">
+          {strength ? <>{strength[1]}<wbr />{strength[2]}</> : title}
+        </p>
+        <span className="ml-auto flex shrink-0 items-center gap-2 font-bold text-olive">
+          <span className={`rounded-full px-4 py-2 tabular-nums ${item.remaining_days === 0 ? "bg-surface-muted text-ink-sub" : "bg-leaf-soft text-olive-ink"}`}>
+            {remainingLabel(item.start_date, item.remaining_days, today)}
+          </span>
+          <span aria-hidden="true" className="text-xl">›</span>
+        </span>
+      </div>
+      {(suffix || ingredient) && (
+        <p className="text-base text-balance break-keep text-ink-sub">
+          {suffix?.[2]}{ingredient && ` (${ingredient})`}
+        </p>
+      )}
+    </>
+  );
+}
+
 function ConditionSummary({ item }: { item: PrescriptionListItem }) {
   const { condition_summary: summary, schedule_status, reason } = item;
   if (schedule_status !== "needs_check") {
@@ -271,23 +300,8 @@ export default function MedsPage() {
             aria-current={itemId === String(it.prescription_item_id) ? "page" : undefined}
             className="block border-b border-line p-4 last:rounded-b-3xl last:border-b-0 hover:bg-leaf-soft aria-[current=page]:bg-leaf-soft [overflow-wrap:anywhere]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-lg font-bold">
-                  {it.drug_name}
-                  {extraIngredient(it.drug_name, it.ingredient_name) && (
-                    <span className="font-normal text-ink-sub"> ({it.ingredient_name})</span>
-                  )}
-                </p>
-                <ConditionSummary item={it} />
-              </div>
-              <span className="flex shrink-0 items-center gap-2 font-bold text-olive">
-                <span className={`rounded-full px-2 py-1 tabular-nums ${it.remaining_days === 0 ? "bg-surface-muted text-ink-sub" : "bg-leaf-soft text-olive-ink"}`}>
-                  {remainingLabel(it.start_date, it.remaining_days, today)}
-                </span>
-                <span aria-hidden="true" className="text-xl">›</span>
-              </span>
-            </div>
+            <MedicineHeading item={it} today={today} />
+            <ConditionSummary item={it} />
             {it.drowsiness_label && (
               <p className="mt-2">
                 <DrowsinessBadge label={it.drowsiness_label} />
@@ -298,9 +312,9 @@ export default function MedsPage() {
             주의: p(처방)·it(약 카드)·x(상세 속 약) 세 층이라 번호를 섞지 않기. 처방 번호와 비교하면 다른 약의 회차가 붙을 수 있음
             ?.와 ?? []: 상세를 아직 불러오는 중이면 아무것도 그리지 않음 */}
             {openId === p.prescription_id && (
-            <ul className="mt-2 divide-y divide-line rounded-xl bg-cream px-4 text-base empty:hidden">
+            <ul className="mt-2 divide-y divide-line rounded-xl bg-cream px-2 text-base empty:hidden">
               {(details[p.prescription_id]?.items.find((x) => x.prescription_item_id === it.prescription_item_id)?.doses ?? []).map((d) => (
-              <li key={d.condition_id} className="flex flex-wrap items-center justify-between gap-x-2 py-2">
+              <li key={d.condition_id} className="flex flex-wrap items-center justify-between gap-x-2 pt-2.5 pb-1.5">
                 <span className="break-keep text-ink-sub">{d.condition_label}</span>
                 <span className={`font-bold tabular-nums ${d.dose_time ? "text-olive-ink" : "text-sun-ink"}`}>
                   {d.dose_time ?? "시각 확인 필요"}
