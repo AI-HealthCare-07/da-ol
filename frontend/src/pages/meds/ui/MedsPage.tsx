@@ -29,24 +29,38 @@ export default function MedsPage() {
   const { state } = useLocation();
   const [tab, setTab] = useState<PrescriptionTab>(state?.medsTab === "ended" ? "ended" : "active");
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
-  const [data, setData] = useState<PrescriptionListResponse | null>(null);
+  const [pages, setPages] = useState<PrescriptionListResponse[]>([]);
+  const [request, setRequest] = useState<{ page: number } | null>({ page: 1 });
+  const last = pages.at(-1);
+  // 조회 사이에 처방 순서가 바뀌어 페이지 경계에 같은 처방이 와도 한 번만 표시한다.
+  const prescriptions = new Map(pages.flatMap((page) => page.items.map((p) => [p.prescription_id, p] as const)));
   const [error, setError] = useState("");
   // 처방 상세 (와이어프레임 C-1 '헤더를 펼치면'): 한 번에 하나만 펼침. null = 모두 접힘
   const [openId, setOpenId] = useState<number | null>(null);
   // 불러온 처방 상세 (처방 번호 → 상세). 한 번 불러온 처방은 다시 펼쳐도 또 부르지 않으려고 모아 둠
   const [details, setDetails] = useState<Record<number, PrescriptionDetail>>({});
 
-  const [retry, setRetry] = useState(0);
   const [detailError, setDetailError] = useState("");
   const [detailRetry, setDetailRetry] = useState(0);
 
   useEffect(() => {
+    if (!request) return;
     let active = true;
-    getPrescriptions(tab)
-      .then((response) => { if (active) setData(response); })
-      .catch(() => { if (active) setError("내 약을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
+    getPrescriptions(tab, request.page)
+      .then((response) => {
+        if (!active) return;
+        setPages((prev) => {
+          const next = [...prev];
+          next[response.page - 1] = response;
+          return next;
+        });
+        setRequest(null);
+      })
+      .catch(() => {
+        if (active) setError("처방을 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
+      });
     return () => { active = false; };
-  }, [tab, retry]);
+  }, [tab, request]);
 
   // 탭을 바꾸거나 다른 처방을 펼치면 이전 조회가 늦게 끝나도 무시한다.
   useEffect(() => {
@@ -62,7 +76,8 @@ export default function MedsPage() {
 
   const changeTab = (next: PrescriptionTab) => {
     if (next === tab) return;
-    setData(null);
+    setPages([]);
+    setRequest({ page: 1 });
     setError("");
     setOpenId(null);
     setDetailError("");
@@ -97,13 +112,9 @@ export default function MedsPage() {
         </button>
       ))}
     </div>
-      {error && <LoadStatus error={error} onRetry={() => {
-        setError("");
-        setRetry((n) => n + 1);
-      }} />}
-      {!error && !data && <LoadStatus />}
+      {!error && !last && <LoadStatus />}
       {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
-      {data && data.items.length === 0 && (
+      {last && prescriptions.size === 0 && (
       <div className="rounded-3xl bg-white px-4 py-6 text-center shadow-card">
         <p className="text-lg font-semibold text-ink-sub">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
         {tab === "active" && (
@@ -113,7 +124,7 @@ export default function MedsPage() {
         )}
       </div>
       )}
-      {data?.items.map((p) => (
+      {Array.from(prescriptions.values()).map((p) => (
         <section key={p.prescription_id} className={`mb-6 rounded-3xl bg-white shadow-card ${guideId === String(p.prescription_id) ? "ring-2 ring-olive" : ""}`}>
         {/* 처방 묶음 헤더: 누르면 펼쳐서 약마다 회차별 복용 시각을 보여 줌 (와이어프레임 C-1 처방 상세) */}
           <div className="flex items-center justify-between gap-2 rounded-t-3xl bg-olive-soft p-4">
@@ -201,6 +212,21 @@ export default function MedsPage() {
           ))}
         </section>
       ))}
+      {error && request ? (
+        <LoadStatus error={error} onRetry={() => {
+          setError("");
+          setRequest({ page: request.page });
+        }} />
+      ) : last && last.page * last.size < last.total && (
+        <button
+          type="button"
+          className="tap w-full rounded-2xl border border-olive-line bg-white px-4 font-bold text-olive-ink enabled:hover:bg-leaf-soft"
+          disabled={request !== null}
+          onClick={() => setRequest({ page: last.page + 1 })}
+        >
+          {request ? "불러오는 중…" : "처방 더 보기"}
+        </button>
+      )}
     </div>
   );
 }

@@ -127,9 +127,8 @@ export interface PrescriptionListResponse {
 
 export type PrescriptionTab = "active" | "ended";
 
-// tab은 "active"·"ended"만 와서 encodeURIComponent가 필요 없음. page·size는 1차에 기본값(1, 20)
-export const getPrescriptions = (tab: PrescriptionTab) =>
-  api<PrescriptionListResponse>(`/prescriptions?tab=${tab}`);
+export const getPrescriptions = (tab: PrescriptionTab, page = 1) =>
+  api<PrescriptionListResponse>(`/prescriptions?tab=${tab}&page=${page}&size=20`);
 
 
 // 확인 필요 이유 (명세 5-0·4-10). meal_skipped는 조건은 다 알지만 회원 일과에서 그 끼니를 먹지 않아 시각이 없음(2차)
