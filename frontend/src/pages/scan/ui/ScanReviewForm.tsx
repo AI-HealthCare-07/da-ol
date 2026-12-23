@@ -598,10 +598,11 @@ function PageViewer({
 }) {
   const [open, setOpen] = useState(true);
   const [index, setIndex] = useState(0);
+  const [retry, setRetry] = useState(0);
   // 불러온 결과를 어느 쪽(pageKey) 것인지와 묶어 둠. 쪽을 넘기면 키가 달라져 effect에서 비우지 않아도 "불러오는 중"이 보임
   const [loaded, setLoaded] = useState<{ pageKey: string; src: string | null; failed: boolean } | null>(null);
   const pageNo = pages[index];
-  const pageKey = `${scanId}:${pageNo}`;
+  const pageKey = `${scanId}:${pageNo}:${retry}`;
   const src = loaded?.pageKey === pageKey ? loaded.src : null;
   const failed = loaded?.pageKey === pageKey && loaded.failed;
   const isExcluded = excluded.has(pageNo);
@@ -612,17 +613,21 @@ function PageViewer({
     let url: string | null = null;
     fetchPageImage(scanId, pageNo, ctrl.signal)
       .then((u) => {
+        if (ctrl.signal.aborted) {
+          URL.revokeObjectURL(u);
+          return;
+        }
         url = u;
-        setLoaded({ pageKey: `${scanId}:${pageNo}`, src: u, failed: false });
+        setLoaded({ pageKey, src: u, failed: false });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setLoaded({ pageKey: `${scanId}:${pageNo}`, src: null, failed: true });
+        if (!ctrl.signal.aborted) setLoaded({ pageKey, src: null, failed: true });
       });
     return () => {
       ctrl.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [scanId, pageNo, open]);
+  }, [scanId, pageNo, pageKey, open]);
 
   // 접으면 effect 정리에서 이미지 URL이 풀려서, 다시 펼칠 때 "불러오는 중"부터 보이게 결과도 비움
   const toggleOpen = () => {
@@ -639,7 +644,23 @@ function PageViewer({
       {open && (
         <div className="mt-2">
           <div className="relative flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-surface-muted">
-            {src ? <img src={src} alt={`${pageNo}쪽 원본`} className={`max-h-[50vh] w-full object-contain ${isExcluded ? "opacity-40" : ""}`} /> : <p className="text-ink-sub">{failed ? "이미지를 불러올 수 없어요" : "불러오는 중…"}</p>}
+            {src ? (
+              <img
+                src={src}
+                alt={`${pageNo}쪽 원본`}
+                className={`max-h-[50vh] w-full object-contain ${isExcluded ? "opacity-40" : ""}`}
+                onError={() => setLoaded({ pageKey, src: null, failed: true })}
+              />
+            ) : failed ? (
+              <div className={`flex flex-col items-center gap-3 px-2 pb-4 ${isExcluded ? "pt-12" : "pt-4"}`}>
+                <p role="alert" className="text-center break-keep text-ink-sub">이미지를 불러올 수 없어요</p>
+                <button type="button" className="tap rounded-xl bg-white px-4 font-bold text-olive-ink shadow-card hover:bg-leaf-soft" onClick={() => setRetry((n) => n + 1)}>
+                  다시 불러오기
+                </button>
+              </div>
+            ) : (
+              <p role="status" className="text-ink-sub">불러오는 중…</p>
+            )}
             {isExcluded && <p className="absolute left-2 top-2 rounded-lg bg-ink px-4 leading-7 text-base font-bold text-white">제외한 페이지</p>}
           </div>
           {pages.length > 1 && (
