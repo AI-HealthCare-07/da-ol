@@ -9,6 +9,15 @@ COLOR_NC=$(tput sgr0)
 cd "$(dirname "$0")/.."
 source ./envs/.prod.env
 
+# 백엔드는 True·1도 켜짐으로 읽지만 프론트는 소문자 true만 켜짐으로 읽어서, 한쪽만 켜지지 않게 여기서 막음
+case "${DEMO_ENABLED-false}" in
+  true | false) ;;
+  *)
+    echo "${COLOR_RED}envs/.prod.env의 DEMO_ENABLED는 소문자 true 또는 false로 적어 주세요.${COLOR_NC}"
+    exit 1
+    ;;
+esac
+
 # ---------- 도커 이미지 빌드 및 푸시 함수 ----------
 build_and_push () {
   local docker_user=$1
