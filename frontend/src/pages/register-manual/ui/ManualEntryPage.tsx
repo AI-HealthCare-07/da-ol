@@ -90,14 +90,19 @@ function validate(d: DraftDrug, today: string): Record<string, string> {
   if (!isValidDate(d.startDate)) e.startDate = "시작일을 다시 확인해 주세요";
   else if (!e.totalDays && addDays(d.startDate, total - 1) < today) e.startDate = "이미 끝난 기간이에요. 시작일이나 일수를 확인해 주세요";
   if (!d.asNeeded) {
+    const meals = new Set<Meal>();
+    let hasBedtime = false;
     d.doses.forEach((dose, i) => {
-      if (dose.timing === "bedtime") return;
-      if (!dose.meal) e[`dose${i}`] = "끼니를 골라 주세요";
-      else if (!/^\d+$/.test(dose.offset) || Number(dose.offset) > 120) e[`dose${i}`] = "0~120분으로 입력해 주세요";
+      if (dose.timing === "bedtime") {
+        if (hasBedtime) e[`timing${i}`] = "취침 전은 한 번만 고를 수 있어요";
+        hasBedtime = true;
+        return;
+      }
+      if (!dose.meal) e[`meal${i}`] = "끼니를 골라 주세요";
+      else if (meals.has(dose.meal)) e[`meal${i}`] = "같은 끼니가 두 번 있어요";
+      else meals.add(dose.meal);
+      if (!/^\d+$/.test(dose.offset) || Number(dose.offset) > 120) e[`offset${i}`] = "0~120분으로 입력해 주세요";
     });
-    const meals = d.doses.filter((x) => x.timing !== "bedtime" && x.meal).map((x) => x.meal);
-    if (new Set(meals).size !== meals.length) e.doses = "같은 끼니가 두 번 있어요";
-    if (d.doses.filter((x) => x.timing === "bedtime").length > 1) e.doses = "취침 전은 한 번만 고를 수 있어요";
   }
   return e;
 }
@@ -159,6 +164,15 @@ export default function ManualEntryPage() {
   const blockIndex = errors.findIndex((e) => Object.keys(e).length > 0);
   const blockReason = blockIndex >= 0 ? `약 ${blockIndex + 1}: ${Object.values(errors[blockIndex])[0]}` : "";
 
+  const focusBlockedField = () => {
+    if (blockIndex < 0) return;
+    const card = document.getElementById(`drug-${drugs[blockIndex].key}`);
+    const field = card?.querySelector(`[data-field="${Object.keys(errors[blockIndex])[0]}"]`);
+    const target = field?.querySelector<HTMLElement>('input, button[aria-pressed="true"]') ?? field?.querySelector("button");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  };
+
   const update = (key: number, patch: Partial<DraftDrug>) =>
     setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
@@ -194,7 +208,7 @@ export default function ManualEntryPage() {
   };
 
   return (
-    <div className="px-4 pt-2 max-lg:pb-36 lg:split-layout">
+    <div className="px-4 pt-2 max-lg:pb-44 lg:split-layout">
       <div className="lg:sticky-summary rounded-3xl bg-olive-soft p-4">
         <h2 className="hidden text-xl font-extrabold text-olive-ink lg:block">입력 중인 약 {drugs.length}개</h2>
         <p className="break-keep text-base text-olive-ink lg:mt-2">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
@@ -242,7 +256,15 @@ export default function ManualEntryPage() {
 
         <div className="max-lg:app-bar bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
           {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
-          {blockReason && !saving && <p className="mb-2 text-center text-base text-ink-sub">{blockReason}</p>}
+          {blockReason && !saving && (
+            <button
+              type="button"
+              onClick={focusBlockedField}
+              className="tap mb-2 w-full rounded-xl px-2 text-base break-keep text-olive-ink underline underline-offset-4 hover:bg-leaf-soft"
+            >
+              {blockReason}
+            </button>
+          )}
           <button
             onClick={onSubmitClick}
             disabled={!canSubmit}
@@ -301,7 +323,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       </div>
 
       {/* 약 고르기 */}
-      <div className="mt-2">
+      <div data-field="drug" className="mt-2">
         {d.drug ? (
           <div className="flex items-center justify-between gap-2 rounded-2xl bg-leaf-soft p-4">
             <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -324,7 +346,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       </div>
 
       {/* 1회 용량 */}
-      <div className="mt-6">
+      <div data-field="amount" className="mt-6">
         <span className="mb-2 block text-[17px] font-bold">1회 용량</span>
         <div className="grid gap-2 sm:grid-cols-[6rem_1fr]">
           <input
@@ -334,7 +356,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
             onChange={(e) => onChange({ amount: e.target.value.trim() })}
             aria-label="1회 용량"
           />
-          <div className="grid grid-cols-5 gap-2 max-[351px]:grid-cols-3">
+          <div data-field="unit" className="grid grid-cols-5 gap-2 max-[351px]:grid-cols-3">
             {DOSE_UNITS.map((u) => (
               <button key={u} type="button" className={chip(d.unit === u)} aria-pressed={d.unit === u} onClick={() => onChange({ unit: u })}>
                 {u}
@@ -357,7 +379,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
       </label>
 
       {/* 1일 횟수 */}
-      <div className="mt-6">
+      <div data-field="times" className="mt-6">
         <span className="mb-2 block text-[17px] font-bold">{d.asNeeded ? "하루 최대 횟수" : "1일 복용 횟수"}</span>
         <div className="grid grid-cols-4 gap-2">
           {[1, 2, 3, 4].map((n) => (
@@ -385,7 +407,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
             <div key={i} className="mt-2 rounded-2xl bg-cream p-4">
               <p className="mb-2 font-bold text-olive-ink">{i + 1}회차</p>
               {dose.timing !== "bedtime" && (
-                <div className="mb-2 grid grid-cols-3 gap-2">
+                <div data-field={`meal${i}`} className="mb-2 grid grid-cols-3 gap-2">
                   {MEAL_OPTIONS.map((m) => (
                     <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
                       {m.label}
@@ -393,7 +415,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
                   ))}
                 </div>
               )}
-              <div className="grid grid-cols-3 gap-2">
+              <div data-field={`timing${i}`} className="grid grid-cols-3 gap-2">
                 {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
                     key={t.value}
@@ -409,7 +431,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
                 ))}
               </div>
               {dose.timing !== "bedtime" && (
-                <div className="mt-2 grid grid-cols-3 items-center gap-2">
+                <div data-field={`offset${i}`} className="mt-2 grid grid-cols-3 items-center gap-2">
                   <input
                     className={`${base} w-full min-w-0 text-center`}
                     inputMode="numeric"
@@ -420,20 +442,19 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
                   <span>분</span>
                 </div>
               )}
-              {err(errors[`dose${i}`])}
+              {err(errors[`meal${i}`] ?? errors[`timing${i}`] ?? errors[`offset${i}`])}
             </div>
           ))}
-          {err(errors.doses)}
         </div>
       )}
 
       {/* 기간 */}
       <div className="mt-6 grid gap-6 sm:grid-cols-2 sm:gap-4">
-        <label>
+        <label data-field="startDate">
           <span className="mb-2 block text-[17px] font-bold">복용 시작일</span>
           <input className={field} type="date" value={d.startDate} onChange={(e) => onChange({ startDate: e.target.value })} />
         </label>
-        <label>
+        <label data-field="totalDays">
           <span className="mb-2 block text-[17px] font-bold">총 복용 일수</span>
           <div className="flex items-center gap-2">
             <input
