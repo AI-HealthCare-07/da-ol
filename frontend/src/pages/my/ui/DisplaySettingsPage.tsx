@@ -25,20 +25,22 @@ export default function DisplaySettingsPage() {
           <span>글자 크게 보기</span>
           <span
             aria-hidden
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${large ? "bg-leaf" : "bg-[#cfd8c8]"}`}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${large ? "bg-olive" : "bg-olive-line"}`}
           >
             <span
-              className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${large ? "left-6" : "left-1"}`}
+              className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${large ? "translate-x-5" : ""}`}
             />
           </span>
         </button>
-        <p className="mt-2 text-ink-sub">모든 화면의 글자가 커져요. 이 기기에만 적용돼요.</p>
+        <p className="mt-2 break-keep text-ink-sub">
+          모든 화면의 글자가 커져요. <span className="whitespace-nowrap">이 기기에만 적용돼요.</span>
+        </p>
       </section>
 
       <section className="rounded-2xl bg-leaf-soft p-4" aria-label="미리 보기">
         <p className="text-base text-ink-sub">미리 보기</p>
-        <p className="mt-2 text-lg font-bold">아침 식후 08:30</p>
-        <p className="mt-2">식사 후 30분 안에 물과 함께 드세요.</p>
+        <p className="mt-2 text-lg font-bold break-keep">아침 식후 <time dateTime="08:30" className="whitespace-nowrap">08:30</time></p>
+        <p className="mt-2 text-balance break-keep">식사 후 30분 안에 물과 함께 드세요.</p>
       </section>
     </div>
   );
