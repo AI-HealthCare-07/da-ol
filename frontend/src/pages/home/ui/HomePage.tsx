@@ -1,3 +1,5 @@
+import "./HomePage.css";
+import NextDose from "./NextDose";
 import DoneCheck from "@/shared/ui/DoneCheck";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
@@ -37,7 +39,9 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
   const [rotate, setRotate] = useState<"advance" | "nearest">("nearest");
-  const [saving, setSaving] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [savePhase, setSavePhase] = useState<"idle" | "saving" | "advancing">("idle");
+  const busy = savePhase !== "idle";
   // [시각 수정]으로 연 회차 (REQ-MED-010). 저장하면 홈을 다시 불러와 기록 id가 바뀔 수 있어 연 때의 값을 따로 들고 있음
   const [timeEdit, setTimeEdit] = useState<EditableDose | null>(null);
   const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
@@ -45,8 +49,8 @@ export default function HomePage() {
   const navigate = useNavigate();
   // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2). 저장 중에 넘어가면 화단이 저장 전 순응도를 보여 줄 수 있어 막음(위쪽 링크도 같음)
   // PC 사이드바에서도 저장 중 화단 이동을 막습니다.
-  useBlocker(({ nextLocation }) => saving && nextLocation.pathname === "/garden");
-  const swipe = useSwipe({ onSwipeRight: () => !saving && navigate("/garden") });
+  useBlocker(({ nextLocation }) => busy && nextLocation.pathname === "/garden");
+  const swipe = useSwipe({ onSwipeRight: () => !busy && navigate("/garden") });
   // 보는 날짜는 주소 /?date=YYYY-MM-DD (없으면 오늘). 요일 칸·화단에서 바꾸고, 하단 홈 탭(/)을 누르면 오늘로 (와이어프레임 A-2·A-3)
   const [params, setParams] = useSearchParams();
   const date = params.get("date") ?? undefined;
@@ -96,6 +100,7 @@ export default function HomePage() {
             .catch(() => {});
         }
         setError(null);
+        setLoadedAt(Date.now());
         setHome(h);
         setBloomAnim(false);
         setRotate("nearest");
@@ -136,13 +141,13 @@ export default function HomePage() {
   // 화면을 켜 둔 채 서버의 '오늘'이 바뀌면 다시 불러오기 (와이어프레임 A-2)
   // 하루가 바뀌는 시각은 서버가 정해서(4-10) 기기 시계로는 알 수 없습니다. date 없이 홈을 불러 날짜만 비교합니다.
   // 화면으로 돌아올 때 + 켜 둔 동안 5분마다, 요청은 1분에 한 번까지. 저장 중이면 다음 확인 때
-  const savingRef = useRef(saving);
+  const busyRef = useRef(busy);
   useEffect(() => {
-    savingRef.current = saving;
-  }, [saving]);
+    busyRef.current = busy;
+  }, [busy]);
   useEffect(() => {
     const checkDayChange = () => {
-      if (document.visibilityState !== "visible" || savingRef.current) return;
+      if (document.visibilityState !== "visible" || busyRef.current) return;
       if (Date.now() - lastLoadAt.current < 60_000) return;
       lastLoadAt.current = Date.now();
       getHome()
@@ -179,8 +184,8 @@ export default function HomePage() {
   // 회차 이동과 복용 후 자동 전환이 같은 선택 상태를 사용합니다.
   const sliding = slots.length > 4;
   const firstVisible = sliding ? Math.max(0, Math.min(current - 1, slots.length - 3)) : 0;
-  const canPrev = !saving && current > 0;
-  const canNext = !saving && current < slots.length - 1;
+  const canPrev = !busy && current > 0;
+  const canNext = !busy && current < slots.length - 1;
   const slotSwipe = useSwipe({
     onSwipeLeft: () => canNext && goTo(current + 1),
     onSwipeRight: () => canPrev && goTo(current - 1),
@@ -188,6 +193,7 @@ export default function HomePage() {
 
   // 칸을 다 먹은 뒤: 다음 안 먹은 칸(없으면 빈 판)으로 한 방향 회전
   const advanceFrom = useCallback((from: number, doneNow: boolean[]) => {
+    setSavePhase("advancing");
     window.clearTimeout(advanceTimer.current);
     advanceTimer.current = window.setTimeout(() => {
       const n = doneNow.length;
@@ -198,7 +204,7 @@ export default function HomePage() {
       }
       setRotate("advance");
       setCurrent(next);
-      setSaving(false); // 회전이 끝나야 잠금을 풉니다(toggleSlot·toggleItem)
+      setSavePhase("idle"); // 회전이 끝나야 잠금을 풉니다(toggleSlot·toggleItem)
     }, 650);
   }, []);
 
@@ -243,15 +249,31 @@ export default function HomePage() {
         },
     );
     if (results.some((r) => r.flower.just_bloomed)) setBloomAnim(true);
-    // 꽃이 피거나 지면 포인트(±5P, 명세 7-H)와 핀 꽃 종류가 바뀌는데 PATCH 응답에는 없어서, 그 두 값만 홈에서 다시 읽음
-    if (home && flower.bloomed !== home.flower.bloomed) refreshFlowerAndPoints();
+    // 처음부터 완료였던 칸을 취소하면 PATCH만으로는 예정/시간 지남을 구분할 수 없다.
+    const reopened = slots.some((slot) =>
+      slot.slot_status === "done" && slot.items.some((item) => byId.has(item.intake_id)),
+    );
+    if (home && (reopened || flower.bloomed !== home.flower.bloomed)) refreshHomeSummary();
   };
 
-  const refreshFlowerAndPoints = () => {
+  // 체크 결과와 선택한 회차는 유지하고 서버가 계산하는 값만 갱신한다.
+  const refreshHomeSummary = () => {
+    const seq = requestSeq.current;
     getHome(date)
-      .then((h) =>
-        setHome((cur) => cur && cur.date === h.date ? { ...cur, flower: { ...cur.flower, flower_code: h.flower.flower_code }, point_balance: h.point_balance } : cur),
-      )
+      .then((h) => {
+        if (seq !== requestSeq.current || h.date !== home?.date) return;
+        const statuses = new Map(h.slots.map((slot) => [slot.items[0].intake_id, slot.slot_status]));
+        setLoadedAt(Date.now());
+        setHome((cur) => cur && {
+          ...cur,
+          flower: { ...cur.flower, flower_code: h.flower.flower_code },
+          point_balance: h.point_balance,
+          slots: cur.slots.map((slot) => {
+            const status = statuses.get(slot.items[0].intake_id);
+            return status && status !== "done" ? { ...slot, slot_status: status } : slot;
+          }),
+        });
+      })
       .catch(() => {});
   };
 
@@ -262,6 +284,7 @@ export default function HomePage() {
     getHome(date)
       .then((h) => {
         if (seq !== requestSeq.current) return;
+        setLoadedAt(Date.now());
         setHome(h);
         setBloomAnim(false);
       })
@@ -270,12 +293,12 @@ export default function HomePage() {
 
   // 목록에서 약 하나 체크·취소
   const toggleItem = async (k: number, intakeId: number) => {
-    if (!home || !editable || saving) return;
+    if (!home || !editable || busy) return;
     const item = slots[k].items.find((i) => i.intake_id === intakeId)!;
     const next = item.status === "taken" ? "pending" : "taken";
     const wasDone = slotDone[k];
     if (k !== current) goTo(k);
-    setSaving(true);
+    setSavePhase("saving");
     applyStatus([intakeId], next); // 먼저 화면을 바꾸고
     try {
       applyResults([await patchIntake(intakeId, next)]);
@@ -285,23 +308,23 @@ export default function HomePage() {
       applyStatus([intakeId], item.status === "taken" ? "taken" : "pending"); // 실패하면 되돌리기
       onSaveError(err);
     }
-    setSaving(false);
+    setSavePhase("idle");
   };
 
   // [먹었어요] / [체크 취소]: 칸 안 약 전체. 동시에 보내면 꽃 판단이 어긋날 수 있어 하나씩 순서대로
   // 중간에 실패하면 거기서 멈추고, 이미 성공한 기록은 그대로 둔 채 서버 값으로 다시 맞춤. 다시 누르면 남은 약만 보냄
   // 다음 칸으로 회전하는 동안(650ms)도 잠가 둡니다. 풀어 두면 더블클릭의 두 번째 클릭이 [체크 취소]를 눌러 방금 체크를 되돌립니다.
   const toggleSlot = async () => {
-    if (current === DONE || !editable || saving) return;
+    if (current === DONE || !editable || busy) return;
     const s = slots[current];
     const done = slotDone[current];
     const ids = s.items.filter((i) => (done ? i.status === "taken" : i.status !== "taken")).map((i) => i.intake_id);
-    setSaving(true);
+    setSavePhase("saving");
     const { results, error } = await patchIntakesInOrder(ids, done ? "pending" : "taken");
     applyResults(results);
     if (error) onSaveError(error);
     else if (!done) return advanceFrom(current, slotDone.map((d, i) => (i === current ? true : d)));
-    setSaving(false);
+    setSavePhase("idle");
   };
 
   if (error) return <LoadStatus error={error} onRetry={() => {
@@ -332,7 +355,7 @@ export default function HomePage() {
             key={w.date}
             type="button"
             onClick={() => selectDate(w.date)}
-            disabled={saving || future}
+            disabled={busy || future}
             aria-label={`${w.date === today ? "오늘, " : ""}${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기, ${w.total_count}개 중 ${w.done_count}개 완료${future ? " (아직 오지 않은 날)" : ""}`}
             aria-pressed={selected}
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
@@ -391,6 +414,15 @@ export default function HomePage() {
   const meal = cur?.slot_label?.match(/^(아침|점심|저녁)\s+/)?.[0];
   const badge = meal && condition?.startsWith(meal) ? condition.slice(meal.length) : condition;
   const curDone = current !== DONE && slotDone[current];
+  const remaining = cur?.items.filter((item) => item.status !== "taken").length ?? 0;
+  const drugSummary = cur && (cur.items.length >= 4
+    ? `${cur.items[0].drug_name} 외 ${cur.items.length - 1}개`
+    : cur.items.map((item) => `${item.drug_name} ${item.dose_text}`).join(", "));
+  const actionLabel = savePhase === "saving" ? "저장 중…"
+    : savePhase === "advancing" ? "복용 완료"
+    : curDone ? "체크 취소"
+    : `남은 약 ${remaining}개 먹었어요`;
+  const isLate = cur?.slot_status === "late" && !curDone;
   const dayWord = home.is_today ? "오늘" : "이날"; // 지난 날짜를 볼 때는 '오늘' 대신
 
   return (
@@ -419,8 +451,8 @@ export default function HomePage() {
             {dateLabel}
             <Link
               to="/garden"
-              aria-disabled={saving}
-              onClick={(e) => saving && e.preventDefault()}
+              aria-disabled={busy}
+              onClick={(e) => busy && e.preventDefault()}
               className="tap flex items-center gap-2 text-olive-ink lg:hidden"
             >
               내 화단 <span aria-hidden="true">›</span>
@@ -554,7 +586,7 @@ export default function HomePage() {
                 <button
                   key={`${s.scheduled_time}-${k}`} // 식전·식후 칸은 시각이 같을 수 있음
                   onClick={() => goTo(k)}
-                  disabled={saving}
+                  disabled={busy}
                   inert={sliding && (k < firstVisible || k >= firstVisible + 3)}
                   aria-pressed={k === current}
                   style={{ width: `${100 / visibleSlots}%` }}
@@ -583,20 +615,27 @@ export default function HomePage() {
           <>
             <p className="text-[22px] font-black leading-7">
               {cur.slot_label} <span className="text-[21px] font-bold text-ink-sub">{cur.scheduled_time}</span>
-              {cur.slot_status === "late" && !curDone && <span className="float-right rounded-full bg-whitegold-light px-3 py-1 text-sm font-bold text-sun-ink">시간 지남</span>}
+              {isLate && <span className="float-right rounded-full bg-whitegold-light px-3 py-1 text-sm font-bold text-sun-ink">시간 지남</span>}
             </p>
             {badge && condition !== cur.slot_label && (
               <p className="mt-2 w-fit rounded-full bg-leaf-soft px-3 py-1 text-[15px] font-semibold text-olive-ink">{badge}</p>
             )}
-            <p className="mt-2 mb-5 text-[17px] font-bold">약 {cur.items.length}개 중 {cur.items.filter((item) => item.status === "taken").length}개 완료</p>
+            <p className="mt-2 text-base wrap-anywhere text-ink-sub">{drugSummary}</p>
+            <div className="mt-1 mb-4 flex flex-wrap items-baseline justify-between gap-x-2">
+              <p className="text-[17px] font-bold">약 {cur.items.length}개 중 {cur.items.length - remaining}개 완료</p>
+              {home.is_today && !allDone && <NextDose slots={slots} loadedAt={loadedAt} />}
+            </div>
             {editable && (
               <button
                 onClick={toggleSlot}
-                disabled={saving}
+                disabled={busy}
                 className={`tap w-full min-h-16 rounded-2xl px-5 py-4 text-xl font-extrabold short-screen:min-h-14 short-screen:py-3 ${curDone ? "bg-surface-muted text-ink" : "bg-olive text-white"}`}
               >
-                {saving ? "저장 중…" : curDone ? "체크 취소" : "먹었어요"}
+                {actionLabel}
               </button>
+            )}
+            {editable && isLate && (
+              <p className="mt-2 text-center text-base break-keep text-ink-sub">다음 회차에는 평소 양만 드세요</p>
             )}
           </>
         ) : (
@@ -629,7 +668,7 @@ export default function HomePage() {
                 <div key={it.intake_id} className="mt-2 flex items-center gap-2">
                 <button
                   onClick={() => toggleItem(k, it.intake_id)}
-                  disabled={!editable || saving}
+                  disabled={!editable || busy}
                   aria-pressed={on}
                   className={`tap flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-leaf-soft" : "bg-cream"}`}
                 >
@@ -651,6 +690,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     aria-label={`${it.drug_name} ${s.scheduled_time} 시각 수정`}
+                    disabled={busy}
                     className="tap w-20 flex-none rounded-xl border-[1.5px] border-line text-[14px]"
                     onClick={() =>
                       setTimeEdit({ scheduleId: it.schedule_id!, label: `${it.drug_name} · ${it.condition_label}`, time: s.scheduled_time, isAdjusted: it.is_adjusted })
