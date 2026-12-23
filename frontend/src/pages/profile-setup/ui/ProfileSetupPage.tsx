@@ -243,16 +243,21 @@ export default function ProfileSetupPage() {
 
       {confirming && gender && (
         <Modal title="이대로 저장할까요?" onClose={closeConfirmation}>
-          <p className="rounded-2xl bg-whitegold-light px-4 py-2 leading-7 text-balance break-keep text-sun-ink">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
-          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-lg tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere]">
-            <dt className="text-ink-sub">이름</dt>
-            <dd className="font-bold">{trimmed}</dd>
-            <dt className="text-ink-sub">생년월일</dt>
-            <dd className="font-bold">{dotDate(birth)}</dd>
-            <dt className="text-ink-sub">성별</dt>
-            <dd className="font-bold">{genderLabel(gender)}</dd>
-          </dl>
-          <div className="mt-6 grid grid-cols-2 gap-2">
+          <div
+            tabIndex={0}
+            className="min-h-0 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+          >
+            <p className="rounded-2xl bg-whitegold-light px-4 py-2 leading-7 text-balance break-keep text-sun-ink">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
+            <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-lg tabular-nums [@media(max-height:340px)]:mt-6 [@media(max-height:420px)]:leading-8 [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere]">
+              <dt className="text-ink-sub">이름</dt>
+              <dd className="font-bold">{trimmed}</dd>
+              <dt className="text-ink-sub">생년월일</dt>
+              <dd className="font-bold">{dotDate(birth)}</dd>
+              <dt className="text-ink-sub">성별</dt>
+              <dd className="font-bold">{genderLabel(gender)}</dd>
+            </dl>
+          </div>
+          <div className="mt-6 grid shrink-0 grid-cols-2 gap-2 [@media(max-height:420px)]:mt-3">
             <button onClick={closeConfirmation} disabled={saving} className="tap rounded-2xl bg-surface-muted py-2 text-lg font-bold">
               고칠래요
             </button>
