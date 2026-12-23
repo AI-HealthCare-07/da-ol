@@ -92,9 +92,12 @@ function RoutineFields({
   );
 }
 
+// 변경 건수가 0이어도 일과는 저장된 것이다. 요청을 보내지 않았거나 실패한 경우에는 건수가 없다.
+type RoutineResult = { ok: boolean; changedCount?: number };
+
 export interface DailyRoutineHandle {
   /** 바꾼 게 없거나 저장했으면 true(바뀐 복용 시각 수 포함), 팝업 취소·검사 실패면 false */
-  saveIfChanged: () => Promise<{ ok: boolean; changedCount: number }>;
+  saveIfChanged: () => Promise<RoutineResult>;
 }
 
 const same = (a: RoutinesInput | null, b: RoutinesInput) => JSON.stringify(a) === JSON.stringify(b);
@@ -120,7 +123,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   const [pending, setPending] = useState<{
     routines: RoutinesInput;
     changes: RoutineChange[];
-    resolve: (r: { ok: boolean; changedCount: number }) => void;
+    resolve: (r: RoutineResult) => void;
   } | null>(null);
 
   const apply = (r: DailyRoutines) => {
@@ -184,9 +187,9 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     saveIfChanged: async () => {
       setNotice("");
       setFieldErrors({});
-      if (!weekday) return { ok: true, changedCount: 0 };
+      if (!weekday) return { ok: true };
       const routines = { weekday, weekend };
-      if (same(saved.current, routines)) return { ok: true, changedCount: 0 };
+      if (same(saved.current, routines)) return { ok: true };
       const invalidTimes: Record<string, string> = {};
       for (const day of ["weekday", "weekend"] as const) {
         for (const { key, label, meal } of FIELDS) {
@@ -203,7 +206,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
       if (Object.keys(invalidTimes).length) {
         focusError.current = true;
         setFieldErrors(invalidTimes);
-        return { ok: false, changedCount: 0 };
+        return { ok: false };
       }
       try {
         const { changes } = await previewDailyRoutines(routines);
@@ -212,7 +215,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
       } catch (e) {
         if (!showFieldErrors(e))
           setNotice(e instanceof ApiError ? e.message : "생활 일과를 저장하지 못했어요. 다시 시도해 주세요");
-        return { ok: false, changedCount: 0 };
+        return { ok: false };
       }
     },
   }));
@@ -236,7 +239,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   };
 
   const cancelPending = () => {
-    pending?.resolve({ ok: false, changedCount: 0 }); // 일과도 프로필도 저장하지 않음. 고친 칸은 그대로
+    pending?.resolve({ ok: false }); // 일과도 프로필도 저장하지 않음. 고친 칸은 그대로
     setPending(null);
   };
 

@@ -54,7 +54,11 @@ interface Props {
   submitLabel?: string;
   onSaved: (saved: HealthProfile) => void;
   children?: ReactNode; // 마지막 칸 아래에 붙일 섹션(E-2 생활 일과)
-  beforeSave?: () => Promise<boolean>; // 프로필 저장 전에 먼저 할 일(E-2 생활 일과). false면 프로필도 저장하지 않음
+  beforeSave?: () => Promise<{ ok: boolean; savedNotice?: string }>;
+}
+
+function showSaveResult(node: HTMLDivElement | null) {
+  node?.scrollIntoView({ block: "center", behavior: "instant" });
 }
 
 const numText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
@@ -89,6 +93,8 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
   const [exercise, setExercise] = useState<number | null>(initial?.exercise_per_week ?? null);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const [partialSave, setPartialSave] = useState<{ saved: string; reason: string } | null>(null);
+
   const h = parseMeasure(height, 50, 250);
   const w = parseMeasure(weight, 10, 300);
   const profile = useRef<HTMLFieldSetElement>(null);
@@ -162,11 +168,15 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
     };
     setSaving(true);
     setServerErrors({});
+    let savedNotice: string | undefined;
     try {
-      if (beforeSave && !(await beforeSave())) {
+      const result = await beforeSave?.();
+      if (result && !result.ok) {
         pendingFocus.current = "save";
         return;
       }
+      savedNotice = result?.savedNotice;
+      setPartialSave(null);
       onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보냄 (빈 칸은 null)
     } catch (e) {
       const fields = e instanceof ApiError && e.fields && Object.keys(e.fields).some(
@@ -174,9 +184,12 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
       ) ? e.fields : undefined;
       if (fields) {
         setServerErrors(fields);
-        pendingFocus.current = "error";
+        pendingFocus.current = savedNotice ? null : "error";
       }
-if (!fields) {
+      if (savedNotice) {
+        const reason = fields ? "입력한 내용을 확인하고 다시 저장해 주세요." : e instanceof ApiError ? e.message : "다시 저장해 주세요.";
+        setPartialSave({ saved: savedNotice, reason });
+      } else if (!fields) {
         alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
       }
     } finally {
@@ -375,6 +388,15 @@ if (!fields) {
         {children && <div className="min-w-0">{children}</div>}
       </div>
 
+      {partialSave && (
+        <div ref={showSaveResult} role="alert" className="mt-4 rounded-2xl bg-whitegold-light p-4 leading-7 break-keep text-sun-ink">
+          <p className="font-bold">{partialSave.saved}</p>
+          <p className="mt-1">건강 프로필은 저장하지 못했어요. {partialSave.reason}</p>
+          {Object.keys(errors).length > 0 && (
+            <button type="button" className="tap font-bold underline" onClick={focusFirstError}>입력 오류 확인하기</button>
+          )}
+        </div>
+      )}
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button ref={saveButton} onClick={submit} disabled={saving} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
           {saving ? "저장 중…" : submitLabel}

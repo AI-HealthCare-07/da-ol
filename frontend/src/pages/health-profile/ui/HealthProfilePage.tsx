@@ -14,7 +14,8 @@ export default function HealthProfilePage() {
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [error, setError] = useState("");
   const routine = useRef<DailyRoutineHandle>(null);
-  const changedCount = useRef(0); // 일과 저장으로 바뀐 복용 시각 수(저장 안내에 씀)
+  // 프로필만 재시도할 때도 가장 최근에 저장한 일과의 결과를 유지한다.
+  const changedCount = useRef<number | null>(null);
 
   const loading = useRef(false);
   const load = useCallback(() => {
@@ -52,12 +53,19 @@ export default function HealthProfilePage() {
         initial={profile}
         isFemale={me?.gender === "female"}
         beforeSave={async () => {
-          const r = (await routine.current?.saveIfChanged()) ?? { ok: true, changedCount: 0 };
-          changedCount.current = r.changedCount;
-          return r.ok;
+          const result = await routine.current?.saveIfChanged();
+          if (result && !result.ok) return { ok: false };
+          if (result?.changedCount !== undefined) changedCount.current = result.changedCount;
+          const count = changedCount.current;
+          return {
+            ok: true,
+            savedNotice: count === null ? undefined : count > 0
+              ? `생활 일과를 저장했고 복용 시각 ${count}개가 바뀌었어요.`
+              : "생활 일과를 저장했어요. 바뀐 복용 시각은 없어요.",
+          };
         }}
         onSaved={() => {
-          alert(changedCount.current > 0 ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요` : "저장했어요");
+          alert(changedCount.current ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요` : "저장했어요");
           void navigate(-1); // 들어온 곳(마이페이지 등)으로 돌아감. E-2 진입 경로가 여러 곳이라 고정 주소 대신 뒤로 가기
         }}
       >
