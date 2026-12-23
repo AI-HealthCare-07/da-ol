@@ -258,7 +258,7 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date, *,
     - 대상 기록이 1건 이상이고 모두 taken이면 행 생성(없을 때만) 후 bloomed=True.
     - 꽃 포인트(명세 7-H): 새로 필 때 '다음에 키울 꽃'을 적고 오늘(`today`) 꽃이면 5P, 질 때 받은 만큼 뺌.
       `today`는 부르는 쪽의 오늘(회원 일과 기준, 4-10)이고 함수 안에서 시계를 읽지 않습니다.
-    - 최장 연속 기록(MED-018): 꽃이 피거나 지거나 미복용·0건 판정이 날 때마다 garden_profiles.longest_streak을 재계산합니다.
+    - 최장 연속 기록(MED-018): 판정할 때마다 garden_profiles.longest_streak을 재계산합니다.
     - 커밋하지 않습니다. 부른 API/서비스가 트랜잭션 안에서 함께 커밋합니다.
     - 부르는 쪽이 회원 행을 잠근 뒤 부릅니다.
     """
@@ -276,6 +276,7 @@ async def judge_flower(conn: BaseDBAsyncClient, user_id: int, log_date: date, *,
         return FlowerJudged(bloomed=False, just_bloomed=False)
 
     if flower is not None:
+        await garden_service.update_longest_streak(conn, user_id, today=today)
         return FlowerJudged(bloomed=True, just_bloomed=False)
     flower = await DailyFlower.create(
         user_id=user_id,

@@ -52,7 +52,7 @@ class DailyFlower(models.Model):
 class GardenProfile(models.Model):
     """[2차] 회원당 1행인 화단 값 (ERD garden_profiles). 포인트 잔액·다음에 키울 꽃(MED-022·023).
 
-    회원 행을 잠근 상태에서 없으면 만듭니다. 연속 기록(MED-018)·쉼표(MED-024) 칸은 각 담당이 더합니다.
+    회원 행을 잠근 상태에서 없으면 만듭니다. 쉼표(MED-024) 칸은 담당이 더합니다.
     """
 
     user: fields.OneToOneRelation = fields.OneToOneField(

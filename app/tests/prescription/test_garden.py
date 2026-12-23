@@ -33,6 +33,7 @@ from app.services.garden_service import (
     get_garden,
     month_days,
 )
+from app.services.prescription_edit_service import delete_prescription
 from app.services.prescription_service import create_prescription
 from app.tests.prescription.test_daily_intakes import as_needed_line, bedtime_line
 
@@ -502,10 +503,10 @@ class LongestStreakTest(TestCase):
         self.user = await User.create(kakao_id="kakao-longest", nickname="최장기록", is_profile_completed=True)
         self.other = await User.create(kakao_id="kakao-longest-other", nickname="다른회원", is_profile_completed=True)
 
-    async def create_logs(self, start: date, total_days: int, *, user: User | None = None) -> None:
+    async def create_logs(self, start: date, total_days: int, *, user: User | None = None) -> int:
         reg_at = datetime.combine(start, time(7, 0), tzinfo=KST)
         async with in_transaction() as conn:
-            await create_prescription(
+            created = await create_prescription(
                 conn,
                 (user or self.user).id,
                 {"drugs": [bedtime_line("다올캡슐", start=start, total_days=total_days)]},
@@ -513,6 +514,7 @@ class LongestStreakTest(TestCase):
                 background_tasks=BackgroundTasks(),
                 now=reg_at,
             )
+        return created.prescription_id
 
     async def set_intake(
         self,
@@ -520,8 +522,12 @@ class LongestStreakTest(TestCase):
         new_status: Literal["taken", "pending"],
         *,
         now: datetime = NOW,
+        prescription_id: int | None = None,
     ) -> None:
-        log = await IntakeLog.get(user_id=self.user.id, log_date=log_date)
+        query = IntakeLog.filter(user_id=self.user.id, log_date=log_date)
+        if prescription_id is not None:
+            query = query.filter(prescription_item__prescription_id=prescription_id)
+        log = await query.get()
         async with in_transaction() as conn:
             await intake_service.update_intake(conn, self.user.id, log.id, new_status, now=now)
 
@@ -602,3 +608,29 @@ class LongestStreakTest(TestCase):
         async with in_transaction() as conn:
             await intake_service.judge_flower(conn, self.user.id, date(2026, 12, 28), today=date(2026, 12, 28))
         assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 35
+
+    async def test_longest_streak_decreases_when_past_prescription_deleted(self):
+        # 12/8~12/10 처방 A, 12/11 처방 B 모두 복용(4) → 12/11에 A 삭제 → 오늘 꽃은 유지돼도 최장은 1
+        rx_a = await self.create_logs(date(2026, 12, 8), 3)
+        rx_b = await self.create_logs(date(2026, 12, 11), 1)
+        await self.set_intake(date(2026, 12, 8), "taken", prescription_id=rx_a)
+        await self.set_intake(date(2026, 12, 9), "taken", prescription_id=rx_a)
+        await self.set_intake(date(2026, 12, 10), "taken", prescription_id=rx_a)
+        await self.set_intake(date(2026, 12, 11), "taken", prescription_id=rx_b)
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 4
+
+        await delete_prescription(self.user.id, rx_a, now=NOW)
+        assert await DailyFlower.filter(user_id=self.user.id, log_date=date(2026, 12, 11)).exists()
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 1
+
+    async def test_longest_streak_increases_when_missed_prescription_deleted(self):
+        # 12/8~12/11 처방 A 모두 복용, 12/9 처방 B 놓침(2) → B 삭제 → 오늘 꽃은 유지돼도 최장은 4
+        rx_a = await self.create_logs(date(2026, 12, 8), 4)
+        rx_b = await self.create_logs(date(2026, 12, 9), 1)
+        for day in range(8, 12):
+            await self.set_intake(date(2026, 12, day), "taken", prescription_id=rx_a)
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 2
+
+        await delete_prescription(self.user.id, rx_b, now=NOW)
+        assert await DailyFlower.filter(user_id=self.user.id, log_date=date(2026, 12, 11)).exists()
+        assert (await GardenProfile.get(user_id=self.user.id)).longest_streak == 4
