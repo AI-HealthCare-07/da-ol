@@ -4227,8 +4227,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
 | 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
 | 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF, 호스트 문자 확인 #366 리뷰), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
-<<<<<<< Updated upstream
 | 2026-12-23 | 재경 | 4장 `[내부] judge_flower()`에 `garden_profiles.longest_streak` 전체 재계산·저장 및 관련 테이블 추가(REQ-MED-018, #368) |
-=======
 | 2026-12-23 | 유정 | 7-1 `how_to_take`에 `unconfirmed_dose_nos` 추가: 끼니나 복용법을 모르는 회차 번호, D-2에서 일부 회차만 모를 때도 확인 안내(#359 리뷰) |
->>>>>>> Stashed changes
