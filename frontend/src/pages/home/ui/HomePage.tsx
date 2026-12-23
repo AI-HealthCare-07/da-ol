@@ -304,11 +304,6 @@ export default function HomePage() {
     setSaving(false);
   };
 
-  const onPressBox = useCallback(() => {
-    if (current !== DONE && !slotDone[current]) void toggleSlot();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, DONE, slotDone, saving, editable, home]);
-
   if (error) return <LoadStatus error={error} onRetry={() => {
     setError(null);
     setHome(null);
@@ -466,7 +461,6 @@ export default function HomePage() {
             bloomed={home.flower.bloomed}
             animateBloom={bloomAnim}
             flowerCode={home.flower.flower_code}
-            onPress={onPressBox}
             label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
           />
         </Suspense>

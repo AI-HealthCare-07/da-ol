@@ -16,7 +16,6 @@ export interface PillBoxState {
 
 export interface PillBoxScene {
   setState: (s: PillBoxState) => void;
-  onPress: (cb: () => void) => void;
   dispose: () => void;
 }
 
@@ -38,7 +37,6 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   renderer.domElement.style.display = "block";
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.touchAction = "manipulation";
-  renderer.domElement.style.cursor = "pointer";
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -251,10 +249,6 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     invalidate();
   }
 
-  let pressCb: () => void = () => {};
-  const onClick = () => pressCb();
-  renderer.domElement.addEventListener("click", onClick);
-
   // ---- 크기 ----
   const resize = () => {
     const w = container.clientWidth;
@@ -334,16 +328,12 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
 
   return {
     setState,
-    onPress: (cb) => {
-      pressCb = cb;
-    },
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(raf);
       reducedMotion.removeEventListener("change", invalidate);
       io.disconnect();
       ro.disconnect();
-      renderer.domElement.removeEventListener("click", onClick);
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
       // dispose()만으로는 WebGL 컨텍스트가 바로 풀리지 않아, 홈↔다른 탭을 16번쯤 오가면
