@@ -13,7 +13,7 @@ import { goKakaoConsent } from "@/shared/lib/kakao";
 
 const HERE = "/my/notifications";
 const CARD = "rounded-2xl bg-white p-5 shadow-sm";
-const PRIMARY = "tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]";
+const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
 const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
 const PAUSED_REASON: Record<string, string> = {
   token_expired: "카카오 연결이 끝났어요.",
@@ -162,13 +162,16 @@ export default function PartnerSection() {
       ) : !links ? (
         <p role="status" className="text-ink-sub">파트너 정보를 불러오는 중이에요…</p>
       ) : own === null ? (
-        <div className={`${CARD} space-y-4`}>
-          <p className="text-[16px] text-ink-sub">
+        <div className={`${CARD} space-y-4 break-keep`}>
+          <p className="text-base text-pretty text-ink-sub">
             약을 30분 넘게 체크하지 않으면 가족(파트너)에게 카카오톡으로 알려요. 파트너는 카카오톡 친구여야 하고, 약 이름은 알리지 않아요.
           </p>
-          <label className="tap flex items-start gap-3 text-[16px]">
-            <input type="checkbox" className="mt-1 h-6 w-6 flex-none accent-leaf" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>약을 체크하지 않았을 때 파트너에게 알리는 데 동의해요 (필수)</span>
+          <label className="tap flex cursor-pointer items-start gap-3 text-base">
+            <input type="checkbox" className="mt-1 h-6 w-6 flex-none accent-olive" checked={agree} disabled={busy} onChange={(e) => setAgree(e.target.checked)} />
+            <span>
+              약을 체크하지 <span className="whitespace-nowrap">않았을 때</span> 파트너에게{" "}
+              <span className="whitespace-nowrap">알리는 데</span> <span className="whitespace-nowrap">동의해요 (필수)</span>
+            </span>
           </label>
           <button
             type="button"
@@ -178,19 +181,24 @@ export default function PartnerSection() {
           >
             {busy ? "초대 링크를 만드는 중…" : "파트너 초대"}
           </button>
-          {!links.kakao_consented && <p className="text-[15px] text-ink-sub">처음 한 번은 카카오에서 메시지 보내기·친구 목록 동의를 받아요.</p>}
+          {!links.kakao_consented && <p className="text-base text-pretty text-ink-sub">처음 한 번은 카카오에서 메시지 보내기·친구 목록 동의를 받아요.</p>}
         </div>
       ) : own.status === "invited" && own.invite_url ? (
         <div className={`${CARD} space-y-3`}>
-          <p className="text-lg font-bold">초대 링크를 파트너에게 보내 주세요</p>
-          <p className="rounded-xl bg-cream p-3 text-[15px] break-all">{own.invite_url}</p>
-          {own.invite_expires_at && <p className="text-[15px] text-ink-sub">{kstDateTime(own.invite_expires_at)}까지 쓸 수 있어요.</p>}
+          <p className="text-lg font-bold text-balance break-keep">초대 링크를 파트너에게 보내 주세요</p>
+          <p className="rounded-xl bg-cream p-3 text-base text-balance break-all select-all">{own.invite_url}</p>
+          {own.invite_expires_at && (
+            <p className="text-base break-keep text-ink-sub">
+              <span className="whitespace-nowrap">{kstDateTime(own.invite_expires_at)}까지</span>{" "}
+              <span className="whitespace-nowrap">쓸 수 있어요.</span>
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className={SECONDARY} onClick={() => void copy(own.invite_url!)}>
+            <button type="button" className={PRIMARY} disabled={busy} onClick={() => void copy(own.invite_url!)}>
               {copiedUrl === own.invite_url ? "복사했어요" : "링크 복사"}
             </button>
             {"share" in navigator ? (
-              <button type="button" className={SECONDARY} onClick={() => void share(own.invite_url!)}>
+              <button type="button" className={SECONDARY} disabled={busy} onClick={() => void share(own.invite_url!)}>
                 보내기
               </button>
             ) : (
@@ -199,7 +207,7 @@ export default function PartnerSection() {
               </button>
             )}
           </div>
-          <button type="button" className="tap w-full py-2 text-[16px] text-ink-sub underline" disabled={busy} onClick={() => void end(own)}>
+          <button type="button" className="tap w-full py-2 text-base text-ink-sub underline underline-offset-4" disabled={busy} onClick={() => void end(own)}>
             초대 취소
           </button>
         </div>
