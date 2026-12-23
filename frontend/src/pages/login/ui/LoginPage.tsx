@@ -22,7 +22,7 @@ export default function LoginPage() {
   const { signIn, guestNotice } = useAuth();
   const [startError, setStartError] = useState("");
   const [starting, setStarting] = useState(false);
-  const error = startError || (loc.state as { error?: string } | null)?.error || guestNotice;
+  const error = starting ? null : startError || (loc.state as { error?: string } | null)?.error || guestNotice;
   // 파트너 초대에서 다시 로그인할 때만 최초 요청과 같은 친구 목록 동의를 받습니다.
   const from = (loc.state as { from?: string } | null)?.from;
   const withFriends = !!from && !!matchPath("/partner/invite/:token", from);
@@ -72,17 +72,18 @@ export default function LoginPage() {
         )}
         <button
           type="button"
-          className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]"
+          className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919] disabled:opacity-50"
           onClick={() => {
             if (!goKakaoLogin({ returnTo, withFriends })) setStartError(KAKAO_LOGIN_UNAVAILABLE);
           }}
+          disabled={starting}
         >
           카카오로 시작하기
         </button>
         {DEMO_ENABLED && (
           <button
             type="button"
-            className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 hover:bg-leaf-soft disabled:text-ink-sub"
+            className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 enabled:hover:bg-leaf-soft disabled:text-ink-sub disabled:no-underline"
             onClick={startDemo}
             disabled={starting}
           >
