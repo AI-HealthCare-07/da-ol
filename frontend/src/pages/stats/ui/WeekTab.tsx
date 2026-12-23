@@ -49,7 +49,7 @@ export default function WeekTab({ week }: { week: WeekStats }) {
       <section className="rounded-[24px] bg-white p-4 shadow-card">
         <h2 className="text-lg font-bold text-olive-ink">시간대별 복약률</h2>
         <div className="relative mt-4 pt-24">
-          <svg aria-hidden="true" className="absolute top-24 h-24 w-full text-olive" viewBox="0 0 400 100" preserveAspectRatio="none">
+          <svg aria-hidden="true" className="absolute top-24 h-24 w-full overflow-visible text-olive" viewBox="0 0 400 100" preserveAspectRatio="none">
             <defs>
               <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
                 <stop stopColor="#b5bf65" stopOpacity=".35" />
@@ -86,7 +86,7 @@ export default function WeekTab({ week }: { week: WeekStats }) {
                     </mask>
                   )}
                   {!missing && <path d={`${curve} V100 H${x} Z`} fill={`url(#${gradient})`} mask={edge ? `url(#${maskId})` : undefined} />}
-                  <path d={curve} fill="none" stroke={missing ? "#969690" : "currentColor"} strokeWidth={missing ? 2 : 3} strokeDasharray={missing ? "5 4" : undefined} vectorEffect="non-scaling-stroke" />
+                  <path d={curve} fill="none" stroke={missing ? "#969690" : "currentColor"} strokeWidth={3} strokeDasharray={missing ? "5 4" : undefined} vectorEffect="non-scaling-stroke" />
                 </g>
               );
             })}
