@@ -120,7 +120,8 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
             {notHelpful ? (
               <>
                 <p className="mt-1 text-base text-ink-sub">(고르지 않아도 돼요)</p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
+                {/* 긴 사유의 한 단어와 여백을 확보하기 어려우면 한 열로 표시한다. */}
+                <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(max(5.5em,calc(50%_-_4px)),1fr))] gap-2">
                   {REASONS.map((r) => (
                     <button
                       key={r}
@@ -142,9 +143,9 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
                       rows={3}
                       placeholder="아쉬운 점을 적어 주세요"
                       onChange={(e) => setText(e.target.value)}
-                      className="w-full rounded-xl border-[1.5px] border-olive-line p-3 focus:border-olive"
+                      className="block w-full rounded-xl border-[1.5px] border-olive-line p-3 focus:border-olive"
                     />
-                    <span className="block text-right text-[13px] text-ink-sub">{text.length}/{REASON_TEXT_MAX}</span>
+                    <span className="mt-1 block text-right text-base text-ink-sub tabular-nums">{text.length}/{REASON_TEXT_MAX}</span>
                   </label>
                 )}
                 <button
@@ -170,7 +171,7 @@ export default function GuideFeedback({ guideId }: { guideId: number }) {
               </div>
             )}
             {error && <p role="alert" className="mt-2 text-balance break-keep text-error">{error}</p>}
-            <div className="flex justify-center gap-3 text-base text-ink-sub">
+            <div className="mt-2 flex flex-wrap justify-center gap-3 text-base text-ink-sub empty:hidden">
               {notHelpful && (
                 <button type="button" className="tap" onClick={() => { setError(""); setNotHelpful(false); }}>
                   이전
