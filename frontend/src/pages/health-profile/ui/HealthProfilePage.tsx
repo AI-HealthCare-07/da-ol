@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DailyRoutineForm, type DailyRoutineHandle, HealthProfileForm } from "@/features/user";
@@ -16,14 +16,34 @@ export default function HealthProfilePage() {
   const routine = useRef<DailyRoutineHandle>(null);
   const changedCount = useRef(0); // 일과 저장으로 바뀐 복용 시각 수(저장 안내에 씀)
 
-  useEffect(() => {
+  const loading = useRef(false);
+  const load = useCallback(() => {
+    if (loading.current) return;
+    loading.current = true;
     getHealthProfile()
       .then(setProfile)
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "불러오지 못했어요. 다시 시도해 주세요"));
+      .catch((e: unknown) => setError(e instanceof ApiError && e.message ? e.message : "잠시 후 다시 시도해 주세요."))
+      .finally(() => { loading.current = false; });
   }, []);
 
-  if (error) return <p className="mx-4 mt-4 rounded-2xl bg-error-soft p-4 text-center text-error">{error}</p>;
-  if (!profile) return <p className="px-4 pt-6 text-center text-ink-sub">불러오는 중…</p>;
+  useEffect(load, [load]);
+
+  if (error) return (
+    <div className="mx-4 mt-2 rounded-3xl bg-white px-4 py-6 text-center break-keep shadow-card">
+      <div role="alert">
+        <p className="text-balance font-bold">건강 프로필을 불러오지 못했어요</p>
+        <p className="mt-2 text-balance text-ink-sub">{error}</p>
+      </div>
+      <button
+        type="button"
+        className="tap mt-4 rounded-2xl olive-action px-6 font-bold"
+        onClick={() => { setError(""); load(); }}
+      >
+        다시 불러오기
+      </button>
+    </div>
+  );
+  if (!profile) return <p role="status" className="px-4 pt-6 text-center text-ink-sub">건강 프로필을 불러오는 중…</p>;
 
   return (
     <div className="px-4 pt-2">
