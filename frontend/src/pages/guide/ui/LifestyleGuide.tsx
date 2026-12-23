@@ -64,7 +64,7 @@ function LifestyleCard({ item }: { item: LifestyleItem }) {
       {item.my_situation && <p className="mt-2 rounded-xl bg-leaf-soft px-4 py-2 leading-7 break-keep text-olive-ink">{item.my_situation}</p>}
       {/* 검증에 걸린 금기 카드는 빠지지 않고 고정 문장으로 바뀌어 옵니다(명세 7-1 상태 표). 원문이 아니라 '확인이 필요해요' 그대로 */}
       {item.check === "fallback" && <CheckNotice />}
-      <Fold summary={<span className="text-base font-bold">근거 보기</span>}>
+      <Fold drugName={item.drug_name} topic={item.topic} summary="근거 보기">
         {item.source_text.map((line, i) => (
           <p key={i}>{line}</p>
         ))}

@@ -67,7 +67,7 @@ export default function GuideFailed({ sending, fallbackDrugs = [], onRetry }: Pr
             const text = d[key];
             if (!text) return null;
             return text.length > FOLD_OVER ? (
-              <Fold key={key} summary={<span className="font-bold">{label}</span>}>
+              <Fold key={key} drugName={d.drug_name} summary={label}>
                 {text}
               </Fold>
             ) : (

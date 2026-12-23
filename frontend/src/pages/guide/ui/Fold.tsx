@@ -4,12 +4,37 @@ import type { ReactNode } from "react";
 
 export const FOLD_OVER = 100; // 공공데이터 원문은 수백 자라 이보다 길면 접어 둡니다
 
-/** inList: 목록 항목 안에서 쓸 때는 위 구분선을 빼고, 누르는 높이 48px 중 글줄(28px)보다 큰 만큼을 위아래 10px씩 당겨 앞의 • 와 높이를 맞춥니다 */
-export default function Fold({ summary, children, inList = false }: { summary: ReactNode; children: ReactNode; inList?: boolean }) {
+interface Props {
+  summary: string;
+  drugName: string;
+  topic?: string;
+  children: ReactNode;
+  inList?: boolean;
+}
+
+export default function Fold({ summary, drugName, topic, children, inList = false }: Props) {
   return (
-    <details className={`group ${inList ? "" : "mt-2 border-t border-line"}`}>
-      <summary className={`tap flex cursor-pointer items-center justify-between gap-2 text-olive-ink ${inList ? "-my-2.5" : ""}`}>
-        {summary}
+    <details className={`group scroll-mt-20 ${inList ? "" : "mt-2 border-t border-line"}`}>
+      <summary
+        className={`tap flex cursor-pointer items-center justify-between gap-2 text-olive-ink group-open:sticky group-open:top-14 group-open:z-[1] group-open:bg-white ${inList ? "-my-2.5" : ""}`}
+        onClick={(event) => {
+          const row = event.currentTarget;
+          const details = row.closest("details");
+          // 고정된 제목에서 접을 때만 본래 항목으로 돌아간다.
+          if (details?.open && details.getBoundingClientRect().top < row.getBoundingClientRect().top) {
+            details.scrollIntoView({ block: "start", behavior: "instant" });
+          }
+        }}
+      >
+        <span className="min-w-0 text-base font-bold">
+          <span className="group-open:hidden">
+            <span className="sr-only">{drugName} {topic} </span>{summary}
+          </span>
+          <span className="hidden items-center gap-1 group-open:flex">
+            <span className="truncate">{drugName}</span>
+            <span className="shrink-0">· {topic ?? summary}</span>
+          </span>
+        </span>
         <span className="flex shrink-0 items-center gap-2 font-normal text-olive">
           <span className="hidden group-open:inline">접기</span>
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5 transition-transform group-open:rotate-180 motion-reduce:transition-none">

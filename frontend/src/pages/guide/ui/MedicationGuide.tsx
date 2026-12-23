@@ -58,24 +58,24 @@ function DrugCard({ drug }: { drug: MedicationDrug }) {
       </section>
       {drug.has_public_data ? (
         <>
-          <ItemSection title="주의할 점" items={drug.cautions} replacedText={(c) => c.text} render={(c) => <ItemText text={c.text} check={c.check} />} />
+          <ItemSection title="주의할 점" items={drug.cautions} replacedText={(c) => c.text} render={(c, title) => <ItemText drugName={drug.drug_name} topic={title} text={c.text} check={c.check} />} />
           <ItemSection
             title="부작용·대처"
             items={drug.side_effects}
             replacedText={(s) => s.symptom}
-            render={(s) => (
+            render={(s, title) => (
               <>
                 {/* 서버가 원문과 맞춰 보는 것은 증상뿐이라(명세 6-6) 체크는 대처가 아니라 증상 끝에 붙습니다 */}
                 {s.check === "fallback" ? (
-                  <ItemText text={s.symptom} check={s.check} />
+                  <ItemText drugName={drug.drug_name} topic={title} text={s.symptom} check={s.check} />
                 ) : (
-                  <span className="font-bold"><ItemText text={s.symptom} check={s.check} /></span>
+                  <span className="font-bold"><ItemText drugName={drug.drug_name} topic={title} text={s.symptom} check={s.check} /></span>
                 )}
                 <span className="block text-ink-sub">{s.what_to_do}</span>
               </>
             )}
           />
-          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} replacedText={(h) => h.text} render={(h) => <ItemText text={h.text} check={h.check} />} />
+          <ItemSection title="병원에 가야 할 증상" items={drug.see_doctor_if} replacedText={(h) => h.text} render={(h, title) => <ItemText drugName={drug.drug_name} topic={title} text={h.text} check={h.check} />} />
         </>
       ) : (
         <p className="mt-2 rounded-2xl bg-cream p-4 text-center text-ink-sub">이 약은 안내 정보가 없어요</p>
@@ -119,13 +119,13 @@ function HowToTakeText({ how }: { how: HowToTake }) {
  * 원문으로 바뀐 문장은 아래에 '원문 그대로' 표시가 붙습니다.
  * 원문이 없어 고정 문구로 바뀐 문장은 아래 '확인이 필요해요' 표시와 같아서 숨깁니다(같은 문장 두 번 방지).
  */
-function ItemText({ text, check }: { text: string; check: Check }) {
+function ItemText({ text, check, drugName, topic }: { text: string; check: Check; drugName: string; topic: string }) {
   if (check === "verified") return <>{text}<VerifiedMark /></>;
   if (check !== "fallback") return <>{text}</>;
   if (text === FALLBACK_FIXED_TEXT) return null;
   if (text.length <= FOLD_OVER) return <span className="whitespace-pre-line">{text}</span>;
   return (
-    <Fold inList summary={<span className="text-base font-bold">공공데이터 원문 보기</span>}>
+    <Fold inList drugName={drugName} topic={topic} summary="공공데이터 원문 보기">
       {text}
     </Fold>
   );
@@ -144,7 +144,7 @@ function ItemSection<T extends { item_id: string; check: Check }>({
   title: string;
   items: T[];
   replacedText: (item: T) => string;
-  render: (item: T) => ReactNode;
+  render: (item: T, title: string) => ReactNode;
 }) {
   if (items.length === 0) return null;
   return (
@@ -155,7 +155,7 @@ function ItemSection<T extends { item_id: string; check: Check }>({
           <li key={item.item_id} className="flex gap-2 leading-7">
             <span aria-hidden className="shrink-0 text-olive">•</span>
             <div className="min-w-0 flex-1">
-              {render(item)}
+              {render(item, title)}
               {item.check === "fallback" && <CheckNotice original={replacedText(item) !== FALLBACK_FIXED_TEXT} />}
             </div>
           </li>
