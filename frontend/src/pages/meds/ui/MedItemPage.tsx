@@ -1,5 +1,5 @@
-import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { type SyntheticEvent, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
 import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
@@ -41,22 +41,63 @@ export default function MedItemPage() {
   // 주소 /meds/items/62 → itemId = "62" (글자). 훅(use...)은 컴포넌트 맨 위에서만 부를 수 있어서 여기서 꺼내 둠
   const { itemId } = useParams();
   const [item, setItem] = useState<PrescriptionItemDetail | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; missing: boolean } | null>(null);
+  const [revision, setRevision] = useState(0);
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
   const [editing, setEditing] = useState(false); // [복용 시각 수정]을 눌러 시각 수정 칸을 연 상태 (REQ-MED-010)
 
-  // [itemId]: 같은 화면에서 다른 약으로 이동하면(주소 번호가 바뀌면) 다시 불러옵니다.
-  // 비워 두면 처음 한 번만 불러와서 이전 약 정보가 계속 보입니다.
-  const load = useCallback(() => {
-    getPrescriptionItem(Number(itemId)) // API는 숫자를 받아서 글자를 숫자로 바꿈
-      .then(setItem)
-      // 다른 회원의 약·없는 약은 서버가 404와 "약 정보를 찾을 수 없어요"를 보내서 그 문구를 그대로 보여 줌
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "약 정보를 불러오지 못했어요"));
-  }, [itemId]);
-  useEffect(load, [load]);
+  // 저장 후 갱신과 오류 재시도 모두 상세 조회만 요청한다.
+  function load() {
+    setError(null);
+    setRevision((n) => n + 1);
+  }
 
-  if (error) return <p className="mx-4 rounded-2xl bg-error-soft p-4 text-center text-error">{error}</p>;
-  if (!item) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중...</p>;
+  useEffect(() => {
+    let active = true;
+    getPrescriptionItem(Number(itemId))
+      .then((detail) => {
+        if (active) setItem(detail);
+      })
+      .catch((e: unknown) => {
+        if (!active) return;
+        setItem(null);
+        setEditing(false);
+        setError({
+          message: e instanceof ApiError ? e.message : "약 정보를 불러오지 못했어요",
+          missing: e instanceof ApiError && e.status === 404,
+        });
+      });
+    return () => { active = false; };
+  }, [itemId, revision]);
+
+  if (error) return (
+    <div className="mx-4 mt-2 space-y-4 rounded-3xl bg-white px-4 py-6 text-center shadow-card">
+      <p role="alert" className="text-balance font-bold">{error.message}</p>
+      {error.missing ? (
+        <Link to="/meds" replace className="tap inline-flex items-center rounded-2xl olive-action px-6 font-bold">
+          내 약 목록으로
+        </Link>
+      ) : (
+        <button type="button" className="tap rounded-2xl olive-action px-6 font-bold" onClick={load}>
+          다시 불러오기
+        </button>
+      )}
+    </div>
+  );
+  if (!item) return (
+    <div role="status" className="space-y-4 px-4 pt-2 pb-6">
+      <div className="flex items-center gap-4 rounded-3xl bg-olive-soft p-4">
+        <span aria-hidden="true" className="size-20 rounded-2xl bg-white max-[359px]:size-16" />
+        <span className="font-bold text-olive-ink">불러오는 중…</span>
+      </div>
+      <div aria-hidden="true" className="space-y-4 rounded-3xl bg-white p-4 shadow-card">
+        <div className="h-6 w-28 rounded-lg bg-surface-muted" />
+        <div className="h-5 w-2/3 rounded-lg bg-surface-muted" />
+        <div className="h-8 w-1/2 rounded-lg bg-surface-muted" />
+        <div className="h-12 rounded-2xl bg-cream" />
+      </div>
+    </div>
+  );
 
   // 시각을 바꿀 수 있는 칸: 시각이 정해진 시간표 행마다 하나. 끝난 약은 서버가 422라 버튼을 숨김(와이어프레임 C-2)
   // 주말 일과가 있으면 회차마다 평일·주말 행이 따로 있어서, 오늘이 무슨 요일이든 둘 다 고칠 수 있게 칸을 나눔(#341 리뷰 질문 1)
