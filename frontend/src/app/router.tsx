@@ -52,7 +52,7 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout sub />, // 하위 화면: 뒤로가기 + 제목, 모바일 하단 탭 유지
         children: [
-          { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideChat: true, wide: true } }, // B-1-1
+          { path: "/register", element: <ScanUploadPage />, handle: { title: "처방 등록", hideDesktopHeader: true, hideChat: true, wide: true } }, // B-1-1
           { path: "/register/manual", element: <ManualEntryPage />, handle: { title: "직접 입력", hideChat: true, wide: true } }, // B-1-3
           { path: "/scans/:scanId", element: <ScanPage />, handle: { title: "인식 결과 확인", hideChat: true, wide: true } }, // B-1-2 읽는 중·실패, B-2
           { path: "/meds/prescriptions/:prescriptionId", element: <Placeholder code="C-1" title="처방 상세" />, handle: { title: "처방 상세" } },

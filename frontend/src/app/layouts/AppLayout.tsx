@@ -12,6 +12,7 @@ interface RouteHandle {
   title?: string;
   paneTitle?: string; // PC 두 열 화면에서 오른쪽 본문 위에 표시할 제목
   hideChat?: boolean;
+  hideDesktopHeader?: boolean;
   wide?: boolean; // 데스크톱 본문을 1120px로 넓힘 (두 칸 화면)
 }
 
@@ -106,7 +107,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             <h1 className={handle.tab === "shop" ? "sr-only" : "pt-3 text-[26px] leading-[1.2] font-black"}>{handle.title}</h1>
           </header>
         ) : (
-          <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
+          <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${handle.hideDesktopHeader ? "lg:hidden" : ""} ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
             {sub && !mobileTitle ? (
               <>
                 <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
