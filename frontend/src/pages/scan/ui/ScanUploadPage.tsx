@@ -43,6 +43,7 @@ export default function ScanUploadPage() {
   const [docType, setDocType] = useState<DocType>("prescription");
   const [files, setFiles] = useState<Picked[]>([]);
   const [notice, setNotice] = useState("");
+  const [uploadError, setUploadError] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -51,6 +52,7 @@ export default function ScanUploadPage() {
 
   const addFiles = (list: FileList | null) => {
     if (uploading || !list) return;
+    setUploadError("");
     const added: Picked[] = [];
     let msg = "";
     for (const file of Array.from(list)) {
@@ -64,12 +66,14 @@ export default function ScanUploadPage() {
     setNotice(msg);
   };
 
-  const move = (i: number, dir: -1 | 1) =>
+  const move = (i: number, dir: -1 | 1) => {
+    setUploadError("");
     setFiles((cur) => {
       const next = [...cur];
       [next[i], next[i + dir]] = [next[i + dir], next[i]];
       return next;
     });
+  };
 
   const overTotal = total > MAX_TOTAL;
   const canUpload = files.length > 0 && !overTotal && !uploading;
@@ -78,6 +82,7 @@ export default function ScanUploadPage() {
     if (!canUpload) return;
     setUploading(true);
     setNotice("");
+    setUploadError("");
     try {
       const res = await createScan(
         files.map((f) => f.file),
@@ -85,9 +90,13 @@ export default function ScanUploadPage() {
       );
       void navigate(`/scans/${res.scan_id}`, { replace: true });
     } catch (e) {
-      if (e instanceof ApiError && e.code === "RATE_LIMITED") setNotice("오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요");
-      else setNotice(e instanceof ApiError ? e.message : "올리지 못했어요. 다시 시도해 주세요");
+      // 목록 끝에서 실패한 경우에만 늘어난 하단 안내 높이만큼 스크롤을 맞춘다.
+      const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      if (e instanceof ApiError && e.code === "RATE_LIMITED") setUploadError("오늘은 더 이상 올릴 수 없어요. 직접 입력해 주세요");
+      else if (e instanceof ApiError && e.code === "TOO_MANY_PAGES") setUploadError(`사진과 PDF를 합쳐 ${MAX_PAGES}쪽까지 올릴 수 있어요.`);
+      else setUploadError(e instanceof ApiError ? e.message : "올리지 못했어요. 다시 시도해 주세요");
       setUploading(false);
+      if (atBottom) requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
     }
   };
 
@@ -109,13 +118,14 @@ export default function ScanUploadPage() {
   }
 
   return (
-    <div className="px-4 pt-2 pb-36 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:pt-14 lg:pb-6">
+    <div className={`px-4 pt-2 ${uploadError ? "pb-60" : "pb-36"} lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:pt-14 lg:pb-6`}>
       <div className="min-w-0">
         {/* 문서 종류 */}
         <h2 className="text-2xl font-black lg:leading-8">어떤 문서인가요?</h2>
         <div className="mt-4 flex gap-2 lg:mt-2">
           {DOC_TYPES.map((t) => (
             <button key={t.value} type="button" disabled={uploading} className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => {
+              if (docType !== t.value) setUploadError("");
               setDocType(t.value);
             }}>
               <span className="flex items-center justify-center gap-2 text-lg font-bold [&>svg]:size-4">
@@ -224,6 +234,7 @@ export default function ScanUploadPage() {
                     ↓
                   </button>
                   <button type="button" disabled={uploading} className="tap rounded-xl bg-error-soft text-2xl text-error disabled:opacity-50" onClick={() => {
+                    setUploadError("");
                     setFiles((cur) => cur.filter((x) => x.key !== f.key));
                   }} aria-label={`${i + 1}번 빼기`}>
                     ×
@@ -241,6 +252,11 @@ export default function ScanUploadPage() {
         </p>
 
         <div className="max-lg:app-bar bg-cream pt-4 max-lg:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
+          {uploadError && (
+            <p role="alert" className="mb-2 rounded-xl bg-error-soft px-3 py-2 text-center text-base text-balance break-keep text-error [overflow-wrap:anywhere]">
+              {uploadError}
+            </p>
+          )}
           <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
             {uploading ? "올리는 중…" : files.length ? `파일 ${files.length}개 올리고 읽기` : "파일을 골라 주세요"}
           </button>
