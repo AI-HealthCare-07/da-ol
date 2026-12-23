@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useNavigationType, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
+import { DESKTOP_QUERY } from "@/shared/lib/useMediaQuery";
 import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
 import { onMedicationStatus } from "../medicationStatus";
 
@@ -21,10 +22,34 @@ function guideDate(g: GuideListItem): string {
   return g.prescribed_date ? `${monthDay(g.prescribed_date)} 처방` : `${monthDay(g.created_at.slice(0, 10))} 등록`;
 }
 
+// 직접 진입해 목록이 늦게 도착해도 선택 카드가 연결될 때 한 번만 이동한다.
+function revealSelectedCard(card: HTMLAnchorElement | null) {
+  card?.scrollIntoView({ block: "nearest", behavior: "instant" });
+}
+
+// 상세에서 돌아오면 최신 배지를 다시 조회할 수 있도록 위치만 기억한다.
+let mobilePosition: { key: string; page: number; top: number } | null = null;
+
 export default function GuideListPage() {
   const { prescriptionId: openId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 열린 처방 (목록만 볼 때는 없음)
+  const { key } = useLocation();
+  const navigation = useNavigationType();
+  const restoring = useRef(
+    navigation === "POP" && mobilePosition?.key === key && !window.matchMedia(DESKTOP_QUERY).matches
+      ? mobilePosition : null,
+  );
   const [data, setData] = useState<GuideListResponse | null>(null);
   const [error, setError] = useState("");
+
+  function rememberPosition(e: MouseEvent<HTMLAnchorElement>) {
+    if (!data || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || window.matchMedia(DESKTOP_QUERY).matches) return;
+    mobilePosition = { key, page: data.page, top: window.scrollY };
+  }
+
+  // 두 칸에서 처방을 바꾸면 왼쪽 목록의 스크롤은 유지하고 오른쪽은 처음부터 보여 준다.
+  useLayoutEffect(() => {
+    if (openId) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [openId]);
 
   // 목록 응답이 늦게 도착해도 상세에서 확인한 상태를 유지한다.
   const [statuses, setStatuses] = useState<Record<number, GuideStatus>>({});
@@ -33,6 +58,12 @@ export default function GuideListPage() {
   }), []);
 
   const [request, setRequest] = useState<{ page: number } | null>({ page: 1 });
+  useLayoutEffect(() => {
+    if (request || !restoring.current) return;
+    window.scrollTo({ top: restoring.current.top, behavior: "instant" });
+    restoring.current = null;
+  }, [request]);
+
   useEffect(() => {
     if (!request) return;
     let active = true;
@@ -46,7 +77,8 @@ export default function GuideListPage() {
           for (const guide of response.items) items.set(guide.prescription_id, guide);
           return { ...response, items: Array.from(items.values()) };
         });
-        setRequest(null);
+        const more = response.page < (restoring.current?.page ?? 1) && response.page * response.size < response.total;
+        setRequest(more ? { page: response.page + 1 } : null);
       })
       .catch(() => { if (active) setError("가이드 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
     return () => { active = false; };
@@ -77,10 +109,12 @@ export default function GuideListPage() {
             return (
               <li key={g.prescription_id}>
                 <Link
+                  ref={open ? revealSelectedCard : undefined}
+                  onClick={rememberPosition}
                   to={`/guides/${g.prescription_id}`}
                   replace={openId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 목록으로 돌아감
                   aria-current={open ? "page" : undefined}
-                  className={`tap block rounded-3xl bg-white shadow-card ${open ? "ring-2 ring-olive" : "hover:ring-1 hover:ring-olive-line"}`}
+                  className={`tap block scroll-my-3 rounded-3xl bg-white shadow-card ${open ? "ring-2 ring-olive" : "hover:ring-1 hover:ring-olive-line"}`}
                 >
                   <div className="rounded-t-3xl bg-olive-soft p-4">
                     <h2 className="text-xl font-extrabold text-balance break-keep text-olive-ink max-[359px]:text-lg [overflow-wrap:anywhere]">
