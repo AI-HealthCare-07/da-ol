@@ -11,6 +11,7 @@ from datetime import date, datetime, time, timedelta
 from pywebpush import WebPushException, webpush
 
 from app.core import config
+from app.core.validators.push_endpoint import is_allowed_push_endpoint
 from app.models.enums import IntakeStatus, NotificationChannel, NotificationType, UserStatus
 from app.models.intake import IntakeLog
 from app.models.notifications import Notification, PushSubscription
@@ -125,6 +126,9 @@ async def send_dose_pushes(now: datetime, send: PushSender) -> None:
         payload = json.dumps({"title": title, "body": body, "url": link_path}, ensure_ascii=False)
         any_sent = False
         for sub in await PushSubscription.filter(user_id=dose.user_id):
+            if not is_allowed_push_endpoint(sub.endpoint):
+                await sub.delete()  # 허용 목록 전에 저장된 푸시 서버가 아닌 주소. 요청을 보내지 않음(SSRF)
+                continue
             try:
                 await send(PushTarget(sub.endpoint, sub.p256dh, sub.auth), payload)
                 any_sent = True
