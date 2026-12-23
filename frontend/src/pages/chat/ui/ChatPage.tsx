@@ -143,6 +143,7 @@ export default function ChatPage() {
     setBanner("");
     if (messages.length === 0 && sessionId !== null) {
       setView("chat");
+      window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
     setOpening(true);
@@ -151,6 +152,7 @@ export default function ChatPage() {
       setSessionId(session.session_id);
       setMessages([]);
       setView("chat");
+      window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
       setBanner("새 대화를 시작하지 못했어요. 다시 시도해 주세요.");
     } finally {
@@ -203,40 +205,45 @@ export default function ChatPage() {
   }
 
   const toolbar = (
-    <div className="mb-4 flex items-center justify-between gap-2 font-bold text-olive-ink lg:justify-end">
-      {desktop ? null : view === "chat" ? (
+    <div className="sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 bg-cream py-2 lg:flex-row-reverse lg:items-center lg:gap-4">
+      <div className="flex shrink-0 items-center justify-between gap-2 font-bold text-olive-ink">
+        {desktop ? null : view === "chat" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setBanner("");
+              setView("list");
+            }}
+            disabled={busy}
+            className="tap rounded-2xl bg-white px-4 shadow-card hover:bg-leaf-soft disabled:opacity-50 max-[359px]:px-2"
+          >
+            ☰ 이전 대화
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setBanner("");
+              setView("chat");
+            }}
+            disabled={busy || sessionId === null}
+            className="tap rounded-2xl bg-white px-4 shadow-card hover:bg-leaf-soft disabled:opacity-50 max-[359px]:px-2"
+          >
+            ‹ 대화로 돌아가기
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => {
-            setBanner("");
-            setView("list");
-          }}
+          onClick={() => void startNew()}
           disabled={busy}
-          className="tap rounded-2xl bg-white px-4 shadow-card hover:bg-leaf-soft disabled:opacity-50 max-[359px]:px-2"
+          className="tap rounded-2xl bg-olive-soft px-4 hover:bg-olive hover:text-white disabled:opacity-50 max-[359px]:px-2"
         >
-          ☰ 이전 대화
+          + 새 대화
         </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setBanner("");
-            setView("chat");
-          }}
-          disabled={busy || sessionId === null}
-          className="tap rounded-2xl bg-white px-4 shadow-card hover:bg-leaf-soft disabled:opacity-50 max-[359px]:px-2"
-        >
-          ‹ 대화로 돌아가기
-        </button>
+      </div>
+      {(desktop || view === "chat") && (
+        <p className="flex-1 rounded-2xl bg-surface-muted px-4 py-2 leading-6 text-pretty break-keep text-ink-sub lg:flex lg:min-h-12 lg:items-center">{DISCLAIMER}</p>
       )}
-      <button
-        type="button"
-        onClick={() => void startNew()}
-        disabled={busy}
-        className="tap rounded-2xl bg-olive-soft px-4 hover:bg-olive hover:text-white disabled:opacity-50 max-[359px]:px-2"
-      >
-        + 새 대화
-      </button>
     </div>
   );
   const bannerView = banner && (
@@ -285,7 +292,6 @@ export default function ChatPage() {
         <div className="max-lg:pb-40 lg:flex-1">
           {toolbar}
           {bannerView}
-          <p className="mb-6 rounded-2xl bg-surface-muted px-4 py-2 leading-6 break-keep text-ink-sub">{DISCLAIMER}</p>
           <div className="mb-6 flex items-start gap-2 lg:max-w-[85%]">
             <ChatFairy pose="think" />
             <p className="chat-bubble min-w-0 bg-olive-soft p-4 leading-7 text-balance break-keep [overflow-wrap:anywhere]">
