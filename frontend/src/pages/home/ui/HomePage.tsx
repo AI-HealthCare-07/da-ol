@@ -385,7 +385,7 @@ export default function HomePage() {
   const needsSchedule = home.schedule_check_items.length > 0;
   const hasAsNeeded = home.as_needed_items.length > 0;
   const onlyCalendar = noSlots && !needsSchedule && !hasAsNeeded;
-  const fourSlots = slots.length === 4;
+  const visibleSlots = sliding ? 3 : slots.length;
   const cur = current === DONE ? null : slots[current];
   const condition = cur?.items[0]?.condition_label?.trim();
   const meal = cur?.slot_label?.match(/^(아침|점심|저녁)\s+/)?.[0];
@@ -540,11 +540,16 @@ export default function HomePage() {
         )}
         <div className={sliding ? "min-w-0 flex-1 overflow-hidden" : ""}>
           <div
-            className={sliding
-              ? "flex motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
-              : fourSlots ? "grid grid-cols-4" : "flex flex-wrap justify-center gap-x-2"}
-            style={sliding ? { transform: `translateX(${-firstVisible * 100 / 3}%)` } : undefined}
+            className="home-slot-track relative flex"
+            style={{ transform: `translateX(${-firstVisible * 100 / visibleSlots}%)` }}
           >
+            {cur && (
+              <span
+                aria-hidden="true"
+                className="home-slot-selection absolute inset-y-0 left-0 rounded-2xl bg-olive"
+                style={{ width: `${100 / visibleSlots}%`, transform: `translateX(${current * 100}%)` }}
+              />
+            )}
               {slots.map((s, k) => (
                 <button
                   key={`${s.scheduled_time}-${k}`} // 식전·식후 칸은 시각이 같을 수 있음
@@ -552,16 +557,17 @@ export default function HomePage() {
                   disabled={saving}
                   inert={sliding && (k < firstVisible || k >= firstVisible + 3)}
                   aria-pressed={k === current}
-                  aria-label={slotDone[k] ? `${slotName(s)} 완료` : undefined}
-                  className={`tap flex items-center px-0.5 ${sliding ? "w-1/3 shrink-0" : fourSlots ? "" : "min-w-20 flex-1"}`}
+                  style={{ width: `${100 / visibleSlots}%` }}
+                  className={`tap relative flex shrink-0 flex-col items-center justify-center rounded-2xl py-1 text-[15px] font-bold leading-5 tracking-tight break-keep ${k === current ? "text-white" : "text-ink"}`}
                 >
-                  <span
-                    className={`flex min-h-11 w-full items-center justify-center rounded-full text-[15px] font-bold leading-5 tracking-tight break-keep max-[359px]:text-sm ${k === current
-                      ? "bg-olive text-white"
-                      : slotDone[k] ? "bg-olive-soft text-olive-ink" : "text-ink-sub"}`}
-                  >
-                    {slotName(s)}
-                  </span>
+                  {slotName(s)}
+                  {slotDone[k] ? (
+                    <span className={`flex items-center gap-1 text-sm ${k === current ? "text-white" : "text-olive"}`}><DoneCheck />완료</span>
+                  ) : s.slot_status === "late" ? (
+                    <span className={`text-sm ${k === current ? "text-white" : "text-sun-ink"}`}>시간 지남</span>
+                  ) : s.slot_label && (
+                    <span className={`text-sm ${k === current ? "text-white" : "text-ink-sub"}`}>{s.scheduled_time}</span>
+                  )}
                 </button>
               ))}
           </div>
