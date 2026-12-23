@@ -87,11 +87,11 @@ async def update_me(
 
 @user_router.delete("", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_me(
-    user: Annotated[User, Depends(get_request_user)],
+    user: Annotated[User, Depends(get_logged_in_user)],  # 추가 정보 입력 전 파트너도 탈퇴할 수 있게(명세 1-1 예외)
     user_service: Annotated[UserService, Depends(get_user_service)],
     kakao_client: Annotated[KakaoOAuthClient, Depends(get_kakao_client)],
 ) -> Response:
-    """회원탈퇴 (USER-011, E-1): 카카오 연결 끊기 + 즉시 비활성화 + 리프레시 토큰·쿠키 무효화. 구현: 재경"""
+    """회원탈퇴 (USER-011, E-1·파트너 화면): 카카오 연결 끊기 + 즉시 비활성화 + 리프레시 토큰·쿠키 무효화 + 파트너 연결 끊기. 구현: 재경"""
     await user_service.withdraw_user(user.id, kakao_client=kakao_client)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     delete_refresh_cookie(response)

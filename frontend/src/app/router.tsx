@@ -1,6 +1,6 @@
 import { createBrowserRouter } from "react-router";
 import { ChatPage } from "@/pages/chat";
-import { GuestOnly, RequireAuth, RequireIncompleteProfile } from "@/app/guards";
+import { GuestOnly, RequireAuth, RequireIncompleteProfile, RequireLogin } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
 import ListDetail from "@/app/layouts/ListDetail";
 import GardenLayout from "./layouts/GardenLayout";
@@ -8,6 +8,7 @@ import { GuideListPage, GuidePage } from "@/pages/guide";
 import { HealthProfilePage } from "@/pages/health-profile";
 import { HomePage } from "@/pages/home";
 import { KakaoCallbackPage, LoginPage } from "@/pages/login";
+import { PartnerHomePage, PartnerInvitePage } from "@/pages/partner";
 import { PointsPage } from "@/pages/points";
 import { ProfileSetupPage } from "@/pages/profile-setup";
 import { ManualEntryPage } from "@/pages/register-manual";
@@ -25,6 +26,12 @@ export const router = createBrowserRouter([
     children: [{ path: "/login", element: <LoginPage /> }], // A-1-1
   },
   { path: "/auth/kakao/callback", element: <KakaoCallbackPage /> },
+  // 파트너 초대 화면: 로그인 전에도 열림. 로그인·간단 동의·수락을 이 화면에서 함 (2차, REQ-NOTI-006)
+  { path: "/partner/invite/:token", element: <PartnerInvitePage /> },
+  {
+    element: <RequireLogin />,
+    children: [{ path: "/partner", element: <PartnerHomePage /> }], // 파트너 화면: 추가 정보 입력 전 파트너도 들어옴. 카톡 알림 버튼이 여는 곳
+  },
   {
     element: <RequireIncompleteProfile />,
     children: [{ path: "/signup/profile", element: <ProfileSetupPage /> }], // A-1-2

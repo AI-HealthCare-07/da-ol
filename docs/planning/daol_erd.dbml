@@ -72,7 +72,7 @@ Enum consent_type {
   terms
   privacy
   sensitive_health [note: '민감정보(건강정보) 별도 동의']
-  kakao_message [note: "[2차] 카카오톡 메시지 전송(talk_message) 선택 동의. 1차 로그인 때는 받지 않고, 2차 '카카오톡 알림 켜기'에서 추가 동의로 받음 (NOTI-005, 11/22)"]
+  kakao_message [note: "[2차] 카카오톡 메시지 전송(talk_message) 선택 동의. 1차 로그인 때는 받지 않고, 2차 '카카오톡 알림 켜기'에서 추가 동의로 받음 (NOTI-005, 11/22). 파트너 초대(NOTI-006) 때 talk_message·friends를 함께 받아도 true (12/22)"]
   partner_share [note: '[2차] 회원: 파트너에게 미복용 알림 보내기 동의 (NOTI-006)']
   partner_receive [note: '[2차] 파트너: 미복용 알림 받기 동의 (NOTI-006)']
 }
@@ -848,7 +848,8 @@ Table partner_links [headercolor: #F97316] {
   invite_token char(32) [unique, note: '초대 링크용 무작위 값. 수락·만료 후 NULL']
   invite_expires_at timestamptz [note: '발급 + 24시간 (11/20 결정)']
   partner_kakao_uuid varchar(100) [note: "[2차] 파트너의 카카오 친구 uuid. 초대 수락 때 회원 토큰으로 친구 목록을 불러 파트너 카카오 회원번호와 맞는 친구의 uuid를 저장. '친구에게 보내기' 받는 사람 (12/19)"]
-  wait_minutes int [not null, default: 30, note: '미체크 후 파트너 알림까지 대기 시간 (1차 구현은 30 고정)']
+  wait_minutes int [not null, default: 30, note: '미체크 후 파트너 알림까지 대기 시간 (30 고정으로 시작)']
+  paused_reason varchar(30) [note: "[2차] status = paused 인 까닭: token_expired(회원 카카오 토큰 갱신 실패) / consent_withdrawn(동의 철회). 알림 설정 탭 '파트너 알림이 잠시 꺼졌어요' (12/22)"]
   accepted_at timestamptz
   ended_at timestamptz
   ended_by bigint [ref: >? users.id, note: '연결을 끊은 사람 (회원 또는 파트너)']
@@ -858,7 +859,7 @@ Table partner_links [headercolor: #F97316] {
     user_id [note: 'status in (invited, active, paused) 인 행은 회원당 1개 = 파트너 1명 (부분 unique 인덱스로 구현)']
     partner_user_id
   }
-  Note: "NOTI-006 파트너 미복용 알림. 발송은 회원 토큰의 '친구에게 보내기'로 partner_kakao_uuid 에게 (12/19). 동의는 user_consents(partner_share / partner_receive)"
+  Note: "[2차] NOTI-006 파트너 미복용 알림 (12/9 3차→2차). 발송은 회원 토큰의 '친구에게 보내기'로 partner_kakao_uuid 에게 (12/19). 동의는 user_consents(partner_share / partner_receive)"
 }
 
 Table push_subscriptions [headercolor: #F97316] {

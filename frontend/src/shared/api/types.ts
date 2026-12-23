@@ -10,6 +10,7 @@ export interface Me {
   profile_image_url: string | null;
   is_profile_completed: boolean;
   is_demo: boolean; // 2차 USER-014: 데모 계정으로 둘러보는 중
+  is_partner: boolean; // 2차 NOTI-006: 파트너 초대 링크로 간단 가입. 추가 정보 입력 전이면 /partner로 보냄
   created_at: string;
 }
 
@@ -128,4 +129,41 @@ export interface PurchaseResponse {
   user_item_id: number;
   flower_type_id: number;
   point_balance: number;
+}
+
+// ---- 7-G 파트너 미복용 알림 (2차, REQ-NOTI-006) ----
+export type PartnerStatus = "invited" | "active" | "paused";
+export type PausedReason = "token_expired" | "consent_withdrawn";
+
+export interface PartnerInviteResponse {
+  partner_link_id: number;
+  invite_url: string;
+  invite_expires_at: string;
+}
+
+/** 초대 화면용. 닉네임만(이름·건강 정보 없음) */
+export interface PartnerInvitePreview {
+  member_nickname: string;
+  invite_expires_at: string;
+}
+
+export interface PartnerAcceptBody {
+  agree_terms: boolean;
+  agree_privacy: boolean;
+  agree_partner_receive: boolean;
+}
+
+export interface PartnerLinkAsMember {
+  partner_link_id: number;
+  status: PartnerStatus;
+  partner_nickname: string | null;
+  invite_url: string | null; // 초대 중일 때만
+  invite_expires_at: string | null;
+  paused_reason: PausedReason | null; // 잠시 꺼졌을 때만
+}
+
+export interface PartnerLinksResponse {
+  as_member: PartnerLinkAsMember | null;
+  as_partner: { partner_link_id: number; member_nickname: string }[];
+  kakao_consented: boolean;
 }

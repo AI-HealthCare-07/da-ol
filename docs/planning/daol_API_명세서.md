@@ -59,7 +59,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 | code | HTTP | 언제 |
 | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | 토큰이 없거나 만료됨 → 프론트가 재발급을 시도합니다 |
-| `PROFILE_REQUIRED` | 403 | 추가 정보 입력 또는 필수 약관 동의 전 회원이 다른 API를 호출함 → 추가 정보 입력 화면으로 보냅니다. 예외 API: `/auth/*`, `GET /users/me`, `POST /users/me/profile` |
+| `PROFILE_REQUIRED` | 403 | 추가 정보 입력 또는 필수 약관 동의 전 회원이 다른 API를 호출함 → 추가 정보 입력 화면으로 보냅니다. 예외 API: `/auth/*`, `GET /users/me`, `POST /users/me/profile`, (2차) 파트너 쪽 API 3개 `POST /partner-invites/{token}/accept`·`GET /partner-links/me`·`DELETE /partner-links/{id}`(7-G, 추가 정보 입력 전 파트너가 부름), (2차) `DELETE /users/me`(파트너 간단 가입 회원도 탈퇴할 수 있게, #356 리뷰) |
 | `NOT_FOUND` | 404 | 대상이 없거나 다른 회원의 데이터. 없는 주소를 부른 경우도 같음("요청한 주소를 찾을 수 없어요") |
 | `METHOD_NOT_ALLOWED` | 405 | 주소는 있는데 지원하지 않는 방식(GET·POST 등)으로 부름. 프론트 호출 실수일 때만 생김("지원하지 않는 요청 방식이에요") |
 | `VALIDATION_ERROR` | 422 | 입력값 오류. 대표 `message`는 "입력한 내용을 확인해 주세요"이고, 항목별 사유는 `fields`에 `{ "필드 경로": "사유 문장" }` 형식으로 담습니다(아래 예시) |
@@ -429,6 +429,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
     "profile_image_url": null,
     "is_profile_completed": true,
     "is_demo": false,
+    "is_partner": false,
     "created_at": "2026-11-20T10:12:00+09:00"
   }
   ```
@@ -440,6 +441,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 내 정보 화면(REQ-USER-008)은 2차지만, 라우팅에 필요해서 API는 1차에 만듭니다.
   - [2차] `profile_image_url`: 사진이 없으면 `null`, 있으면 `/api/v1/users/me/profile-image?v=...` (7-F). 프론트는 `apiBlob()`으로 받아서 보여 줌
   - `is_demo`(2차, USER-014)는 `users.signup_type = demo`이면 `true`입니다. 프론트는 `true`면 화면 위쪽에 둘러보는 중 안내를 띄우고, 사진 업로드·가이드 다시 만들기 버튼 대신 '카카오로 시작하면 쓸 수 있어요'를 보여 줍니다.
+  - `is_partner`(2차, NOTI-006)는 `users.signup_type = partner`(파트너 초대 링크로 간단 가입)이면 `true`입니다. 프론트는 `true`이고 추가 정보 입력 전이면 A-1-2 대신 파트너 화면(`/partner`)으로 보냅니다. 추가 정보를 입력해 회원이 되면 일반 화면을 씁니다.
 
 ### [POST] /api/v1/users/me/profile
 - 설명: 최초 로그인 직후 추가 정보(이름·생년월일·성별)와 필수 약관 동의를 받습니다. 성공하면 서비스 화면으로 들어갈 수 있습니다.
@@ -2714,7 +2716,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
       "status": "completed",
       "created_at": "2026-11-20T09:01:10+09:00",
       "content": {
-        "rules_version": "lifestyle_rules_v1",
+        "rules_version": "lifestyle_rules_v2",
         "topics": ["음주", "신장", "공통"],
         "items": [
           {
@@ -2839,7 +2841,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
     | 칸 | 값을 만드는 곳 | 설명 |
     | --- | --- | --- |
-    | `rules_version` | 코드 | 줄 고르기 규칙 버전(`lifestyle_rules_v1`, `app/services/lifestyle_rules.py`) |
+    | `rules_version` | 코드 | 줄 고르기 규칙 버전(`lifestyle_rules_v2`, `app/services/lifestyle_rules.py`) |
     | `topics` | 코드 | 이번에 본 주제. 건강 프로필로 정해요(음주: `drinks_per_week` 1 이상, 흡연: `is_smoker`, 임신·수유: `is_pregnant_or_nursing`, 신장·간: `user_conditions.condition_code`의 `kidney`·`liver`, 65세 이상: `users.birth_date`로 KST 만 나이). `공통`(자몽·우유·카페인·운전·졸음·햇빛)은 항상 들어가고, 건강 프로필이 없으면 `공통`만 봅니다 |
     | `items[]` | 코드 + LLM | 카드 하나 = 약 하나 × 주제 하나. 그 약에서 그 주제로 고른 줄을 묶습니다. 한 줄이 여러 주제에 걸리면 `topics` 순서로 앞 주제 카드에만 넣습니다 |
     | `topic`, `prescription_item_id`, `drug_id`, `drug_name` | 코드 | 어느 약의 어느 주제 카드인지. `drug_name`은 5장 `get_confirmed_prescription()`의 값 |
@@ -3150,7 +3152,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
        - 공공데이터에 없는 약(`has_public_data: false`)은 LLM에 보내지 않고 세 칸을 빈 목록으로 둡니다.
        - LLM에 보낼 약이 3개 이상이면 한 번에 최대 2개씩 비슷한 크기로 나눠 동시에 부르고 하나로 합칩니다(5개면 1개·2개·2개). 호출마다 `llm_call_logs`에 한 줄씩 남고, 하나라도 실패하면 그 가이드는 `failed`입니다. Haiku high로 약 4개를 한 번에 부르면 52.7~66.6초이고 3번 중 1번은 답이 잘립니다(12/19 측정). 모델은 Haiku, effort `high`, `max_tokens` 16,000(생각 토큰 포함), 호출 한 번 제한 60초입니다.
      - 근거 검색(GUIDE-003, `rag_chunks`)은 1차 가이드에 쓰지 않습니다. 1차 자료는 약과 연결되지 않은 생활 지침이고, 질환 관리 근거는 2차입니다(7-1 `sources`).
-     - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(`lifestyle_rules_v1`, #113).
+     - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(#113). 65세 이상 주제는 주의하라는 말 없이 고령자의 용량·시험 결과만 적은 줄과 "노인성 난청"처럼 나이 조건이 아닌 줄도 뺍니다. "감량하는 등 주의한다"처럼 주의·증상·검사·상담을 말하는 줄과, 제목에 신중·경고·금기·말 것이나 "의사와 상의할 것"처럼 상담하라는 말이 있는 문단의 줄은 남깁니다. "일반적 주의"·"사용상의 주의" 문단은 줄 내용으로 정합니다(`lifestyle_rules_v2`, #264·#360 리뷰).
   4. 숫자 칸과 `easy_text`는 확정 처방 값으로 코드 틀을 채우고, LLM은 설명 칸만 씁니다. 생활습관은 카드마다 `text`·`my_situation`만 LLM이 쓰고 나머지 칸은 코드가 채웁니다. 생활습관 프롬프트(`guide_lifestyle_v2`)에는 아래를 넣습니다.
      - 고른 줄을 쉬운 말로 풀되 새로운 의학 정보를 더하지 않기
      - '투여하지 말 것' 같은 금기는 "이 약을 드시면 안 돼요"가 아니라 "의사·약사에게 꼭 알려 주세요"로만 쓰기(VERI-004 ⓐ)
@@ -3728,10 +3730,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ### [DELETE] /api/v1/users/me
 - 설명: 카카오 앱 연결을 끊고 계정을 즉시 비활성화(`withdrawn`)하며, 리프레시 토큰과 쿠키를 모두 무효화합니다.
-- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
-- 관련 요구사항: REQ-USER-011
-- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업)
-- 관련 테이블: `users`, `refresh_tokens`, `document_pages`
+- 인증: 필요 (`get_logged_in_user`, 1-1 `PROFILE_REQUIRED` 예외. 2차 파트너 간단 가입 회원은 추가 정보 입력 전이라도 탈퇴할 수 있음)
+- 관련 요구사항: REQ-USER-011, REQ-NOTI-006
+- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업), E-5 파트너 화면(`회원탈퇴`)
+- 관련 테이블: `users`, `refresh_tokens`, `document_pages`, `partner_links`
 - Request Body: 없음
 - Response Body (204): 없음 (`Set-Cookie`로 `refresh_token` 쿠키 삭제)
 - 에러:
@@ -3741,6 +3743,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 카카오 연결 끊기를 먼저 수행한 뒤 DB 상태를 변경합니다. 카카오 호출 실패(502) 시 탈퇴는 진행되지 않으며 화면에는 `"잠시 후 다시 시도해 주세요"`를 안내합니다.
   - 탈퇴 즉시 `users.status = 'withdrawn'`, `users.withdrawn_at = 현재 시각`으로 전환되어 기존 액세스·리프레시 토큰으로 모든 API 접근이 차단됩니다.
   - 탈퇴 후 30일 동안은 같은 카카오 계정으로 재가입할 수 없습니다(`POST /api/v1/auth/kakao`에서 `403 REJOIN_RESTRICTED`).
+  - (2차, NOTI-006) 탈퇴하면 그 회원이 회원 쪽이든 파트너 쪽이든 열린 파트너 연결(`invited`·`active`·`paused`)을 모두 `ended`로 바꿉니다(`ended_by` = 탈퇴한 회원, 초대 토큰 지움). 상대 화면에서도 연결이 사라지고 알림도 멈춥니다(#356 리뷰).
   - 10분 주기 정리 작업(`app/jobs/cleanup.py`의 `purge_withdrawn_users`)이 `withdrawn_at + 30일`이 지난 회원의 프로필·처방전 저장 파일과 `users` 행(CASCADE로 건강 프로필·처방·복약·챗봇 데이터 포함)을 영구 삭제합니다. 파일 삭제가 하나라도 실패하면 회원 행을 지우지 않고 다음 주기에 다시 시도합니다.
 
 <!-- 재경 END -->
@@ -3756,7 +3759,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 본인 복약 알림은 웹 푸시(NOTI-002)로 보냅니다. 카카오톡 '나에게 보내기'(NOTI-005)는 알림이 울리지 않아 기록용입니다(12/19 직접 시험).
   - 웹 푸시 키: 공개키는 프론트 빌드 환경변수 `VITE_VAPID_PUBLIC_KEY`로 넣고 API로 주지 않습니다. 서버는 `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`(연락처 `mailto:`)를 씁니다.
   - 알림 허용은 알림 설정 탭의 '알림 켜기'를 누를 때만 묻습니다. 켜져 있는지는 브라우저(`pushManager.getSubscription()`)로 확인하므로 조회 API는 없습니다.
-  - 파트너 초대·연결 API(NOTI-006)는 '친구에게 보내기' 직접 시험 뒤 이 장에 더합니다.
+  - 파트너 초대·연결 API(NOTI-006)는 아래 '파트너 미복용 알림' 공통 규칙을 따릅니다(12/22).
 
 ### [POST] /api/v1/push-subscriptions
 - 설명: 이 기기의 웹 푸시 구독을 저장합니다(NOTI-002 '알림 켜기').
@@ -3794,6 +3797,102 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   3. 하나라도 성공하면 `sent_at`을 적고, 모두 실패하면 `fail_reason`(`api_error`)을 적습니다. 404·410 응답을 받은 구독은 지웁니다.
 - 테스트에서는 실제 푸시 서버를 부르지 않고 가짜 보내기 함수를 씁니다(AGENTS.md 5장).
 - 구현: `app/jobs/`에 작업, `app/worker.py`의 cron에 등록. 보내기는 `pywebpush`.
+
+### 파트너 미복용 알림 (NOTI-006) 공통
+
+- 흐름: 회원이 알림 설정 탭 [파트너 초대] → 카카오 추가 동의(`talk_message`·`friends`) → `POST /kakao-consents` → `POST /partner-invites`로 24시간 링크 → 파트너가 링크(`/partner/invite/{token}`)로 카카오 로그인(`scope=friends`, 기존 `POST /auth/kakao` 그대로) → `POST /partner-invites/{token}/accept` → 연결. 복용 시각 30분 뒤에도 미체크면 워커가 회원 토큰 '친구에게 보내기'로 파트너에게 보냅니다(`[내부] send_partner_alerts()`).
+- 카카오 추가 동의는 로그인과 같은 콜백 주소(`KAKAO_REDIRECT_URI`)로 돌아옵니다. 화면은 로그인 때 저장하는 `state`에 목적(로그인 / 추가 동의 / 파트너 초대 토큰)을 같이 저장해 콜백에서 나눕니다.
+- 파트너는 추가 정보 입력 전 회원(`is_profile_completed = false`)일 수 있어서 파트너 쪽에서 부르는 세 API(`POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`)는 `get_logged_in_user`를 씁니다(1-1 `PROFILE_REQUIRED` 예외 목록에 더함, 8장 7번 민정 리뷰 요청). 나머지는 `get_request_user`입니다.
+- 데모 회원(USER-014)은 카카오 토큰이 없어 초대·수락을 할 수 없습니다(`DEMO_NOT_ALLOWED` 403). 화면은 [파트너 초대] 대신 "카카오로 가입한 회원만 쓸 수 있어요"를 보여 줍니다.
+- 회원 카카오 토큰은 `users.kakao_access_token`·`kakao_refresh_token`에 `encrypt_text()`로 저장합니다. 토큰·친구 uuid·카카오 응답 본문은 로그에 남기지 않고 에러 종류 이름만 남깁니다.
+- 연결 상태(`partner_links.status`): `invited`(링크 발급) → `active`(수락) ↔ `paused`(회원 토큰 갱신 실패·동의 철회) → `ended`(누군가 끊음 / 초대를 새로 만들어 옛 초대가 끝남). 회원당 `invited`·`active`·`paused` 행은 1개(파트너 1명). 한 파트너가 여러 회원을 챙길 수는 있습니다.
+
+#### 이 섹션에서 추가하는 에러 코드
+
+| code | HTTP | 언제 | 화면 처리 |
+| --- | --- | --- | --- |
+| `KAKAO_SCOPE_MISSING` | 422 | 추가 동의에서 `talk_message`·`friends` 중 하나라도 빠짐 | "카카오톡 메시지 전송과 친구 목록 제공에 모두 동의해야 파트너를 초대할 수 있어요" |
+| `KAKAO_ACCOUNT_MISMATCH` | 409 | 추가 동의한 카카오 계정이 로그인한 회원과 다름 | "로그인한 카카오 계정으로 동의해 주세요" |
+| `KAKAO_CONSENT_REQUIRED` | 409 | 카카오 추가 동의(토큰) 없이 초대를 만들려 함 | 카카오 추가 동의 화면으로 보냄 |
+| `PARTNER_ALREADY_LINKED` | 409 | 이미 연결된(`active`·`paused`) 파트너가 있는데 초대를 만들려 함 | "이미 연결된 파트너가 있어요. 연결을 끊은 뒤 다시 초대해 주세요" |
+| `INVITE_EXPIRED` | 410 | 초대 토큰이 없거나 만료·사용됨 | "초대가 만료되었어요. 다시 초대를 요청해 주세요" |
+| `INVITE_SELF` | 422 | 회원이 자기 초대 링크를 수락 | "내가 만든 초대 링크예요. 파트너에게 보내 주세요" |
+| `NOT_KAKAO_FRIEND` | 409 | 회원의 카카오톡 친구 목록에 파트너가 없음(친구가 아님, 파트너가 친구 목록 동의를 안 함, 숨김·차단, 프로필 비공개) | "카카오톡 친구여야 파트너로 연결할 수 있어요" |
+
+카카오 서버 장애·시간 초과는 4장과 같은 `EXTERNAL_API_ERROR`(502)입니다. 카카오 인가 코드가 잘못된 경우는 `KAKAO_AUTH_FAILED`가 401이라 화면이 토큰 재발급으로 오해하므로 이 섹션에서는 `VALIDATION_ERROR`(422, `fields.code`)로 돌려줍니다.
+
+### [POST] /api/v1/kakao-consents
+- 설명: 카카오 추가 동의 뒤 받은 인가 코드로 회원 카카오 토큰을 저장합니다(NOTI-006 초대 전, '잠시 꺼짐'에서 [다시 켜기]).
+- Request Body: `{ "code": "카카오 인가 코드" }`
+- Response: 204
+- 처리
+  1. 인가 코드를 토큰으로 바꾸고(`KAKAO_REDIRECT_URI` 같음), 그 토큰의 카카오 회원번호가 로그인한 회원의 `kakao_id`와 다르면 `KAKAO_ACCOUNT_MISMATCH`.
+  2. 토큰 응답의 `scope`(공백으로 나눔)에 `talk_message`·`friends`가 둘 다 없으면 `KAKAO_SCOPE_MISSING`. 토큰은 저장하지 않습니다.
+  3. 액세스·리프레시 토큰과 만료 시각을 암호화해 저장하고, `user_consents`에 `kakao_message = true`를 남깁니다.
+  4. `paused` 연결이 있으면 회원 토큰으로 친구 목록을 다시 불러 파트너가 아직 친구인지 확인하고 `active`로 돌립니다. 친구가 아니면 `paused` 그대로 두고 204(화면은 `GET /partner-links/me`로 다시 확인).
+
+### [POST] /api/v1/partner-invites
+- 설명: 파트너 초대 링크를 만듭니다. 회원의 '파트너에게 미복용 알림 보내기' 동의를 같이 받습니다.
+- Request Body: `{ "agree_partner_share": true }` (`false`면 `VALIDATION_ERROR`, `fields.agree_partner_share` "동의해야 파트너를 초대할 수 있어요")
+- Response Body (201):
+  ```json
+  { "partner_link_id": 7, "invite_url": "https://daol.site/partner/invite/3f9a...", "invite_expires_at": "2026-12-23T15:00:00+09:00" }
+  ```
+- 비고:
+  - 카카오 토큰이 없으면 `KAKAO_CONSENT_REQUIRED`, `active`·`paused` 연결이 있으면 `PARTNER_ALREADY_LINKED`.
+  - `invited` 행이 있으면 새 행을 만들지 않고 토큰과 만료 시각(지금 + 24시간)만 바꿉니다(옛 링크는 바로 못 씀).
+  - 토큰은 `secrets.token_hex(16)`(32자). `invite_url`의 앞부분은 설정 `FRONTEND_BASE_URL`입니다.
+  - `user_consents`에 `partner_share = true`를 남깁니다.
+
+### [GET] /api/v1/partner-invites/{token}
+- 설명: 초대 화면에서 누가 초대했는지 보여 줍니다. **인증 없음**(파트너는 아직 로그인 전).
+- Response Body (200): `{ "member_nickname": "다올엄마", "invite_expires_at": "2026-12-23T15:00:00+09:00" }`
+- 비고: 32자 무작위 토큰이라 닉네임만 보여 줍니다(이름·건강 정보 없음). 없거나 `invited`가 아니거나 만료면 `INVITE_EXPIRED`(410).
+
+### [POST] /api/v1/partner-invites/{token}/accept
+- 설명: 파트너가 초대를 수락해 연결합니다(USER-002 [파트너 간단 가입]). 인증: `get_logged_in_user`.
+- Request Body: `{ "agree_terms": true, "agree_privacy": true, "agree_partner_receive": true }` (하나라도 `false`면 `VALIDATION_ERROR`, 칸별 "동의해야 파트너로 연결할 수 있어요")
+- Response Body (200): `{ "partner_link_id": 7, "member_nickname": "다올엄마" }`
+- 처리
+  1. 연결 행을 잠그고(`select_for_update`) `invited`·만료 전인지 확인(`INVITE_EXPIRED`). 초대한 회원 본인이면 `INVITE_SELF`, 데모 회원이면 `DEMO_NOT_ALLOWED`.
+  2. 회원 토큰으로 카카오톡 친구 목록(100명씩 끝까지)을 불러 `id`(회원번호)가 파트너 `kakao_id`와 같은 친구를 찾습니다(`allowed_msg`는 카카오가 더 이상 쓰지 않는 칸이라 보지 않음). 친구 목록 응답은 카카오가 10분 동안 캐시하므로 방금 동의한 파트너가 안 보일 수 있습니다. 없으면 `NOT_KAKAO_FRIEND`(연결 행은 `invited` 그대로). 회원 토큰을 쓸 수 없으면 `KAKAO_CONSENT_REQUIRED`(화면: "초대한 분께 다시 초대를 요청해 주세요").
+  3. `status = active`, `partner_user_id`, `partner_kakao_uuid`, `accepted_at`, `invite_token = NULL`.
+  4. 파트너의 `user_consents`에 `terms`·`privacy`·`partner_receive = true`. 파트너가 새 회원(`signup_type = general`, 추가 정보 입력 전)이면 `signup_type = partner`로 바꿉니다. 이미 일반 회원이면 그대로 둡니다.
+
+### [GET] /api/v1/partner-links/me
+- 설명: 알림 설정 탭(회원 쪽)과 파트너 화면(파트너 쪽)에서 연결 상태를 봅니다. 인증: `get_logged_in_user`.
+- Response Body (200):
+  ```json
+  {
+    "as_member": { "partner_link_id": 7, "status": "active", "partner_nickname": "딸", "invite_url": null, "invite_expires_at": null, "paused_reason": null },
+    "as_partner": [ { "partner_link_id": 9, "member_nickname": "다올엄마" } ],
+    "kakao_consented": true
+  }
+  ```
+- 비고: `as_member`는 `invited`·`active`·`paused` 행이 없으면 `null`(만료된 `invited`도 `null`). `invite_url`은 `invited`일 때만. `paused_reason`은 `token_expired` / `consent_withdrawn`이고, 화면은 "파트너 알림이 잠시 꺼졌어요" + [다시 켜기]를 보여 줍니다. `as_partner`는 내가 파트너인 `active`·`paused` 연결(상태는 보여 주지 않음). `kakao_consented`는 회원 카카오 토큰이 저장돼 있는지.
+
+### [DELETE] /api/v1/partner-links/{partner_link_id}
+- 설명: 연결을 끊습니다(회원·파트너 모두). 초대 중이면 초대를 취소합니다. 인증: `get_logged_in_user`.
+- Response: 204
+- 비고: `status = ended`, `ended_at`, `ended_by`, `invite_token = NULL`. 내가 회원도 파트너도 아닌 연결이거나 이미 `ended`면 `NOT_FOUND`(404). 끊은 뒤 다음 분부터 워커가 보내지 않습니다.
+
+### [내부] send_partner_alerts()
+- 설명: arq 워커가 1분마다(매분 30초, 웹 푸시와 겹치지 않게) 실행해 파트너에게 미복용·체크 알림을 보냅니다(NOTI-006). VAPID 키와 상관없는 따로 된 cron입니다. 체크 알림을 먼저 보내고, 한 실행에서 연결이 잠시 꺼지면 그 연결의 남은 알림은 보내지 않습니다.
+- 미복용 알림(`type = partner_missed`, `channel = kakao`)
+  - 회원·파트너 모두 `users.status = active`인 `active` 연결만, 회원 `partner_share`·파트너 `partner_receive` 동의가 `true`일 때만.
+  - 복용 시각(`dose_datetime()`) + 30분(`wait_minutes`)이 지금부터 10분 전 사이이고, 그 날짜가 회원의 `routine_today()`이며, 그 회차에 `pending`이 1개 이상. 필요시 약(`scheduled_time` NULL) 제외. **알림 시각(복용 + 30분)**이 그날 취침 시각 뒤면 보내지 않습니다.
+  - 문구: "{회원 닉네임}님이 아직 {아침·점심·저녁·자기 전} 약을 체크하지 않았어요. 한번 챙겨 주세요." 시간대는 복용 시각에 가장 가까운 그날 끼니·취침 시각으로 정하고(예: 기본 일과 22:00 → 자기 전) 약 이름은 넣지 않습니다. 메시지 버튼 링크는 `FRONTEND_BASE_URL/partner`.
+- 체크 알림(`type = partner_checked`)
+  - `partner_missed`를 보낸(`sent_at` 있음) 회차의 약이 **모두 `taken`**이고, 아직 그 회원의 같은 `routine_today()`일 때 한 번. 조회 때 지난 `pending`이 `missed`로 바뀌므로(4장) 'pending 없음'으로 보지 않습니다.
+  - 문구: "{회원 닉네임}님이 약을 체크했어요."
+- 보내기
+  1. `notifications`에 (`user_id` = 파트너, `subject_user_id` = 회원, `type`, `channel = kakao`, `log_date`, `scheduled_time`, `partner_link_id`) 행을 먼저 넣고, unique에 걸리면 건너뜁니다.
+  2. 회원 액세스 토큰이 만료 5분 전이면 갱신해 다시 저장합니다(응답에 리프레시 토큰이 없으면 옛 값 유지). 카카오 '친구에게 보내기'(`receiver_uuids = [partner_kakao_uuid]`, 기본 텍스트 템플릿)로 보내고, 응답의 `successful_receiver_uuids`에 uuid가 있어야 성공으로 봅니다. 받는 사람이 한 명이라 실패는 200 + `failure_info`가 아니라 에러 응답(카카오 에러 코드)으로 올 수 있어 두 경우를 모두 실패로 처리합니다.
+  3. 성공하면 `sent_at`. 실패하면 `fail_reason`: 토큰 갱신 실패·-401 → `token_expired`, -402(동의 없음) → `consent_withdrawn`이고 이 둘은 연결을 `paused`로 바꿉니다. 그 밖은 `api_error`(연결 그대로).
+- 카카오 앱이 심사 전이라 팀멤버끼리만, 앱 전체 하루 30건까지 보낼 수 있습니다(회차당 최대 2건).
+- 메시지 링크(`FRONTEND_BASE_URL/partner`)가 열리려면 카카오 콘솔 [제품 링크 관리] > [웹 도메인]에 그 도메인이 등록돼 있어야 합니다(12/22 시험). 첫 번째로 등록한 도메인이 말풍선 아래 앱 이름 링크의 기본값입니다.
+- 파트너가 카카오의 '이 서비스의 친구 목록에 나를 보여주기'를 끄면 메시지를 받지 않습니다. 이 실패는 `api_error`로 남기고 연결은 그대로 둡니다(다시 켜면 이어서 받음).
+- 테스트에서는 카카오를 부르지 않고 가짜 클라이언트를 씁니다(AGENTS.md 5장).
 
 <!-- 설아 END -->
 
@@ -3914,6 +4013,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 4 | ✅ 처방 직접 입력(MED-001)은 2차에서 1차(축소 유지)로 올립니다. OCR이 실패해도 시연을 이어 가고, OCR 없이 테스트 데이터를 만들기 위함입니다(11/20) | 전원 |
 | 5 | ✅ 처방 저장은 `create_prescription()` 하나로 통일하고 민정님이 맡습니다. 약 검색은 `GET /drugs?q=`로 합치고 채민님이 맡습니다(11/20) | 민정 · 채민 |
 | 6 | 포인트(7-H)를 위해 4장 `[내부] judge_flower()`에 `today: date` 인자를 더하고, 꽃을 만들 때·지울 때 7-H '꽃 포인트' 규칙을 부릅니다. 4장 시그니처·처리 순서 반영 부탁드립니다(12/21 설아) | 민정 · 재경 |
+| 7 | 파트너 미복용 알림(7-G)의 파트너 쪽 API 3개(`POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`)는 추가 정보 입력 전 파트너가 부르므로 `get_logged_in_user`를 씁니다. 1-1 `PROFILE_REQUIRED` 예외 목록과 `security.py` 주석에 설아가 더했고, 워커 cron(`app/worker.py`)에 `run_partner_alerts`를 한 줄 더합니다. 리뷰 부탁드립니다. (12/22 설아, 팀장 결정으로 담당 구역 밖을 고치고 리뷰 요청) | 민정 |
 
 ---
 
@@ -4116,6 +4216,12 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 7-H 포인세티아 11월 판매 예고와 구매 제한 반영 (#354) |
 | 2026-12-22 | 민정 | 4-11 `PATCH /prescriptions/{prescription_id}`: 복용 일수를 바꾼 새 종료일이 오늘보다 앞이면 늘린 경우도 "오늘 이전에 끝나게 바꿀 수 없어요"(예전 "오늘 이전으로 줄일 수 없어요"), 약에 `prescription_item_id`만 보내면 422 `fields.items[0]` "고칠 내용을 보내 주세요"(#336 설아 리뷰) |
 | 2026-12-22 | 유정 | 7-6 ④ [약 정보 근거]의 복용 중인 약 원문은 가린 질문에 이름이 나온 약만(없으면 모두), ⑤ 챗봇 `max_tokens` 1,000 → 2,000(12/21 t3.medium 챗봇 100명 측정, 설아 요청) |
+| 2026-12-22 | 유정 | 7-7 생활습관 줄 고르기 `lifestyle_rules_v2`: 65세 이상 주제에서 용량·시험 결과만 적은 줄과 나이 조건이 아닌 "노인성 ○○" 줄 제외, 주의·증상·검사·상담을 말하는 줄은 유지(#264·#360 리뷰) |
 | 2026-12-22 | 재경 | 7-A `GET /gardens/me` 쿼리 설명: `streak` 계산을 위해 오늘까지 전체 기록을 날짜별로 집계하고 쉼표 날 조회 한 번 추가(REQ-MED-018, #358 리뷰) |
 | 2026-12-22 | 유정 | 7-1 `how_to_take`에 `skipped_meals` 추가: 오늘 일과에서 먹지 않는 끼니의 회차(`meal_skipped`) 끼니, D-2 약사·의사 확인 안내(#334 리뷰) |
+| 2026-12-22 | 설아 | 7-G 파트너 미복용 알림(NOTI-006): 공통 규칙·에러 코드 7개, `POST /kakao-consents`, `POST /partner-invites`, `GET /partner-invites/{token}`, `POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`, `[내부] send_partner_alerts()`. 8장 7번에 파트너 쪽 API 예외 목록·워커 cron 확인 요청(민정) |
+| 2026-12-22 | 설아 | 1-1 `PROFILE_REQUIRED` 예외 API에 파트너 쪽 API 3개 추가(민정 구역, 12/22 팀장 결정으로 고치고 8장 7번 리뷰 요청). 7-G 친구 찾기에서 `allowed_msg` 조건 빼기(카카오가 더 이상 쓰지 않음), 받는 사람 한 명일 때 실패가 에러 응답으로 오는 경우 추가(카카오 공식 문서) |
+| 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
+| 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
+| 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
 | 2026-12-23 | 설아 | 7-D 월간·연간 통계에 대표 꽃 코드 `representative_flower_code` 추가 (REQ-MED-021) |

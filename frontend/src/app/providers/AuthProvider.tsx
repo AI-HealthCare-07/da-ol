@@ -25,7 +25,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 const MOCK_ME: Me = {
   profile_image_url: null,
   user_id: 0, nickname: "다올이", email: null, name: "김다올", birth_date: "1958-03-14",
-  gender: "female", is_profile_completed: true, is_demo: import.meta.env.VITE_MOCK_DEMO === "true",
+  gender: "female", is_profile_completed: true, is_demo: import.meta.env.VITE_MOCK_DEMO === "true", is_partner: false,
   created_at: "2026-11-20T10:12:00+09:00",
 };
 // VITE_MOCK_NEW_USER=true면 처음 가입한 회원처럼 추가 정보 입력(A-1-2)부터 보여 줍니다

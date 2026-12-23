@@ -205,7 +205,7 @@ const GUIDE_COMPLETED: GuideResponse = {
     status: "completed_with_replacements", // l2·l3은 검증에서 빠짐 (test_verify_guide.py)
     created_at: "2026-11-20T09:01:10+09:00",
     content: {
-      rules_version: "lifestyle_rules_v1",
+      rules_version: "lifestyle_rules_v2",
       topics: ["음주", "65세 이상", "공통"], // l2·l3이 빠져도 l5가 남아 65세 이상 주제가 보임
       items: [
         {

@@ -14,7 +14,7 @@ class UserStatus(StrEnum):
 
 class SignupType(StrEnum):
     GENERAL = "general"
-    PARTNER = "partner"  # [3차] 초대 링크로 들어온 파트너 간단 가입
+    PARTNER = "partner"  # [2차] 초대 링크로 들어온 파트너 간단 가입 (NOTI-006)
     DEMO = "demo"  # [2차] 데모 계정으로 둘러보기(USER-014). 24시간 뒤 삭제, 원본 회원은 kakao_id = demo_template
 
 
@@ -23,8 +23,8 @@ class ConsentType(StrEnum):
     PRIVACY = "privacy"
     SENSITIVE_HEALTH = "sensitive_health"  # 민감정보(건강정보) 별도 동의
     KAKAO_MESSAGE = "kakao_message"  # [2차] 카카오톡 메시지 선택 동의. 1차 로그인 때는 받지 않음
-    PARTNER_SHARE = "partner_share"  # [3차]
-    PARTNER_RECEIVE = "partner_receive"  # [3차]
+    PARTNER_SHARE = "partner_share"  # [2차] 회원: 파트너에게 미복용 알림 보내기 (NOTI-006)
+    PARTNER_RECEIVE = "partner_receive"  # [2차] 파트너: 미복용 알림 받기 (NOTI-006)
 
 
 class Gender(StrEnum):
@@ -271,6 +271,15 @@ class NotificationType(StrEnum):
 class NotificationChannel(StrEnum):
     KAKAO = "kakao"  # 본인 기록 '나에게 보내기'(NOTI-005), 파트너 알림 회원 토큰 '친구에게 보내기'(NOTI-006)
     WEB_PUSH = "web_push"  # 웹 푸시 (NOTI-002)
+
+
+class PartnerStatus(StrEnum):
+    """[2차] 파트너 연결 상태 (ERD partner_status, NOTI-006)"""
+
+    INVITED = "invited"  # 초대 링크 발급, 파트너 수락 전 (24시간 뒤 만료)
+    ACTIVE = "active"  # 연결됨, 미복용 알림 발송
+    PAUSED = "paused"  # 회원 카카오 토큰 갱신 실패·동의 철회 → '파트너 알림이 잠시 꺼졌어요'
+    ENDED = "ended"  # 회원 또는 파트너가 끊음 / 새 초대로 옛 초대가 끝남
 
 
 # ---- [2차] 포인트·꽃 상점 (MED-022·023, 명세 7-H) ----
