@@ -124,6 +124,10 @@ class PushSubscriptionsApiTest(TestCase):
             "https://evilnotify.windows.com/w/",  # 점 없이 끝만 같음
             "https://fcm.googleapis.com:8443/fcm/send/abc",  # 다른 포트
             "https://user@fcm.googleapis.com/fcm/send/abc",  # 사용자 정보
+            "https://evil.com\\.push.apple.com/QGm1",  # 백슬래시로 끝만 맞춤
+            "https://evil.com%2f.push.apple.com/QGm1",  # 인코딩한 슬래시
+            "https://.push.apple.com/QGm1",  # 빈 하위 이름
+            "https://a..notify.windows.com/w/",  # 빈 칸이 낀 이름
         ]
 
         for endpoint in endpoints:

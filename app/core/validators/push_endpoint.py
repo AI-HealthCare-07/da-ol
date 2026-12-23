@@ -4,6 +4,7 @@
 저장하거나 부르지 않게 막습니다(SSRF).
 """
 
+import re
 from urllib.parse import urlsplit
 
 # 호스트가 정확히 같아야 하는 푸시 서버
@@ -20,6 +21,10 @@ PUSH_HOST_SUFFIXES = (
 )
 
 
+# DNS 이름 한 칸: 영문 소문자·숫자·하이픈, 하이픈으로 시작·끝나지 않음. 백슬래시·%·빈 칸이 든 호스트를 막음(#366 리뷰)
+HOST_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+
+
 def is_allowed_push_endpoint(endpoint: str) -> bool:
     """https, 기본 포트, 사용자 정보 없음, 알려진 푸시 서버 호스트일 때만 True"""
     try:
@@ -29,5 +34,7 @@ def is_allowed_push_endpoint(endpoint: str) -> bool:
         return False
     host = (parts.hostname or "").lower()
     if parts.scheme != "https" or port not in (None, 443) or parts.username is not None or parts.password is not None:
+        return False
+    if not all(HOST_LABEL.fullmatch(label) for label in host.split(".")):
         return False
     return host in PUSH_HOSTS or host.endswith(PUSH_HOST_SUFFIXES)
