@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notifyMedicationStatus } from "../medicationStatus";
 import { Link, useNavigate, useParams } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
@@ -56,6 +56,18 @@ export default function GuidePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("medication");
   const [pollRound, setPollRound] = useState(0); // [다시 시도]·[다시 만들기]가 받아들여지면 조회를 다시 시작
+  const regenerating = useRef(new Set<Tab>());
+
+  // 다시 만든 본문이 열릴 때만 하단 버튼에 남은 스크롤을 되돌린다.
+  useLayoutEffect(() => {
+    if (!data) return;
+    for (const pending of regenerating.current) {
+      const guide = data[pending];
+      if (!isDone(guide.status)) continue;
+      regenerating.current.delete(pending);
+      if (pending === tab && "content" in guide) window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [data, tab]);
 
   const medicationStatus = data?.medication.status;
   useEffect(() => {
@@ -109,6 +121,11 @@ export default function GuidePage() {
     try {
       const request = action === "retry" ? retryGuides : regenerateGuides;
       const accepted = await request(prescriptionId);
+      if (action === "regenerate") {
+        for (const key of ["medication", "lifestyle"] as const) {
+          if (!isDone(accepted[key].status)) regenerating.current.add(key);
+        }
+      }
       setData((prev) => prev && ({
         ...prev,
         medication: progressOf(accepted.medication) ?? prev.medication,
