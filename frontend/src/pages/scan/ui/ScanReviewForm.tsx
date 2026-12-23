@@ -504,6 +504,7 @@ function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: Doc
   const [asking, setAsking] = useState(false);
   const label = (d: DocType) => (d === "pill_envelope" ? "약봉투" : "처방전");
   const other: DocType = docType === "pill_envelope" ? "prescription" : "pill_envelope";
+  const targetLabel = other === "prescription" ? "처방전으로" : "약봉투로";
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-3xl border-t border-line bg-white px-4 py-2 shadow-card">
@@ -511,12 +512,12 @@ function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: Doc
         읽은 문서: <span className="font-bold">{label(docType)}</span>
       </p>
       <button type="button" onClick={() => setAsking(true)} className="tap text-base font-bold text-olive-ink">
-        {other === "prescription" ? "처방전으로" : "약봉투로"} 다시 읽기
+        {targetLabel} 다시 읽기
       </button>
       {asking && (
         <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsking(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="rescan-title" className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 id="rescan-title" className="text-xl font-bold">{label(other)}(으)로 다시 읽을까요?</h2>
+            <h2 id="rescan-title" className="text-xl font-bold">{targetLabel} 다시 읽을까요?</h2>
             <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
             <div className="mt-6 grid gap-2">
               <button
@@ -548,8 +549,9 @@ function MissingBanner({ item, busy, onAdd, onDismiss }: { item: PossiblyMissing
       <p className="mt-2 rounded-lg bg-white/70 px-4 py-2 text-base">
         원문 ({item.page_no}쪽): {item.raw_text}
       </p>
-      <p className="mt-2 text-base">
-        <b>{item.item_name}</b>(으)로 추가돼요
+      <p className="mt-2 text-base [overflow-wrap:anywhere]">
+        <span className="mr-2 text-ink-sub">추가할 약</span>
+        <b>{item.item_name}</b>
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={onAdd} disabled={busy} className="tap rounded-xl olive-action py-2 font-bold">

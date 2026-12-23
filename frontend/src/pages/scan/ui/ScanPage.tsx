@@ -153,7 +153,7 @@ export default function ScanPage() {
       <Message title={message}>
         {canRetype && (
           <button onClick={() => retryAs(other)} disabled={busy} className="tap w-full rounded-2xl border-[1.5px] border-olive bg-white py-4 text-lg font-bold text-olive">
-            {other === "pill_envelope" ? "약봉투" : "처방전"}(으)로 다시 읽기
+            {other === "pill_envelope" ? "약봉투로" : "처방전으로"} 다시 읽기
           </button>
         )}
         <Link to="/register" replace className="tap block rounded-2xl bg-olive py-4 text-center text-lg font-bold text-white">
