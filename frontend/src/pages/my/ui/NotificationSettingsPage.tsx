@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { disablePush, enablePush, getPushState, type PushState } from "@/shared/lib/webPush";
 import PartnerSection from "./PartnerSection";
 
@@ -27,43 +27,77 @@ function Notice({ title, children, enabled = false }: { title: string; children:
 }
 
 export default function NotificationSettingsPage() {
-  const [state, setState] = useState<PushState | null>(null);
+  const [state, setState] = useState<PushState | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [failedAction, setFailedAction] = useState<"on" | "off">();
+  const revision = useRef(0);
+  const changing = useRef(false);
 
-  const refresh = useCallback(() => {
-    getPushState()
-      .then(setState)
-      .catch(() => setState("unsupported"));
+  // 설정에서 돌아오거나 구독이 바뀐 뒤에는 앞서 시작한 조회 결과를 무시한다.
+  const refresh = useCallback((failure?: "on" | "off") => {
+    const request = ++revision.current;
+    return getPushState()
+      .catch(() => "failed" as const)
+      .then((current) => {
+        if (request !== revision.current) return;
+        setState(current);
+        setFailedAction(failure);
+      });
   }, []);
 
   useEffect(() => {
-    refresh();
-    // 브라우저 설정에서 알림을 허용·차단하고 돌아오면 화면을 다시 맞춤
-    document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
+    const resume = () => {
+      if (!document.hidden && !changing.current) void refresh();
+    };
+    void refresh();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+    };
   }, [refresh]);
 
-  const run = async (action: () => Promise<PushState>, failMessage: string) => {
+  const run = async (target: "on" | "off") => {
+    if (changing.current) return;
+    changing.current = true;
+    revision.current++;
     setBusy(true);
-    setError("");
+    setFailedAction(undefined);
+    let failed = false;
     try {
-      setState(await action());
+      await (target === "on" ? enablePush() : disablePush());
     } catch {
-      setError(failMessage);
-    } finally {
-      setBusy(false);
+      failed = true;
     }
+    await refresh(failed ? target : undefined);
+    changing.current = false;
+    setBusy(false);
   };
-
-  if (state === null) return <p className="px-4 py-6 text-center text-ink-sub">불러오는 중이에요…</p>;
 
   return (
     <div className="space-y-6 px-4 pt-2 pb-6">
       <h2 className="text-xl font-bold">이 기기 알림</h2>
+      {state === null && <p role="status" className="py-6 text-center text-ink-sub">알림 상태를 확인하고 있어요…</p>}
+      {state === "failed" && (
+        <Notice title="알림 상태를 확인하지 못했어요">
+          <p>잠시 후 다시 확인해 주세요.</p>
+          <button
+            type="button"
+            className="tap rounded-2xl olive-action px-6 font-bold"
+            onClick={() => { setState(null); void refresh(); }}
+          >
+            다시 확인하기
+          </button>
+        </Notice>
+      )}
       {state === "on" && (
         <Notice title="알림이 켜져 있어요" enabled>
-          <p>복용 시간이 되면 이 기기로 알려 드려요.</p>
+          {failedAction === "on" ? (
+            <p role="alert" className="text-error">다올에 알림이 등록됐는지 확인하지 못했어요. 알림을 껐다가 다시 켜 주세요.</p>
+          ) : (
+            <p>복용 시간이 되면 이 기기로 알려 드려요.</p>
+          )}
           <p className="rounded-2xl bg-leaf-soft px-4 py-2 text-olive-ink">잠금 화면에 보여도 괜찮게, 약 이름은 알림에 넣지 않아요.</p>
         </Notice>
       )}
@@ -101,18 +135,24 @@ export default function NotificationSettingsPage() {
       )}
 
       {state === "off" && (
-        <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(enablePush, "알림을 켜지 못했어요. 다시 시도해 주세요")}>
+        <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run("on")}>
           {busy ? "켜는 중…" : "알림 켜기"}
         </button>
       )}
       {state === "on" && (
-        <button type="button" className={SECONDARY} disabled={busy} onClick={() => void run(disablePush, "알림을 끄지 못했어요. 다시 시도해 주세요")}>
+        <button type="button" className={SECONDARY} disabled={busy} onClick={() => void run("off")}>
           {busy ? "끄는 중…" : "알림 끄기"}
         </button>
       )}
-      {error && (
+      {/* 서버 삭제 요청이 실패해도 브라우저 구독은 해제될 수 있다. */}
+      {failedAction === "off" && state === "off" && (
+        <p role="alert" className="rounded-2xl bg-whitegold-light p-4 text-center leading-7 break-keep text-sun-ink">
+          이 기기 알림은 꺼졌어요. 다올에 변경 사항이 저장됐는지는 확인하지 못했어요.
+        </p>
+      )}
+      {((failedAction === "on" && state === "off") || (failedAction === "off" && state === "on")) && (
         <p role="alert" className="rounded-2xl bg-error-soft p-4 text-center leading-7 break-keep text-error">
-          {error}
+          {failedAction === "on" ? "알림을 켜지 못했어요. 다시 시도해 주세요" : "알림을 끄지 못했어요. 다시 시도해 주세요"}
         </p>
       )}
       <PartnerSection />
