@@ -312,7 +312,10 @@ export default function ProfileSetupPage() {
             >
               <Check on={agreed[c.type]} />
               <span>
-                {c.label} <span className="font-semibold text-sun-ink">(필수)</span>
+                {c.label.split(" ").map((word) => (
+                  <span key={word}><span className="whitespace-nowrap">{word}</span>{" "}</span>
+                ))}
+                <span className="whitespace-nowrap font-semibold text-sun-ink">(필수)</span>
               </span>
             </button>
             <button type="button" aria-label={`${c.label} 보기`} onClick={() => setViewing(c)} className="tap font-bold text-olive underline underline-offset-4">
