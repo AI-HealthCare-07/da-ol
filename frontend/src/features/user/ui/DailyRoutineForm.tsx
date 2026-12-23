@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import TimeField from "@/shared/ui/TimeField";
 import { isClockTime } from "@/shared/lib/clockTime";
 import { ApiError } from "@/shared/api/client";
@@ -102,7 +102,13 @@ export interface DailyRoutineHandle {
 
 const same = (a: RoutinesInput | null, b: RoutinesInput) => JSON.stringify(a) === JSON.stringify(b);
 
-export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle> }) {
+interface Props {
+  ref?: Ref<DailyRoutineHandle>;
+  saving: boolean;
+  onLoadState: (state: "loading" | "failed" | "ready") => void;
+}
+
+export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
   const [weekday, setWeekday] = useState<Routine | null>(null);
   const [weekend, setWeekend] = useState<Routine | null>(null);
   const [usesDefault, setUsesDefault] = useState(false);
@@ -126,12 +132,12 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     resolve: (r: RoutineResult) => void;
   } | null>(null);
 
-  const apply = (r: DailyRoutines) => {
+  const apply = useCallback((r: DailyRoutines) => {
     setWeekday(r.routines.weekday);
     setWeekend(r.routines.weekend);
     setUsesDefault(r.uses_default_routine);
     saved.current = { weekday: r.routines.weekday, weekend: r.routines.weekend };
-  };
+  }, []);
 
   // 저장 시에만 첫 오류로 이동한다. 입력을 고치는 동안에는 다음 칸으로 초점을 옮기지 않는다.
   const focusError = useRef(false);
@@ -187,7 +193,7 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     saveIfChanged: async () => {
       setNotice("");
       setFieldErrors({});
-      if (!weekday) return { ok: true };
+      if (!weekday) return { ok: !!error }; // 조회 실패가 확정된 경우에만 프로필 단독 저장
       const routines = { weekday, weekend };
       if (same(saved.current, routines)) return { ok: true };
       const invalidTimes: Record<string, string> = {};
@@ -268,22 +274,51 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     }
   };
 
-  useEffect(() => {
-    let alive = true;
+  const loading = useRef(false);
+  const load = useCallback(() => {
+    if (loading.current) return;
+    loading.current = true;
     getDailyRoutines()
-      .then((r) => alive && apply(r))
-      .catch((e: unknown) => alive && setError(e instanceof ApiError ? e.message : "생활 일과를 불러오지 못했어요"));
-    return () => {
-      alive = false;
-    };
-  }, []);
+      .then((r) => {
+        apply(r);
+        onLoadState("ready");
+      })
+      .catch((e: unknown) => {
+        setError(e instanceof ApiError && e.message ? e.message : "잠시 후 다시 시도해 주세요.");
+        onLoadState("failed");
+      })
+      .finally(() => { loading.current = false; });
+  }, [apply, onLoadState]);
+
+  useEffect(load, [load]);
 
   return (
     <section ref={section} id="routine" className="mt-6 scroll-mt-20 rounded-3xl bg-white p-4 shadow-card">
       <ProfileHeading title="생활 일과" />
-      <p className="break-keep text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
-      {error && <p className="mt-4 text-error">{error}</p>}
-      {!error && !weekday && <p className="mt-4 text-ink-sub">불러오는 중…</p>}
+      {error ? (
+        <div className="pb-2 text-center break-keep">
+          <div role="alert">
+            <p className="text-balance font-bold">생활 일과를 불러오지 못했어요</p>
+            <p className="mt-2 text-balance text-ink-sub">{error}</p>
+          </div>
+          <button
+            type="button"
+            className="tap mt-4 rounded-2xl bg-leaf-soft px-6 font-bold text-olive-ink"
+            disabled={saving}
+            onClick={() => {
+              setError("");
+              onLoadState("loading");
+              load();
+            }}
+          >
+            일과 다시 불러오기
+          </button>
+        </div>
+      ) : !weekday ? (
+        <p role="status" className="text-center text-ink-sub">생활 일과를 불러오는 중…</p>
+      ) : (
+        <p className="break-keep text-ink-sub">복용 시각을 내 하루에 맞춰 계산해요.</p>
+      )}
       {weekday && (
         <>
           {usesDefault && (

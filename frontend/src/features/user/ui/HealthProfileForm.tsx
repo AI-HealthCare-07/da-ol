@@ -52,8 +52,9 @@ interface Props {
   initial: HealthProfile | null; // null이면 빈 폼
   isFemale: boolean; // 임신·수유 칸은 여성 회원만 (서버도 막음)
   submitLabel?: string;
+  submitDisabled?: boolean;
   onSaved: (saved: HealthProfile) => void;
-  children?: ReactNode; // 마지막 칸 아래에 붙일 섹션(E-2 생활 일과)
+  children?: (saving: boolean) => ReactNode; // 마지막 칸 아래에 붙일 섹션(E-2 생활 일과)
   beforeSave?: () => Promise<{ ok: boolean; savedNotice?: string }>;
 }
 
@@ -74,7 +75,7 @@ function parseMeasure(text: string, min: number, max: number): { value: number |
   return { value: n, error: "" };
 }
 
-export default function HealthProfileForm({ grouped = false, initial, isFemale, submitLabel = "저장", onSaved, children, beforeSave }: Props) {
+export default function HealthProfileForm({ grouped = false, initial, isFemale, submitLabel = "저장", submitDisabled, onSaved, children, beforeSave }: Props) {
   const [height, setHeight] = useState(numText(initial?.height_cm));
   const [weight, setWeight] = useState(numText(initial?.weight_kg));
   const [codes, setCodes] = useState<Set<string>>(
@@ -385,7 +386,7 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
           </div>
 
         </fieldset>
-        {children && <div className="min-w-0">{children}</div>}
+        {children && <div className="min-w-0">{children(saving)}</div>}
       </div>
 
       {partialSave && (
@@ -398,7 +399,7 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
         </div>
       )}
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <button ref={saveButton} onClick={submit} disabled={saving} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
+        <button ref={saveButton} onClick={submit} disabled={saving || submitDisabled} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
           {saving ? "저장 중…" : submitLabel}
         </button>
       </div>

@@ -14,6 +14,7 @@ export default function HealthProfilePage() {
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [error, setError] = useState("");
   const routine = useRef<DailyRoutineHandle>(null);
+  const [routineState, setRoutineState] = useState<"loading" | "failed" | "ready">("loading");
   // 프로필만 재시도할 때도 가장 최근에 저장한 일과의 결과를 유지한다.
   const changedCount = useRef<number | null>(null);
 
@@ -51,6 +52,8 @@ export default function HealthProfilePage() {
       <HealthProfileForm
         grouped
         initial={profile}
+        submitDisabled={routineState === "loading"}
+        submitLabel={routineState === "failed" ? "건강 프로필만 저장" : "저장"}
         isFemale={me?.gender === "female"}
         beforeSave={async () => {
           const result = await routine.current?.saveIfChanged();
@@ -65,11 +68,15 @@ export default function HealthProfilePage() {
           };
         }}
         onSaved={() => {
-          alert(changedCount.current ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요` : "저장했어요");
+          if (routineState === "failed") {
+            alert("건강 프로필만 저장했어요. 생활 일과는 그대로예요.");
+          } else {
+            alert(changedCount.current ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요` : "저장했어요");
+          }
           void navigate(-1); // 들어온 곳(마이페이지 등)으로 돌아감. E-2 진입 경로가 여러 곳이라 고정 주소 대신 뒤로 가기
         }}
       >
-        <DailyRoutineForm ref={routine} />
+        {(saving) => <DailyRoutineForm ref={routine} saving={saving} onLoadState={setRoutineState} />}
       </HealthProfileForm>
     </div>
   );
