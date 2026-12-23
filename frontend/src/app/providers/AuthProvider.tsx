@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { refreshAccessToken, setAccessToken, setAuthHandlers } from "@/shared/api/client";
+import { isSessionExpired, refreshAccessToken, setAccessToken, setAuthHandlers } from "@/shared/api/client";
 import { getMe, logout as logoutApi } from "@/shared/api/auth";
 import type { Me } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
@@ -63,11 +63,9 @@ function rememberDemo(isDemo: boolean) {
     /* 저장소를 못 쓰면 안내만 빠집니다 */
   }
 }
-function takeDemoFlag(): boolean {
+function wasDemo(): boolean {
   try {
-    const was = localStorage.getItem(DEMO_FLAG_KEY) !== null;
-    localStorage.removeItem(DEMO_FLAG_KEY);
-    return was;
+    return localStorage.getItem(DEMO_FLAG_KEY) !== null;
   } catch {
     return false;
   }
@@ -78,15 +76,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(USE_MOCK ? MOCK_START : null);
   const [guestNotice, setGuestNotice] = useState<string | null>(null);
 
-  // 로그인이 풀림(재발급 실패 등). 데모 회원이었으면 지워진 것이라 안내를 남깁니다.
-  // 직접 로그아웃은 signOut이 표시를 먼저 지우므로 안내가 뜨지 않습니다.
   const goGuest = useCallback(() => {
-    if (takeDemoFlag()) setGuestNotice(DEMO_ENDED_MESSAGE);
     setAccessToken(null);
     setHeaderPoints(null); // 같은 탭에서 다른 계정으로 로그인할 때 앞 계정 포인트가 잠깐 보이지 않게 (REQ-MED-022)
     setMe(null);
     setStatus("guest");
   }, []);
+
+  const expireSession = useCallback(() => {
+    if (wasDemo()) {
+      rememberDemo(false);
+      setGuestNotice(DEMO_ENDED_MESSAGE);
+    }
+    goGuest();
+  }, [goGuest]);
+
+  const restoreFailed = useCallback((error: unknown) => {
+    if (isSessionExpired(error)) return expireSession();
+    // 일시적인 오류라면 다음 복원 때 확인할 수 있도록 데모 표시를 남깁니다.
+    if (wasDemo()) setGuestNotice("둘러보기 상태를 확인하지 못했어요. 잠시 후 새로고침해 주세요.");
+    goGuest();
+  }, [expireSession, goGuest]);
 
   const reloadMe = useCallback(async () => {
     try {
@@ -95,24 +105,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMe(m);
       setStatus("signed-in");
       return m;
-    } catch {
-      goGuest();
+    } catch (error) {
+      restoreFailed(error);
       return null;
     }
-  }, [goGuest]);
+  }, [restoreFailed]);
 
   // 앱 시작: 메모리에 토큰이 없으니 쿠키로 재발급 → 내 정보로 라우팅 결정
   useEffect(() => {
     if (USE_MOCK) return;
     setAuthHandlers({
-      onSessionExpired: goGuest,
+      onSessionExpired: expireSession,
       onProfileRequired: () => setMe((m) => (m ? { ...m, is_profile_completed: false } : m)),
     });
     // 개발용 토큰이 있으면 재발급을 건너뜀. 두 경로 모두 promise 뒤에서 reloadMe를 불러 effect 안에서 바로 setState하지 않음
     if (DEV_TOKEN) setAccessToken(DEV_TOKEN);
     const ready = DEV_TOKEN ? Promise.resolve() : refreshAccessToken();
-    ready.then(() => reloadMe()).catch(goGuest);
-  }, [goGuest, reloadMe]);
+    // StrictMode에서 같은 재발급 요청을 기다리던 이전 effect는 복원 결과를 반영하지 않습니다.
+    let active = true;
+    ready.then(
+      () => { if (active) void reloadMe(); },
+      (error) => { if (active) restoreFailed(error); },
+    );
+    return () => { active = false; };
+  }, [expireSession, reloadMe, restoreFailed]);
 
   const signIn = useCallback(async (token: string) => {
     setAccessToken(token);

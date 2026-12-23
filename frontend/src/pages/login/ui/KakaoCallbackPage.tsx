@@ -38,8 +38,8 @@ export default function KakaoCallbackPage() {
 
   useEffect(() => {
     if (started.current) return;
-    // 추가 동의는 로그인한 회원만. 앱을 다시 연 셈이라 로그인 복원(재발급)이 끝날 때까지 기다립니다
-    if (isConsent && status === "loading") return;
+    // 이전 세션 복원 결과가 새 로그인을 덮어쓰지 않도록 로그인과 추가 동의 모두 복원 후 처리합니다.
+    if (status === "loading") return;
     started.current = true;
 
     const back = saved?.returnTo ?? "/my/notifications";
