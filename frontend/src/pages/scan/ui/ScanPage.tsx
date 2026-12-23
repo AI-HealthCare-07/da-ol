@@ -29,13 +29,15 @@ export default function ScanPage() {
   const notFound = scanMissing || !Number.isInteger(scanId); // 주소의 번호가 숫자가 아니면 조회 없이 바로 '찾을 수 없음'
   const [timedOut, setTimedOut] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [cancelState, setCancelState] = useState<"idle" | "pending" | "failed">("idle");
   // 안전장치를 세기 시작한 시각: 이 화면을 연 시각, 문서 종류를 다시 고르면 그때부터
   // 0 = 아직 시작 전. 렌더 중에 Date.now()를 부르면 렌더마다 값이 달라져서 첫 effect에서 기록
   const startedAt = useRef(0);
   const [pollRound, setPollRound] = useState(0); // 문서 종류를 다시 고르면 조회를 다시 시작
 
   useEffect(() => {
-    if (!Number.isInteger(scanId)) return;
+    // 취소 결과를 확인하는 동안 늦게 도착한 인식 결과로 화면이 바뀌지 않게 한다.
+    if (!Number.isInteger(scanId) || cancelState !== "idle") return;
     if (startedAt.current === 0) startedAt.current = Date.now();
     const ctrl = new AbortController();
     let timer: number | undefined;
@@ -43,6 +45,7 @@ export default function ScanPage() {
     const tick = async () => {
       try {
         const res = await getScan(scanId, ctrl.signal);
+        if (ctrl.signal.aborted) return;
         setScan(res);
         if (res.status === "confirmed") {
           void navigate("/", { replace: true });
@@ -66,16 +69,18 @@ export default function ScanPage() {
       ctrl.abort();
       window.clearTimeout(timer);
     };
-  }, [scanId, pollRound, navigate]);
+  }, [scanId, pollRound, navigate, cancelState]);
 
   const cancel = async () => {
-    setBusy(true);
+    setCancelState("pending");
     try {
       await deleteScan(scanId);
-    } catch {
-      /* 이미 지워졌어도 업로드 화면으로 */
+      void navigate("/register", { replace: true });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setScanMissing(true);
+      else if (e instanceof ApiError && e.code === "DOCUMENT_ALREADY_CONFIRMED") void navigate("/", { replace: true });
+      else setCancelState("failed");
     }
-    void navigate("/register", { replace: true });
   };
 
   const retryAs = async (docType: DocType) => {
@@ -103,6 +108,27 @@ export default function ScanPage() {
     );
   }
 
+  if (cancelState === "failed") {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-[480px] flex-col justify-center px-4 text-center">
+        <p role="alert" className="text-xl font-bold">취소됐는지 확인할 수 없어요</p>
+        <p className="mt-2 break-keep text-ink-sub">다시 취소하거나 처방전의 진행 상태를 확인해 주세요.</p>
+        <button onClick={cancel} className="tap mt-6 rounded-2xl olive-action py-4 text-lg font-bold">
+          다시 취소하기
+        </button>
+        <button
+          onClick={() => {
+            startedAt.current = Date.now();
+            setCancelState("idle");
+          }}
+          className="tap mt-2 rounded-2xl bg-surface-muted py-4 text-lg font-bold"
+        >
+          진행 상태 확인하기
+        </button>
+      </div>
+    );
+  }
+
   if (!timedOut && (!scan || scan.status === "uploaded")) {
     const text = scan?.status === "uploaded" ? STEP_TEXT[scan.step] : STEP_TEXT.reading;
     return (
@@ -112,8 +138,8 @@ export default function ScanPage() {
           {text}…
         </p>
         <p className="mt-2 text-ink-sub">보통 1분 안에 끝나요</p>
-        <button onClick={cancel} disabled={busy} className="tap mt-6 rounded-xl bg-surface-muted px-6 py-2 text-lg font-bold">
-          취소
+        <button onClick={cancel} disabled={cancelState === "pending"} className="tap mt-6 rounded-xl bg-surface-muted px-6 py-2 text-lg font-bold">
+          {cancelState === "pending" ? "취소하는 중…" : "취소"}
         </button>
       </div>
     );
