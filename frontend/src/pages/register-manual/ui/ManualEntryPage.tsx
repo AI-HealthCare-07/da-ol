@@ -138,7 +138,7 @@ export default function ManualEntryPage() {
     setDrugs((list) => list.map((d) => (d.startDate === defaultDay ? { ...d, startDate: today } : d)));
   }
   const [saving, setSaving] = useState(false);
-  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const [serverErrors, setServerErrors] = useState<Record<number, string[]>>({});
   const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
   const [scrollKey, setScrollKey] = useState<number | null>(null); // 방금 추가한 약 카드로 스크롤
 
@@ -182,8 +182,11 @@ export default function ManualEntryPage() {
       await createManualPrescription({ drugs: drugs.map(toInput) });
       void navigate("/", { replace: true }); // 홈에서 약통 반영 + 가이드 생성 안내(generating_guides)
     } catch (e) {
-      if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
-      else if (e instanceof ApiError && e.code === "DEMO_CLOSED") setDemoClosed(e.message);
+      if (e instanceof ApiError && e.fields) {
+        // 제출 당시 순번을 카드 고유 번호에 연결해 앞의 약을 삭제해도 오류가 따라가게 한다.
+        const fields = e.fields;
+        setServerErrors(Object.fromEntries(drugs.map((d, i) => [d.key, pickServerErrors(fields, i)])));
+      } else if (e instanceof ApiError && e.code === "DEMO_CLOSED") setDemoClosed(e.message);
       else alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
     } finally {
       setSaving(false);
@@ -216,7 +219,7 @@ export default function ManualEntryPage() {
             index={i}
             draft={d}
             errors={errors[i]}
-            serverErrors={pickServerErrors(serverErrors, i)}
+            serverErrors={serverErrors[d.key] ?? []}
             canRemove={drugs.length > 1}
             onChange={(patch) => update(d.key, patch)}
             onRemove={() => setDrugs((list) => list.filter((x) => x.key !== d.key))}
