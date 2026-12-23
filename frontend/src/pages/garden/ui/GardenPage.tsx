@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { getHome } from "@/shared/api/home";
 import { ApiError } from "@/shared/api/client";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import { useSwipe } from "@/shared/lib/useSwipe";
 import { getGarden, hasEditableInPrevMonth, pillboxPath, type GardenResponse } from "../api/garden";
 import DayPlant from "./DayPlant";
-import GardenDayCell from "./GardenDayCell";
+import GardenFence from "./GardenFence";
+import GardenDayCell, { type TodayStatus } from "./GardenDayCell";
 import GardenMonthNav from "./GardenMonthNav";
 import StreakFairy from "./StreakFairy";
 import NextFlowerRow from "./NextFlowerRow";
@@ -161,7 +163,31 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
   const offset = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 1일 앞 빈칸 수 (일요일 시작)
   const hasEditableDays = garden.days.some((day) => pillboxPath(day.date, garden.today) !== null);
 
-  const empty = garden.days.every((day) => day.state === "empty");
+  // 화단의 empty만으로는 오늘 복약이 진행 중인지 예정이 없는지 알 수 없다.
+  const today = garden.days.find((day) => day.date === garden.today && day.state === "empty");
+  const [result, setResult] = useState<{ day: typeof today; status: TodayStatus }>();
+  useEffect(() => {
+    if (!today) return;
+    let active = true;
+    getHome().then((home) => {
+      if (!active) return;
+      if (!home.is_today || home.date !== today.date) {
+        setResult({ day: today, status: "홈에서 확인" });
+        return;
+      }
+      const { done_count, total_count } = home.day_summary;
+      const status = done_count < total_count ? "진행 중"
+        : total_count === 0 && !home.schedule_check_items.length ? "복약 예정 없음"
+        : "홈에서 확인";
+      setResult({ day: today, status });
+    }).catch(() => {
+      if (active) setResult({ day: today, status: "홈에서 확인" });
+    });
+    return () => { active = false; };
+  }, [today]);
+
+  const todayStatus = today && result?.day === today ? result.status : undefined;
+  const empty = garden.days.every((day) => day.state === "empty") && (!today || todayStatus === "복약 예정 없음");
 
   return (
     <>
@@ -175,12 +201,15 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
         <div inert={changing} className="mt-2 grid grid-cols-7 gap-y-2">
           {Array.from({ length: offset }, (_, i) => <span key={i} aria-hidden="true" />)}
           {garden.days.map((day) => (
-            <GardenDayCell key={day.date} compact={empty} day={day} today={garden.today} />
+            <GardenDayCell key={day.date} emptyMonth={empty} todayStatus={todayStatus} day={day} today={garden.today} />
           ))}
         </div>
       </section>
+      {todayStatus === "홈에서 확인" && (
+        <p className="mx-4 mt-4 text-center text-ink-sub">오늘 복약은 홈에서 확인해 주세요.</p>
+      )}
       {empty ? (
-        <p className="mx-4 mt-4 text-center text-ink-sub">이 달에 표시할 복약 기록이 없어요.</p>
+        <p className="mx-4 mt-4 grid min-h-16 place-items-center text-center text-ink-sub">이 달에 표시할 복약 기록이 없어요.</p>
       ) : (
         <ul className="mx-4 mt-4 grid grid-cols-3 text-center text-base text-ink-sub lg:mx-0">
           <li className="flex flex-col items-center gap-2">
@@ -190,7 +219,7 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
             <DayPlant state="soil" className="h-8 w-7" />다 못 먹은 날
           </li>
           <li className="flex flex-col items-center gap-2">
-            <span aria-hidden="true" className="grid h-8 place-items-center">—</span>복약 예정 없음
+            <GardenFence legend />복약 예정 없음
           </li>
         </ul>
       )}
