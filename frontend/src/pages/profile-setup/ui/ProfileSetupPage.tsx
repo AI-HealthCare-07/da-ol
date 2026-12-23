@@ -85,6 +85,7 @@ type Gender = "male" | "female";
 export default function ProfileSetupPage() {
   const navigate = useNavigate();
   const { applyMe, me } = useAuth();
+  const page = useRef<HTMLElement>(null);
   const actionBar = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [birth, setBirth] = useState("");
@@ -97,6 +98,31 @@ export default function ProfileSetupPage() {
   const saveButton = useRef<HTMLButtonElement>(null);
   const saveErrorText = useRef<HTMLParagraphElement>(null);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const focusPending = useRef(false);
+
+  const clearServerError = (key: "name" | "birth_date" | "gender" | "consents") => {
+    if (!serverErrors[key]) return;
+    setServerErrors((errors) => {
+      const next = { ...errors };
+      delete next[key];
+      return next;
+    });
+  };
+
+  useLayoutEffect(() => {
+    // 입력 중 오류가 사라질 때는 다음 항목으로 초점을 옮기지 않습니다.
+    if (!focusPending.current || !actionBar.current) return;
+    focusPending.current = false;
+    // 확인 창이 닫힌 뒤 응답의 키 순서가 아닌 화면 순서로 첫 오류를 찾습니다.
+    const first = page.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const message = page.current?.querySelector('[role="alert"]');
+    if (!first || !message) return;
+    first.focus({ preventScroll: true });
+    const top = first.getBoundingClientRect().top - 48;
+    const bottom = message.getBoundingClientRect().bottom - actionBar.current.getBoundingClientRect().top + 12;
+    if (top < 0) window.scrollBy(0, top);
+    else if (bottom > 0) window.scrollBy(0, Math.min(top, bottom));
+  }, [serverErrors]);
 
   const today = todayKST();
   const trimmed = name.trim();
@@ -113,6 +139,7 @@ export default function ProfileSetupPage() {
   const canSubmit = trimmed.length >= 1 && !nameError && birth && !birthError && gender && allAgreed && !saving;
 
   const toggleAll = () => {
+    clearServerError("consents");
     const v = !allAgreed;
     setAgreed({ terms: v, privacy: v, sensitive_health: v });
   };
@@ -155,6 +182,7 @@ export default function ProfileSetupPage() {
     } catch (e) {
       if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) {
         setConfirming(false);
+        focusPending.current = true;
         setServerErrors(e.fields);
       } else {
         setSaveError(e instanceof ApiError ? e.message : "저장 여부를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
@@ -165,10 +193,13 @@ export default function ProfileSetupPage() {
   };
 
   const field = "tap w-full min-w-0 rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg tabular-nums outline-none focus:border-olive aria-invalid:border-error";
-  const err = (msg?: string) => (msg ? <p role="alert" className="mt-2 break-keep text-error">{msg}</p> : null);
+  const nameMessage = nameError || serverErrors.name;
+  const birthMessage = birthError || serverErrors.birth_date;
+  const err = (id: string, msg?: string) => (msg ? <p id={id} role="alert" className="mt-2 break-keep text-error">{msg}</p> : null);
 
   return (
     <main
+      ref={page}
       className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-4 pt-4"
       onFocus={(e) => {
         if (!actionBar.current || !e.target.matches("section input, section button:focus-visible")) return;
@@ -188,17 +219,43 @@ export default function ProfileSetupPage() {
           </div>
         </header>
 
-        <label className="block">
-          <span className="mb-2 block font-bold">이름</span>
-          <input className={field} aria-invalid={!!(nameError || serverErrors.name)} value={name} maxLength={20} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="예: 김다올" />
-          {err(nameError || serverErrors.name)}
-        </label>
+        <div>
+          <label htmlFor="profile-name" className="mb-2 block font-bold">이름</label>
+          <input
+            id="profile-name"
+            className={field}
+            aria-invalid={!!nameMessage}
+            aria-describedby={nameMessage ? "profile-name-error" : undefined}
+            value={name}
+            maxLength={20}
+            autoComplete="name"
+            onChange={(e) => {
+              setName(e.target.value);
+              clearServerError("name");
+            }}
+            placeholder="예: 김다올"
+          />
+          {err("profile-name-error", nameMessage)}
+        </div>
 
-        <label className="mt-4 block">
-          <span className="mb-2 block font-bold">생년월일</span>
-          <input className={field} aria-invalid={!!(birthError || serverErrors.birth_date)} type="date" min="1900-01-01" max={today} value={birth} onChange={(e) => setBirth(e.target.value)} />
-          {err(birthError || serverErrors.birth_date)}
-        </label>
+        <div className="mt-4">
+          <label htmlFor="profile-birth" className="mb-2 block font-bold">생년월일</label>
+          <input
+            id="profile-birth"
+            className={field}
+            aria-invalid={!!birthMessage}
+            aria-describedby={birthMessage ? "profile-birth-error" : undefined}
+            type="date"
+            min="1900-01-01"
+            max={today}
+            value={birth}
+            onChange={(e) => {
+              setBirth(e.target.value);
+              clearServerError("birth_date");
+            }}
+          />
+          {err("profile-birth-error", birthMessage)}
+        </div>
 
         <fieldset className="mt-4 min-w-0">
           <legend className="mb-2 font-bold">성별</legend>
@@ -207,27 +264,43 @@ export default function ProfileSetupPage() {
               <button
                 key={g}
                 type="button"
-                onClick={() => setGender(g)}
+                onClick={() => {
+                  if (gender !== g) clearServerError("gender");
+                  setGender(g);
+                }}
                 aria-pressed={gender === g}
+                aria-invalid={gender === g && !!serverErrors.gender}
+                aria-describedby={gender === g && serverErrors.gender ? "profile-gender-error" : undefined}
                 className="tap rounded-[15px] text-lg text-ink-sub aria-pressed:bg-olive aria-pressed:font-bold aria-pressed:text-white"
               >
                 {genderLabel(g)}
               </button>
             ))}
           </div>
-          {err(serverErrors.gender)}
+          {err("profile-gender-error", serverErrors.gender)}
         </fieldset>
       </section>
       <section className="mt-4 space-y-2 rounded-3xl bg-white p-4 shadow-card sm:space-y-[clamp(0px,20dvh-160px,8px)]">
-        <button type="button" aria-pressed={allAgreed} onClick={toggleAll} className="tap flex w-full items-center gap-2 rounded-2xl bg-leaf-soft px-2 text-left text-lg font-extrabold text-olive-ink">
+        <button
+          type="button"
+          aria-pressed={allAgreed}
+          aria-invalid={!!serverErrors.consents}
+          aria-describedby={serverErrors.consents ? "profile-consents-error" : undefined}
+          onClick={toggleAll}
+          className="tap flex w-full items-center gap-2 rounded-2xl bg-leaf-soft px-2 text-left text-lg font-extrabold text-olive-ink"
+        >
           <Check on={allAgreed} /> 전체 동의
         </button>
+        {err("profile-consents-error", serverErrors.consents)}
         {CONSENTS.map((c) => (
           <div key={c.type} className="flex items-center gap-2">
             <button
               type="button"
               aria-pressed={agreed[c.type]}
-              onClick={() => setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }))}
+              onClick={() => {
+                setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }));
+                clearServerError("consents");
+              }}
               className="tap flex min-w-0 flex-1 items-center gap-2 pl-2 text-left text-balance break-keep"
             >
               <Check on={agreed[c.type]} />
@@ -240,7 +313,6 @@ export default function ProfileSetupPage() {
             </button>
           </div>
         ))}
-        {err(serverErrors.consents)}
       </section>
 
       <div ref={actionBar} className="sticky bottom-0 -mx-4 mt-auto bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
