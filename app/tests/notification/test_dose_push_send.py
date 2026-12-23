@@ -153,3 +153,16 @@ class DosePushResultTest(DosePushTestBase):
         assert not await PushSubscription.filter(user_id=self.user.id).exists()
         note = await Notification.get()
         assert (note.sent_at, note.fail_reason) == (None, "api_error")
+
+    async def test_subscription_outside_push_services_is_deleted_without_sending(self) -> None:
+        # 허용 목록(#331 리뷰) 전에 저장된 행: 내부망 주소로 요청을 보내지 않고 지움(SSRF)
+        internal = await PushSubscription.create(
+            user=self.user, endpoint="https://169.254.169.254/latest/meta-data", p256dh="p2", auth="a2"
+        )
+        sender = FakePushSender()
+
+        await send_dose_pushes(NOW, sender)
+
+        assert [target.endpoint for target, _ in sender.calls] == [PHONE]
+        assert not await PushSubscription.filter(id=internal.id).exists()
+        assert (await Notification.get()).sent_at == NOW

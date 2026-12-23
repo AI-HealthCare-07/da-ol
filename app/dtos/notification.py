@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.exceptions import UserMessageError
+from app.core.validators.push_endpoint import is_allowed_push_endpoint
 
 # 칸 길이는 push_subscriptions 테이블(ERD)과 같습니다
 ENDPOINT_MAX = 500
@@ -25,9 +26,11 @@ class PushSubscriptionRequest(BaseModel):
 
     @field_validator("endpoint")
     @classmethod
-    def endpoint_must_be_https(cls, v: str) -> str:
+    def endpoint_must_be_push_service(cls, v: str) -> str:
         if not v.startswith("https://"):
             raise UserMessageError("https:// 로 시작하는 주소여야 해요")
+        if not is_allowed_push_endpoint(v):
+            raise UserMessageError("지원하는 브라우저의 푸시 주소가 아니에요")
         return v
 
 
