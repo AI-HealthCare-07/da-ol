@@ -4,7 +4,7 @@ import { getMe, logout as logoutApi } from "@/shared/api/auth";
 import type { Me } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
-import { goKakaoLogin } from "@/shared/lib/kakao";
+import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
 import { removeDeviceSubscription } from "@/shared/lib/webPush";
 
 type Status = "loading" | "guest" | "signed-in";
@@ -155,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const startKakao = useCallback(async () => {
     await signOut();
-    goKakaoLogin();
+    if (!goKakaoLogin()) setGuestNotice(KAKAO_LOGIN_UNAVAILABLE);
   }, [signOut]);
 
   const applyMe = useCallback((m: Me) => {

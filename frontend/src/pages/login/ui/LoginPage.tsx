@@ -5,7 +5,7 @@ import { demoLogin } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
 import { DEMO_ENABLED } from "@/shared/config/env";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
-import { goKakaoLogin } from "@/shared/lib/kakao";
+import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
 
 const DEMO_UNAVAILABLE_MESSAGE = "지금은 둘러보기를 쓸 수 없어요";
 
@@ -20,9 +20,9 @@ export default function LoginPage() {
   const loc = useLocation();
   const navigate = useNavigate();
   const { signIn, guestNotice } = useAuth();
-  const [demoError, setDemoError] = useState("");
+  const [startError, setStartError] = useState("");
   const [starting, setStarting] = useState(false);
-  const error = demoError || (loc.state as { error?: string } | null)?.error || guestNotice;
+  const error = startError || (loc.state as { error?: string } | null)?.error || guestNotice;
   // 파트너 초대에서 다시 로그인할 때만 최초 요청과 같은 친구 목록 동의를 받습니다.
   const from = (loc.state as { from?: string } | null)?.from;
   const withFriends = !!from && !!matchPath("/partner/invite/:token", from);
@@ -30,13 +30,13 @@ export default function LoginPage() {
 
   const startDemo = async () => {
     setStarting(true);
-    setDemoError("");
+    setStartError("");
     try {
       const res = await demoLogin();
       await signIn(res.access_token);
       void navigate("/", { replace: true });
     } catch (e) {
-      setDemoError(demoErrorMessage(e));
+      setStartError(demoErrorMessage(e));
       setStarting(false);
     }
   };
@@ -73,7 +73,9 @@ export default function LoginPage() {
         <button
           type="button"
           className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]"
-          onClick={() => goKakaoLogin({ returnTo, withFriends })}
+          onClick={() => {
+            if (!goKakaoLogin({ returnTo, withFriends })) setStartError(KAKAO_LOGIN_UNAVAILABLE);
+          }}
         >
           카카오로 시작하기
         </button>

@@ -78,7 +78,7 @@ export default function PartnerSection() {
         await reload("카카오 동의를 마쳤어요.");
         return;
       }
-      goKakaoConsent(HERE, after);
+      if (!goKakaoConsent(HERE, after)) setError("지금은 카카오 동의를 진행할 수 없어요. 잠시 후 다시 시도해 주세요.");
     },
     [reload],
   );
@@ -270,7 +270,7 @@ export default function PartnerSection() {
       )}
 
       {error && (
-        <p role="alert" className="text-[16px] text-[#c0502a]">
+        <p role="alert" className="text-[16px] text-balance break-keep text-error [overflow-wrap:anywhere]">
           {error}
         </p>
       )}

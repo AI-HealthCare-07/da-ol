@@ -6,7 +6,7 @@ import { acceptPartnerInvite, previewPartnerInvite } from "@/shared/api/partner"
 import type { PartnerInvitePreview } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 import { TERMS } from "@/shared/config/terms";
-import { goKakaoLogin } from "@/shared/lib/kakao";
+import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
 import { CARD, Check, ErrorText, KAKAO, Modal, PartnerFrame, PRIMARY, kstDateTime } from "./parts";
 
 // 파트너 초대 화면 /partner/invite/:token (2차, REQ-NOTI-006·USER-002 파트너 간단 가입, 명세 7-G)
@@ -46,6 +46,7 @@ export default function PartnerInvitePage() {
   const [viewing, setViewing] = useState<{ label: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const [kakaoError, setKakaoError] = useState("");
 
   useEffect(() => {
     previewPartnerInvite(token)
@@ -66,6 +67,9 @@ export default function PartnerInvitePage() {
 
   const nick = preview.member_nickname;
   const returnTo = `/partner/invite/${token}`;
+  const startLogin = () => {
+    if (!goKakaoLogin({ withFriends: true, returnTo })) setKakaoError(KAKAO_LOGIN_UNAVAILABLE);
+  };
   const consents: { key: ConsentKey; label: string; body: string }[] = [
     { key: "agree_terms", label: "서비스 이용약관", body: TERMS },
     { key: "agree_privacy", label: "개인정보 수집·이용", body: PRIVACY },
@@ -74,6 +78,7 @@ export default function PartnerInvitePage() {
   const allAgreed = consents.every((c) => agreed[c.key]);
 
   const accept = async () => {
+    setKakaoError("");
     setBusy(true);
     setError(null);
     try {
@@ -102,7 +107,8 @@ export default function PartnerInvitePage() {
       {status === "guest" ? (
         <>
           <p className="text-[16px] text-ink-sub">카카오로 로그인하면 이 화면으로 돌아와요. 카카오 친구 목록 제공에도 동의해 주세요.</p>
-          <button type="button" className={KAKAO} onClick={() => goKakaoLogin({ withFriends: true, returnTo })}>
+          {kakaoError && <ErrorText>{kakaoError}</ErrorText>}
+          <button type="button" className={KAKAO} onClick={startLogin}>
             카카오로 시작하기
           </button>
         </>
@@ -141,7 +147,8 @@ export default function PartnerInvitePage() {
               <p className="text-[16px] text-ink-sub">
                 {nick}님과 카카오톡 친구인지 확인해 주세요. 친구인데도 안 되면 카카오 친구 목록 제공에 동의한 뒤 다시 눌러 주세요.
               </p>
-              <button type="button" className={`${KAKAO} mt-3`} onClick={() => goKakaoLogin({ withFriends: true, returnTo })}>
+              {kakaoError && <ErrorText>{kakaoError}</ErrorText>}
+              <button type="button" className={`${KAKAO} mt-3`} onClick={startLogin}>
                 친구 목록 제공 동의하기
               </button>
             </section>
