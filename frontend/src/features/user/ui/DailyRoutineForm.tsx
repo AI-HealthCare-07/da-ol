@@ -1,4 +1,6 @@
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import TimeField from "@/shared/ui/TimeField";
+import { isClockTime } from "@/shared/lib/clockTime";
 import { ApiError } from "@/shared/api/client";
 import {
   getDailyRoutines,
@@ -15,10 +17,10 @@ import RoutineChangePopup from "./RoutineChangePopup";
 // E-2 생활 일과 섹션 (REQ-USER-013·MED-011, 명세 4-10 GET·PUT /users/me/daily-routines)
 // 저장 버튼은 E-2 아래 [저장] 하나(와이어프레임). [저장]을 누르면 프로필보다 먼저 `saveIfChanged()`를 부릅니다:
 // 일과를 바꿨으면 미리 보기 → (바뀌는 회차가 있으면) 변경 전후 팝업 → 일과 저장. 팝업에서 취소하면 프로필도 저장하지 않게 false.
-// 일과를 먼저 처리하는 이유: 취소할 수 있는 건 일과뿐이라, 일과가 정해진 뒤 프로필을 저장해야 반쪽 저장이 생기지 않음.
+// 적용을 취소하면 두 요청 모두 보내지 않는다. 일과 저장 후 프로필 저장은 별도 요청이다.
 // 입력 전이면 서버가 기본 일과를 돌려주므로 그 값을 칸에 채우고 안내를 보여 줍니다(손대지 않으면 저장하지 않음).
 
-// meal: 끼니 칸이면 [먹지 않음]을 다시 끌 때 넣을 기본 시각(명세 4-10 기본 일과)
+// meal: [먹지 않음]을 끌 때 복원할 시각이 없는 경우에만 쓰는 기본값(명세 4-10)
 const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
   { key: "wake_time", label: "기상" },
   { key: "breakfast_time", label: "아침", meal: "08:00" },
@@ -27,7 +29,6 @@ const FIELDS: { key: keyof Routine; label: string; meal?: string }[] = [
   { key: "sleep_time", label: "취침" },
 ];
 
-const field = "tap w-full min-w-0 rounded-2xl border-[1.5px] border-olive-line bg-white px-2 text-lg tabular-nums outline-none focus:border-olive";
 const chip = (on: boolean) =>
   `tap rounded-full px-2 font-bold ${on ? "bg-olive text-white" : "bg-leaf-soft text-olive-ink"}`;
 
@@ -35,53 +36,58 @@ function RoutineFields({
   title,
   value,
   onChange,
+  onToggleMeal,
   errors,
 }: {
   title: string;
   value: Routine;
   onChange: (next: Routine) => void;
+  onToggleMeal: (key: keyof Routine, defaultTime: string) => void;
   errors: Record<string, string>; // 이 일과 종류의 서버 422 사유. 키는 칸 이름(lunch_time), 일과 전체는 ""
 }) {
+  const id = useId();
   return (
-    <fieldset className="mt-6 min-w-0">
+    <fieldset className="@container mt-6 min-w-0">
       <legend className="mb-2 text-lg font-extrabold text-olive-ink">{title}</legend>
-      <div className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-2 max-[378px]:grid-cols-[4rem_minmax(0,1fr)]">
+      {errors[""] && <p role="alert" tabIndex={-1} className="mb-2 break-keep text-error">{errors[""]}</p>}
+      {/* 글자 크기에 비해 일과 칸이 좁으면 시각과 시계 버튼이 보이도록 버튼을 아래로 내린다. */}
+      <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-2 @min-[19.5em]:grid-cols-[4rem_minmax(0,1fr)_auto]">
         {FIELDS.map(({ key, label, meal }) => {
           const skipped = value[key] === null; // 끼니 null = 먹지 않음 → 그 끼니에 기대는 회차는 '확인 필요'가 됨
           const err = errors[key];
+          const errorId = err ? `${id}-${key}` : undefined;
           return (
             <div key={key} className="contents">
               <span className="flex items-center gap-1.5 font-medium">
                 <ProfileIcon name={meal ? "식사" : key === "wake_time" ? "기상" : "취침"} />
                 {label}
               </span>
-              <input
-                type="time"
-                className={`${field} disabled:bg-surface-muted disabled:text-ink-sub aria-invalid:border-error`}
+              <TimeField
+                label={`${title} ${label} 시각`}
                 value={value[key] ?? ""}
                 disabled={skipped}
-                aria-label={`${title} ${label} 시각`}
-                aria-invalid={!!err}
-                onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+                errorId={errorId}
+                onChange={(time) => onChange({ ...value, [key]: time })}
               />
               {meal ? (
                 <button
                   type="button"
-                  className={`${chip(skipped)} max-[378px]:col-start-2`}
+                  className={`${chip(skipped)} col-start-2 @min-[19.5em]:col-start-auto`}
+                  aria-label={`${title} ${label} 먹지 않음`}
                   aria-pressed={skipped}
-                  onClick={() => onChange({ ...value, [key]: skipped ? meal : null })}
+                  aria-describedby={skipped ? errorId : undefined}
+                  onClick={() => onToggleMeal(key, meal)}
                 >
                   먹지 않음
                 </button>
               ) : (
-                <span className="max-[378px]:hidden" />
+                <span className="hidden @min-[19.5em]:block" />
               )}
-              {err && <p className="col-span-full text-base text-error">{err}</p>}
+              {err && <p id={errorId} role="alert" tabIndex={-1} className="col-span-full text-base break-keep text-error">{err}</p>}
             </div>
           );
         })}
       </div>
-      {errors[""] && <p className="mt-2 text-base text-error">{errors[""]}</p>}
     </fieldset>
   );
 }
@@ -104,6 +110,8 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   // 토글을 껐다 다시 켤 때 되살릴 주말 값. 저장 전에는 서버의 주말 행을 지우지 않음
   const section = useRef<HTMLElement>(null);
   const lastWeekend = useRef<Routine | null>(null);
+  // 주말 입력란을 닫았다 열어도 끼니별 직전 시각을 유지한다. 저장 요청에는 포함하지 않는다.
+  const mealTimes = useRef<Record<"weekday" | "weekend", Partial<Routine>>>({ weekday: {}, weekend: {} });
   // 마지막으로 받거나 저장한 일과. 이것과 같으면 [저장] 때 일과는 건너뜀
   const saved = useRef<RoutinesInput | null>(null);
 
@@ -122,14 +130,38 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     saved.current = { weekday: r.routines.weekday, weekend: r.routines.weekend };
   };
 
-  // 비운 칸("")은 '먹지 않음'(null)과 달라서 저장하지 않음. 순서 검사는 서버가 함(422 → 칸 표시는 다음 단계)
-  const filled = (r: Routine | null) => !r || Object.values(r).every((v) => v !== "");
+  // 저장 시에만 첫 오류로 이동한다. 입력을 고치는 동안에는 다음 칸으로 초점을 옮기지 않는다.
+  const focusError = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusError.current) return;
+    focusError.current = false;
+    const target = section.current?.querySelector<HTMLElement>('input[aria-invalid="true"]:enabled, [role="alert"]');
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [fieldErrors, notice]);
+
+  const changeRoutine = (day: "weekday" | "weekend", next: Routine) => {
+    const prev = day === "weekday" ? weekday : weekend;
+    const prefix = `routines.${day}`;
+    setFieldErrors((errors) => {
+      const remaining = { ...errors };
+      delete remaining[prefix];
+      for (const { key } of FIELDS) {
+        if (next[key] !== prev?.[key]) delete remaining[`${prefix}.${key}`];
+      }
+      return remaining;
+    });
+    if (day === "weekday") setWeekday(next);
+    else setWeekend(next);
+  };
 
   /** 422면 칸 아래에 사유를 띄우고 true. 그 밖의 오류는 false(부르는 쪽이 안내) */
   const showFieldErrors = (e: unknown) => {
     if (!(e instanceof ApiError) || !e.fields) return false;
+    focusError.current = true;
     setFieldErrors(e.fields);
-    setNotice("생활 일과를 확인해 주세요");
+    if (!Object.keys(e.fields).some((key) => /^routines\.(weekday|weekend)(\.|$)/.test(key))) setNotice(e.message);
     return true;
   };
   const errorsFor = (day: "weekday" | "weekend") => {
@@ -152,11 +184,25 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
     saveIfChanged: async () => {
       setNotice("");
       setFieldErrors({});
-      if (!weekday) return { ok: true, changedCount: 0 }; // 못 불러왔으면 프로필만 저장
+      if (!weekday) return { ok: true, changedCount: 0 };
       const routines = { weekday, weekend };
       if (same(saved.current, routines)) return { ok: true, changedCount: 0 };
-      if (!filled(weekday) || !filled(weekend)) {
-        setNotice("생활 일과에 비어 있는 시각이 있어요. 시각을 넣거나 [먹지 않음]을 눌러 주세요");
+      const invalidTimes: Record<string, string> = {};
+      for (const day of ["weekday", "weekend"] as const) {
+        for (const { key, label, meal } of FIELDS) {
+          const time = routines[day]?.[key];
+          if (time === "") {
+            invalidTimes[`routines.${day}.${key}`] = meal
+              ? `${label} 시각을 입력하거나 ‘먹지 않음’을 눌러 주세요.`
+              : `${label} 시각을 입력해 주세요.`;
+          } else if (time != null && !isClockTime(time)) {
+            invalidTimes[`routines.${day}.${key}`] = "00:00부터 23:59까지 네 자리 숫자로 입력해 주세요.";
+          }
+        }
+      }
+      if (Object.keys(invalidTimes).length) {
+        focusError.current = true;
+        setFieldErrors(invalidTimes);
         return { ok: false, changedCount: 0 };
       }
       try {
@@ -198,6 +244,16 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
   useEffect(() => {
     if (loaded && window.location.hash === "#routine") section.current?.scrollIntoView();
   }, [loaded]);
+
+  const toggleMeal = (day: "weekday" | "weekend", key: keyof Routine, defaultTime: string) => {
+    const routine = day === "weekday" ? weekday : weekend;
+    if (!routine) return;
+    const times = mealTimes.current[day];
+    const current = routine[key];
+    if (current !== null) times[key] = current;
+    const next = current === null ? times[key] || defaultTime : null;
+    changeRoutine(day, { ...routine, [key]: next });
+  };
 
   const toggleWeekend = () => {
     if (!weekday) return;
@@ -252,14 +308,21 @@ export default function DailyRoutineForm({ ref }: { ref?: Ref<DailyRoutineHandle
           <RoutineFields
             title={weekend ? "평일 (월~금)" : "매일"}
             value={weekday}
-            onChange={setWeekday}
+            onChange={(next) => changeRoutine("weekday", next)}
+            onToggleMeal={(key, time) => toggleMeal("weekday", key, time)}
             errors={errorsFor("weekday")}
           />
           {weekend && (
-            <RoutineFields title="주말 (토·일)" value={weekend} onChange={setWeekend} errors={errorsFor("weekend")} />
+            <RoutineFields
+              title="주말 (토·일)"
+              value={weekend}
+              onChange={(next) => changeRoutine("weekend", next)}
+              onToggleMeal={(key, time) => toggleMeal("weekend", key, time)}
+              errors={errorsFor("weekend")}
+            />
           )}
           {notice && (
-            <p role="alert" className="mt-4 text-base text-error">
+            <p role="alert" tabIndex={-1} className="mt-4 text-base text-error">
               {notice}
             </p>
           )}
