@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from fastapi import UploadFile, status
 from tortoise import timezone
 from tortoise.exceptions import IntegrityError
+from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
 from app.core import config
@@ -14,7 +15,8 @@ from app.core.crypto import encrypt_text
 from app.core.exceptions import VALIDATION_MESSAGE, AppError, ErrorCode
 from app.dtos.users import HealthProfileRequest, HealthProfileResponse, ProfileRequest, validate_nickname
 from app.models.documents import DocumentPage
-from app.models.enums import ConsentType, Gender, UserStatus
+from app.models.enums import ConsentType, Gender, PartnerStatus, UserStatus
+from app.models.notifications import PartnerLink
 from app.models.users import HealthProfile, RefreshToken, User, UserCondition, UserConsent
 from app.services.file_store import FileStore, get_file_store
 from app.services.kakao_oauth import KakaoOAuthClient
@@ -224,6 +226,11 @@ class UserService:
                 ]
             )
             await RefreshToken.filter(user_id=locked.id, revoked_at__isnull=True).update(revoked_at=now)
+            # 회원·파트너 어느 쪽이든 열린 파트너 연결을 끊어 상대 화면에서도 사라지게 함(NOTI-006, #356 리뷰)
+            await PartnerLink.filter(
+                Q(user_id=locked.id) | Q(partner_user_id=locked.id),
+                status__in=(PartnerStatus.INVITED, PartnerStatus.ACTIVE, PartnerStatus.PAUSED),
+            ).update(status=PartnerStatus.ENDED, ended_at=now, ended_by_id=locked.id, invite_token=None)
 
     async def get_health_profile(self, user_id: int) -> HealthProfileResponse:
         """건강 프로필 조회(명세 4장). 입력 전이면 404가 아니라 is_registered: false."""

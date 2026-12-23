@@ -3,6 +3,9 @@ import type {
   HomeResponse,
   HomeSlotItem,
   IntakePatchResponse,
+  PartnerInvitePreview,
+  PartnerInviteResponse,
+  PartnerLinksResponse,
   PointLogRow,
   PointsResponse,
   PurchaseResponse,
@@ -225,4 +228,62 @@ export function mockSetNextFlower(flowerTypeId: number | null): Promise<{ next_f
   }
   points.next = item && !item.is_default ? item.flower_type_id : null;
   return Promise.resolve({ next_flower_type_id: points.next });
+}
+
+// ---- 7-G 파트너 미복용 알림 (2차, REQ-NOTI-006) ----
+// VITE_MOCK_PARTNER=invited·active·paused면 그 상태로 시작합니다(기본: 연결 없음). 카카오 추가 동의는 한 것으로 봅니다.
+const MOCK_INVITE_URL = `${window.location.origin}/partner/invite/mocktoken`;
+const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+function startPartner(): PartnerLinksResponse {
+  const start = import.meta.env.VITE_MOCK_PARTNER as string | undefined;
+  const base = { partner_link_id: 1, partner_nickname: "딸", invite_url: null, invite_expires_at: null, paused_reason: null };
+  const asMember =
+    start === "invited"
+      ? { ...base, status: "invited" as const, partner_nickname: null, invite_url: MOCK_INVITE_URL, invite_expires_at: inHours(24) }
+      : start === "active"
+        ? { ...base, status: "active" as const }
+        : start === "paused"
+          ? { ...base, status: "paused" as const, paused_reason: "token_expired" as const }
+          : null;
+  return { as_member: asMember, as_partner: [{ partner_link_id: 2, member_nickname: "엄마" }], kakao_consented: true };
+}
+let partner = startPartner();
+
+export function mockGetPartnerLinks(): Promise<PartnerLinksResponse> {
+  return Promise.resolve(structuredClone(partner));
+}
+
+export function mockCreatePartnerInvite(): Promise<PartnerInviteResponse> {
+  const expires = inHours(24);
+  partner.as_member = {
+    partner_link_id: 1,
+    status: "invited",
+    partner_nickname: null,
+    invite_url: MOCK_INVITE_URL,
+    invite_expires_at: expires,
+    paused_reason: null,
+  };
+  return Promise.resolve({ partner_link_id: 1, invite_url: MOCK_INVITE_URL, invite_expires_at: expires });
+}
+
+export function mockEndPartnerLink(partnerLinkId: number): Promise<void> {
+  if (partner.as_member?.partner_link_id === partnerLinkId) partner.as_member = null;
+  partner = { ...partner, as_partner: partner.as_partner.filter((l) => l.partner_link_id !== partnerLinkId) };
+  return Promise.resolve();
+}
+
+export function mockSaveKakaoConsent(): Promise<void> {
+  partner.kakao_consented = true;
+  if (partner.as_member?.status === "paused") partner.as_member = { ...partner.as_member, status: "active", paused_reason: null };
+  return Promise.resolve();
+}
+
+export function mockPreviewPartnerInvite(token: string): Promise<PartnerInvitePreview> {
+  if (token === "expired") return Promise.reject(new ApiError(410, { code: "INVITE_EXPIRED", message: "초대가 만료되었어요. 다시 초대를 요청해 주세요" }));
+  return Promise.resolve({ member_nickname: "엄마", invite_expires_at: inHours(20) });
+}
+
+export function mockAcceptPartnerInvite(): Promise<{ partner_link_id: number; member_nickname: string }> {
+  partner = { ...partner, as_partner: [{ partner_link_id: 2, member_nickname: "엄마" }] };
+  return Promise.resolve({ partner_link_id: 2, member_nickname: "엄마" });
 }
