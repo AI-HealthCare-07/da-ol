@@ -29,16 +29,24 @@ export default function NextFlowerRow() {
     <Link
       to="/shop"
       aria-label={next ? `다음에 키울 꽃 ${next.name}, 꽃 상점에서 바꾸기` : "꽃 상점에서 확인하기"}
-      className="tap flex flex-col items-center justify-center gap-2 px-2 only:col-span-2 rounded-2xl hover:bg-leaf-soft active:bg-olive-soft"
+      className="tap relative isolate flex flex-col items-center justify-center gap-2 rounded-2xl px-2 only:col-span-2
+        before:absolute before:inset-x-1.5 before:-inset-y-0.5 before:-z-10 before:rounded-xl
+        lg:before:inset-x-2 lg:before:-inset-y-2 hover:before:bg-leaf-soft active:before:bg-olive-soft"
     >
-      <span className="inline-flex items-center gap-1 text-base font-bold text-olive-ink">
-        다음에 키울 꽃
-        <svg aria-hidden="true" width="8" height="14" viewBox="0 0 8 14" fill="none">
-          <path d="m1.5 2 5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
+      <span className="text-base font-bold text-olive-ink">다음에 키울 꽃</span>
       {next ? (
-        <DayPlant standalone state="flower" flowerCode={next.code} className="h-16 w-16" />
+        <span className="flex min-h-16 items-center justify-center gap-2">
+          <DayPlant standalone state="flower" flowerCode={next.code} className="size-13 shrink-0 lg:size-16" />
+          <span className="flex flex-col items-center gap-1">
+            <span className="break-keep text-base font-bold text-ink">{next.name}</span>
+            <span className="inline-flex items-center gap-1 text-base font-semibold text-olive">
+              바꾸기
+              <svg aria-hidden="true" width="8" height="14" viewBox="0 0 8 14" fill="none">
+                <path d="m1.5 2 5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+          </span>
+        </span>
       ) : (
         <span className="grid h-16 place-items-center text-olive-ink">상점에서 확인</span>
       )}
