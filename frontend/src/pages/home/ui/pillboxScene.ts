@@ -24,6 +24,19 @@ const MODEL_STEP = (2 * Math.PI) / 5;
 const LEAF_SCALE = 0.75;
 const lerp = THREE.MathUtils.lerp;
 
+// GLB의 구운 텍스처에서 잎과 줄기가 맞닿던 부분은 검은 여백이다.
+// 흔들리거나 자라면서 드러나는 부분만 잎의 그늘색으로 채운다.
+function softenPlantSeams(material: THREE.MeshBasicMaterial) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.plantShade = { value: new THREE.Color(0x939a36) };
+    shader.fragmentShader = `uniform vec3 plantShade;\n${shader.fragmentShader}`.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+       diffuseColor.rgb = max(diffuseColor.rgb, plantShade);`,
+    );
+  };
+}
+
 export function createPillBoxScene(container: HTMLElement, slotCount: number): PillBoxScene {
   const N = slotCount + 1;
   const S = (Math.PI * 2) / N;
@@ -100,6 +113,9 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       node.castShadow = node.receiveShadow = true;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       for (const material of materials) {
+        if (material instanceof THREE.MeshBasicMaterial && (material.name === "BakedSprout" || material.name === "BakedStem")) {
+          softenPlantSeams(material);
+        }
         const map = material.map;
         if (map instanceof THREE.Texture && !textures.has(map)) {
           textures.add(map);
