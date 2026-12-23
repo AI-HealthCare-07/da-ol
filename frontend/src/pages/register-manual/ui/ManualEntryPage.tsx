@@ -361,7 +361,10 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
               type="button"
               className={chip(d.times === n)}
               aria-pressed={d.times === n}
-              onClick={() => onChange({ times: n, doses: defaultDoses(n) })}
+              onClick={() => {
+                if (d.times === n) return;
+                onChange({ times: n, doses: defaultDoses(n) });
+              }}
             >
               {n}회
             </button>
