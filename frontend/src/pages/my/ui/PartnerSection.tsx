@@ -20,6 +20,10 @@ const PAUSED_REASON: Record<string, string> = {
   consent_withdrawn: "카카오톡 메시지 보내기 동의가 꺼졌어요.",
 };
 
+function focusEndError(node: HTMLParagraphElement | null) {
+  node?.focus();
+}
+
 function kstDateTime(iso: string): string {
   return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
@@ -38,7 +42,9 @@ export default function PartnerSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(returned?.partnerError ?? "");
   const [copiedUrl, setCopiedUrl] = useState("");
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  const endDialog = useRef<HTMLDialogElement>(null);
+  const ending = useRef(false);
+  const [endError, setEndError] = useState("");
   const autoInvited = useRef(false);
 
   const load = useCallback(() => {
@@ -103,16 +109,27 @@ export default function PartnerSection() {
     });
   }, [invite, load, me?.is_demo, navigate, returned]);
 
+  const openEndDialog = () => {
+    setEndError("");
+    endDialog.current?.showModal();
+  };
+
   const end = async (link: PartnerLinkAsMember) => {
+    if (ending.current) return;
+    ending.current = true;
+    setEndError("");
     setBusy(true);
     setError("");
     try {
       await endPartnerLink(link.partner_link_id);
-      setConfirmEnd(false);
+      endDialog.current?.close();
       await reload(link.status === "invited" ? "초대를 취소했어요." : "파트너 연결을 끊었어요.");
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요");
+      const message = e instanceof ApiError && e.message ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요";
+      if (link.status === "invited") setError(message);
+      else setEndError(message);
     } finally {
+      ending.current = false;
       setBusy(false);
     }
   };
@@ -215,7 +232,7 @@ export default function PartnerSection() {
         <div className={`${CARD} space-y-3`}>
           <p className="text-lg font-bold">{own.partner_nickname}님에게 알리고 있어요</p>
           <p className="text-[16px] text-ink-sub">약을 30분 넘게 체크하지 않으면 {own.partner_nickname}님에게 카카오톡으로 알려요.</p>
-          <button type="button" className={SECONDARY} onClick={() => setConfirmEnd(true)}>
+          <button type="button" className={SECONDARY} disabled={busy} onClick={openEndDialog}>
             연결 끊기
           </button>
         </div>
@@ -234,7 +251,7 @@ export default function PartnerSection() {
             <button type="button" className={PRIMARY} onClick={() => void consentThen()}>
               다시 켜기
             </button>
-            <button type="button" className={SECONDARY} onClick={() => setConfirmEnd(true)}>
+            <button type="button" className={SECONDARY} disabled={busy} onClick={openEndDialog}>
               연결 끊기
             </button>
           </div>
@@ -258,27 +275,41 @@ export default function PartnerSection() {
         </p>
       )}
 
-      {confirmEnd && own && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={() => setConfirmEnd(false)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="파트너 연결 끊기"
-            className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="mb-2 text-xl font-bold">{own.partner_nickname}님과 연결을 끊을까요?</h2>
-            <p className="text-[16px] text-ink-sub">더 이상 알리지 않아요. 다시 알리려면 새로 초대해야 해요.</p>
+      {own && (own.status === "active" || own.status === "paused") && (
+        <dialog
+          ref={endDialog}
+          aria-labelledby="partner-end-title"
+          aria-describedby="partner-end-description"
+          className="fixed inset-x-0 top-auto bottom-0 mx-auto max-h-dvh w-full max-w-[480px] overscroll-contain rounded-t-3xl bg-white text-ink backdrop:bg-ink/40 sm:inset-y-0 sm:my-auto sm:rounded-3xl"
+          onCancel={(e) => { if (ending.current) e.preventDefault(); }}
+          onKeyDown={(e) => {
+            if (e.key !== "Tab") return;
+            e.preventDefault();
+            if (ending.current) return;
+            const [keep, disconnect] = e.currentTarget.querySelectorAll("button");
+            if (e.target === keep || (e.target !== disconnect && e.shiftKey)) disconnect.focus();
+            else keep.focus();
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !ending.current) e.currentTarget.close();
+          }}
+        >
+          <div className="px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] break-keep [overflow-wrap:anywhere]">
+            <h2 id="partner-end-title" className="mb-2 text-xl font-bold">{own.partner_nickname}님과 연결을 끊을까요?</h2>
+            <p id="partner-end-description" className="text-balance text-ink-sub">더 이상 알리지 않아요. 다시 알리려면 새로 초대해야 해요.</p>
+            {endError && (
+              <p ref={focusEndError} tabIndex={-1} role="alert" className="mt-4 rounded-2xl bg-error-soft px-4 py-3 text-balance text-error outline-none">{endError}</p>
+            )}
             <div className="mt-6 grid grid-cols-2 gap-2">
-              <button onClick={() => setConfirmEnd(false)} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+              <button type="button" disabled={busy} onClick={() => endDialog.current?.close()} className="tap rounded-2xl bg-surface-muted py-3 font-bold">
                 그대로 둘래요
               </button>
-              <button onClick={() => void end(own)} disabled={busy} className="tap rounded-xl bg-[#c0502a] py-2 font-bold text-white">
+              <button type="button" disabled={busy} onClick={() => void end(own)} className="tap rounded-2xl bg-error py-3 font-bold text-white">
                 {busy ? "끊는 중…" : "연결 끊기"}
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   );
