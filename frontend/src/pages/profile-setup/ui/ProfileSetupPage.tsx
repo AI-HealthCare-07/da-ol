@@ -113,6 +113,11 @@ export default function ProfileSetupPage() {
     setAgreed({ terms: v, privacy: v, sensitive_health: v });
   };
 
+  const closeConfirmation = () => {
+    if (saving) return;
+    setConfirming(false);
+  };
+
   const submit = async () => {
     if (!canSubmit || !gender) return;
     setSaving(true);
@@ -233,7 +238,7 @@ export default function ProfileSetupPage() {
       )}
 
       {confirming && gender && (
-        <Modal title="이대로 저장할까요?" onClose={() => setConfirming(false)}>
+        <Modal title="이대로 저장할까요?" onClose={closeConfirmation}>
           <p className="rounded-2xl bg-whitegold-light px-4 py-2 leading-7 text-balance break-keep text-sun-ink">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-lg tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere]">
             <dt className="text-ink-sub">이름</dt>
@@ -244,7 +249,7 @@ export default function ProfileSetupPage() {
             <dd className="font-bold">{genderLabel(gender)}</dd>
           </dl>
           <div className="mt-6 grid grid-cols-2 gap-2">
-            <button onClick={() => setConfirming(false)} className="tap rounded-2xl bg-surface-muted py-2 text-lg font-bold">
+            <button onClick={closeConfirmation} disabled={saving} className="tap rounded-2xl bg-surface-muted py-2 text-lg font-bold">
               고칠래요
             </button>
             <button onClick={submit} disabled={saving} className="tap rounded-2xl olive-action py-2 text-lg font-bold">
