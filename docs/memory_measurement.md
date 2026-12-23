@@ -294,7 +294,7 @@
 | 장소 | 3-8과 같은 EC2. 12/21 t3.medium(`free` total 3.7 GiB), 12/22 t3.small(1.9 GiB). 콘솔에서 중지 → 인스턴스 유형 변경 → 시작으로 바꿈(탄력적 IP 그대로), swap 없음 |
 | 서버 | 12/21 재배포 `app-v1.0.3`(#328: 복약 가이드 Haiku effort high, 가이드 시간 제한 5분). `LLM_MAX_CONCURRENCY` 10, `OCR_MAX_CONCURRENCY` 5, 워커 `max_jobs` 10. 챗봇 근거 토큰을 줄이는 #355는 들어가기 전 |
 | 요청 보낸 곳 | 한국 맥에서 `https://daol.site/api/v1`로 |
-| 가이드 | `load_prescriptions.py`로 처방 10건·20건 동시(처방 1건에 복약·생활습관 가이드 2개). 약 순서를 구간마다 고정해 캐시 사용 0건 |
+| 가이드 | `load_prescriptions.py`로 처방 10건·20건 동시(처방 1건에 복약·생활습관 가이드 2개). `BASE`만 `https://daol.site/api/v1`로 바꾸고, 약 순서 시작 번호를 `DAOL_OFFSET`으로 구간마다 고정(10건 60, 20건 80)해 캐시 사용 0건. 기다리는 시간 `TIMEOUT_SEC`는 측정 당시 120초라 120초를 넘긴 처방 8건은 스크립트에 "(멈춤)"으로 남았고, 완성 여부·시간은 DB의 가이드 상태와 시각으로 셈. 지금 스크립트는 `DAOL_OFFSET`을 받고 `TIMEOUT_SEC` 600초 |
 | 챗봇 | `load_chat.py`로 대화방 100개를 먼저 만든 뒤 질문 100개를 한꺼번에 보냄(회원 2명 × 50, 하루 한도 50회). 응급·범위 밖에 걸리지 않는 일반 질문 5개를 돌려 씀 |
 | 계정 | 12/21: 김설아(처방 20건)·최민정(처방 110건, 3-8 등 측정용 처방이 쌓임). 12/22: 최민정 처방을 2건(복용 중인 약 5개)으로 정리한 뒤 잼(김설아 의견, 실제 회원에 가깝게) → **12/22가 더 가벼운 조건** |
 | 기록 | 3-8과 같음. 챗봇은 끝난 뒤 fastapi 로그(429·실패 종류), `chat_messages` 답변 상태, `llm_call_logs` 입력·출력 토큰을 같이 집계. Claude 429는 SDK 재시도 로그로 셈: SDK가 429·5xx·연결 오류를 한 번 다시 부르고(`LLM_SDK_MAX_RETRIES` 1) 그게 성공하면 `llm call failed`가 남지 않고, 운영은 `httpx` 로그를 WARNING으로 올려(`app/main.py`) 429 응답 줄도 남지 않음. 대신 SDK가 다시 부를 때 남기는 `Retrying request to`(INFO)를 12/23 배포 전에 셈: `docker logs fastapi 2>&1 \| grep -c "Retrying request to"` → **0**. fastapi 컨테이너는 12/21 19:05 재배포 때 만들어졌고 남은 로그 첫 줄도 그때라, 두 측정 로그가 모두 들어 있음 |
@@ -395,8 +395,8 @@ touch out/stop
 # 3-1) 가이드 구간은 읽기 구간과 따로: 컨테이너를 재시작한 뒤 기록을 새로 시작
 docker restart fastapi-measure worker-measure redis-measure
 python scripts/memory/sampler.py out_guide/ fastapi-measure worker-measure  # 다른 터미널에서 (stop 파일이 생길 때까지 끝나지 않음)
-for n in 3 6 10 20; do  # 가이드 생성(3-4·3-7). 처방마다 약 순서를 바꿔 캐시를 피함
-  uv run python scripts/memory/load_prescriptions.py out_guide/ guide$n /tmp/token.txt $n; sleep 10
+for n in 3 6 10 20; do  # 가이드 생성(3-4·3-7). 처방마다 약 순서를 바꿔 캐시를 피함. 구간끼리도 안 겹치게 DAOL_OFFSET을 줌(3-9)
+  DAOL_OFFSET=$((n * 4)) uv run python scripts/memory/load_prescriptions.py out_guide/ guide$n /tmp/token.txt $n; sleep 10
 done
 touch out_guide/stop
 docker logs worker-measure 2>&1 | grep -c "guide cache hit"  # 0이어야 함. 아니면 캐시에 걸린 가이드가 섞인 것
