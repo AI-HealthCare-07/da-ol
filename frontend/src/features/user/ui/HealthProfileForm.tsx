@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import ProfileHeading from "./ProfileHeading";
 import fairyFace from "@/shared/assets/fairy-face.png";
 import { ApiError } from "@/shared/api/client";
@@ -89,13 +89,47 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
   const [exercise, setExercise] = useState<number | null>(initial?.exercise_per_week ?? null);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
-
   const h = parseMeasure(height, 50, 250);
   const w = parseMeasure(weight, 10, 300);
-  const othersError = others.some((o) => !o.trim()) ? "기타 질환 이름을 입력해 주세요" : "";
-  const canSave = !saving && !h.error && !w.error && !othersError && allergies.length <= 200;
+  const profile = useRef<HTMLFieldSetElement>(null);
+  const id = useId();
+  const errors: Record<string, string> = { ...serverErrors };
+  if (h.error) errors.height_cm = h.error;
+  if (w.error) errors.weight_kg = w.error;
+  if (allergies.length > 200) errors.allergies = "200자 이내로 입력해 주세요";
+  others.forEach((text, i) => {
+    if (!text.trim()) errors[`other-${i}`] = "기타 질환 이름을 입력해 주세요";
+  });
+
+  const clearError = (key: keyof HealthProfileInput) => {
+    if (!serverErrors[key]) return;
+    setServerErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+  const focusFirstError = () => {
+    const target = profile.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!target) return false;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+    return true;
+  };
+
+  // 서버 응답 뒤 입력이 다시 활성화된 시점에 한 번만 이동한다.
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<"error" | "save" | null>(null);
+  useLayoutEffect(() => {
+    if (saving || !pendingFocus.current) return;
+    if (pendingFocus.current === "error") focusFirstError();
+    // 일과 오류로 이동한 경우에는 초점을 빼앗지 않는다.
+    else if (document.activeElement === document.body) saveButton.current?.focus();
+    pendingFocus.current = null;
+  }, [saving, serverErrors]);
 
   const toggleCode = (code: string) => {
+    clearError("conditions");
     setNoneChecked(false);
     setCodes((prev) => {
       const next = new Set(prev);
@@ -105,13 +139,14 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
     });
   };
   const chooseNone = () => {
+    clearError("conditions");
     setNoneChecked(true);
     setCodes(new Set());
     setOthers([]);
   };
 
   const submit = async () => {
-    if (!canSave) return;
+    if (saving || focusFirstError()) return;
     const body: HealthProfileInput = {
       height_cm: h.value,
       weight_kg: w.value,
@@ -128,11 +163,22 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
     setSaving(true);
     setServerErrors({});
     try {
-      if (beforeSave && !(await beforeSave())) return; // 생활 일과 팝업 취소 등 → 프로필도 저장하지 않음
+      if (beforeSave && !(await beforeSave())) {
+        pendingFocus.current = "save";
+        return;
+      }
       onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보냄 (빈 칸은 null)
     } catch (e) {
-      if (e instanceof ApiError && e.fields) setServerErrors(e.fields);
-      else alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+      const fields = e instanceof ApiError && e.fields && Object.keys(e.fields).some(
+        (key) => Object.hasOwn(body, key) && (key !== "is_pregnant_or_nursing" || isFemale),
+      ) ? e.fields : undefined;
+      if (fields) {
+        setServerErrors(fields);
+        pendingFocus.current = "error";
+      }
+if (!fields) {
+        alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+      }
     } finally {
       setSaving(false);
     }
@@ -145,15 +191,46 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
   const chip = (on: boolean) => grouped
     ? `tap rounded-full px-4 font-bold ${on ? "bg-olive text-white" : "bg-leaf-soft text-olive-ink"}`
     : `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
-  const err = (msg?: string) => (msg ? <p className={grouped ? "mt-2 text-error" : "mt-2 text-[15px] text-error"}>{msg}</p> : null);
-  const yesNo = (value: boolean | null, set: (v: boolean | null) => void, labels: [string, string]) => (
-    <div className={grouped ? "grid grid-cols-2 gap-2 rounded-[18px] bg-surface-muted p-1" : "grid grid-cols-2 gap-2"}>
-      {([true, false] as const).map((v, i) => (
-        <button key={i} type="button" className={grouped ? "tap rounded-[15px] text-ink-sub aria-pressed:bg-olive aria-pressed:font-bold aria-pressed:text-white" : chip(value === v)} aria-pressed={value === v} onClick={() => set(value === v ? null : v)}>
-          {labels[i]}
-        </button>
-      ))}
-    </div>
+  const validation = (key: string) => ({
+    "aria-invalid": !!errors[key],
+    "aria-describedby": errors[key] ? `${id}-${key}` : undefined,
+  });
+  const group = (key: keyof HealthProfileInput, label: string) => ({
+    ...validation(key), role: "group", "aria-label": label, tabIndex: errors[key] ? -1 : undefined,
+  });
+  const err = (key: string) => errors[key] && (
+    <p id={`${id}-${key}`} role="alert" className={`mt-2 break-keep text-error ${grouped ? "" : "text-[15px]"}`}>
+      {errors[key]}
+    </p>
+  );
+  const yesNo = (
+    key: "is_pregnant_or_nursing" | "is_smoker",
+    question: string,
+    value: boolean | null,
+    set: (v: boolean | null) => void,
+    className: string,
+  ) => (
+    <section {...group(key, question)} className={className}>
+      <span className="mb-2 block font-bold">{question}</span>
+      <div className={grouped ? "grid grid-cols-2 gap-2 rounded-[18px] bg-surface-muted p-1" : "grid grid-cols-2 gap-2"}>
+        {([true, false] as const).map((v) => {
+          const answer = v ? "예" : "아니요";
+          return (
+            <button
+              key={answer}
+              type="button"
+              aria-label={`${question} ${answer}`}
+              aria-pressed={value === v}
+              className={grouped ? "tap rounded-[15px] text-ink-sub aria-pressed:bg-olive aria-pressed:font-bold aria-pressed:text-white" : chip(value === v)}
+              onClick={() => { clearError(key); set(value === v ? null : v); }}
+            >
+              {answer}
+            </button>
+          );
+        })}
+      </div>
+      {err(key)}
+    </section>
   );
   const weekChips = (value: number | null, set: (v: number | null) => void, label: string) => grouped ? (
     <WeeklyCount value={value} set={set} label={label} />
@@ -182,25 +259,25 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
       ) : <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>}
 
       <div className={grouped ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-6" : undefined}>
-        <div className="min-w-0">
+        <fieldset ref={profile} disabled={saving} className="min-w-0 [&_[aria-invalid=true]]:scroll-mb-40 [&_input[aria-invalid=true]]:border-error">
           <div className={card}>
             {grouped && <ProfileHeading title="기본 정보" />}
             <section className={`grid grid-cols-2 gap-2 ${grouped ? "max-[345px]:grid-cols-1" : "mt-6"}`}>
               <label>
                 <span className="mb-2 block font-bold">키{!grouped && " (cm)"}</span>
                 <span className="relative block">
-                  <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="예: 162.5" />
+                  <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" {...validation("height_cm")} value={height} onChange={(e) => { clearError("height_cm"); setHeight(e.target.value); }} placeholder="예: 162.5" />
                   {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">cm</span>}
                 </span>
-                {err(h.error || serverErrors.height_cm)}
+                {err("height_cm")}
               </label>
               <label>
                 <span className="mb-2 block font-bold">몸무게{!grouped && " (kg)"}</span>
                 <span className="relative block">
-                  <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="예: 58" />
+                  <input className={grouped ? `${field} pl-3 pr-10` : field} inputMode="decimal" {...validation("weight_kg")} value={weight} onChange={(e) => { clearError("weight_kg"); setWeight(e.target.value); }} placeholder="예: 58" />
                   {grouped && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-sub">kg</span>}
                 </span>
-                {err(w.error || serverErrors.weight_kg)}
+                {err("weight_kg")}
               </label>
             </section>
 
@@ -208,7 +285,7 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
 
           <div className={card}>
             {grouped && <ProfileHeading title="건강 상태" />}
-            <section className={grouped ? "" : "mt-6"}>
+            <section {...group("conditions", "기저질환")} className={grouped ? "" : "mt-6"}>
               <span className="mb-2 block font-bold">기저질환</span>
               <div className="flex flex-wrap gap-2">
                 {CONDITIONS.map((c) => (
@@ -224,6 +301,7 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
                     type="button"
                     className={chip(false)}
                     onClick={() => {
+                      clearError("conditions");
                       setNoneChecked(false);
                       setOthers((o) => [...o, ""]);
                     }}
@@ -233,64 +311,72 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
                 )}
               </div>
               {others.map((text, i) => (
-                <div key={i} className="mt-2 flex items-center gap-2">
+                <div key={i} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
                   <input
+                    {...validation(`other-${i}`)}
                     className={field}
                     value={text}
                     maxLength={200}
-                    onChange={(e) => setOthers((o) => o.map((x, j) => (j === i ? e.target.value : x)))}
+                    onChange={(e) => {
+                      clearError("conditions");
+                      const value = e.target.value;
+                      setOthers((o) => o.map((x, j) => (j === i ? value : x)));
+                    }}
                     placeholder="예: 갑상선 질환"
                     aria-label={`기타 질환 ${i + 1}`}
                   />
-                  <button type="button" className={grouped ? "tap text-error underline" : "tap text-[15px] text-ink-sub underline"} onClick={() => setOthers((o) => o.filter((_, j) => j !== i))}>
+                  <button
+                    type="button"
+                    aria-label={`기타 질환 ${i + 1} 삭제`}
+                    className={grouped ? "tap text-error underline" : "tap text-[15px] text-ink-sub underline"}
+                    onClick={() => { clearError("conditions"); setOthers((o) => o.filter((_, j) => j !== i)); }}
+                  >
                     삭제
                   </button>
+                  {err(`other-${i}`)}
                 </div>
               ))}
-              {err(othersError || serverErrors.conditions)}
+              {err("conditions")}
             </section>
 
             <label className="mt-6 block">
               <span className="mb-2 block font-bold">약물·식품 알레르기</span>
-              <input className={field} value={allergies} maxLength={200} onChange={(e) => setAllergies(e.target.value)} placeholder="예: 페니실린, 땅콩" />
-              {err(serverErrors.allergies)}
+              <input
+                {...validation("allergies")}
+                className={field}
+                value={allergies}
+                maxLength={200}
+                onChange={(e) => { clearError("allergies"); setAllergies(e.target.value); }}
+                placeholder="예: 페니실린, 땅콩"
+              />
+              {err("allergies")}
             </label>
-            {isFemale && (
-              <section className="mt-6">
-                <span className="mb-2 block font-bold">임신·수유 중인가요?</span>
-                {yesNo(pregnant, setPregnant, ["예", "아니요"])}
-                {err(serverErrors.is_pregnant_or_nursing)}
-              </section>
-            )}
-
+            {isFemale && yesNo("is_pregnant_or_nursing", "임신·수유 중인가요?", pregnant, setPregnant, "mt-6")}
           </div>
 
           <div className={grouped ? `${card} sm:grid sm:grid-cols-2 lg:max-xl:grid-cols-1 sm:gap-x-6 [&>h2]:col-span-full [&>section:first-of-type]:col-span-full` : ""}>
             {grouped && <ProfileHeading title="생활 습관" />}
-            <section className={grouped ? "" : "mt-6"}>
-              <span className="mb-2 block font-bold">담배를 피우나요?</span>
-              {yesNo(smoker, setSmoker, ["예", "아니요"])}
-            </section>
+            {yesNo("is_smoker", "담배를 피우나요?", smoker, setSmoker, grouped ? "" : "mt-6")}
 
-            <section className="mt-6">
+            <section {...group("drinks_per_week", "술은 일주일에 몇 번 마셔요?")} className="mt-6">
               <span className="mb-2 block font-bold">술은 일주일에 몇 번 마셔요?</span>
-              {weekChips(drinks, setDrinks, "음주 횟수")}
-              {err(serverErrors.drinks_per_week)}
+              {weekChips(drinks, (value) => { clearError("drinks_per_week"); setDrinks(value); }, "음주 횟수")}
+              {err("drinks_per_week")}
             </section>
 
-            <section className="mt-6">
+            <section {...group("exercise_per_week", "운동은 일주일에 몇 번 해요?")} className="mt-6">
               <span className="mb-2 block font-bold">운동은 일주일에 몇 번 해요?</span>
-              {weekChips(exercise, setExercise, "운동 횟수")}
-              {err(serverErrors.exercise_per_week)}
+              {weekChips(exercise, (value) => { clearError("exercise_per_week"); setExercise(value); }, "운동 횟수")}
+              {err("exercise_per_week")}
             </section>
           </div>
 
-        </div>
+        </fieldset>
         {children && <div className="min-w-0">{children}</div>}
       </div>
 
       <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <button onClick={submit} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
+        <button ref={saveButton} onClick={submit} disabled={saving} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
           {saving ? "저장 중…" : submitLabel}
         </button>
       </div>
