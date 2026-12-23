@@ -17,7 +17,7 @@ const KB = 1024;
 const MB = 1024 * KB;
 const MAX_FILE = 10 * MB;
 const MAX_TOTAL = 30 * MB;
-const MAX_FILES = 10; // 명세 TOO_MANY_PAGES(10장). PDF 쪽수는 서버가 셉니다
+const MAX_PAGES = 10; // 파일마다 최소 1쪽이며 PDF의 실제 쪽수는 서버가 셉니다.
 const ACCEPT = ["image/jpeg", "image/png", "application/pdf"];
 
 const DOC_TYPES: { value: DocType; label: string; hint: string }[] = [
@@ -59,8 +59,8 @@ export default function ScanUploadPage() {
       else added.push({ key: nextKey++, file });
     }
     const next = [...files, ...added];
-    if (next.length > MAX_FILES) msg = "한 번에 10장까지 올릴 수 있어요";
-    setFiles(next.slice(0, MAX_FILES));
+    if (next.length > MAX_PAGES) msg = "한 번에 10장까지 올릴 수 있어요";
+    setFiles(next.slice(0, MAX_PAGES));
     setNotice(msg);
   };
 
@@ -161,7 +161,11 @@ export default function ScanUploadPage() {
               </svg>
               파일 선택하기
             </span>
-            <span className="mt-1 block text-base text-ink-sub">JPG · PNG · PDF&emsp;여러 장 선택 가능<br />파일당 10MB, 전체 30MB까지</span>
+            <span className="mt-1 block text-base break-keep text-ink-sub">
+              JPG · PNG · PDF&emsp;<span className="inline-block">여러 개 선택 가능</span><br />
+              파일당 10MB, 전체 30MB까지<br />
+              PDF 쪽수 포함, 전체 {MAX_PAGES}쪽까지
+            </span>
           </button>
           <input
             ref={cameraInput}
@@ -234,7 +238,7 @@ export default function ScanUploadPage() {
 
         <div className="max-lg:app-bar bg-cream pt-4 max-lg:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
           <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
-            {uploading ? "올리는 중…" : files.length ? `${files.length}장 올리고 읽기` : "파일을 골라 주세요"}
+            {uploading ? "올리는 중…" : files.length ? `파일 ${files.length}개 올리고 읽기` : "파일을 골라 주세요"}
           </button>
           <Link to="/register/manual" className="tap flex items-center justify-center text-base font-bold text-olive-ink underline underline-offset-4">
             직접 입력하기
