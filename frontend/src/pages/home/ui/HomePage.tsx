@@ -14,7 +14,7 @@ import { useSwipe } from "@/shared/lib/useSwipe";
 import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import fairyFace from "@/shared/assets/fairy-face.png";
-import pillSprout from "./pill-sprout.png";
+import IntakeIcon from "@/shared/ui/IntakeIcon";
 import { getHome } from "@/shared/api/home";
 import { patchIntake, patchIntakesInOrder } from "../api/home";
 
@@ -25,15 +25,6 @@ import { patchIntake, patchIntakesInOrder } from "../api/home";
 const slotName = (s: HomeSlot) => s.slot_label ?? s.scheduled_time;
 const slotDoneOf = (s: HomeSlot) => s.items.every((i) => i.status === "taken");
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
-function IntakeIcon({ taken }: { taken: boolean }) {
-  // 한 이미지의 왼쪽은 알약, 오른쪽은 새싹입니다.
-  return (
-    <svg aria-hidden="true" className="size-7 shrink-0 overflow-hidden" viewBox={taken ? "968 84 720 720" : "154 152 620 620"}>
-      <image href={pillSprout} width="1774" height="887" />
-    </svg>
-  );
-}
 
 export default function HomePage() {
   const [home, setHome] = useState<HomeResponse | null>(null);
@@ -476,7 +467,7 @@ export default function HomePage() {
 
       {onlyCalendar ? (
         <Link to="/meds" className="tap mx-6 mt-6 flex min-h-20 items-center gap-2 rounded-full bg-white px-6 py-4 font-bold text-olive-ink">
-          <IntakeIcon taken />
+          <IntakeIcon taken className="size-7" />
           <span className="flex-1 break-keep">내 약에서 복용 일정 확인하기</span>
           <span aria-hidden="true" className="text-2xl">›</span>
         </Link>
@@ -673,7 +664,7 @@ export default function HomePage() {
                   aria-pressed={on}
                   className={`tap flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold lg:text-[17px] ${on ? "bg-leaf-soft" : "bg-cream"}`}
                 >
-                  <IntakeIcon taken={on} />
+                  <IntakeIcon taken={on} className="size-7" />
                   <span className="min-w-0 flex-1 wrap-anywhere">
                     {it.drug_name}
                     <small className="ml-2 whitespace-nowrap text-[15px] font-medium text-ink-sub">{it.dose_text}</small>
