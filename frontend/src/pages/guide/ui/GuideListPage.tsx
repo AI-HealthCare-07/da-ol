@@ -106,21 +106,24 @@ export default function GuideListPage() {
           {data.items.map((g) => {
             const badge = STATUS_BADGE[statuses[g.prescription_id] ?? g.status];
             const open = openId === String(g.prescription_id);
+            const hospital = g.hospital_name?.trim() || "병원 이름 없음";
+            const date = guideDate(g);
             return (
               <li key={g.prescription_id}>
                 <Link
                   ref={open ? revealSelectedCard : undefined}
                   onClick={rememberPosition}
                   to={`/guides/${g.prescription_id}`}
+                  state={{ guidePrescription: { id: g.prescription_id, hospital, date } }}
                   replace={openId !== undefined} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 목록으로 돌아감
                   aria-current={open ? "page" : undefined}
                   className={`tap block scroll-my-3 rounded-3xl bg-white shadow-card ${open ? "ring-2 ring-olive" : "hover:ring-1 hover:ring-olive-line"}`}
                 >
                   <div className="rounded-t-3xl bg-olive-soft p-4">
                     <h2 className="text-xl font-extrabold text-balance break-keep text-olive-ink max-[359px]:text-lg [overflow-wrap:anywhere]">
-                      {g.hospital_name ?? "병원 이름 없음"}
+                      {hospital}
                     </h2>
-                    <p className="mt-1 text-base text-ink-sub tabular-nums">{guideDate(g)} · 약 {g.drug_count}개</p>
+                    <p className="mt-1 text-base text-ink-sub tabular-nums">{date} · 약 {g.drug_count}개</p>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                     <span className={`rounded-full px-2 py-1 font-bold ${badge.tone}`}>{badge.label}</span>

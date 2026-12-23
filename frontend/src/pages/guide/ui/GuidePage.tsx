@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notifyMedicationStatus } from "../medicationStatus";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
@@ -49,6 +49,8 @@ function progressOf({ guide_id, status }: GuideRetryResponse[Tab]): InProgress |
 export default function GuidePage() {
   const { prescriptionId: param } = useParams();
   const prescriptionId = Number(param);
+  const { state } = useLocation();
+  const prescription = state?.guidePrescription;
   const navigate = useNavigate();
   const { me, startKakao } = useAuth();
   const [data, setData] = useState<GuideResponse | null>(null);
@@ -160,6 +162,12 @@ export default function GuidePage() {
 
   return (
     <div className="px-4 pt-2 pb-6 [overflow-wrap:anywhere]">
+      {prescription?.id === prescriptionId && (
+        <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 lg:hidden">
+          <h2 className="min-w-0 text-xl font-extrabold break-keep text-olive-ink max-[359px]:text-lg">{prescription.hospital}</h2>
+          <p className="text-base whitespace-nowrap text-ink-sub tabular-nums">{prescription.date}</p>
+        </div>
+      )}
       {!data ? (
         loadError || <p role="status" className="py-6 text-center text-ink-sub">불러오는 중...</p>
       ) : (

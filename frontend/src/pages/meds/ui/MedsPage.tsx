@@ -269,7 +269,10 @@ export default function MedsPage() {
               to={`/meds/guides/${p.prescription_id}`}
               ref={guideId === String(p.prescription_id) ? selectedLink : null}
               onClick={rememberPosition}
-              state={{ medsTab: tab }}
+              state={{
+                medsTab: tab,
+                guidePrescription: { id: p.prescription_id, hospital: hospitalName(p), date: prescriptionDate(p) },
+              }}
               replace={!!(guideId || itemId)} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
               aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
               className="tap ml-auto flex flex-none items-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card max-[359px]:px-2 lg:max-xl:px-3 hover:bg-leaf-soft aria-[current=page]:bg-olive aria-[current=page]:text-white"
