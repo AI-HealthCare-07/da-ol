@@ -67,6 +67,10 @@ class GardenProfile(models.Model):
         description="'다음에 키울 꽃'. NULL이면 기본 꽃",
     )
     updated_at = fields.DatetimeField(auto_now=True)
+    longest_streak = fields.IntField(
+        default=0,
+        description="최장 연속 기록 (MED-018). 통계 화면(MED-021)은 3차",
+    )
 
     class Meta:
         table = "garden_profiles"
