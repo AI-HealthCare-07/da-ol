@@ -369,7 +369,7 @@ function DrugCard({ index, draft: d, errors, serverErrors, canRemove, onChange, 
 
       {/* 필요시 */}
       <label className="tap mt-6 flex items-center justify-between gap-2 rounded-2xl bg-cream p-4 has-checked:bg-olive-soft">
-        <span className="font-bold">필요할 때만 먹는 약이에요</span>
+        <span className="text-balance break-keep font-bold">필요할 때만 먹는 약이에요</span>
         <input
           type="checkbox"
           className="size-6 shrink-0 accent-olive"
