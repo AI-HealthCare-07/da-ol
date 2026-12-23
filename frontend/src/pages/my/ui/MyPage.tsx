@@ -21,7 +21,7 @@ const INFO_ROWS: { label: string; value: (me: Me) => string | null }[] = [
 const SETTINGS = [
   { label: "건강 프로필", to: "/my/health", icon: "M12 21S2 15 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 7-10 13-10 13ZM5 12h4l2-3 2 6 2-3h4" },
   { label: "알림 설정", to: "/my/notifications", icon: "M6 9a6 6 0 0 1 12 0q0 5 2 7v1H4v-1q2-2 2-7M10 20q2 2 4 0" },
-  { label: "화면 설정", to: null, icon: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0" },
+  { label: "화면 설정", to: "/my/display", icon: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0" },
 ];
 
 function SettingsMenu() {

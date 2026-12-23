@@ -57,6 +57,38 @@
   }
 }
 
+/* 글자 크게 보기 (REQ-NFR-009, E-4): 글자만 1.25배(본문 16 → 20px). 여백·버튼 틀은 그대로라
+   360px에서도 가로로 넘치지 않습니다. 켜고 끄기는 shared/lib/textSize.ts.
+   rem 글자(text-sm~3xl)는 변수로, px로 정한 글자(text-[15px] 등)는 하나씩 덮어씁니다.
+   새 px 글자 크기를 쓰면 여기에 한 줄 더하거나 text-sm·base·lg 같은 이름을 써 주세요.
+   data-keep-text-size 안(360px 하단 탭)은 키우지 않습니다. */
+:root[data-text-size="large"] {
+  --text-xs: 0.9375rem;
+  --text-sm: 1.09375rem;
+  --text-base: 1.25rem;
+  --text-lg: 1.40625rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.875rem;
+  --text-3xl: 2.34375rem;
+  --text-4xl: 2.8125rem;
+
+  & [data-keep-text-size] {
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.25rem;
+  }
+
+  & body { font-size: 1.25rem; }
+  & .text-\[13px\]:not([data-keep-text-size] *) { font-size: 16.25px; }
+  & .text-\[14px\]:not([data-keep-text-size] *) { font-size: 17.5px; }
+  & .text-\[15px\]:not([data-keep-text-size] *) { font-size: 18.75px; }
+  & .text-\[16px\]:not([data-keep-text-size] *) { font-size: 20px; }
+  & .text-\[17px\]:not([data-keep-text-size] *) { font-size: 21.25px; }
+  & .text-\[28px\]:not([data-keep-text-size] *) { font-size: 35px; }
+}
+
 /* 누를 수 있는 것은 최소 48×48, 나란히 놓으면 사이를 8px 이상 (Material Design 권장) */
 @utility tap {
   min-height: 48px;

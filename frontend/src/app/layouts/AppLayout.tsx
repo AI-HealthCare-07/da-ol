@@ -152,6 +152,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
       {/* 등록 원(44px)과 양끝 그림(24px)의 폭 차이를 양옆에 나눠 그림 사이 여백을 맞춘다. */}
       <nav
         ref={tabsRef}
+        data-keep-text-size
         aria-label="주요 메뉴"
         className="app-bar z-10 grid grid-cols-5 [&>a:nth-child(2)>span]:-translate-x-[5px] [&>a:nth-child(4)>span]:translate-x-[5px] rounded-t-3xl bg-white shadow-[0_-5px_22px_#493b2110] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
