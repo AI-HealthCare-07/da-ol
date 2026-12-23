@@ -242,7 +242,14 @@ export default function ChatPage() {
         </button>
       </div>
       {(desktop || view === "chat") && (
-        <p className="flex-1 rounded-2xl bg-surface-muted px-4 py-2 leading-6 text-pretty break-keep text-ink-sub lg:flex lg:min-h-12 lg:items-center">{DISCLAIMER}</p>
+        <p className="flex-1 rounded-2xl px-4 py-2 leading-6 text-pretty break-keep text-ink-sub max-lg:bg-surface-muted lg:flex lg:min-h-12 lg:items-center lg:gap-2 lg:px-1 lg:text-olive-ink">
+          <svg aria-hidden="true" className="hidden shrink-0 lg:block" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <circle cx="10" cy="10" r="8" />
+            <path d="M10 9v5" strokeLinecap="round" />
+            <circle cx="10" cy="6" r=".95" fill="currentColor" stroke="none" />
+          </svg>
+          <span>{DISCLAIMER}</span>
+        </p>
       )}
     </div>
   );

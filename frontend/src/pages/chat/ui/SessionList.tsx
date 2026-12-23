@@ -151,9 +151,14 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
                 onClick={() => setTarget(s)}
                 disabled={disabled}
                 aria-label={`${s.title} 대화 지우기`}
-                className="tap shrink-0 rounded-2xl px-2 text-base text-ink-sub hover:text-error disabled:opacity-40"
+                title="대화 지우기"
+                className="tap shrink-0 rounded-2xl px-2 text-base text-ink-sub hover:text-error disabled:opacity-40 lg:mr-1 lg:grid lg:size-12 lg:place-items-center lg:self-center lg:text-error lg:hover:bg-error-soft"
               >
-                지우기
+                <span className="lg:hidden">지우기</span>
+                <svg aria-hidden="true" className="hidden lg:block" width="26" height="26" viewBox="0 0 26 26" stroke="currentColor">
+                  <circle cx="13" cy="13" r="12" className="fill-error-soft" strokeWidth="1.4" />
+                  <path d="M7.5 13h11" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
               </button>
             </li>
           ))}
