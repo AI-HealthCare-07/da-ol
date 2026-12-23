@@ -15,7 +15,8 @@ import HomeGardenNav from "@/shared/ui/HomeGardenNav";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
 import fairyFace from "@/shared/assets/fairy-face.png";
 import pillSprout from "./pill-sprout.png";
-import { getHome, patchIntake, patchIntakesInOrder } from "../api/home";
+import { getHome } from "@/shared/api/home";
+import { patchIntake, patchIntakesInOrder } from "../api/home";
 
 // A-2 홈: 회전 약통(3D) + 회차 버튼 + 지금 칸 카드 + 그 회차 약 목록
 // 저장은 약 하나씩(PATCH /intakes/{intake_id}), 칸은 안의 약을 다 먹어야 완료 → 통이 돌아감
