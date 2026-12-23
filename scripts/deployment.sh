@@ -82,10 +82,12 @@ for choice in $selections; do
       web_version="${WEB_VERSION:?envs/.prod.env에 WEB_VERSION을 넣어 주세요}"
       echo "${COLOR_BLUE}프론트 배포 버젼: ${web_version} (.prod.env의 WEB_VERSION)${COLOR_NC}"
       # Vite는 빌드 시점에 값이 들어감. 카카오 client_id는 REST API 키와 같은 값, 웹 푸시 공개키는 .prod.env의 VITE_VAPID_PUBLIC_KEY
+      # 둘러보기 버튼은 백엔드와 같은 .prod.env의 DEMO_ENABLED로 켜고 끔(값이 바뀌면 프론트도 다시 빌드)
       build_and_push ${docker_user} ${docker_repo} "Frontend" ${web_version} "frontend/Dockerfile" "frontend" \
         --build-arg VITE_KAKAO_CLIENT_ID="${KAKAO_REST_API_KEY}" \
         --build-arg VITE_KAKAO_REDIRECT_URI="${KAKAO_REDIRECT_URI}" \
-        --build-arg VITE_VAPID_PUBLIC_KEY="${VITE_VAPID_PUBLIC_KEY}"
+        --build-arg VITE_VAPID_PUBLIC_KEY="${VITE_VAPID_PUBLIC_KEY}" \
+        --build-arg VITE_DEMO_ENABLED="${DEMO_ENABLED:-false}"
       DEPLOY_SERVICES+=("nginx")
       ;;
     *)
