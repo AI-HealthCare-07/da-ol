@@ -9,6 +9,8 @@ import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
 import "./LoginPage.css";
 
 const DEMO_UNAVAILABLE_MESSAGE = "지금은 둘러보기를 쓸 수 없어요";
+const DEMO_LABEL = "로그인 없이 둘러보기";
+const DEMO_PROGRESS = "둘러보기를 준비하는 중…";
 
 // 둘러보기 실패 안내. 429(오늘 한도)·503(준비 안 됨)은 서버 문구, JSON이 아닌 응답·네트워크 오류는 기본 문구
 function demoErrorMessage(e: unknown): string {
@@ -81,14 +83,18 @@ export default function LoginPage() {
             카카오로 시작하기
           </button>
           {DEMO_ENABLED && (
-            <button
-              type="button"
-              className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 enabled:hover:bg-leaf-soft disabled:text-ink-sub disabled:no-underline"
-              onClick={startDemo}
-              disabled={starting}
-            >
-              {starting ? "둘러보기를 준비하는 중…" : "로그인 없이 둘러보기"}
-            </button>
+            <>
+              <button
+                type="button"
+                className="tap mt-2 w-full rounded-2xl py-2 text-lg font-bold text-olive-ink underline underline-offset-4 enabled:hover:bg-leaf-soft disabled:text-ink-sub disabled:no-underline"
+                onClick={startDemo}
+                disabled={starting}
+                aria-label={DEMO_LABEL}
+              >
+                <span aria-hidden="true">{starting ? DEMO_PROGRESS : DEMO_LABEL}</span>
+              </button>
+              <span role="status" className="sr-only">{starting ? DEMO_PROGRESS : ""}</span>
+            </>
           )}
         </div>
       </div>

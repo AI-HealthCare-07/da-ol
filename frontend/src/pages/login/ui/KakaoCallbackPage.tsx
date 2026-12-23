@@ -35,6 +35,13 @@ export default function KakaoCallbackPage() {
   const [saved] = useState(() => takeOnce(params.get("state")));
   const started = useRef(false);
   const isConsent = saved?.purpose === "consent";
+  const [showProgress, setShowProgress] = useState(false);
+
+  // 보조기기가 빈 상태 영역을 먼저 인식한 뒤 진행 문구를 읽도록 합니다.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShowProgress(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     if (started.current) return;
@@ -73,6 +80,8 @@ export default function KakaoCallbackPage() {
   }, [isConsent, navigate, params, saved, signIn, status]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center text-ink-sub">{isConsent ? "카카오 동의를 저장하는 중…" : "로그인하는 중…"}</div>
+    <div role="status" className="flex min-h-screen items-center justify-center text-ink-sub">
+      {showProgress && (isConsent ? "카카오 동의를 저장하는 중…" : "로그인하는 중…")}
+    </div>
   );
 }
