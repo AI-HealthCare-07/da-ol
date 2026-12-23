@@ -45,7 +45,10 @@ export default function KakaoCallbackPage() {
     const back = saved?.returnTo ?? "/my/notifications";
     const fail = (error: string) => {
       if (isConsent && status === "signed-in") void navigate(back, { replace: true, state: { partnerError: error } });
-      else void navigate("/login", { replace: true, state: { error } });
+      else {
+        const from = saved?.purpose === "login" ? saved.returnTo : undefined;
+        void navigate("/login", { replace: true, state: { error, from } });
+      }
     };
     if (params.get("error") === "access_denied") return fail(isConsent ? "카카오 동의가 취소되었어요" : "카카오 로그인이 취소되었어요");
     const code = params.get("code");

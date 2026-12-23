@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { matchPath, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { demoLogin } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
@@ -23,9 +23,10 @@ export default function LoginPage() {
   const [demoError, setDemoError] = useState("");
   const [starting, setStarting] = useState(false);
   const error = demoError || (loc.state as { error?: string } | null)?.error || guestNotice;
-  // 카카오톡 알림의 [다올 열기](/partner)로 왔다가 로그인하면 파트너 화면으로 돌아감 (REQ-NOTI-006)
+  // 파트너 초대에서 다시 로그인할 때만 최초 요청과 같은 친구 목록 동의를 받습니다.
   const from = (loc.state as { from?: string } | null)?.from;
-  const returnTo = from?.startsWith("/partner") ? from : undefined;
+  const withFriends = !!from && !!matchPath("/partner/invite/:token", from);
+  const returnTo = from === "/partner" || withFriends ? from : undefined;
 
   const startDemo = async () => {
     setStarting(true);
@@ -72,7 +73,7 @@ export default function LoginPage() {
         <button
           type="button"
           className="tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]"
-          onClick={() => goKakaoLogin({ returnTo })}
+          onClick={() => goKakaoLogin({ returnTo, withFriends })}
         >
           카카오로 시작하기
         </button>
