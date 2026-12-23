@@ -66,7 +66,7 @@ class Config(BaseSettings):
     # 처방 인식은 run_scan_job이 LLM 단계 전체를 남은 작업 시간(90초 기준)으로 끊음
     LLM_TIMEOUT_SEC: float = 25.0
     LLM_SDK_MAX_RETRIES: int = 1  # SDK 내장 재시도(429·5xx·연결 오류)
-    # 프로세스 하나의 동시 호출 수. Claude 호출은 모두 워커 프로세스 하나에서 나가서 곧 서버 전체 값(NFR-002 10건, 측정 3-7)
+    # 프로세스 하나의 동시 호출 수. 워커 1개 + 챗봇을 부르는 API(uvicorn) 3개가 각각 써서 서버 전체 최대 40건(측정 3-7·3-9)
     LLM_MAX_CONCURRENCY: int = Field(default=10, ge=1)
 
     # OpenAI 임베딩 (RAG 근거 조각·질문 벡터). 운영진 키는 text-embedding-3-small만 허용(NFR-006 비고)
