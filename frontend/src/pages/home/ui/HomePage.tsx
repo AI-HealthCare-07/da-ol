@@ -320,10 +320,11 @@ export default function HomePage() {
   );
   // 요일 미니 약통: 이번 주 일~토, 오늘 이후 칸은 흐리게·누를 수 없음 (명세 5장 `week`)
   const weekRow = (
-    <div className="mt-2 flex">
+    <div className="home-week mt-2 flex">
       {home.week.map((w) => {
         const wd = new Date(`${w.date}T00:00:00+09:00`);
-        const complete = w.bloomed || (w.total_count > 0 && w.done_count === w.total_count);
+        const selected = w.date === home.date;
+        const progress = w.total_count ? w.done_count / w.total_count : 0;
         // 오늘을 모르는 동안(지난 날짜로 열고 오늘을 물어본 응답 전, 보통 1초 안)은 보고 있는 날짜 이후 칸을 잠시 막음
         const future = today === null ? w.date > home.date : w.date > today;
         return (
@@ -333,18 +334,23 @@ export default function HomePage() {
             onClick={() => selectDate(w.date)}
             disabled={saving || future}
             aria-label={`${w.date === today ? "오늘, " : ""}${wd.getMonth() + 1}월 ${wd.getDate()}일 ${WEEKDAYS[wd.getDay()]}요일 약통 보기, ${w.total_count}개 중 ${w.done_count}개 완료${future ? " (아직 오지 않은 날)" : ""}`}
-            aria-pressed={w.date === home.date}
+            aria-pressed={selected}
             // 7칸이 한 줄이라 높이만 48px, 너비는 칸에 맞춤 (docs/fe-code-convention.md 5장 예외)
             className="group flex min-h-12 flex-1 justify-center disabled:opacity-60"
           >
-            <span className="flex w-[90%] max-w-[56px] flex-col items-center gap-0.5 rounded-full py-2.5 lg:w-[82%] lg:py-3 text-sm font-semibold text-olive-ink group-aria-pressed:bg-white group-aria-pressed:font-bold">
+            <span className="flex flex-col items-center gap-1 text-sm font-semibold text-olive-ink">
               {WEEKDAYS[wd.getDay()]}
-              <span className="text-[17px] font-bold text-ink">{wd.getDate()}</span>
-              <span aria-hidden="true" className="flex h-4 items-center text-olive">
-                {complete ? <DoneCheck /> : !future && (w.total_count > 0 || w.date === today) && (
-                  <span className={`size-1.5 rounded-full ${w.date === today ? "bg-sun-ink" : "bg-olive"}`} />
-                )}
+              <span
+                className="home-day grid size-9 place-items-center rounded-full text-[17px] font-bold text-ink group-aria-pressed:transform-[scale(1.15)]"
+                style={{ background: `conic-gradient(var(--color-${selected ? "sun" : "olive"}) ${progress * 100}%, var(--color-olive-line) 0)` }}
+              >
+                <span className="grid size-[30px] place-items-center rounded-full bg-white">
+                  <span className="leading-none tabular-nums [text-box:trim-both_cap_alphabetic]">{wd.getDate()}</span>
+                </span>
               </span>
+              <svg aria-hidden="true" viewBox="0 0 6 6" className="mt-0.5 size-[6px] shrink-0 fill-sun-ink">
+                {w.date === today && <circle cx="3" cy="3" r="3" />}
+              </svg>
             </span>
           </button>
         );
@@ -408,8 +414,8 @@ export default function HomePage() {
         onlyCalendar ? "pb-6" : "lg:pb-[clamp(12px,10svh_-_48px,48px)]"
       }`}>
       <section className="px-4 text-ink lg:px-[7%]">
-        <div>
-          <div className="flex items-center justify-between text-[17px] font-bold">
+        <div className={!noSlots && !allDone ? "short-screen:flex short-screen:flex-wrap short-screen:items-center short-screen:justify-between short-screen:gap-x-2" : ""}>
+          <div className="flex items-center justify-between gap-3 text-[17px] font-bold">
             {dateLabel}
             <Link
               to="/garden"
@@ -420,14 +426,14 @@ export default function HomePage() {
               내 화단 <span aria-hidden="true">›</span>
             </Link>
           </div>
-          <h2 className="text-[30px] font-black leading-tight max-[359px]:text-2xl lg:mt-3">
+          <h2 className="text-[28px] font-black leading-tight max-[359px]:text-2xl lg:mt-3 short-screen:text-lg short-screen:lg:mt-0">
             {noSlots ? (
               <span className="break-keep">{needsSchedule ? "복용 시간을 확인해 주세요" : `${dayWord}은 예정된 복약이 없어요`}</span>
             ) : allDone ? (
               <span className="text-olive">{dayWord} 약을 다 먹었어요</span>
             ) : (
               <>
-                {slots.length}번 중 <span className="text-olive">{doneCount}번</span> 완료
+                복약 <span className="text-olive">{doneCount}/{slots.length}회</span> 완료
               </>
             )}
           </h2>
@@ -450,9 +456,9 @@ export default function HomePage() {
           </p>
         </section>
       ) : (
-      // 캔버스의 약 80.5%인 약통을 일~토 너비에 맞추고 개화 공간을 항상 확보한다.
-      <div className="relative isolate max-lg:flow-root max-lg:overflow-clip max-lg:[--box-width:calc(106.5%_-_15.5px)] before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[42%] before:rounded-t-[32px] before:bg-cream lg:before:hidden">
-      <div className="mx-auto aspect-[10/9] max-lg:w-[var(--box-width)] max-lg:ml-[calc((100%_-_var(--box-width))/2)] max-lg:mt-[calc(21px_-_var(--box-width)*0.065)] max-lg:mb-[calc(19px_-_var(--box-width)*0.115)] lg:w-[calc(91.6%_+_19px)]">
+      // 작은 화면에서도 회차를 볼 수 있도록 약통 너비에 높이 기준 상한을 둔다.
+      <div className="relative isolate max-lg:flex max-lg:justify-center max-lg:overflow-clip before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[42%] before:rounded-t-[32px] before:bg-cream lg:before:hidden">
+      <div className="home-pillbox">
         <Suspense fallback={null}>
           <PillBox3D
             slotDone={slotDone}

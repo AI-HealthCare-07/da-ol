@@ -122,7 +122,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
                     <CoinIcon className="size-6 shrink-0 lg:size-7" />
                     <span className="translate-y-[2px]">{points === null ? "포인트" : `${points}P`}</span>
                   </Link>
-                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-white drop-shadow-[0_1px_2px_#4a592a42] lg:hidden">
+                  <Link to="/my" aria-label="마이페이지" className="tap flex shrink-0 items-center justify-center text-olive-ink lg:hidden">
                     <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6 fill-current">
                       <circle cx="16" cy="8.5" r="6" />
                       <path d="M3 26c0-5 5-9 13-9s13 4 13 9c0 2-1 3-3 3H6c-2 0-3-1-3-3Z" />
