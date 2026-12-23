@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { saveProfile, type ConsentType } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
@@ -225,7 +225,7 @@ export default function ProfileSetupPage() {
       {viewing && (
         <Modal title={viewing.label} onClose={() => setViewing(null)}>
           {/* 약관 전문이 화면보다 길어서 본문만 스크롤 */}
-          <p className="min-h-0 max-h-[60dvh] overflow-y-auto overscroll-contain rounded-2xl bg-cream p-4 leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">{viewing.body}</p>
+          <p tabIndex={0} className="min-h-0 max-h-[60dvh] overflow-y-auto overscroll-contain rounded-2xl bg-cream p-4 leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive">{viewing.body}</p>
           <button onClick={() => setViewing(null)} className="tap mt-4 w-full shrink-0 rounded-2xl bg-olive py-2 text-lg font-bold text-white">
             확인
           </button>
@@ -269,12 +269,42 @@ function Check({ on }: { on: boolean }) {
 }
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-ink/40 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[95dvh] w-full max-w-[480px] flex-col overflow-y-auto rounded-t-3xl bg-white px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+    <dialog
+      ref={dialog}
+      role="dialog"
+      aria-label={title}
+      className="fixed inset-0 m-0 size-full max-h-none max-w-none items-end justify-center overflow-hidden overscroll-contain bg-transparent text-ink backdrop:bg-ink/40 open:flex sm:items-center"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab") return;
+        const items = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]');
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.target === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }}
+    >
+      <div className="flex max-h-[95dvh] w-full max-w-[480px] flex-col overflow-y-auto rounded-t-3xl bg-white px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:rounded-3xl">
         <h2 className="mb-4 text-xl font-extrabold break-keep text-olive-ink">{title}</h2>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }
