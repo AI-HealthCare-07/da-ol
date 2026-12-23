@@ -21,7 +21,7 @@ import {
 // 칩 모양은 직접 입력(B-1-3)·B-2와 같습니다.
 
 const chip = (on: boolean) =>
-  `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
+  `tap rounded-xl border-[1.5px] px-1 whitespace-nowrap ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
 
 export interface Draft {
   timing: DoseTiming | null;
@@ -87,18 +87,18 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
 
   if (reason === "meal_skipped") {
     return (
-      <div>
-        {label && <p className="mb-1 text-[15px] text-ink-sub">{label}</p>}
-        <p className="text-[15px] text-sun-ink">{mealSkippedText(skippedMeal)}</p>
+      <div className="text-base break-keep [overflow-wrap:anywhere]">
+        {label && <p className="mb-1 text-ink-sub">{label}</p>}
+        <p className="text-sun-ink">{mealSkippedText(skippedMeal)}</p>
       </div>
     );
   }
 
   return (
-    <div>
-      {label && <p className="mb-2 text-[15px] text-ink-sub">{label}</p>}
+    <div className="text-base break-keep [overflow-wrap:anywhere]">
+      {label && <p className="mb-2 text-ink-sub">{label}</p>}
       {mealOnly ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {MEAL_OPTIONS.map((m) => (
             <button key={m.value} type="button" className={chip(draft.meal === m.value)} aria-pressed={draft.meal === m.value} disabled={saving} onClick={() => {
               const prev = draft;
@@ -111,7 +111,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {DOSE_TIMING_OPTIONS.map((t) => (
               <button key={t.value} type="button" className={chip(draft.timing === t.value)} aria-pressed={draft.timing === t.value} disabled={saving} onClick={() => change({ timing: t.value })}>
                 {t.label}
@@ -119,26 +119,28 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
             ))}
           </div>
           {draft.timing && draft.timing !== "bedtime" && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-2 grid grid-cols-3 gap-2">
               {MEAL_OPTIONS.map((m) => (
                 <button key={m.value} type="button" className={chip(draft.meal === m.value)} aria-pressed={draft.meal === m.value} disabled={saving} onClick={() => change({ meal: m.value })}>
                   {m.label}
                 </button>
               ))}
-              <input
-                className="tap w-20 flex-none rounded-xl border-[1.5px] border-line bg-white px-4 text-center text-lg outline-none focus:border-olive"
-                inputMode="numeric"
-                value={draft.offset}
-                disabled={saving}
-                onChange={(e) => change({ offset: e.target.value.trim() })}
-                aria-label={`${label ?? ""} 몇 분`}
-              />
-              <span>분</span>
+              <div className="col-span-3 flex items-center gap-2">
+                <input
+                  className="tap w-20 flex-none rounded-xl border-[1.5px] border-line bg-white px-2 text-center text-lg outline-none focus:border-olive"
+                  inputMode="numeric"
+                  value={draft.offset}
+                  disabled={saving}
+                  onChange={(e) => change({ offset: e.target.value.trim() })}
+                  aria-label={`${label ?? ""} 몇 분`}
+                />
+                <span>분</span>
+              </div>
             </div>
           )}
           {/* 분이 0~120이 아니면 [저장]만 꺼지고 이유가 안 보여서 알려 줌. 문구는 직접 입력과 같음 */}
           {draft.timing && draft.timing !== "bedtime" && draft.offset !== "" && (!/^\d+$/.test(draft.offset) || Number(draft.offset) > 120) && (
-            <p className="mt-2 text-[15px] text-error">0~120분으로 입력해 주세요</p>
+            <p className="mt-2 text-error">0~120분으로 입력해 주세요</p>
           )}
           {draft.timing && (
             <button type="button" className="tap mt-2 rounded-xl olive-action px-4 py-2 font-bold" disabled={!body || saving} onClick={() => body && void save(body)}>
@@ -147,7 +149,7 @@ export default function DoseConditionPicker({ conditionId, reason, label, skippe
           )}
         </>
       )}
-      {error && <p className="mt-2 text-[15px] text-error">{error}</p>}
+      {error && <p className="mt-2 text-error">{error}</p>}
     </div>
   );
 }

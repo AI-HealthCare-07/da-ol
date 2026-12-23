@@ -72,39 +72,39 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
   };
 
   return (
-    <div className="rounded-xl bg-cream p-4">
-      <p className="text-[15px] font-bold text-sun-ink">{PHARMACIST_NOTICE}</p>
+    <div className="rounded-xl bg-cream p-4 text-base break-keep [overflow-wrap:anywhere]">
+      <p className="text-balance font-bold text-sun-ink">{PHARMACIST_NOTICE}</p>
       <ul className="mt-4 space-y-4">
         {doses.map((d) => {
           const r = row(d);
           const changed = /^\d{2}:\d{2}$/.test(r.value) && r.value !== d.time;
           return (
-            <li key={d.scheduleId}>
-              <p className="text-[15px]">
+            <li key={d.scheduleId} className="@container">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                 {d.label}
-                {d.isAdjusted && <span className="ml-2 rounded-md bg-leaf-soft px-2 leading-6 text-[13px] text-olive">직접 바꾼 시각</span>}
+                {d.isAdjusted && <span className="rounded-lg bg-leaf-soft px-2 py-1 whitespace-nowrap text-olive-ink">직접 바꾼 시각</span>}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
                   type="time"
-                  className="tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-olive"
+                  className="tap max-w-full flex-auto rounded-xl border-[1.5px] border-line bg-white px-2 text-lg outline-none focus:border-olive @min-[24em]:w-48 @min-[24em]:flex-none"
                   value={r.value}
                   disabled={r.saving}
                   onChange={(e) => patch(d.scheduleId, { value: e.target.value, error: "", result: null }, r)}
                   aria-label={`${d.label} 복용 시각`}
                 />
-                <button type="button" className="tap rounded-xl olive-action px-4 font-bold" disabled={!changed || r.saving} onClick={() => void save(d, r.value)}>
+                <button type="button" className="tap shrink-0 rounded-xl olive-action px-4 font-bold" disabled={!changed || r.saving} onClick={() => void save(d, r.value)}>
                   저장
                 </button>
                 {d.isAdjusted && (
-                  <button type="button" className="tap rounded-xl border-[1.5px] border-line bg-white px-4" disabled={r.saving} onClick={() => void save(d, null)}>
+                  <button type="button" className="tap grow rounded-xl border-[1.5px] border-line bg-white px-4 @min-[24em]:grow-0" disabled={r.saving} onClick={() => void save(d, null)}>
                     원래 시각으로
                   </button>
                 )}
               </div>
-              {r.error && <p className="mt-2 text-[15px] text-error">{r.error}</p>}
+              {r.error && <p className="mt-2 text-error">{r.error}</p>}
               {r.result && (
-                <div className="mt-2 space-y-2 text-[15px]">
+                <div className="mt-2 space-y-2">
                   {resultLines(r.result, today).map((line) => (
                     <p key={line} className="text-ink-sub">{line}</p>
                   ))}
