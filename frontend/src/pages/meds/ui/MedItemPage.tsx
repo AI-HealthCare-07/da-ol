@@ -4,6 +4,7 @@ import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/featur
 import { ApiError } from "@/shared/api/client";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
+import IntakeIcon from "@/shared/ui/IntakeIcon";
 import { getPrescriptionItem, type PrescriptionItemDetail } from "@/shared/api/prescriptions";
 import DrowsinessBadge from "./DrowsinessBadge";
 import MissedDoseNotice from "./MissedDoseNotice";
@@ -46,6 +47,7 @@ export default function MedItemPage() {
   // 주소 /meds/items/62 → itemId = "62" (글자). 훅(use...)은 컴포넌트 맨 위에서만 부를 수 있어서 여기서 꺼내 둠
   const { itemId } = useParams();
   const [item, setItem] = useState<PrescriptionItemDetail | null>(null);
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; missing: boolean } | null>(null);
   const [revision, setRevision] = useState(0);
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
@@ -126,11 +128,16 @@ export default function MedItemPage() {
     <div className="space-y-4 px-4 pt-2 pb-6 [overflow-wrap:anywhere]">
       {/* 1. 상단: 약 이미지 + 상품명(성분명) + 제조사 */}
       <section className="flex items-center gap-4 rounded-3xl bg-olive-soft p-4">
-        {item.image_url ? (
-          <img src={item.image_url} alt="" className="size-20 flex-none rounded-2xl max-[359px]:size-16 bg-white object-contain" />
+        {item.image_url && item.image_url !== failedImageUrl ? (
+          <img
+            src={item.image_url}
+            alt=""
+            onError={() => setFailedImageUrl(item.image_url)}
+            className="size-20 flex-none rounded-2xl max-[359px]:size-16 bg-white object-contain"
+          />
         ) : (
           <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-2xl bg-white max-[359px]:size-16">
-            <span className="h-6 w-12 -rotate-[35deg] rounded-full bg-linear-to-r from-olive from-50% to-sun to-50%" />
+            <IntakeIcon taken={false} className="size-14 max-[359px]:size-12" />
           </span>
         )}
         <div className="min-w-0 space-y-1">
