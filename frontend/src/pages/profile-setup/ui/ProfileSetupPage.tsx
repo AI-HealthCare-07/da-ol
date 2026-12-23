@@ -85,6 +85,7 @@ type Gender = "male" | "female";
 export default function ProfileSetupPage() {
   const navigate = useNavigate();
   const { applyMe, me } = useAuth();
+  const actionBar = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [birth, setBirth] = useState("");
   const [gender, setGender] = useState<Gender | null>(null);
@@ -167,7 +168,17 @@ export default function ProfileSetupPage() {
   const err = (msg?: string) => (msg ? <p role="alert" className="mt-2 break-keep text-error">{msg}</p> : null);
 
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-32">
+    <main
+      className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-4 pt-4"
+      onFocus={(e) => {
+        if (!actionBar.current || !e.target.matches("section input, section button:focus-visible")) return;
+        // 큰 글씨와 기기 하단 여백을 포함한 실제 버튼 줄 위로 초점 테두리까지 보이게 합니다.
+        const { top, bottom } = e.target.getBoundingClientRect();
+        const limit = actionBar.current.getBoundingClientRect().top - 8;
+        if (bottom > limit) window.scrollBy(0, bottom - limit);
+        else if (top < 8) window.scrollBy(0, top - 8);
+      }}
+    >
       <section className="rounded-3xl bg-white p-4 shadow-card">
         <header className="-mx-4 -mt-4 mb-4 flex items-center gap-4 rounded-t-3xl bg-olive-soft p-4 max-[359px]:gap-2">
           <img src={wavingFairy} alt="" className="w-16 shrink-0 max-[359px]:w-12" />
@@ -207,7 +218,7 @@ export default function ProfileSetupPage() {
           {err(serverErrors.gender)}
         </fieldset>
       </section>
-      <section className="mt-6 space-y-2 rounded-3xl bg-white p-4 shadow-card">
+      <section className="mt-4 space-y-2 rounded-3xl bg-white p-4 shadow-card sm:space-y-[clamp(0px,20dvh-160px,8px)]">
         <button type="button" aria-pressed={allAgreed} onClick={toggleAll} className="tap flex w-full items-center gap-2 rounded-2xl bg-leaf-soft px-2 text-left text-lg font-extrabold text-olive-ink">
           <Check on={allAgreed} /> 전체 동의
         </button>
@@ -232,7 +243,7 @@ export default function ProfileSetupPage() {
         {err(serverErrors.consents)}
       </section>
 
-      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div ref={actionBar} className="sticky bottom-0 -mx-4 mt-auto bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <button
           onClick={() => setConfirming(true)}
           disabled={!canSubmit}
