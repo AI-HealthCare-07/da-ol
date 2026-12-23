@@ -99,7 +99,7 @@ export default function GardenPage({ garden, setGarden }: GardenPageProps) {
 
   return (
     <div className="pb-6 lg:pb-2">
-      <div className="bg-olive-soft pb-4 lg:rounded-[24px] lg:pt-4" {...swipe}>
+      <div className="bg-olive-soft pb-2 lg:pb-4 lg:rounded-[24px] lg:pt-4" {...swipe}>
         <header className="mx-4 mb-2 flex items-center justify-between lg:sr-only">
           <h1 className="text-[28px] font-black leading-tight">내 화단</h1>
           <Link
@@ -115,7 +115,7 @@ export default function GardenPage({ garden, setGarden }: GardenPageProps) {
           </Link>
         </header>
         {garden ? (
-          <div className="mx-4 grid grid-cols-2 divide-x divide-olive-line rounded-2xl bg-white shadow-card py-2 lg:py-4 text-center">
+          <div className="mx-4 grid grid-cols-2 divide-x divide-olive-line rounded-2xl bg-white shadow-card py-2 text-center">
             {garden.streak != null && garden.streak > 0 && (
               <section className="flex flex-col items-center justify-center gap-2 px-2 text-olive-ink only:col-span-2">
                 <h2 className="text-base font-bold">연속 기록</h2>
@@ -130,12 +130,12 @@ export default function GardenPage({ garden, setGarden }: GardenPageProps) {
             <NextFlowerRow />
           </div>
         ) : !error && (
-          <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white shadow-card lg:h-32" />
+          <div aria-hidden="true" className="mx-4 h-28 rounded-2xl bg-white shadow-card" />
         )}
       </div>
 
       <div className="bg-olive-soft lg:bg-transparent">
-        <div className="rounded-t-[24px] bg-cream pt-4 lg:rounded-none lg:pt-6">
+        <div className="rounded-t-[24px] bg-cream pt-2 lg:rounded-none lg:pt-3">
           {error ? (
             <LoadStatus error={error} onRetry={() => {
               setError(null);
@@ -192,7 +192,7 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
   return (
     <>
       <GardenMonthNav garden={garden} onChange={onChangeMonth} changing={changing} />
-      <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-[24px] bg-white p-4 shadow-card lg:mx-0">
+      <section aria-label={`${year}년 ${month}월 화단`} className="mx-4 mt-2 rounded-[24px] bg-white p-2 shadow-card short-screen:mt-0 lg:mx-0 lg:px-4">
         <div aria-hidden="true" className="grid grid-cols-7 text-center font-bold text-olive-ink">
           {WEEKDAYS.map((w) => (
             <span key={w}>{w}</span>
