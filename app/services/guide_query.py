@@ -87,6 +87,8 @@ def _how_to_take(drug: ConfirmedDrug) -> dict[str, Any]:
         "as_needed": drug["is_as_needed"],  # 화면의 필요시 약 구분용 (12/09 회의 안건 5)
         # 필요시 약과 needs_check 회차는 시각이 없어 제외 (7-1 비고)
         "dose_times": [dose["dose_time"] for dose in drug["doses"] if dose["dose_time"]],
+        # 오늘 일과에서 먹지 않는 끼니의 회차(meal_skipped). 화면의 약사·의사 확인 안내용 (7-1 비고, #334 리뷰)
+        "skipped_meals": [dose["meal"] for dose in drug["doses"] if dose["reason"] == "meal_skipped"],
         "easy_text": build_easy_text(drug),
     }
 

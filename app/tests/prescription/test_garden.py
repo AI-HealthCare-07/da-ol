@@ -1,6 +1,7 @@
-"""내 화단 GET /gardens/me (명세 7-A, REQ-MED-006·020) 테스트.
+"""내 화단 GET /gardens/me (명세 7-A, REQ-MED-006·018·020) 테스트.
 
 날짜 칸: 꽃(flower) / 빈 흙(soil) / 빈 칸(empty). 순응도: 어제까지 7일·30일, 필요시 약 제외.
+연속 기록(streak): 어제(오늘 다 먹었으면 오늘 포함)까지 연속 복용 완료 일수, 예정 없는 날·쉼표 건너뛰기.
 화단 앨범(MED-020): month로 가입한 달 ~ 이번 달을 고름.
 """
 
@@ -25,6 +26,7 @@ from app.models.users import DailyRoutine, User
 from app.services.garden_service import (
     GardenMonthOutOfRangeError,
     adherence_window,
+    calculate_streak,
     day_state,
     get_garden,
     month_days,
@@ -65,6 +67,38 @@ def test_adherence_window_not_100_when_missed():
     """한 번이라도 놓쳤으면 반올림으로 100%가 되지 않음 (99.5% 이상이어도 99)"""
     assert adherence_window(209, 210).percent == 99
     assert adherence_window(210, 210).percent == 100
+
+
+def test_calculate_streak():
+    today = date(2026, 12, 11)
+    assert calculate_streak(today, {}) == 0
+    assert calculate_streak(today, {today: (1, 1)}) == 1  # 오늘만 다 먹음
+    assert calculate_streak(today, {date(2026, 12, 9): (1, 1), date(2026, 12, 10): (1, 1), today: (0, 1)}) == 2
+    assert calculate_streak(today, {date(2026, 12, 9): (1, 1), date(2026, 12, 10): (1, 1), today: (1, 1)}) == 3
+    assert calculate_streak(today, {date(2026, 12, 9): (1, 1), date(2026, 12, 10): (0, 1), today: (0, 1)}) == 0
+    assert calculate_streak(today, {date(2026, 12, 9): (1, 1), date(2026, 12, 10): (0, 1), today: (1, 1)}) == 1
+    assert calculate_streak(today, {date(2026, 12, 9): (2, 2), date(2026, 12, 10): (1, 2)}) == 0
+    # 예정 없는 날(건너뜀, 일수 미포함)
+    assert calculate_streak(today, {date(2026, 12, 8): (1, 1), date(2026, 12, 10): (1, 1), today: (0, 1)}) == 2
+    assert (
+        calculate_streak(
+            today,
+            {date(2026, 12, 8): (1, 1), date(2026, 12, 9): (0, 0), date(2026, 12, 10): (1, 1)},
+        )
+        == 2
+    )
+    # 쉼표 날(is_rest_day=True): 놓쳐도 끊기지 않고, 다 먹어도 1일로 세지 않음
+    rest = {date(2026, 12, 10)}
+    assert (
+        calculate_streak(
+            today,
+            {date(2026, 12, 8): (1, 1), date(2026, 12, 9): (1, 1), date(2026, 12, 10): (0, 1)},
+            rest_days=rest,
+        )
+        == 2
+    )
+    assert calculate_streak(today, {date(2026, 12, 9): (1, 1), date(2026, 12, 10): (1, 1)}, rest_days=rest) == 1
+    assert calculate_streak(today, {date(2026, 12, 10): (1, 1), today: (1, 1)}, rest_days={today}) == 1
 
 
 # ---- get_garden() (DB) ----
@@ -182,6 +216,105 @@ class GardenTest(TestCase):
         assert result.adherence.last_7_days.taken_count == 0
         assert result.adherence.last_7_days.scheduled_count == 7
 
+    # ---- 연속 기록 (MED-018) ----
+    async def test_streak_today_pending_and_taken(self):
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 10))  # 12/7 pending, 12/11 pending
+        assert (await self.garden()).streak == 3
+
+        await self.take(date(2026, 12, 11), date(2026, 12, 11))
+        assert (await self.garden()).streak == 4
+
+    async def test_streak_breaks_on_missed_yesterday(self):
+        await self.create_daily()
+        await self.take(date(2026, 12, 1), date(2026, 12, 9))  # 12/10 pending
+        assert (await self.garden()).streak == 0
+
+        await self.take(date(2026, 12, 11), date(2026, 12, 11))
+        assert (await self.garden()).streak == 1
+
+    async def test_streak_crosses_month_and_ignores_viewed_month(self):
+        await self.create_daily()
+        await self.take(date(2026, 11, 24), date(2026, 11, 30))
+        at = datetime(2026, 12, 1, 10, 0, tzinfo=KST)
+        assert (await self.garden(now=at)).streak == 7
+        assert (await self.garden(now=at, month="2026-11")).streak == 7
+
+    async def test_streak_skips_rest_day_and_unscheduled_day(self):
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 9))  # 12/7·12/10 pending
+        await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 12, 10), is_rest_day=True)
+        assert (await self.garden()).streak == 2
+
+        await IntakeLog.filter(user_id=self.user.id, log_date=date(2026, 12, 9)).delete()  # 예정 없는 날
+        assert (await self.garden()).streak == 1
+
+    async def test_streak_as_needed_only_is_zero(self):
+        await self.create([as_needed_line("다올시럽", start=date(2026, 11, 24), total_days=20)])
+        assert (await self.garden()).streak == 0
+
+    async def test_streak_follows_default_routine_boundary(self):
+        """일과가 없으면 01:30은 아직 12/10이라 12/10이 미완료여도 11/24~12/9(16일) 연속 유지"""
+        await self.create_daily()
+        await self.take(date(2026, 11, 24), date(2026, 12, 9))  # 12/10 pending
+        at = datetime(2026, 12, 11, 1, 30, tzinfo=KST)
+        assert (await self.garden(now=at)).streak == 16
+
+        await self.take(date(2026, 12, 10), date(2026, 12, 10))
+        assert (await self.garden(now=at)).streak == 17
+
+    async def test_streak_follows_saved_routine_boundary(self):
+        """01:00 취침·09:00 기상 회원은 경계가 05:00이라 04:00은 아직 12/10"""
+        await DailyRoutine.create(
+            user=self.user, day_type=DayType.WEEKDAY, wake_time=time(9, 0), breakfast_time=time(10, 0),
+            lunch_time=time(13, 0), dinner_time=time(19, 0), sleep_time=time(1, 0),
+        )  # fmt: skip
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 9))  # 12/7·12/10 pending
+        assert (await self.garden(now=datetime(2026, 12, 11, 4, 0, tzinfo=KST))).streak == 2
+
+    async def test_streak_year_boundary_follows_routine_today(self):
+        """1/1 01:30은 아직 12/31이라 연말 연속 기록이 끊기지 않음"""
+        async with in_transaction() as conn:
+            await create_prescription(
+                conn,
+                self.user.id,
+                {"drugs": [bedtime_line("다올캡슐", start=date(2026, 12, 29), total_days=4)]},
+                source="ocr",
+                background_tasks=BackgroundTasks(),
+                now=datetime(2026, 12, 29, 7, 0, tzinfo=KST),
+            )
+        await self.take(date(2026, 12, 29), date(2026, 12, 30))  # 12/31 pending
+        assert (await self.garden(now=datetime(2027, 1, 1, 1, 30, tzinfo=KST))).streak == 2
+
+    async def test_streak_other_user_excluded(self):
+        await self.create_daily()
+        await self.create_daily(user=self.other)
+        await self.take(date(2026, 11, 24), date(2026, 12, 10), user=self.other)
+        assert (await self.garden()).streak == 0
+
+    async def test_streak_ignores_as_needed_log_on_scheduled_day(self):
+        """예정 약을 다 먹은 날에 필요시 약 기록이 섞여도 끊기지 않음"""
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 10))
+        log = await IntakeLog.filter(user_id=self.user.id, log_date=date(2026, 12, 9)).get()
+        await IntakeLog.create(
+            user_id=self.user.id, prescription_item_id=log.prescription_item_id, log_date=date(2026, 12, 9),
+            dose_text=log.dose_text, is_as_needed=True, status=IntakeStatus.PENDING,
+        )  # fmt: skip
+        assert (await self.garden()).streak == 3
+
+    async def test_streak_ignores_other_user_rest_day(self):
+        await self.create_daily()
+        await self.take(date(2026, 12, 8), date(2026, 12, 9))  # 12/10 pending
+        await DailyFlower.create(user_id=self.other.id, log_date=date(2026, 12, 10), is_rest_day=True)
+        assert (await self.garden()).streak == 0
+
+    async def test_streak_longer_than_30_days(self):
+        await self.create([bedtime_line("다올캡슐", start=date(2026, 11, 24), total_days=60)])
+        await self.take(date(2026, 11, 24), date(2027, 1, 9))
+        assert (await self.garden(now=datetime(2027, 1, 10, 10, 0, tzinfo=KST))).streak == 47
+
     # ---- 화단 앨범 (MED-020) ----
     async def test_current_month_prev_next(self):
         """month 생략: 이번 달, 가입한 11월로 넘길 수 있고 다음 달은 없음"""
@@ -253,7 +386,16 @@ class GardenTest(TestCase):
 
         assert response.status_code == status.HTTP_200_OK
         body = response.json()
-        assert set(body) == {"month", "today", "prev_month", "next_month", "point_balance", "days", "adherence"}
+        assert set(body) == {
+            "month",
+            "today",
+            "prev_month",
+            "next_month",
+            "streak",
+            "point_balance",
+            "days",
+            "adherence",
+        }
         assert set(body["adherence"]) == {"last_7_days", "last_30_days"}
         assert set(body["adherence"]["last_7_days"]) == {"percent", "taken_count", "scheduled_count"}
         assert set(body["days"][0]) == {"date", "state", "flower_code"}

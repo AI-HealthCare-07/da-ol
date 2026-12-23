@@ -1,4 +1,4 @@
-"""내 화단 API (명세 7-A, 2차 · 화단 앨범 3차). 담당: 채민(날짜 칸·순응도·화단 앨범), 재경(연속 기록 칸 추가 예정)"""
+"""내 화단 API (명세 7-A, 2차 · 화단 앨범 3차). 담당: 채민(날짜 칸·순응도·화단 앨범), 재경(연속 기록)"""
 
 from typing import Annotated
 
@@ -20,7 +20,7 @@ async def get_my_garden(
     user: Annotated[User, Depends(get_request_user)],
     month: Annotated[str | None, Query(description="YYYY-MM, 생략하면 이번 달(KST). 가입한 달 ~ 이번 달")] = None,
 ) -> GardenResponse:
-    """보는 달 날짜 칸(꽃·빈 흙·빈 칸)과 어제까지 7일·30일 순응도 (REQ-MED-006·020, A-3). 구현: 채민
+    """보는 달 날짜 칸(꽃·빈 흙·빈 칸)과 어제까지 7일·30일 순응도·연속 기록 (REQ-MED-006·018·020, A-3). 구현: 채민
 
     조회만 하므로 트랜잭션 없이 기본 연결로 읽습니다. 가입한 달은 이미 읽은 user.created_at을 씁니다.
     """
