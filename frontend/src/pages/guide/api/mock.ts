@@ -329,13 +329,15 @@ const GUIDE_LIST: GuideListResponse = {
 export function mockGetGuides(page = 1): Promise<GuideListResponse> {
   const { items, size, total } = GUIDE_LIST;
   const rows = structuredClone(items.slice((page - 1) * size, page * size));
+  for (const row of rows) {
+    if (mockRegenPending.has(row.prescription_id)) row.status = GUIDE_IN_PROGRESS.medication.status;
+  }
   return Promise.resolve({ page, size, total, items: rows });
 }
 
 // D-1 가짜 목록과 맞춥니다: 만드는 중·실패 번호만 따로, 나머지는 완성
 export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
-  // 다시 만들기 직후 한 번은 만드는 중을 보여 줍니다(진행 화면 확인용)
-  if (mockRegenPending.delete(id)) return Promise.resolve({ ...structuredClone(GUIDE_IN_PROGRESS), prescription_id: id });
+  if (mockRegenPending.has(id)) return Promise.resolve({ ...structuredClone(GUIDE_IN_PROGRESS), prescription_id: id });
   const guide = [GUIDE_IN_PROGRESS, GUIDE_FAILED].find((g) => g.prescription_id === id) ?? GUIDE_COMPLETED;
   const body = { ...structuredClone(guide), prescription_id: id };
   if ("regen_left" in body.medication) body.medication.regen_left = mockRegenLeft.get(id) ?? 3;
@@ -346,13 +348,19 @@ export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
 const mockRegenLeft = new Map<number, number>();
 const mockRegenPending = new Set<number>();
 
+// 상세에서 바로 목록으로 돌아가도 다음 조회 주기까지 같은 진행 상태를 보여 준다.
+function startMockGeneration(id: number) {
+  mockRegenPending.add(id);
+  window.setTimeout(() => mockRegenPending.delete(id), 2000);
+}
+
 export function mockRegenerateGuides(id: number): Promise<GuideRetryResponse> {
   const left = mockRegenLeft.get(id) ?? 3;
   if (left === 0) {
     return Promise.reject(new ApiError(429, { code: "RATE_LIMITED", message: "오늘은 더 이상 다시 만들 수 없어요" }));
   }
   mockRegenLeft.set(id, left - 1);
-  mockRegenPending.add(id);
+  startMockGeneration(id);
   return Promise.resolve({
     prescription_id: id,
     medication: { guide_id: 9001, status: "generating" },
@@ -360,11 +368,12 @@ export function mockRegenerateGuides(id: number): Promise<GuideRetryResponse> {
   });
 }
 
-// 백엔드 GUIDE_RETRY
+// 실패 예시는 두 탭 모두 실패했으므로 재시도 직후 두 탭의 진행 상태를 보여 준다.
 export function mockRetryGuides(id: number): Promise<GuideRetryResponse> {
+  startMockGeneration(id);
   return Promise.resolve({
     prescription_id: id,
     medication: { guide_id: 9001, status: "generating" },
-    lifestyle: { guide_id: 9002, status: "completed" },
+    lifestyle: { guide_id: 9002, status: "generating" },
   });
 }

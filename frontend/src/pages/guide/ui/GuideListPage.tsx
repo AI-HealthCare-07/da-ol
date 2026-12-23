@@ -3,6 +3,7 @@ import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
+import { onMedicationStatus } from "../medicationStatus";
 
 // D-1 가이드 목록 (REQ-GUIDE-004, 명세 7-3 GET /guides)
 
@@ -24,6 +25,12 @@ export default function GuideListPage() {
   const { prescriptionId: openId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 열린 처방 (목록만 볼 때는 없음)
   const [data, setData] = useState<GuideListResponse | null>(null);
   const [error, setError] = useState("");
+
+  // 목록 응답이 늦게 도착해도 상세에서 확인한 상태를 유지한다.
+  const [statuses, setStatuses] = useState<Record<number, GuideStatus>>({});
+  useEffect(() => onMedicationStatus((id, status) => {
+    setStatuses((prev) => prev[id] === status ? prev : { ...prev, [id]: status });
+  }), []);
 
   const [request, setRequest] = useState<{ page: number } | null>({ page: 1 });
   useEffect(() => {
@@ -65,7 +72,7 @@ export default function GuideListPage() {
       ) : (
         <ul className="space-y-6">
           {data.items.map((g) => {
-            const badge = STATUS_BADGE[g.status];
+            const badge = STATUS_BADGE[statuses[g.prescription_id] ?? g.status];
             const open = openId === String(g.prescription_id);
             return (
               <li key={g.prescription_id}>

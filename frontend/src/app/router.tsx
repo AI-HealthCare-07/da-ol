@@ -45,7 +45,7 @@ export const router = createBrowserRouter([
           { path: "/", element: <HomePage />, handle: { tab: "home", wide: true } }, // A-2 (데스크톱은 약통·약 목록 두 칸)
           { path: "/garden", element: <GardenLayout />, handle: { tab: "home", wide: true } }, // A-3 (2차). 홈에서 옆으로 넘기거나 `‹ 내 화단`으로 들어옴
           { path: "/meds", element: <ListDetail list={<MedsPage />} />, handle: { tab: "meds" } },  // C-1
-          { path: "/guides", element: <GuideListPage />, handle: { tab: "guides" } }, // D-1
+          { path: "/guides", element: <ListDetail list={<GuideListPage />} />, handle: { tab: "guides" } }, // D-1
           { path: "/my", element: <MyPage />, handle: { tab: "my", wide: true } }, // E-1
         ],
       },

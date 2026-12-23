@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { notifyMedicationStatus } from "../medicationStatus";
 import { Link, useNavigate, useParams } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DemoKakaoNotice } from "@/features/user";
@@ -55,6 +56,11 @@ export default function GuidePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("medication");
   const [pollRound, setPollRound] = useState(0); // [다시 시도]·[다시 만들기]가 받아들여지면 조회를 다시 시작
+
+  const medicationStatus = data?.medication.status;
+  useEffect(() => {
+    if (medicationStatus) notifyMedicationStatus(prescriptionId, medicationStatus);
+  }, [prescriptionId, medicationStatus]);
 
   useEffect(() => {
     if (!Number.isInteger(prescriptionId)) {
