@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { getHome } from "@/shared/api/home";
@@ -162,6 +162,21 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
   const [year, month] = garden.month.split("-").map(Number);
   const offset = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 1일 앞 빈칸 수 (일요일 시작)
   const paths = garden.days.map((day) => pillboxPath(day.date, garden.today));
+  const dayGrid = useRef<HTMLDivElement>(null);
+  const previousMonth = useRef(garden.month);
+
+  // 첫 진입이나 같은 달의 기록 갱신에는 날짜 칸을 흐리게 하지 않는다.
+  useLayoutEffect(() => {
+    if (previousMonth.current === garden.month) return;
+    previousMonth.current = garden.month;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const fade = dayGrid.current?.animate(
+      [{ opacity: 0.35 }, { opacity: 1 }],
+      { duration: 150, easing: "ease-out" },
+    );
+    return () => fade?.cancel();
+  }, [garden.month]);
 
   // 화단의 empty만으로는 오늘 복약이 진행 중인지 예정이 없는지 알 수 없다.
   const today = garden.days.find((day) => day.date === garden.today && day.state === "empty");
@@ -198,7 +213,7 @@ function GardenContent({ garden, changing, onChangeMonth }: ContentProps) {
             <span key={w}>{w}</span>
           ))}
         </div>
-        <div inert={changing} className="mt-2 grid grid-cols-7 gap-y-2">
+        <div ref={dayGrid} inert={changing} className="mt-2 grid grid-cols-7 gap-y-2">
           {Array.from({ length: offset }, (_, i) => <span key={i} aria-hidden="true" />)}
           {garden.days.map((day, i) => (
             <GardenDayCell

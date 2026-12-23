@@ -32,7 +32,18 @@ export default function GardenMonthNav({ garden, changing, onChange }: Props) {
       >
         <span className="rotate-180">{arrow}</span>지난달
       </button>
-      <h2 aria-live="polite" className="text-lg font-bold text-ink">{changing ? "불러오는 중…" : monthLabel(month)}</h2>
+      <h2 aria-live="polite" aria-atomic="true" className="relative text-lg font-bold text-ink">
+        {monthLabel(month)}
+        {changing && (
+          <>
+            <span className="sr-only">, 다른 달 불러오는 중</span>
+            <span
+              aria-hidden="true"
+              className="absolute top-1/2 left-full ml-2 size-4 -translate-y-1/2 rounded-full border-2 border-olive-line border-t-olive motion-safe:animate-spin"
+            />
+          </>
+        )}
+      </h2>
       <button
         type="button"
         className={button}
