@@ -50,7 +50,7 @@ export default function ScanUploadPage() {
   const total = files.reduce((s, f) => s + f.file.size, 0);
 
   const addFiles = (list: FileList | null) => {
-    if (!list) return;
+    if (uploading || !list) return;
     const added: Picked[] = [];
     let msg = "";
     for (const file of Array.from(list)) {
@@ -92,7 +92,7 @@ export default function ScanUploadPage() {
   };
 
   const chip = (on: boolean) =>
-    `tap flex-1 rounded-2xl px-2 py-3 text-center shadow-card ${on ? "bg-olive text-white" : "bg-white hover:bg-leaf-soft"}`;
+    `tap flex-1 disabled:opacity-60 rounded-2xl px-2 py-3 text-center shadow-card ${on ? "bg-olive text-white" : "bg-white enabled:hover:bg-leaf-soft"}`;
 
   const moveButton = "tap rounded-xl bg-leaf-soft text-xl font-bold text-olive-ink enabled:hover:bg-olive-soft disabled:bg-cream disabled:text-ink-sub disabled:opacity-50";
 
@@ -115,7 +115,9 @@ export default function ScanUploadPage() {
         <h2 className="text-2xl font-black lg:leading-8">어떤 문서인가요?</h2>
         <div className="mt-4 flex gap-2 lg:mt-2">
           {DOC_TYPES.map((t) => (
-            <button key={t.value} type="button" className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => setDocType(t.value)}>
+            <button key={t.value} type="button" disabled={uploading} className={chip(docType === t.value)} aria-pressed={docType === t.value} onClick={() => {
+              setDocType(t.value);
+            }}>
               <span className="flex items-center justify-center gap-2 text-lg font-bold [&>svg]:size-4">
                 {docType === t.value && <DoneCheck />}
                 {t.label}
@@ -137,8 +139,8 @@ export default function ScanUploadPage() {
       <div className="min-w-0">
         <h2 className="hidden text-2xl font-black lg:block lg:leading-8">문서 올리기</h2>
         {/* 올리기 */}
-        <div className="mt-4 grid gap-2 lg:mt-2">
-          <button type="button" onClick={() => cameraInput.current?.click()} className="tap flex items-center justify-center gap-2 rounded-2xl bg-olive py-4 hover:bg-olive-ink text-lg font-bold text-white">
+        <fieldset disabled={uploading} className="mt-4 grid min-w-0 gap-2 disabled:opacity-60 lg:mt-2">
+          <button type="button" onClick={() => cameraInput.current?.click()} className="tap flex items-center justify-center gap-2 rounded-2xl bg-olive py-4 enabled:hover:bg-olive-ink text-lg font-bold text-white">
             <svg aria-hidden="true" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
               <path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
               <circle cx="12" cy="13" r="4" />
@@ -153,7 +155,7 @@ export default function ScanUploadPage() {
               e.preventDefault();
               addFiles(e.dataTransfer.files);
             }}
-            className="tap rounded-2xl border-2 border-dashed border-olive-line bg-white p-4 text-center shadow-card hover:border-olive hover:bg-leaf-soft"
+            className="tap rounded-2xl border-2 border-dashed border-olive-line bg-white p-4 text-center shadow-card enabled:hover:border-olive enabled:hover:bg-leaf-soft"
           >
             <span className="flex items-center justify-center gap-2 text-lg font-bold text-olive-ink">
               <svg aria-hidden="true" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -189,7 +191,7 @@ export default function ScanUploadPage() {
               e.target.value = "";
             }}
           />
-        </div>
+        </fieldset>
 
         {notice && <p className="mt-2 rounded-2xl bg-error-soft p-4 text-base text-error">{notice}</p>}
 
@@ -215,13 +217,15 @@ export default function ScanUploadPage() {
                   <span className="flex-none tabular-nums text-ink-sub">{formatSize(f.file.size)}</span>
                   </div>
                   <div className="mt-2 flex justify-end gap-2">
-                  <button type="button" className={moveButton} disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
+                  <button type="button" className={moveButton} disabled={uploading || i === 0} onClick={() => move(i, -1)} aria-label={`${i + 1}번 위로`}>
                     ↑
                   </button>
-                  <button type="button" className={moveButton} disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
+                  <button type="button" className={moveButton} disabled={uploading || i === files.length - 1} onClick={() => move(i, 1)} aria-label={`${i + 1}번 아래로`}>
                     ↓
                   </button>
-                  <button type="button" className="tap rounded-xl bg-error-soft text-2xl text-error" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={`${i + 1}번 빼기`}>
+                  <button type="button" disabled={uploading} className="tap rounded-xl bg-error-soft text-2xl text-error disabled:opacity-50" onClick={() => {
+                    setFiles((cur) => cur.filter((x) => x.key !== f.key));
+                  }} aria-label={`${i + 1}번 빼기`}>
                     ×
                   </button>
                   </div>
