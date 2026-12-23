@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router";
+import { DESKTOP_QUERY } from "@/shared/lib/useMediaQuery";
 import { monthDay } from "@/shared/lib/date";
 import { extraIngredient, remainingLabel } from "@/shared/lib/drug";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
@@ -25,10 +26,23 @@ function prescriptionDate(p: PrescriptionSummary): string {
 }
 
 
+// 모바일 상세에서 돌아올 때만 사용한다. 약 정보는 저장하지 않고 목록과 회차를 다시 조회한다.
+type ListPosition = { key: string; tab: PrescriptionTab; openId: number | null; page: number; top: number };
+let mobilePosition: ListPosition | null = null;
+
 export default function MedsPage() {
   const { prescriptionId: guideId, itemId } = useParams(); // 데스크톱 두 칸에서 오른쪽에 가이드가 열린 처방 (목록만 볼 때는 없음)
-  const { state } = useLocation();
-  const [tab, setTab] = useState<PrescriptionTab>(state?.medsTab === "ended" ? "ended" : "active");
+  const { state, key } = useLocation();
+  const navigate = useNavigate();
+  const navigation = useNavigationType();
+  const [initial] = useState(() =>
+    navigation === "POP" && mobilePosition?.key === key && !window.matchMedia(DESKTOP_QUERY).matches
+      ? mobilePosition : null,
+  );
+  const restoring = useRef(initial);
+  const selectedLink = useRef<HTMLAnchorElement>(null);
+  const selectionPending = useRef(false);
+  const [tab, setTab] = useState<PrescriptionTab>(initial?.tab ?? (state?.medsTab === "ended" ? "ended" : "active"));
   const today = useRoutineToday(); // 남은 기간 문구의 '시작 전' 판단(서버 remaining_days와 같은 오늘)
   const [pages, setPages] = useState<PrescriptionListResponse[]>([]);
   const [request, setRequest] = useState<{ page: number } | null>({ page: 1 });
@@ -37,12 +51,38 @@ export default function MedsPage() {
   const prescriptions = new Map(pages.flatMap((page) => page.items.map((p) => [p.prescription_id, p] as const)));
   const [error, setError] = useState("");
   // 처방 상세 (와이어프레임 C-1 '헤더를 펼치면'): 한 번에 하나만 펼침. null = 모두 접힘
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(initial?.openId ?? null);
   // 불러온 처방 상세 (처방 번호 → 상세). 한 번 불러온 처방은 다시 펼쳐도 또 부르지 않으려고 모아 둠
   const [details, setDetails] = useState<Record<number, PrescriptionDetail>>({});
 
   const [detailError, setDetailError] = useState("");
   const [detailRetry, setDetailRetry] = useState(0);
+
+  function rememberPosition(e: MouseEvent<HTMLAnchorElement>) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || window.matchMedia(DESKTOP_QUERY).matches) return;
+    mobilePosition = { key, tab, openId, page: last?.page ?? 1, top: window.scrollY };
+  }
+
+  // 한 열에서 두 열로 바뀌면 문서의 스크롤과 왼쪽 목록의 스크롤이 분리된다.
+  useLayoutEffect(() => {
+    selectionPending.current = !!(itemId || guideId);
+    if (selectionPending.current) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [itemId, guideId]);
+
+  // 늦게 도착한 회차가 카드 높이를 바꾸면 한 번 더 맞춘다. 이후에는 사용자가 스크롤한 위치를 유지한다.
+  useLayoutEffect(() => {
+    if (!selectionPending.current || !last) return;
+    selectedLink.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    selectionPending.current = openId !== null && !details[openId] && !detailError;
+  }, [itemId, guideId, last, openId, details, detailError]);
+
+  // 더 보기와 회차까지 그려져야 원래 스크롤 높이를 확보할 수 있다.
+  useLayoutEffect(() => {
+    const position = restoring.current;
+    if (!position || request || !last || (openId !== null && !details[openId] && !detailError)) return;
+    window.scrollTo({ top: position.top, behavior: "instant" });
+    restoring.current = null;
+  }, [request, last, openId, details, detailError]);
 
   useEffect(() => {
     if (!request) return;
@@ -55,7 +95,8 @@ export default function MedsPage() {
           next[response.page - 1] = response;
           return next;
         });
-        setRequest(null);
+        const more = response.page < (restoring.current?.page ?? 1) && response.page * response.size < response.total;
+        setRequest(more ? { page: response.page + 1 } : null);
       })
       .catch(() => {
         if (active) setError("처방을 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
@@ -94,6 +135,11 @@ export default function MedsPage() {
 
   const changeTab = (next: PrescriptionTab) => {
     if (next === tab) return;
+    // 두 칸에서 탭을 바꾸면 이전 처방의 상세 주소를 새 탭의 목록으로 교체한다.
+    if (itemId || guideId) {
+      void navigate("/meds", { replace: true, state: { medsTab: next } });
+    }
+    restoring.current = null;
     setPages([]);
     setRequest({ page: 1 });
     setError("");
@@ -103,6 +149,7 @@ export default function MedsPage() {
   };
 
   const toggle = (id: number) => {
+    restoring.current = null;
     setDetailError("");
     setOpenId(openId === id ? null : id);
   };
@@ -162,6 +209,8 @@ export default function MedsPage() {
             </button>
             <Link
               to={`/meds/guides/${p.prescription_id}`}
+              ref={guideId === String(p.prescription_id) ? selectedLink : null}
+              onClick={rememberPosition}
               state={{ medsTab: tab }}
               replace={!!(guideId || itemId)} // 두 칸에서 다른 처방으로 바꿀 때는 기록을 쌓지 않아 ‹ 한 번에 내 약으로 돌아감
               aria-current={guideId === String(p.prescription_id) ? "page" : undefined}
@@ -183,10 +232,12 @@ export default function MedsPage() {
           <Link
             key={it.prescription_item_id}
             to={`/meds/items/${it.prescription_item_id}`}
+            ref={itemId === String(it.prescription_item_id) ? selectedLink : null}
+            onClick={rememberPosition}
             state={{ medsTab: tab }}
             replace={!!(guideId || itemId)}
             aria-current={itemId === String(it.prescription_item_id) ? "page" : undefined}
-            className="block border-b border-line p-4 last:rounded-b-3xl last:border-b-0 hover:bg-leaf-soft aria-[current=page]:bg-olive-soft [overflow-wrap:anywhere]"
+            className="block border-b border-line p-4 last:rounded-b-3xl last:border-b-0 hover:bg-leaf-soft aria-[current=page]:bg-leaf-soft [overflow-wrap:anywhere]"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
