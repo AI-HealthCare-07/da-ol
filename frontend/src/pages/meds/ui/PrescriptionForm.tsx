@@ -31,6 +31,11 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
   const [missing, setMissing] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const blocked = deleting && (me?.is_demo || forbidden);
+  const deleteError = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (deleting && message) deleteError.current?.scrollIntoView({ block: "start" });
+  }, [deleting, message]);
+
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -72,7 +77,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
     </div>
   );
   if (missing) return (
-    <div className="p-5">
+    <div className="overflow-y-auto p-5">
       <p role="alert">이 처방을 더 이상 찾을 수 없어요.</p>
       <button type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("missing")}>목록 새로고침</button>
     </div>
@@ -141,6 +146,9 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
       <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-5">
         {deleting ? (
           <>
+            {message && (
+              <p ref={deleteError} role="alert" className="mb-3 scroll-mt-2 break-keep text-error wrap-anywhere">{message}</p>
+            )}
             <p className="text-lg font-bold">이 처방을 삭제할까요?</p>
             <p className="mt-1 break-keep">
               약과 시간표, 지난 복약 기록, 가이드도 함께 삭제돼요. <strong className="inline-block text-error">되돌릴 수 없어요.</strong>
@@ -160,7 +168,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
         )}
       </div>
       <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] [@media(max-height:440px)]:pt-2 [@media(max-height:440px)]:pb-[max(8px,env(safe-area-inset-bottom))]">
-        {message && <p role="alert" className="mb-3 text-error">{message}</p>}
+        {!deleting && message && <p role="alert" className="mb-3 text-error">{message}</p>}
         <div className="flex gap-2">
           <button type="button" className="tap flex-1 rounded-2xl bg-surface-muted font-bold" onClick={close} disabled={saving}>취소</button>
           <button type="submit" disabled={saving || (!deleting && !dirty)} className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}>
