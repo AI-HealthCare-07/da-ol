@@ -97,6 +97,9 @@ export default function MedsPage() {
       ? mobilePosition : null,
   );
   const restoring = useRef(initial);
+  const deletedIndex = useRef<number | null>(null);
+  const emptyList = useRef<HTMLParagraphElement>(null);
+  const retryList = useRef<HTMLDivElement>(null);
   const editedId = useRef<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const selectedLink = useRef<HTMLAnchorElement>(null);
@@ -151,6 +154,22 @@ export default function MedsPage() {
     button.scrollIntoView({ block: "center", behavior: "instant" });
   }, [request, last, error]);
 
+  // 삭제된 자리의 다음 처방으로, 마지막 항목이면 이전 처방으로 돌아간다.
+  useLayoutEffect(() => {
+    const index = deletedIndex.current;
+    if (index === null || document.querySelector("dialog[open]")) return;
+    if (error) {
+      retryList.current?.querySelector("button")?.focus();
+      return;
+    }
+    if (request || !last) return;
+    deletedIndex.current = null;
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("[data-prescription]");
+    const target = buttons?.[Math.min(index, buttons.length - 1)] ?? emptyList.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [request, last, error]);
+
   // 더 보기와 회차까지 그려져야 원래 스크롤 높이를 확보할 수 있다.
   useLayoutEffect(() => {
     const position = restoring.current;
@@ -171,7 +190,9 @@ export default function MedsPage() {
           return next;
         });
         const searching = editedId.current !== null && !response.items.some((p) => p.prescription_id === editedId.current);
-        const more = (searching || response.page < (restoring.current?.page ?? 1))
+        const position = deletedIndex.current;
+        const needsNext = position !== null && response.page * response.size <= position;
+        const more = (searching || needsNext || response.page < (restoring.current?.page ?? 1))
           && response.page * response.size < response.total;
         setRequest(more ? { page: response.page + 1 } : null);
       })
@@ -218,6 +239,7 @@ export default function MedsPage() {
     }
     restoring.current = null;
     editedId.current = null;
+    deletedIndex.current = null;
     setPages([]);
     setRequest({ page: 1 });
     setError("");
@@ -237,6 +259,8 @@ export default function MedsPage() {
     }
     restoring.current = null;
     editedId.current = updated?.prescription_id ?? null;
+    deletedIndex.current = result === "deleted" || result === "missing"
+      ? Math.max(0, Array.from(prescriptions.keys()).indexOf(p.prescription_id)) : null;
     setTab(nextTab);
     setOpenId(updated && openId === p.prescription_id ? openId : null);
     setDetails(updated ? { [updated.prescription_id]: updated } : {});
@@ -288,7 +312,7 @@ export default function MedsPage() {
       {/* 빈 상태 (와이어프레임 C-1): 복용 종료 탭은 처방 단위로 옮겨지므로 '처방'으로 쓰고, 등록 버튼은 복용 중 탭에만 */}
       {last && prescriptions.size === 0 && (
       <div className="rounded-3xl bg-white px-4 py-6 text-center shadow-card">
-        <p className="text-base font-bold text-ink-sub">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
+        <p ref={emptyList} tabIndex={-1} className="text-base font-bold text-ink-sub">{tab === "ended" ? "복용이 끝난 처방이 없어요" : "등록한 약이 없어요"}</p>
         {tab === "active" && (
           <Link to="/register" className="tap mt-6 inline-flex items-center rounded-2xl bg-olive px-6 text-base font-bold text-white">
             처방 등록하기
@@ -387,10 +411,12 @@ export default function MedsPage() {
         </section>
       ))}
       {error && request ? (
-        <LoadStatus error={error} onRetry={() => {
-          setError("");
-          setRequest({ page: request.page });
-        }} />
+        <div ref={retryList}>
+          <LoadStatus error={error} onRetry={() => {
+            setError("");
+            setRequest({ page: request.page });
+          }} />
+        </div>
       ) : last && last.page * last.size < last.total && (
         <button
           type="button"
