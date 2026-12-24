@@ -18,7 +18,14 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
     <div className="min-w-0">
       <label htmlFor={id} className="mb-1 block font-bold">{label}</label>
       {type === "memo" ? <textarea {...props} rows={2} />
-        : <input {...props} type={type === "date" ? "date" : "text"} inputMode={type === "days" ? "numeric" : undefined} />}
+        : <input
+            {...props}
+            type={type === "date" ? "date" : "text"}
+            inputMode={type === "days" ? "numeric" : undefined}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+            }}
+          />}
       {error && <p id={id + "-error"} className="mt-1 text-error">{error}</p>}
     </div>
   );
