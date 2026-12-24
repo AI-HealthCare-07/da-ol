@@ -42,8 +42,8 @@ export default function DisplaySettingsPage() {
             저장하지 못해 이 탭에만 적용했어요. 다시 열면 글자 크기가 달라질 수 있어요.
           </p>
         ) : (
-          <p id="text-size-description" className="mt-2 break-keep text-ink-sub">
-            모든 화면의 글자가 커져요. <span className="whitespace-nowrap">이 기기에만 적용돼요.</span>
+          <p id="text-size-description" className="@container mt-2 leading-7 break-keep text-ink-sub">
+            모든 화면의 글자가 커져요. <span className="whitespace-nowrap @max-[400px]:block">이 기기에만 적용돼요.</span>
           </p>
         )}
       </section>
