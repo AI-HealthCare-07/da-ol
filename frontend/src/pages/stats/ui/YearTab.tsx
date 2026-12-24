@@ -31,17 +31,30 @@ export default function YearTab({ year, today }: { year: YearStats; today: strin
       const right = el.scrollWidth - el.clientWidth - el.scrollLeft > 1 ? "black calc(100% - 12px), transparent" : "black";
       el.style.maskImage = `linear-gradient(to right, ${left}, ${right})`;
     };
-    const position = () => {
-      el.scrollLeft = Math.max(0, (column + 1) * CELL + 8 - el.clientWidth);
+    el.scrollLeft = Math.max(0, (column + 1) * CELL + 8 - el.clientWidth);
+    updateEdges();
+
+    // 회전으로 스크롤 범위가 잠시 좁아져도 사용자가 보던 왼쪽 주를 기억합니다.
+    let anchor = el.scrollLeft;
+    let previousLimit = el.scrollWidth - el.clientWidth;
+    const trackScroll = () => {
+      const limit = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (el.scrollLeft !== Math.min(anchor, limit, previousLimit)) {
+        anchor = el.scrollLeft;
+      }
       updateEdges();
     };
-    position();
-    const observer = new ResizeObserver(position);
+    const observer = new ResizeObserver(() => {
+      trackScroll();
+      previousLimit = el.scrollWidth - el.clientWidth;
+      el.scrollLeft = anchor;
+      updateEdges();
+    });
     observer.observe(el);
-    el.addEventListener("scroll", updateEdges);
+    el.addEventListener("scroll", trackScroll);
     return () => {
       observer.disconnect();
-      el.removeEventListener("scroll", updateEdges);
+      el.removeEventListener("scroll", trackScroll);
     };
   }, [year, today, offset]);
 
