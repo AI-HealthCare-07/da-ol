@@ -1,3 +1,4 @@
+import { loginReturn } from "@/shared/lib/loginReturn";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { kakaoLogin } from "@/shared/api/auth";
@@ -23,7 +24,8 @@ const CONSENT_FAILED = "카카오 동의를 저장하지 못했어요. 다시 �
 
 // 로그인 뒤 갈 곳: 돌아갈 화면이 있으면 그곳, 아니면 홈. 추가 정보 입력 전이면 파트너는 파트너 화면, 아니면 A-1-2
 function afterLogin(me: Me, returnTo?: string): string {
-  if (returnTo) return returnTo;
+  const target = loginReturn(returnTo);
+  if (target) return target;
   if (me.is_profile_completed) return "/";
   return me.is_partner ? "/partner" : "/signup/profile";
 }

@@ -1,3 +1,4 @@
+import { loginReturn } from "@/shared/lib/loginReturn";
 import { useState } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
@@ -29,7 +30,7 @@ export default function LoginPage() {
   // 파트너 초대에서 다시 로그인할 때만 최초 요청과 같은 친구 목록 동의를 받습니다.
   const from = (loc.state as { from?: string } | null)?.from;
   const withFriends = !!from && !!matchPath("/partner/invite/:token", from);
-  const returnTo = from === "/partner" || withFriends ? from : undefined;
+  const returnTo = loginReturn(from);
 
   const startDemo = async () => {
     setStarting(true);
@@ -37,7 +38,7 @@ export default function LoginPage() {
     try {
       const res = await demoLogin();
       await signIn(res.access_token);
-      void navigate("/", { replace: true });
+      void navigate(returnTo?.startsWith("/?") ? returnTo : "/", { replace: true });
     } catch (e) {
       setStartError(demoErrorMessage(e));
       setStarting(false);
