@@ -211,11 +211,17 @@ export default function PrescriptionForm({ id, titleId, deleting, saving, setSav
         )}
       </div>
       <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] [@media(max-height:440px)]:pt-2 [@media(max-height:440px)]:pb-[max(8px,env(safe-area-inset-bottom))]">
+        {deleting && <span role="status" className="sr-only">{saving ? "삭제 중…" : ""}</span>}
         {!deleting && message && <p role="alert" className="mb-3 text-error">{message}</p>}
         <div className="flex gap-2">
           <button type="button" className="tap flex-1 rounded-2xl bg-surface-muted font-bold" onClick={close} disabled={saving}>취소</button>
-          <button type="submit" disabled={saving || (!deleting && !dirty)} className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}>
-            {saving ? "처리 중…" : deleting ? "처방 삭제" : "저장"}
+          <button
+            type="submit"
+            disabled={saving || (!deleting && !dirty)}
+            aria-label={deleting ? "처방 삭제" : undefined}
+            className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}
+          >
+            {deleting ? (saving ? "삭제 중…" : "처방 삭제") : (saving ? "처리 중…" : "저장")}
           </button>
         </div>
       </div>
