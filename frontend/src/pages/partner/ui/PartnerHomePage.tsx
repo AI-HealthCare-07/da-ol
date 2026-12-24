@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
@@ -17,10 +17,10 @@ export default function PartnerHomePage() {
   const incomingId = (loc.state as { justLinkedId?: number } | null)?.justLinkedId;
   const [linkedId, setLinkedId] = useState(incomingId);
   const [links, setLinks] = useState<PartnerLinksResponse | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [ending, setEnding] = useState<{ id: number; nickname: string } | null>(null);
+  const [retryState, setRetryState] = useState<"idle" | "error" | "retrying">("idle");
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [ending, setEnding] = useState<{ id: number; nickname: string; error?: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const navigate = useNavigate();
   const [withdrawing, setWithdrawing] = useState<"confirm" | "busy" | null>(null);
   const [withdrawError, setWithdrawError] = useState("");
@@ -32,27 +32,44 @@ export default function PartnerHomePage() {
     if (incomingId != null) void navigate("/partner", { replace: true, state: null });
   }, [incomingId, navigate]);
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    let active = true;
     getPartnerLinks()
       .then((res) => {
+        if (!active) return;
         setLinks(res);
-        setLoadError("");
+        setRetryState("idle");
       })
-      .catch(() => setLoadError("연결 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요"));
-  }, []);
-  useEffect(load, [load]);
+      .catch(() => {
+        if (active) setRetryState("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshCount]);
+
+  const refresh = () => {
+    setRetryState((state) => (state === "idle" ? "idle" : "retrying"));
+    setRefreshCount((count) => count + 1);
+  };
 
   const end = async () => {
-    if (!ending) return;
+    if (!ending || busy) return;
     setBusy(true);
-    setError("");
+    setEnding({ ...ending, error: undefined });
     try {
       await endPartnerLink(ending.id);
+      setLinks((current) =>
+        current && { ...current, as_partner: current.as_partner.filter((link) => link.partner_link_id !== ending.id) },
+      );
       if (ending.id === linkedId) setLinkedId(undefined);
       setEnding(null);
-      load();
+      refresh();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요");
+      setEnding({
+        ...ending,
+        error: e instanceof ApiError ? e.message : "연결을 끊지 못했어요. 다시 시도해 주세요",
+      });
     } finally {
       setBusy(false);
     }
@@ -80,9 +97,16 @@ export default function PartnerHomePage() {
         </section>
       )}
 
-      {loadError && <ErrorText>{loadError}</ErrorText>}
-      {!links && !loadError && <p className="text-ink-sub">불러오는 중이에요…</p>}
-      {links && links.as_partner.length === 0 && (
+      {retryState !== "idle" && (
+        <section className={CARD}>
+          <ErrorText>{links ? "연결을 끊었어요. 목록을 갱신하지 못했어요." : "연결 목록을 불러오지 못했어요."}</ErrorText>
+          <button type="button" className={`${SECONDARY} mt-3`} disabled={retryState === "retrying"} onClick={refresh}>
+            {retryState === "retrying" ? "불러오는 중…" : "다시 불러오기"}
+          </button>
+        </section>
+      )}
+      {!links && retryState === "idle" && <p className="text-ink-sub">불러오는 중이에요…</p>}
+      {links && retryState === "idle" && links.as_partner.length === 0 && (
         <section className={CARD} role="status">
           <p className="text-lg font-bold">연결된 분이 없어요</p>
           <p className="mt-2 text-[16px] text-ink-sub">가족이 보낸 파트너 초대 링크를 열면 여기서 연결돼요.</p>
@@ -135,11 +159,11 @@ export default function PartnerHomePage() {
       </div>
 
       {ending && (
-        <Modal title={`${ending.nickname}님과 연결을 끊을까요?`} onClose={() => setEnding(null)}>
+        <Modal title={`${ending.nickname}님과 연결을 끊을까요?`} onClose={() => !busy && setEnding(null)}>
           <p className="text-[16px] text-ink-sub">더 이상 {ending.nickname}님의 미복용 알림을 받지 않아요. 다시 연결하려면 새 초대 링크가 필요해요.</p>
-          {error && <ErrorText>{error}</ErrorText>}
+          {ending.error && <ErrorText>{ending.error}</ErrorText>}
           <div className="mt-6 grid grid-cols-2 gap-2">
-            <button onClick={() => setEnding(null)} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+            <button onClick={() => setEnding(null)} disabled={busy} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
               그대로 둘래요
             </button>
             <button onClick={() => void end()} disabled={busy} className="tap rounded-xl bg-[#c0502a] py-2 font-bold text-white">
