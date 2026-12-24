@@ -12,7 +12,7 @@ const SECONDARY = "tap w-full rounded-2xl border border-line bg-white py-4 text-
 
 function Notice({ title, children, enabled = false }: { title: string; children: ReactNode; enabled?: boolean }) {
   return (
-    <section className="rounded-3xl bg-white shadow-card" role="status">
+    <section className="device-notice rounded-3xl bg-white shadow-card" role="status">
       <div className="notice-heading flex flex-col items-center gap-2 rounded-t-3xl bg-olive-soft px-4 py-6 text-olive-ink">
         <span className={`grid size-16 place-items-center rounded-full ${enabled ? "bg-olive text-white" : "bg-white"}`}>
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
