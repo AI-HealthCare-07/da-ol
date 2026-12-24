@@ -3,7 +3,7 @@ import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useLocation, useNavigationType, useParams } from "react-router";
 import { monthDay } from "@/shared/lib/date";
 import { DESKTOP_QUERY } from "@/shared/lib/useMediaQuery";
-import { getGuides, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
+import { getGuides, isDone, type GuideListItem, type GuideListResponse, type GuideStatus } from "../api/guide";
 import { onMedicationStatus } from "../medicationStatus";
 
 // D-1 가이드 목록 (REQ-GUIDE-004, 명세 7-3 GET /guides)
@@ -83,6 +83,46 @@ export default function GuideListPage() {
       .catch(() => { if (active) setError("가이드 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
     return () => { active = false; };
   }, [request]);
+
+  // 열린 상세는 자체 조회한다. 다른 처방으로 이동하면 진행 중인 배지만 목록에서 갱신한다.
+  useEffect(() => {
+    if (!data || request) return;
+    const pending = new Set<number>();
+    const pages = new Set<number>();
+    data.items.forEach(({ prescription_id: id, status }, index) => {
+      if (String(id) === openId || isDone(statuses[id] ?? status)) return;
+      pending.add(id);
+      pages.add(Math.floor(index / data.size) + 1);
+    });
+    if (!pending.size) return;
+
+    let active = true;
+    let timer: number;
+    const refresh = async () => {
+      if (document.visibilityState === "visible") {
+        const results = await Promise.allSettled(Array.from(pages, (page) => getGuides(page)));
+        if (!active) return;
+        const updates: Record<number, GuideStatus> = {};
+        for (const result of results) {
+          if (result.status !== "fulfilled") continue;
+          for (const { prescription_id: id, status } of result.value.items) {
+            if (pending.has(id) && statuses[id] !== status) updates[id] = status;
+          }
+        }
+        if (Object.keys(updates).length) {
+          // 새 상세 응답이 먼저 반영됐으면 다음 주기에 다시 확인한다.
+          setStatuses((prev) => prev === statuses ? { ...prev, ...updates } : prev);
+          return;
+        }
+      }
+      timer = window.setTimeout(refresh, 3000);
+    };
+    timer = window.setTimeout(refresh, 3000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [data, openId, request, statuses]);
 
   const retry = () => {
     if (!request) return;
