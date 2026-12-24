@@ -164,6 +164,13 @@ export default function HomePage() {
   const slots = useMemo(() => home?.slots ?? [], [home]); // ?? []가 렌더마다 새 배열을 만들어 아래 useMemo가 매번 다시 도는 것 방지
   const DONE = slots.length; // 빈 판 자리
   const slotDone = useMemo(() => slots.map(slotDoneOf), [slots]);
+  const repeatedLabels = new Set<string>();
+  const seenLabels = new Set<string>();
+  for (const { slot_label: label } of slots) {
+    if (!label) continue;
+    if (seenLabels.has(label)) repeatedLabels.add(label);
+    seenLabels.add(label);
+  }
   const doneCount = slotDone.filter(Boolean).length;
   const allDone = slots.length > 0 && doneCount === slots.length;
   const editable = home?.is_editable ?? false;
@@ -585,13 +592,16 @@ export default function HomePage() {
                   className={`tap relative flex shrink-0 flex-col items-center justify-center rounded-2xl py-1 text-[15px] font-bold leading-5 tracking-tight break-keep ${k === current ? "text-white" : "text-ink"}`}
                 >
                   {slotName(s)}
-                  {slotDone[k] ? (
-                    <span className={`flex items-center gap-1 text-sm ${k === current ? "text-white" : "text-olive"}`}><DoneCheck />완료</span>
-                  ) : s.slot_status === "late" ? (
-                    <span className={`text-sm ${k === current ? "text-white" : "text-sun-ink"}`}>시간 지남</span>
-                  ) : s.slot_label && (
-                    <span className={`text-sm ${k === current ? "text-white" : "text-ink-sub"}`}>{s.scheduled_time}</span>
-                  )}
+                  <span className="flex flex-wrap items-center justify-center gap-x-1 text-sm">
+                    {s.slot_label && (repeatedLabels.has(s.slot_label) || (!slotDone[k] && s.slot_status !== "late")) && (
+                      <span className={`tabular-nums ${k === current ? "text-white" : "text-ink-sub"}`}>{s.scheduled_time}</span>
+                    )}
+                    {slotDone[k] ? (
+                      <span className={`flex items-center gap-1 ${k === current ? "text-white" : "text-olive"}`}><DoneCheck />완료</span>
+                    ) : s.slot_status === "late" && (
+                      <span className={k === current ? "text-white" : "text-sun-ink"}>시간 지남</span>
+                    )}
+                  </span>
                 </button>
               ))}
           </div>
