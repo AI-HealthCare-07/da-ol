@@ -64,7 +64,8 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!messages.length || emergencyId !== null || !followAnswer.current) return;
-    bottomRef.current?.scrollIntoView({ behavior: streaming ? "instant" : "smooth", block: "end" });
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bottomRef.current?.scrollIntoView({ behavior: streaming || reducedMotion ? "instant" : "smooth", block: "end" });
   }, [messages, streaming, emergencyId, compactLandscape]);
 
   // 화면을 나가면 열린 스트림을 끊습니다(서버도 LLM 호출을 멈춤, 명세 7-6 비고)
