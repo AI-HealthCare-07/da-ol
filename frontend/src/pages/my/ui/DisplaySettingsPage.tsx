@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { getTextSizeSnapshot, setLargeText, subscribeTextSize } from "@/shared/lib/textSize";
+import "./DisplaySettingsPage.css";
 
 // E-4 화면 설정 (2차, REQ-NFR-009). 글자 크게 보기를 켜고 끕니다.
 // 이 기기에만 저장합니다(서버 저장 없음). 다른 기기에서는 따로 켜야 합니다.
@@ -17,7 +18,7 @@ export default function DisplaySettingsPage() {
   };
 
   return (
-    <div className="space-y-6 px-4 pt-2 pb-6">
+    <div className="display-settings flex flex-col gap-6 px-4 pt-2 pb-6">
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button
           type="button"
@@ -48,7 +49,7 @@ export default function DisplaySettingsPage() {
         )}
       </section>
 
-      <section className="rounded-2xl bg-leaf-soft p-4" aria-label="미리 보기">
+      <section className="display-preview rounded-2xl bg-leaf-soft p-4" aria-label="미리 보기">
         <p className="text-base text-ink-sub">미리 보기</p>
         <p className="mt-2 text-lg font-bold break-keep">아침 식후 <time dateTime="08:30" className="whitespace-nowrap">08:30</time></p>
         <p className="mt-2 text-balance break-keep">식사 후 30분 안에 물과 함께 드세요.</p>
