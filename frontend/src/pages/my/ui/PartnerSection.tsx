@@ -6,6 +6,7 @@ import { createPartnerInvite, endPartnerLink, getPartnerLinks, saveKakaoConsent 
 import type { PartnerLinkAsMember, PartnerLinksResponse } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 import { goKakaoConsent } from "@/shared/lib/kakao";
+import DoneCheck from "@/shared/ui/DoneCheck";
 
 // E-3 파트너 칸 (2차, REQ-NOTI-006, 명세 7-G). 약을 30분 넘게 체크하지 않으면 가족(파트너)에게 카카오톡으로 알립니다.
 // 없음(동의 + [파트너 초대]) → 초대 중(링크 복사·보내기·만료 시각) → 연결됨([연결 끊기]) → 잠시 꺼짐([다시 켜기])
@@ -188,8 +189,20 @@ export default function PartnerSection() {
           <p className="text-base text-pretty text-ink-sub">
             약을 30분 넘게 체크하지 않으면 가족(파트너)에게 카카오톡으로 알려요. 파트너는 카카오톡 친구여야 하고, 약 이름은 알리지 않아요.
           </p>
-          <label className="tap flex cursor-pointer items-start gap-3 text-base">
-            <input type="checkbox" className="mt-1 h-6 w-6 flex-none accent-olive" checked={agree} disabled={busy} onChange={(e) => setAgree(e.target.checked)} />
+          <label className="tap relative flex min-h-12 cursor-pointer items-center gap-2 text-base">
+            <input
+              type="checkbox"
+              className="peer absolute size-[30px] cursor-pointer opacity-0"
+              checked={agree}
+              disabled={busy}
+              onChange={(e) => setAgree(e.target.checked)}
+            />
+            <span
+              aria-hidden
+              className="grid size-[30px] flex-none place-items-center rounded-full border-2 border-olive-line bg-white text-white peer-checked:border-olive peer-checked:bg-olive peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-olive"
+            >
+              <DoneCheck checked={agree} />
+            </span>
             <span>
               약을 체크하지 <span className="whitespace-nowrap">않았을 때</span> 파트너에게{" "}
               <span className="whitespace-nowrap">알리는 데</span> <span className="whitespace-nowrap">동의해요 (필수)</span>
