@@ -127,6 +127,7 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
   const [applying, setApplying] = useState(false);
   // 바뀌는 회차가 있으면 변경 전후 팝업. [적용]·[취소]가 saveIfChanged의 결과를 정함
   const [pending, setPending] = useState<{
+    error?: string;
     routines: RoutinesInput;
     changes: RoutineChange[];
     resolve: (r: RoutineResult) => void;
@@ -229,7 +230,8 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
   }));
 
   const applyPending = async (useCalculated: number[]) => {
-    if (!pending) return;
+    if (!pending || applying) return;
+    setPending({ ...pending, error: undefined });
     setApplying(true);
     try {
       const changedCount = await commit(pending.routines, useCalculated);
@@ -240,7 +242,7 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
         cancelPending(); // 미리 보기 뒤 처방이 바뀌어 저장 때 422가 난 경우: 팝업을 닫고 칸에 사유를 보여 줌
         return;
       }
-      alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요"); // 팝업은 둔 채 다시 [적용]할 수 있게
+      setPending({ ...pending, error: e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 적용해 주세요." });
     } finally {
       setApplying(false);
     }
@@ -371,6 +373,7 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
           {pending && (
             <RoutineChangePopup
               changes={pending.changes}
+              error={pending.error}
               saving={applying}
               onApply={(ids) => void applyPending(ids)}
               onCancel={cancelPending}

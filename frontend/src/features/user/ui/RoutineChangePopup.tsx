@@ -10,18 +10,23 @@ const DAY: Record<RoutineChange["day_type"], string> = { weekday: "평일", week
 const rowKey = (c: RoutineChange) => `${c.prescription_item_id}-${c.dose_no}-${c.day_type}`;
 
 interface Props {
+  error?: string;
   changes: RoutineChange[];
   saving: boolean;
   onApply: (useCalculated: number[]) => void;
   onCancel: () => void;
 }
 
-export default function RoutineChangePopup({ changes, saving, onApply, onCancel }: Props) {
+export default function RoutineChangePopup({ changes, saving, error, onApply, onCancel }: Props) {
   // 새 계산을 고른 use_calculated id. 같은 id를 쓰는 평일 행·주말 행은 같이 바뀜. 기본은 직접 조정한 시각 유지
   const [useNew, setUseNew] = useState<Set<number>>(new Set());
 
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const failure = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (error) failure.current?.focus();
+  }, [error]);
 
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -120,6 +125,11 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
               );
             })}
           </ul>
+          {error && (
+            <p ref={failure} role="alert" tabIndex={-1} className="mb-4 rounded-2xl bg-error-soft p-3 break-keep text-error">
+              {error}
+            </p>
+          )}
         </div>
         <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-line px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
           <button
@@ -137,7 +147,7 @@ export default function RoutineChangePopup({ changes, saving, onApply, onCancel 
             onClick={() => onApply([...useNew])}
             disabled={saving}
           >
-            {saving ? "저장 중…" : "적용"}
+            {saving ? "저장 중…" : error ? "다시 적용" : "적용"}
           </button>
         </div>
       </div>
