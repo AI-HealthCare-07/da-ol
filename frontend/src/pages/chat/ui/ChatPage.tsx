@@ -476,6 +476,7 @@ export default function ChatPage() {
               rows={2}
               placeholder={messages.length ? "이어서 물어보세요" : "궁금한 걸 물어보세요"}
               aria-label="질문 입력"
+              aria-describedby="chat-input-count"
               className="min-w-0 flex-1 resize-none rounded-2xl border-[1.5px] border-olive-line bg-white px-4 py-2 text-base leading-6 shadow-card placeholder:text-ink-sub focus:border-olive focus:outline-olive"
             />
             <button
@@ -486,8 +487,10 @@ export default function ChatPage() {
               전송
             </button>
           </div>
-          <p hidden={!!limit} className="mt-2 text-right text-base tabular-nums text-ink-sub">
-            {streaming ? "답변이 끝나면 보낼 수 있어요" : `${input.length}/${MAX_LENGTH}`}
+          <p id="chat-input-count" hidden={!!limit} className="mt-2 text-right text-base tabular-nums text-ink-sub">
+            {streaming && <span className="mr-3">답변 중</span>}
+            <span className="sr-only">최대 {MAX_LENGTH}자 중 {input.length}자 입력</span>
+            <span aria-hidden="true">{input.length}/{MAX_LENGTH}</span>
           </p>
         </form>
       </div>
