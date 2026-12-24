@@ -1,18 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { ApiError } from "@/shared/api/client";
+import { getMe } from "@/shared/api/auth";
+import { ApiError, isSessionExpired } from "@/shared/api/client";
 import { acceptPartnerInvite, previewPartnerInvite } from "@/shared/api/partner";
 import type { PartnerInvitePreview } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 import { TERMS } from "@/shared/config/terms";
-import { goKakaoLogin } from "@/shared/lib/kakao";
+import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
 import { CARD, Check, ErrorText, KAKAO, Modal, PartnerFrame, PRIMARY, kstDateTime } from "./parts";
 
 // 파트너 초대 화면 /partner/invite/:token (2차, REQ-NOTI-006·USER-002 파트너 간단 가입, 명세 7-G)
 // 로그인 전: 누가 초대했는지 보여 주고 카카오 로그인(친구 목록 제공 동의 포함) → 이 화면으로 돌아옴
 // 로그인 뒤: 간단 동의 3개 → [연결하기] → 파트너 화면. 회원의 약 이름·건강 정보는 보여 주지 않습니다.
 
+type AcceptedLink = Awaited<ReturnType<typeof acceptPartnerInvite>>;
 type ConsentKey = "agree_terms" | "agree_privacy" | "agree_partner_receive";
 
 const PRIVACY = [
@@ -34,10 +36,13 @@ function receiveBody(nickname: string) {
 
 export default function PartnerInvitePage() {
   const { token = "" } = useParams();
+  return <PartnerInvite key={token} token={token} />;
+}
+
+function PartnerInvite({ token }: { token: string }) {
   const navigate = useNavigate();
-  const { status, reloadMe } = useAuth();
-  const [preview, setPreview] = useState<PartnerInvitePreview | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const { status, applyMe } = useAuth();
+  const [preview, setPreview] = useState<PartnerInvitePreview | "expired" | "failed" | "retrying" | null>(null);
   const [agreed, setAgreed] = useState<Record<ConsentKey, boolean>>({
     agree_terms: false,
     agree_privacy: false,
@@ -45,27 +50,96 @@ export default function PartnerInvitePage() {
   });
   const [viewing, setViewing] = useState<{ label: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [acceptedLink, setAcceptedLink] = useState<AcceptedLink | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [kakaoError, setKakaoError] = useState("");
+  const friendNotice = useRef<HTMLElement>(null);
+  const friendConsent = useRef<HTMLButtonElement>(null);
 
+  useLayoutEffect(() => {
+    if (error?.code !== "NOT_KAKAO_FRIEND") return;
+    friendConsent.current?.focus({ preventScroll: true });
+    friendNotice.current?.scrollIntoView({ block: "center" });
+  }, [error]);
+
+  const loading = preview === null || preview === "retrying";
   useEffect(() => {
+    if (!loading) return;
+    let active = true;
     previewPartnerInvite(token)
-      .then(setPreview)
-      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : "초대를 불러오지 못했어요. 잠시 후 다시 열어 주세요"));
-  }, [token]);
+      .then((result) => {
+        if (active) setPreview(result);
+      })
+      .catch((e: unknown) => {
+        if (active) setPreview(e instanceof ApiError && e.status === 410 ? "expired" : "failed");
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, loading]);
 
-  if (loadError)
+  // 수락한 초대는 다시 사용할 수 없으므로 이후에는 회원 정보만 재조회합니다.
+  const finishLink = async (link: AcceptedLink) => {
+    setBusy(true);
+    try {
+      if (!USE_MOCK) applyMe(await getMe());
+      void navigate("/partner", { replace: true, state: { justLinkedId: link.partner_link_id } });
+    } catch (e) {
+      if (isSessionExpired(e)) {
+        void navigate("/login", {
+          replace: true,
+          state: { from: "/partner", error: "파트너 연결을 마쳤어요. 다시 로그인해 주세요." },
+        });
+        return;
+      }
+      setAcceptedLink(link);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (acceptedLink !== null)
     return (
-      <PartnerFrame>
-        <section className={CARD} role="status">
-          <p className="text-lg font-bold">{loadError}</p>
+      <PartnerFrame title="파트너 초대">
+        <section className={`${CARD} break-keep [overflow-wrap:anywhere]`}>
+          <p className="text-xl font-bold text-olive-ink">{acceptedLink.member_nickname}님과 연결되었어요</p>
+          <p role="status" className="mt-2 text-ink-sub">
+            {busy ? "회원 정보를 불러오는 중이에요…" : "회원 정보를 불러오지 못했어요. 잠시 후 다시 불러와 주세요."}
+          </p>
+          <button type="button" className={`${PRIMARY} mt-4`} disabled={busy} onClick={() => void finishLink(acceptedLink)}>
+            다시 불러오기
+          </button>
+        </section>
+      </PartnerFrame>
+    );
+
+  if (preview === "expired" || error?.status === 410)
+    return (
+      <PartnerFrame title="파트너 초대">
+        <section className={`${CARD} break-keep`} role="status">
+          <p className="text-lg font-bold">이 초대 링크는 더 이상 사용할 수 없어요</p>
           <p className="mt-2 text-[16px] text-ink-sub">초대한 분께 새 링크를 보내 달라고 해 주세요.</p>
         </section>
       </PartnerFrame>
     );
-  if (!preview || status === "loading") return <PartnerFrame><p className="text-ink-sub">불러오는 중이에요…</p></PartnerFrame>;
+  if (preview === "failed" || preview === "retrying")
+    return (
+      <PartnerFrame title="파트너 초대">
+        <section className={`${CARD} break-keep`}>
+          <p className="text-lg font-bold" role="status">초대를 불러오지 못했어요</p>
+          <button type="button" className={`${PRIMARY} mt-4`} disabled={loading} onClick={() => setPreview("retrying")}>
+            {loading ? "불러오는 중…" : "다시 불러오기"}
+          </button>
+        </section>
+      </PartnerFrame>
+    );
+  if (!preview || status === "loading") return <PartnerFrame title="파트너 초대"><p className="text-ink-sub">불러오는 중이에요…</p></PartnerFrame>;
 
   const nick = preview.member_nickname;
   const returnTo = `/partner/invite/${token}`;
+  const startLogin = () => {
+    if (!goKakaoLogin({ withFriends: true, returnTo })) setKakaoError(KAKAO_LOGIN_UNAVAILABLE);
+  };
   const consents: { key: ConsentKey; label: string; body: string }[] = [
     { key: "agree_terms", label: "서비스 이용약관", body: TERMS },
     { key: "agree_privacy", label: "개인정보 수집·이용", body: PRIVACY },
@@ -74,22 +148,22 @@ export default function PartnerInvitePage() {
   const allAgreed = consents.every((c) => agreed[c.key]);
 
   const accept = async () => {
+    if (busy || !allAgreed) return;
+    setKakaoError("");
     setBusy(true);
     setError(null);
     try {
       const res = await acceptPartnerInvite(token, agreed);
-      if (!USE_MOCK) await reloadMe(); // 간단 가입하면 is_partner가 바뀜 (가짜 모드는 서버가 없어 건너뜀)
-      void navigate("/partner", { replace: true, state: { justLinked: res.member_nickname } });
+      await finishLink(res);
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError(500, { code: "INTERNAL_ERROR", message: "연결하지 못했어요. 다시 시도해 주세요" }));
-    } finally {
       setBusy(false);
     }
   };
 
   return (
-    <PartnerFrame>
-      <section className={CARD}>
+    <PartnerFrame title="파트너 초대">
+      <section className={`${CARD} [overflow-wrap:anywhere]`}>
         <p className="text-xl font-bold">{nick}님이 파트너로 초대했어요</p>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-[16px] text-ink-sub">
           <li>{nick}님이 약을 30분 넘게 체크하지 않으면 카카오톡으로 알려 드려요.</li>
@@ -102,7 +176,8 @@ export default function PartnerInvitePage() {
       {status === "guest" ? (
         <>
           <p className="text-[16px] text-ink-sub">카카오로 로그인하면 이 화면으로 돌아와요. 카카오 친구 목록 제공에도 동의해 주세요.</p>
-          <button type="button" className={KAKAO} onClick={() => goKakaoLogin({ withFriends: true, returnTo })}>
+          {kakaoError && <ErrorText>{kakaoError}</ErrorText>}
+          <button type="button" className={KAKAO} onClick={startLogin}>
             카카오로 시작하기
           </button>
         </>
@@ -111,6 +186,8 @@ export default function PartnerInvitePage() {
           <section className="space-y-2 rounded-2xl bg-white p-4">
             <button
               type="button"
+              aria-pressed={allAgreed}
+              disabled={busy}
               onClick={() => setAgreed(Object.fromEntries(consents.map((c) => [c.key, !allAgreed])) as Record<ConsentKey, boolean>)}
               className="tap flex w-full items-center gap-2 text-left text-lg font-bold"
             >
@@ -121,31 +198,39 @@ export default function PartnerInvitePage() {
               <div key={c.key} className="flex items-center gap-2">
                 <button
                   type="button"
+                  aria-pressed={agreed[c.key]}
+                  disabled={busy}
                   onClick={() => setAgreed((a) => ({ ...a, [c.key]: !a[c.key] }))}
-                  className="tap flex flex-1 items-center gap-2 text-left text-[16px]"
+                  className="tap flex min-w-0 flex-1 items-center gap-2 text-left text-[16px]"
                 >
                   <Check on={agreed[c.key]} />
-                  <span>
-                    {c.label} <span className="text-sun-ink">(필수)</span>
+                  <span className="min-w-0 break-keep [overflow-wrap:anywhere]">
+                    {c.label} <span className="whitespace-nowrap text-sun-ink">(필수)</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => setViewing(c)} className="tap text-[15px] text-ink-sub underline">
+                <button
+                  type="button"
+                  aria-label={`${c.label} 동의 내용 보기`}
+                  onClick={() => setViewing(c)}
+                  className="tap shrink-0 text-[15px] text-ink-sub underline"
+                >
                   보기
                 </button>
               </div>
             ))}
           </section>
-          {error && <ErrorText>{error.message}</ErrorText>}
-          {error?.code === "NOT_KAKAO_FRIEND" && (
-            <section className={CARD}>
-              <p className="text-[16px] text-ink-sub">
+          {error?.code === "NOT_KAKAO_FRIEND" ? (
+            <section ref={friendNotice} className={`${CARD} break-keep [overflow-wrap:anywhere]`}>
+              <ErrorText>{error.message}</ErrorText>
+              <p id="friend-guide" className="mt-2 text-[16px] text-ink-sub">
                 {nick}님과 카카오톡 친구인지 확인해 주세요. 친구인데도 안 되면 카카오 친구 목록 제공에 동의한 뒤 다시 눌러 주세요.
               </p>
-              <button type="button" className={`${KAKAO} mt-3`} onClick={() => goKakaoLogin({ withFriends: true, returnTo })}>
+              {kakaoError && <ErrorText>{kakaoError}</ErrorText>}
+              <button ref={friendConsent} type="button" aria-describedby="friend-guide" className={`${KAKAO} mt-3`} onClick={startLogin}>
                 친구 목록 제공 동의하기
               </button>
             </section>
-          )}
+          ) : error && <ErrorText>{error.message}</ErrorText>}
           <button type="button" className={PRIMARY} disabled={!allAgreed || busy} onClick={() => void accept()}>
             {busy ? "연결하는 중…" : "연결하기"}
           </button>
@@ -153,9 +238,9 @@ export default function PartnerInvitePage() {
       )}
 
       {viewing && (
-        <Modal title={viewing.label} onClose={() => setViewing(null)}>
-          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
-          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-leaf py-2 font-bold text-white">
+        <Modal scrollBody title={viewing.label} onClose={() => setViewing(null)}>
+          <p tabIndex={0} className="min-h-0 max-h-[60dvh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive">{viewing.body}</p>
+          <button onClick={() => setViewing(null)} className="tap mt-6 w-full shrink-0 rounded-xl olive-action py-2 font-bold">
             확인
           </button>
         </Modal>

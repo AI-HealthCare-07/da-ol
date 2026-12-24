@@ -141,10 +141,10 @@ export function isDone(status: GuideStatus): boolean {
   return status === "completed" || status === "completed_with_replacements" || status === "failed";
 }
 
-// 7-3. size는 서버 최대값(100, guide_routers.py le=100)으로 불러 목록이 잘리지 않게 합니다.
-export function getGuides(): Promise<GuideListResponse> {
-  if (USE_MOCK) return mockGetGuides();
-  return api<GuideListResponse>("/guides?page=1&size=100");
+// 7-3. 한 번에 최대 100건을 조회한다.
+export function getGuides(page = 1): Promise<GuideListResponse> {
+  if (USE_MOCK) return mockGetGuides(page);
+  return api<GuideListResponse>(`/guides?page=${page}&size=100`);
 }
 
 // 7-1

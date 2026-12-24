@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 const SHOW_AFTER = 400; // 이만큼(px) 내려가야 버튼이 보임. 처음 화면에서는 필요 없어서 숨김
 
-export default function ScrollTopButton() {
+export default function ScrollTopButton({ onClick }: { onClick: () => void }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -18,15 +18,15 @@ export default function ScrollTopButton() {
 
   if (!visible) return null;
   return (
-    // [상담] 버튼(bottom-6, h-14) 바로 위에 같은 오른쪽 줄로 둠
     <button
       type="button"
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className="tap app-fab bottom-24 flex h-14 w-14 flex-col items-center justify-center rounded-full border border-line bg-white text-[13px] font-bold text-ink shadow-lg"
-      aria-label="맨 위로"
+      onClick={onClick}
+      className="tap app-fab top-1 z-20 flex h-12 items-center gap-1 rounded-xl px-1 text-base font-bold text-olive-ink hover:bg-leaf-soft"
     >
-      <span aria-hidden className="text-lg leading-none">↑</span>
-        맨 위로
-      </button>
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 17V4M4 10l6-6 6 6" />
+      </svg>
+      맨 위로
+    </button>
   );
 }

@@ -1,3 +1,4 @@
+import { loginReturn } from "@/shared/lib/loginReturn";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 
@@ -11,7 +12,7 @@ export function RequireAuth() {
   const { status, me } = useAuth();
   const loc = useLocation();
   if (status === "loading") return <Splash />;
-  if (status === "guest") return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  if (status === "guest") return <Navigate to="/login" replace state={{ from: loginReturn(loc.pathname + loc.search) ?? loc.pathname }} />;
   if (me && !me.is_profile_completed) return <Navigate to={me.is_partner ? "/partner" : "/signup/profile"} replace />;
   return <Outlet />;
 }

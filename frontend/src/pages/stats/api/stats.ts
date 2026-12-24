@@ -36,6 +36,7 @@ export interface WeekStats {
 }
 
 export interface MonthStats {
+  representative_flower_code: string;
   month: string; // "2026-12"
   adherence: AdherenceWindow; // 1일 ~ 어제
   flower_count: number;
@@ -43,6 +44,7 @@ export interface MonthStats {
 }
 
 export interface YearStats {
+  representative_flower_code: string;
   year: number;
   days: { date: string; state: DayState }[]; // 1/1 ~ 12/31
   months: { month: string; adherence: AdherenceWindow }[]; // 12개

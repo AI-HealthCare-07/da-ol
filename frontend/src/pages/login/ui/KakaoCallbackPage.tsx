@@ -1,3 +1,4 @@
+import { loginReturn } from "@/shared/lib/loginReturn";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { kakaoLogin } from "@/shared/api/auth";
@@ -23,7 +24,8 @@ const CONSENT_FAILED = "카카오 동의를 저장하지 못했어요. 다시 �
 
 // 로그인 뒤 갈 곳: 돌아갈 화면이 있으면 그곳, 아니면 홈. 추가 정보 입력 전이면 파트너는 파트너 화면, 아니면 A-1-2
 function afterLogin(me: Me, returnTo?: string): string {
-  if (returnTo) return returnTo;
+  const target = loginReturn(returnTo);
+  if (target) return target;
   if (me.is_profile_completed) return "/";
   return me.is_partner ? "/partner" : "/signup/profile";
 }
@@ -35,17 +37,27 @@ export default function KakaoCallbackPage() {
   const [saved] = useState(() => takeOnce(params.get("state")));
   const started = useRef(false);
   const isConsent = saved?.purpose === "consent";
+  const [showProgress, setShowProgress] = useState(false);
+
+  // 보조기기가 빈 상태 영역을 먼저 인식한 뒤 진행 문구를 읽도록 합니다.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShowProgress(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     if (started.current) return;
-    // 추가 동의는 로그인한 회원만. 앱을 다시 연 셈이라 로그인 복원(재발급)이 끝날 때까지 기다립니다
-    if (isConsent && status === "loading") return;
+    // 이전 세션 복원 결과가 새 로그인을 덮어쓰지 않도록 로그인과 추가 동의 모두 복원 후 처리합니다.
+    if (status === "loading") return;
     started.current = true;
 
     const back = saved?.returnTo ?? "/my/notifications";
     const fail = (error: string) => {
       if (isConsent && status === "signed-in") void navigate(back, { replace: true, state: { partnerError: error } });
-      else void navigate("/login", { replace: true, state: { error } });
+      else {
+        const from = saved?.purpose === "login" ? saved.returnTo : undefined;
+        void navigate("/login", { replace: true, state: { error, from } });
+      }
     };
     if (params.get("error") === "access_denied") return fail(isConsent ? "카카오 동의가 취소되었어요" : "카카오 로그인이 취소되었어요");
     const code = params.get("code");
@@ -70,6 +82,8 @@ export default function KakaoCallbackPage() {
   }, [isConsent, navigate, params, saved, signIn, status]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center text-ink-sub">{isConsent ? "카카오 동의를 저장하는 중…" : "로그인하는 중…"}</div>
+    <div role="status" className="flex min-h-screen items-center justify-center text-ink-sub">
+      {showProgress && (isConsent ? "카카오 동의를 저장하는 중…" : "로그인하는 중…")}
+    </div>
   );
 }

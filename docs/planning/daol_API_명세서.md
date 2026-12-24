@@ -2887,7 +2887,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 설명: 다 만든 가이드 화면의 [가이드 다시 만들기]. 복약·생활습관 가이드를 캐시 없이 새로 만들고, 이전 내용은 덮어씁니다.
 - 인증: 필요
 - 관련 요구사항: REQ-GUIDE-005, REQ-NFR-013(캐시를 거치지 않음)
-- 관련 화면: D-2 가이드 보기(복약 탭, 다 만든 상태)
+- 관련 화면: D-2 가이드 보기(복약 가이드 완성 후 복약 탭과 내용이 완성된 생활습관 탭에 표시)
 - 관련 테이블: `guides`(`regen_date`, `regen_count`)
 - Path / Query: Path `prescription_id`
 - Request Body: 없음
@@ -3541,7 +3541,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   `period=month`일 때 `month` 칸:
 
   ```json
-  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "longest_flower_run": 5 }
+  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "representative_flower_code": "tulip", "longest_flower_run": 5 }
   ```
 
   `period=year`일 때 `year` 칸:
@@ -3549,6 +3549,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```json
   {
     "year": 2026,
+    "representative_flower_code": "daisy",
     "days": [{ "date": "2026-01-01", "state": "empty" }],
     "months": [{ "month": "2026-01", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }]
   }
@@ -3564,6 +3565,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     - `adherence`: 1일 ~ 어제. 1일이면 `null`
     - `flower_count`: 이번 달 꽃 수(오늘 핀 꽃 포함)
     - `longest_flower_run`: 이번 달 안에서 꽃이 연속으로 핀 최장 일수. 예정이 없는 날(7-A `empty`)은 건너뛰고(REQ-MED-018과 같은 기준), 예정이 있었는데 꽃이 없는 지난날(`soil`)에서만 끊습니다. 오늘은 꽃이 피었으면 셉니다. 지난달에서 이어진 것은 세지 않습니다.
+  - `month`와 `year`의 `representative_flower_code`: 해당 기간 오늘까지 가장 많이 피운 꽃의 코드. 동률이면 현재 상점 가격이 높은 순, 다시 같으면 마지막 개화일이 최근인 순. 종류가 없는 기록은 데이지로 세며 가격 미지정은 0점, 개화 기록이 없으면 `daisy`.
   - `year`: 올해 1/1 ~ 12/31(오늘이 속한 해)
     - `days`: 올해 모든 날. `state`는 7-A와 같은 규칙(`flower`·`soil`·`empty`). 잔디 그래프에 씁니다.
     - `months`: 12개. 월별 순응도(그 달 1일 ~ 말일과 어제 중 앞선 날). 이번 달 이후 달은 `null`
@@ -4229,8 +4231,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
 | 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
 | 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
+| 2026-12-23 | 설아 | 7-D 월간·연간 통계에 대표 꽃 코드 `representative_flower_code` 추가 (REQ-MED-021) |
 | 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF, 호스트 문자 확인 #366 리뷰), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
 | 2026-12-23 | 재경 | 4장 `[내부] judge_flower()`에 `garden_profiles.longest_streak` 전체 재계산·저장 및 관련 테이블 추가(REQ-MED-018, #368) |
 | 2026-12-23 | 유정 | 7-1 `how_to_take`에 `unconfirmed_dose_nos` 추가: 끼니나 복용법을 모르는 회차 번호, D-2에서 일부 회차만 모를 때도 확인 안내(#359 리뷰) |
 | 2026-12-24 | 유정 | 7-6 ④ 비고: 생활 지침 검색 실패·2초 초과 시 약 근거만으로 답변(12/15 회의 결정) |
 | 2026-12-24 | 유정 | 7-6 ④ 생활 지침 검색을 하이브리드(임베딩 + 키워드)로 변경, 한쪽 검색 실패·1.5초 초과 시 다른 쪽 결과만 사용 (REQ-GUIDE-003, 12/18 멘토링, #372 리뷰) |
+| 2026-12-24 | 설아 | 7-2-1 가이드 다시 만들기 버튼 표시 위치에 완성된 생활습관 탭 추가(와이어프레임 D-2, #361 리뷰). 요청·응답과 횟수 제한은 동일 |

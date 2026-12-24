@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { refreshAccessToken, setAccessToken, setAuthHandlers } from "@/shared/api/client";
+import { isSessionExpired, refreshAccessToken, setAccessToken, setAuthHandlers } from "@/shared/api/client";
 import { getMe, logout as logoutApi } from "@/shared/api/auth";
 import type { Me } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
 import { setHeaderPoints } from "@/shared/lib/headerPoints";
-import { goKakaoLogin } from "@/shared/lib/kakao";
+import { goKakaoLogin, KAKAO_LOGIN_UNAVAILABLE } from "@/shared/lib/kakao";
 import { removeDeviceSubscription } from "@/shared/lib/webPush";
 
 type Status = "loading" | "guest" | "signed-in";
@@ -63,30 +63,58 @@ function rememberDemo(isDemo: boolean) {
     /* 저장소를 못 쓰면 안내만 빠집니다 */
   }
 }
-function takeDemoFlag(): boolean {
+function wasDemo(): boolean {
   try {
-    const was = localStorage.getItem(DEMO_FLAG_KEY) !== null;
-    localStorage.removeItem(DEMO_FLAG_KEY);
-    return was;
+    return localStorage.getItem(DEMO_FLAG_KEY) !== null;
   } catch {
     return false;
   }
 }
 
+// 종료 확인 전에는 새로고침해도 회원 화면을 복원하지 않습니다. 토큰은 저장하지 않습니다.
+const LOGOUT_KEY = "daol_logout_pending";
+function logoutPending(update?: boolean) {
+  for (const key of ["localStorage", "sessionStorage"] as const) {
+    try {
+      const storage = window[key];
+      if (update === true) storage.setItem(LOGOUT_KEY, "1");
+      if (update === false) storage.removeItem(LOGOUT_KEY);
+      if (storage.getItem(LOGOUT_KEY)) return true;
+    } catch {
+      // 저장소 접근이 제한된 환경에서는 메모리 상태로 보호합니다.
+    }
+  }
+  return false;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [pending, setPending] = useState(() => !USE_MOCK && logoutPending());
+  const [retrying, setRetrying] = useState(false);
   const [status, setStatus] = useState<Status>(USE_MOCK ? "signed-in" : "loading");
   const [me, setMe] = useState<Me | null>(USE_MOCK ? MOCK_START : null);
   const [guestNotice, setGuestNotice] = useState<string | null>(null);
 
-  // 로그인이 풀림(재발급 실패 등). 데모 회원이었으면 지워진 것이라 안내를 남깁니다.
-  // 직접 로그아웃은 signOut이 표시를 먼저 지우므로 안내가 뜨지 않습니다.
   const goGuest = useCallback(() => {
-    if (takeDemoFlag()) setGuestNotice(DEMO_ENDED_MESSAGE);
     setAccessToken(null);
     setHeaderPoints(null); // 같은 탭에서 다른 계정으로 로그인할 때 앞 계정 포인트가 잠깐 보이지 않게 (REQ-MED-022)
     setMe(null);
     setStatus("guest");
   }, []);
+
+  const expireSession = useCallback(() => {
+    if (wasDemo()) {
+      rememberDemo(false);
+      setGuestNotice(DEMO_ENDED_MESSAGE);
+    }
+    goGuest();
+  }, [goGuest]);
+
+  const restoreFailed = useCallback((error: unknown) => {
+    if (isSessionExpired(error)) return expireSession();
+    // 일시적인 오류라면 다음 복원 때 확인할 수 있도록 데모 표시를 남깁니다.
+    if (wasDemo()) setGuestNotice("둘러보기 상태를 확인하지 못했어요. 잠시 후 새로고침해 주세요.");
+    goGuest();
+  }, [expireSession, goGuest]);
 
   const reloadMe = useCallback(async () => {
     try {
@@ -95,24 +123,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMe(m);
       setStatus("signed-in");
       return m;
-    } catch {
-      goGuest();
+    } catch (error) {
+      restoreFailed(error);
       return null;
     }
-  }, [goGuest]);
+  }, [restoreFailed]);
 
   // 앱 시작: 메모리에 토큰이 없으니 쿠키로 재발급 → 내 정보로 라우팅 결정
   useEffect(() => {
     if (USE_MOCK) return;
     setAuthHandlers({
-      onSessionExpired: goGuest,
+      onSessionExpired: expireSession,
       onProfileRequired: () => setMe((m) => (m ? { ...m, is_profile_completed: false } : m)),
     });
+    if (logoutPending()) return;
     // 개발용 토큰이 있으면 재발급을 건너뜀. 두 경로 모두 promise 뒤에서 reloadMe를 불러 effect 안에서 바로 setState하지 않음
     if (DEV_TOKEN) setAccessToken(DEV_TOKEN);
     const ready = DEV_TOKEN ? Promise.resolve() : refreshAccessToken();
-    ready.then(() => reloadMe()).catch(goGuest);
-  }, [goGuest, reloadMe]);
+    // StrictMode에서 같은 재발급 요청을 기다리던 이전 effect는 복원 결과를 반영하지 않습니다.
+    let active = true;
+    ready.then(
+      () => { if (active) void reloadMe(); },
+      (error) => { if (active) restoreFailed(error); },
+    );
+    return () => { active = false; };
+  }, [expireSession, reloadMe, restoreFailed]);
 
   const signIn = useCallback(async (token: string) => {
     setAccessToken(token);
@@ -124,23 +159,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return m;
   }, []);
 
-  const signOut = useCallback(async () => {
+  const endSession = useCallback(async (retry = false) => {
+    if (!USE_MOCK) logoutPending(true);
     rememberDemo(false);
-    await removeDeviceSubscription(); // 로그아웃 API 전에: 아직 토큰이 있어야 서버의 이 기기 구독을 지울 수 있음 (REQ-NOTI-002)
-    if (!USE_MOCK) {
-      try {
-        await logoutApi();
-      } catch {
-        /* 이미 로그아웃된 경우도 성공으로 봅니다 (명세 4장) */
-      }
+    let confirmed = true;
+    try {
+      if (retry) await refreshAccessToken();
+      await removeDeviceSubscription().catch(() => undefined);
+      if (!USE_MOCK) await logoutApi();
+    } catch (error) {
+      confirmed = isSessionExpired(error);
     }
     goGuest();
+    if (confirmed) logoutPending(false);
+    setPending(!confirmed);
+    return confirmed;
   }, [goGuest]);
 
+  const signOut = useCallback(async () => { await endSession(); }, [endSession]);
+
   const startKakao = useCallback(async () => {
-    await signOut();
-    goKakaoLogin();
-  }, [signOut]);
+    if (!(await endSession())) return;
+    if (!goKakaoLogin()) setGuestNotice(KAKAO_LOGIN_UNAVAILABLE);
+  }, [endSession]);
 
   const applyMe = useCallback((m: Me) => {
     setMe(m);
@@ -151,6 +192,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({ status, me, signIn, reloadMe, applyMe, signOut, startKakao, guestNotice }),
     [status, me, signIn, reloadMe, applyMe, signOut, startKakao, guestNotice],
   );
+  if (pending) {
+    return (
+      <main className="mx-auto max-w-[480px] p-6">
+        <h1 className="text-xl font-bold" role="alert">로그아웃을 확인하지 못했어요</h1>
+        <p className="my-4 text-ink-sub">회원 정보는 가려 두었어요. 인터넷 연결을 확인하고 다시 시도해 주세요.</p>
+        <button className="tap w-full rounded-xl bg-olive font-bold text-white" disabled={retrying}
+          onClick={async () => {
+            setRetrying(true);
+            await endSession(true);
+            setRetrying(false);
+          }}>
+          {retrying ? "확인 중…" : "로그아웃 다시 시도"}
+        </button>
+      </main>
+    );
+  }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

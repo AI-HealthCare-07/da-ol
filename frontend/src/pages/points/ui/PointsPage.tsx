@@ -1,5 +1,6 @@
 import CoinIcon from "@/shared/ui/CoinIcon";
 import { useCallback, useEffect, useState } from "react";
+import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link } from "react-router";
 import { getPoints } from "@/shared/api/points";
 import type { PointReason, PointsResponse } from "@/shared/api/types";
@@ -16,8 +17,8 @@ const REASON_LABEL: Record<PointReason, string> = {
 };
 
 function dateLabel(ymd: string): string {
-  const [, m, d] = ymd.split("-").map(Number);
-  return `${m}월 ${d}일`;
+  const [year, m, d] = ymd.split("-").map(Number);
+  return `${year}년 ${m}월 ${d}일`;
 }
 
 export default function PointsPage() {
@@ -37,58 +38,58 @@ export default function PointsPage() {
   useEffect(load, [load]);
 
   if (error) {
-    return (
-      <div className="px-4 py-10 text-center">
-        <p className="text-ink-sub">{error}</p>
-        <button type="button" className="tap mt-4 rounded-xl border-[1.5px] border-line bg-white px-6 font-bold" onClick={load}>
-          다시 시도
-        </button>
-      </div>
-    );
+    return <LoadStatus error={error} onRetry={() => {
+      setError(null);
+      setPoints(null);
+      load();
+    }} />;
   }
-  if (!points) return <p className="px-4 py-10 text-center text-ink-sub">불러오는 중...</p>;
+  if (!points) return <LoadStatus />;
 
   return (
-    <div className="px-4 pt-2">
-      <section className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 sm:gap-4">
-        <CoinIcon className="size-16 shrink-0 sm:size-20" />
-        <div className="min-w-0 flex-1 break-words">
-          <p className="text-[15px] text-ink-sub">내 포인트</p>
-          <p className={`text-2xl font-bold ${points.point_balance < 0 ? "text-sun-ink" : "text-leaf"}`}>{points.point_balance}P</p>
-        </div>
-        <Link to="/shop" className="tap flex shrink-0 items-center rounded-xl bg-leaf px-4 text-[15px] font-bold text-white">
-          꽃 상점
-        </Link>
-      </section>
-      <p className="mt-3 text-[15px] text-ink-sub">
-        하루 약을 다 먹어 꽃이 피면 5P가 쌓이고, 체크를 풀어 꽃이 지면 받은 5P가 빠져요. 지난 날짜를 고쳐 핀 꽃은 포인트가 없어요.
-      </p>
-
-      <h2 className="mt-6 text-lg font-bold">내역</h2>
-      {points.logs.length === 0 ? (
-        <p className="mt-2 text-ink-sub">아직 내역이 없어요</p>
-      ) : (
-        <ul className="mt-2 divide-y divide-line rounded-2xl bg-white">
-          {points.logs.map((log) => (
-            <li key={log.point_log_id} className="flex items-center justify-between gap-2 px-4 py-3">
-              <div>
-                <p className="font-bold">
-                  {REASON_LABEL[log.reason]}
-                  {log.item_name ? ` · ${log.item_name}` : ""}
-                </p>
-                <p className="text-[15px] text-ink-sub">{dateLabel(log.date)}</p>
-              </div>
-              <div className="text-right">
-                <p className={`font-bold ${log.amount > 0 ? "text-leaf" : "text-ink"}`}>
-                  {log.amount > 0 ? "+" : ""}
-                  {log.amount}P
-                </p>
-                <p className="text-[13px] text-ink-sub">남은 {log.balance_after}P</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="px-4 pt-2 pb-6 lg:split-layout">
+      <div className="lg:sticky-summary">
+        <section className="flex flex-wrap items-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
+          <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
+          <div className="grow">
+            <p className="text-base font-bold text-olive-ink">내 포인트</p>
+            <p className={`whitespace-nowrap text-[28px] font-extrabold leading-tight tabular-nums ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
+          </div>
+          <Link to="/shop" className="tap ml-auto flex shrink-0 items-center justify-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card hover:bg-leaf-soft">
+            꽃 상점
+          </Link>
+        </section>
+        <p className="mt-4 break-keep text-base leading-relaxed text-ink-sub">
+          하루 약을 다 먹어 꽃이 피면 5P가 쌓이고, 체크를 풀어 꽃이 지면 받은 5P가 빠져요. 지난 날짜를 고쳐 핀 꽃은 포인트가 없어요.
+        </p>
+      </div>
+      <div className="min-w-0">
+        <h2 className="mt-6 text-xl font-bold text-olive-ink lg:mt-0">내역</h2>
+        {points.logs.length === 0 ? (
+          <p className="mt-2 rounded-3xl bg-white px-4 py-6 text-center text-ink-sub shadow-card">아직 내역이 없어요</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
+            {points.logs.map((log) => (
+              <li key={log.point_log_id} className="flex flex-wrap items-center justify-between gap-2 py-4">
+                <div className="min-w-0 flex-[1_1_8rem]">
+                  <p className="break-keep text-lg font-bold [overflow-wrap:anywhere]">
+                    {REASON_LABEL[log.reason]}
+                    {log.item_name ? ` · ${log.item_name}` : ""}
+                  </p>
+                  <time dateTime={log.date} className="mt-1 block break-keep text-base text-ink-sub">{dateLabel(log.date)}</time>
+                </div>
+                <div className="ml-auto shrink-0 whitespace-nowrap text-right tabular-nums">
+                  <p className={`text-xl font-extrabold ${log.amount > 0 ? "text-olive" : "text-sun-ink"}`}>
+                    {log.amount > 0 ? "+" : ""}
+                    {log.amount}P
+                  </p>
+                  <p className="mt-1 text-base text-ink-sub">남은 {log.balance_after}P</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
