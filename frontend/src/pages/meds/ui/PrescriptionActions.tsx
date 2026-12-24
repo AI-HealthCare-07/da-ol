@@ -64,7 +64,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
         onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}
       >
         <div className="flex max-h-[90dvh] flex-col">
-          <div className="flex shrink-0 items-center justify-between px-5 pt-3">
+          <div className="flex shrink-0 items-center justify-between px-5 pt-3 [@media(max-height:440px)]:pt-0">
             <h2 id={title} className="text-xl font-extrabold">{view}</h2>
             <button ref={closeButton} type="button" className="tap size-12 rounded-full text-2xl text-ink-sub hover:bg-cream" aria-label="닫기" disabled={saving} onClick={requestClose}>×</button>
           </div>

@@ -26,7 +26,7 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
             }}
           />}
-      {error && <p id={id + "-error"} className="mt-1 text-error">{error}</p>}
+      {error && <p id={id + "-error"} className="mt-1 text-error [@media(max-height:440px)]:leading-tight">{error}</p>}
     </div>
   );
 }

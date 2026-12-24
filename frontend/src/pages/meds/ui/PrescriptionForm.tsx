@@ -53,7 +53,9 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
   useEffect(() => {
     if (!focusError.current) return;
     focusError.current = false;
-    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    field?.focus({ preventScroll: true });
+    field?.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
   }, [errors]);
 
   if (blocked) return (
@@ -113,8 +115,10 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
         if (error.status === 404) { setDirty(false); setMissing(true); }
         else if (error.code === "DEMO_NOT_ALLOWED") setForbidden(true);
         else {
-          if (change && error.fields) showErrors(fieldErrors(error.fields, change.body));
-          setMessage(error.fields?.body ?? error.message);
+          const fields = change && error.fields ? fieldErrors(error.fields, change.body) : {};
+          const hasInlineError = Object.keys(fields).some((key) => form.current?.elements.namedItem(key));
+          if (hasInlineError) showErrors(fields);
+          setMessage(error.fields?.body ?? (hasInlineError ? "" : error.message));
         }
       } else {
         setMessage("처리 결과를 확인하지 못했어요. 목록에서 다시 확인해 주세요.");
@@ -145,7 +149,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
           </fieldset>
         )}
       </div>
-      <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] [@media(max-height:440px)]:pt-2 [@media(max-height:440px)]:pb-[max(8px,env(safe-area-inset-bottom))]">
         {message && <p role="alert" className="mb-3 text-error">{message}</p>}
         <div className="flex gap-2">
           <button type="button" className="tap flex-1 rounded-2xl bg-surface-muted font-bold" onClick={close} disabled={saving}>취소</button>
