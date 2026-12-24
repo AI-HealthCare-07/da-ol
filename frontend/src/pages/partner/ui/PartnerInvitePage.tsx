@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { getMe } from "@/shared/api/auth";
@@ -53,6 +53,14 @@ function PartnerInvite({ token }: { token: string }) {
   const [acceptedLink, setAcceptedLink] = useState<AcceptedLink | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [kakaoError, setKakaoError] = useState("");
+  const friendNotice = useRef<HTMLElement>(null);
+  const friendConsent = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    if (error?.code !== "NOT_KAKAO_FRIEND") return;
+    friendConsent.current?.focus({ preventScroll: true });
+    friendNotice.current?.scrollIntoView({ block: "center" });
+  }, [error]);
 
   const loading = preview === null || preview === "retrying";
   useEffect(() => {
@@ -206,18 +214,18 @@ function PartnerInvite({ token }: { token: string }) {
               </div>
             ))}
           </section>
-          {error && <ErrorText>{error.message}</ErrorText>}
-          {error?.code === "NOT_KAKAO_FRIEND" && (
-            <section className={CARD}>
-              <p className="text-[16px] text-ink-sub">
+          {error?.code === "NOT_KAKAO_FRIEND" ? (
+            <section ref={friendNotice} className={`${CARD} break-keep [overflow-wrap:anywhere]`}>
+              <ErrorText>{error.message}</ErrorText>
+              <p id="friend-guide" className="mt-2 text-[16px] text-ink-sub">
                 {nick}님과 카카오톡 친구인지 확인해 주세요. 친구인데도 안 되면 카카오 친구 목록 제공에 동의한 뒤 다시 눌러 주세요.
               </p>
               {kakaoError && <ErrorText>{kakaoError}</ErrorText>}
-              <button type="button" className={`${KAKAO} mt-3`} onClick={startLogin}>
+              <button ref={friendConsent} type="button" aria-describedby="friend-guide" className={`${KAKAO} mt-3`} onClick={startLogin}>
                 친구 목록 제공 동의하기
               </button>
             </section>
-          )}
+          ) : error && <ErrorText>{error.message}</ErrorText>}
           <button type="button" className={PRIMARY} disabled={!allAgreed || busy} onClick={() => void accept()}>
             {busy ? "연결하는 중…" : "연결하기"}
           </button>
