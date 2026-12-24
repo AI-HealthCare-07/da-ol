@@ -7,7 +7,7 @@ import LoadStatus from "@/shared/ui/LoadStatus";
 import { fieldErrors, readChanges } from "../prescriptionChanges";
 import PrescriptionEditor from "./PrescriptionEditor";
 
-export type Result = PrescriptionDetail | "deleted" | "missing";
+export type Result = PrescriptionDetail | "deleted" | "missing" | "unknown";
 
 type Props = {
   id: number;
@@ -27,6 +27,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [unknown, setUnknown] = useState(false);
   const [missing, setMissing] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const blocked = deleting && (me?.is_demo || forbidden);
@@ -62,6 +63,12 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
   if (blocked) return (
     <div className="overflow-y-auto p-5">
       <DemoKakaoNotice message="처방 삭제는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
+    </div>
+  );
+  if (unknown) return (
+    <div className="overflow-y-auto p-5">
+      <p role="alert" className="break-keep">삭제 결과를 확인하지 못했어요. 내 약 목록에서 처방이 남아 있는지 확인해 주세요.</p>
+      <button type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("unknown")}>목록에서 확인</button>
     </div>
   );
   if (missing) return (
@@ -110,7 +117,9 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
         onDone("deleted");
       }
     } catch (error) {
-      if (error instanceof ApiError) {
+      if (deleting && (!(error instanceof ApiError) || error.status >= 500 || error.status === 408)) {
+        setUnknown(true);
+      } else if (error instanceof ApiError) {
         if (error.status === 404) { setDirty(false); setMissing(true); }
         else if (error.code === "DEMO_NOT_ALLOWED") setForbidden(true);
         else {

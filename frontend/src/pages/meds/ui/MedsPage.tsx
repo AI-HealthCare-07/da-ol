@@ -244,7 +244,9 @@ export default function MedsPage() {
     setError("");
     setPages([]);
     setRequest({ page: 1 });
-    setNotice(result === "deleted" ? "처방을 삭제했어요." : result === "missing" ? "목록에서 찾을 수 없는 처방이에요." : "처방을 수정했어요.");
+    setNotice(result === "unknown" ? "처방이 목록에 남아 있는지 확인해 주세요."
+      : result === "deleted" ? "처방을 삭제했어요."
+      : result === "missing" ? "목록에서 찾을 수 없는 처방이에요." : "처방을 수정했어요.");
   }
 
   const toggle = (id: number) => {
