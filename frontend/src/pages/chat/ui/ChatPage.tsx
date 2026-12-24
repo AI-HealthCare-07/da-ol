@@ -18,6 +18,8 @@ const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 �
 export default function ChatPage() {
   const { me } = useAuth();
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  // chat.css에서 창과 대화 영역 사이에 스크롤 대상이 바뀌는 기준입니다.
+  const compactLandscape = useMediaQuery("(orientation: landscape) and (max-height: 480px) and (width < 64rem)");
   const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -29,6 +31,7 @@ export default function ChatPage() {
   const [creating, setCreating] = useState(false); // 지운 대화 대신 새 대화방을 만드는 중(목록은 그대로 보임)
   const [banner, setBanner] = useState(""); // 이전 대화를 열지 못했을 때 위 안내
   const nextId = useRef(1);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
   const emergencyRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
@@ -42,12 +45,12 @@ export default function ChatPage() {
   const emergencyId = last?.role === "assistant" && last.question && last.emergency ? last.id : null;
   useLayoutEffect(() => {
     if (emergencyId !== null) emergencyRef.current?.scrollIntoView({ block: "end", behavior: "instant" });
-  }, [emergencyId]);
+  }, [emergencyId, compactLandscape]);
 
   useEffect(() => {
     if (!messages.length || emergencyId !== null) return;
     bottomRef.current?.scrollIntoView({ behavior: streaming ? "instant" : "smooth", block: "end" });
-  }, [messages, streaming, emergencyId]);
+  }, [messages, streaming, emergencyId, compactLandscape]);
 
   // 화면을 나가면 열린 스트림을 끊습니다(서버도 LLM 호출을 멈춤, 명세 7-6 비고)
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -145,12 +148,17 @@ export default function ChatPage() {
     void ask(question);
   };
 
+  const showGreeting = () => {
+    setView("chat");
+    messagesRef.current?.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
   // [새 대화]: 질문 없는 빈 대화방이면 그대로 쓰고, 아니면 새로 만듭니다(빈 대화방은 목록에 안 나옴, 명세 7-5-1 비고)
   const startNew = async () => {
     setBanner("");
     if (messages.length === 0 && sessionId !== null) {
-      setView("chat");
-      window.scrollTo({ top: 0, behavior: "instant" });
+      showGreeting();
       return;
     }
     setOpening(true);
@@ -158,8 +166,7 @@ export default function ChatPage() {
       const session = await createSession();
       setSessionId(session.session_id);
       setMessages([]);
-      setView("chat");
-      window.scrollTo({ top: 0, behavior: "instant" });
+      showGreeting();
     } catch {
       setBanner("새 대화를 시작하지 못했어요. 다시 시도해 주세요.");
     } finally {
@@ -302,9 +309,9 @@ export default function ChatPage() {
           />
         </aside>
       )}
-      <div className="min-w-0 lg:flex lg:h-full lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-leaf-soft lg:p-4 lg:shadow-card">
+      <div className="chat-panel min-w-0 lg:flex lg:h-full lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-leaf-soft lg:p-4 lg:shadow-card">
         {toolbar}
-        <div className="max-lg:pb-40 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
+        <div ref={messagesRef} className="chat-messages max-lg:pb-40 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
           {bannerView}
           <div className="mb-6 flex items-start gap-2 lg:max-w-[85%]">
             <ChatFairy pose="think" />
@@ -353,7 +360,7 @@ export default function ChatPage() {
               />
             );
           })}
-          <div ref={bottomRef} className="max-lg:scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
+          <div ref={bottomRef} className="chat-end max-lg:scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
         </div>
 
         <form

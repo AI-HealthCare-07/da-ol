@@ -72,3 +72,87 @@
 .chat-greeting {
   font-family: "Nuka Chat", sans-serif;
 }
+
+/* 낮은 가로 화면은 도구와 대화를 나란히 두고 대화 안에서 스크롤합니다. */
+@media (orientation: landscape) and (max-height: 480px) and (width < 64rem) {
+  .chat-panel {
+    display: grid;
+    grid-template-columns: min(43%, 260px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    margin-inline: calc(50% - min(48vw, 440px));
+    /* 헤더 56px과 위아래 4px만 남기고 공통 본문 여백을 조정합니다. */
+    height: calc(100dvh - var(--tabs-height, 0px) - 64px);
+    margin-block: -4px -20px;
+  }
+
+  .chat-panel > .sticky {
+    position: static;
+    gap: 4px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .chat-panel > .sticky :is(button, p) {
+    padding-inline: 8px;
+  }
+
+  .chat-panel > .sticky p {
+    flex: none;
+    padding-block: 4px;
+    line-height: 24px;
+  }
+
+  .chat-messages {
+    overflow-y: auto;
+    padding: 0 4px;
+  }
+
+  .chat-messages .chat-bubble:has(> .chat-greeting) {
+    padding: 6px 8px;
+    line-height: 24px;
+  }
+
+  .chat-greeting {
+    margin-bottom: 4px;
+  }
+
+  .chat-messages :is(.chat-end, .chat-emergency) {
+    scroll-margin-bottom: 0;
+  }
+
+  .chat-emergency {
+    padding-block: 2px;
+  }
+
+  .chat-emergency > :not(:first-child) {
+    margin-top: 2px;
+  }
+
+  .chat-panel > form {
+    position: static;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    translate: none;
+    max-width: none;
+    padding: 4px 0 0;
+  }
+
+  .chat-panel > form > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .chat-panel textarea {
+    height: 48px;
+    padding: 11px 8px;
+  }
+
+  .chat-panel > form p {
+    order: -1;
+    margin-top: 0;
+  }
+}
