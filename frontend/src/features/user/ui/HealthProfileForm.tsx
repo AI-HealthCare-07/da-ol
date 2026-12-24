@@ -160,6 +160,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
       return next;
     });
   };
+  const clearDialog = useRef<HTMLDialogElement>(null);
   const chooseNone = () => {
     clearError("conditions");
     setNoneChecked(true);
@@ -333,9 +334,28 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
                     {c.label}
                   </button>
                 ))}
-                <button type="button" className={chip(noneChecked)} aria-pressed={noneChecked} onClick={chooseNone}>
+                <button
+                  type="button"
+                  className={chip(noneChecked)}
+                  aria-pressed={noneChecked}
+                  onClick={() => {
+                    if (codes.size || others.some((text) => text.trim())) clearDialog.current?.showModal();
+                    else chooseNone();
+                  }}
+                >
                   없음
                 </button>
+                <dialog ref={clearDialog} aria-labelledby={`${id}-clear`} className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white p-5 text-ink shadow-card backdrop:bg-ink/40">
+                  <h2 id={`${id}-clear`} className="text-xl font-bold break-keep">기저질환을 ‘없음’으로 바꿀까요?</h2>
+                  <p className="mt-2 break-keep text-ink-sub">선택하거나 직접 입력한 질환이 모두 지워져요.</p>
+                  <div className="mt-5 grid grid-cols-2 gap-2 font-bold">
+                    <button type="button" className="tap rounded-2xl bg-surface-muted" onClick={() => clearDialog.current?.close()}>취소</button>
+                    <button type="button" className="tap rounded-2xl bg-error text-white" onClick={() => {
+                      clearDialog.current?.close();
+                      chooseNone();
+                    }}>모두 지우기</button>
+                  </div>
+                </dialog>
                 {others.length < MAX_OTHERS && (
                   <button
                     type="button"
