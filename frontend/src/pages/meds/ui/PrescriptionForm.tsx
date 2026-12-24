@@ -60,9 +60,14 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
   const [forbidden, setForbidden] = useState(false);
   const blocked = deleting && (me?.is_demo || forbidden);
   const deleteError = useRef<HTMLParagraphElement>(null);
+  const recovery = useRef<HTMLButtonElement>(null);
+  const restriction = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (deleting && message) deleteError.current?.scrollIntoView({ block: "start" });
-  }, [deleting, message]);
+    if (!deleting || saving) return;
+    const target = recovery.current ?? restriction.current ?? deleteError.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [deleting, saving, blocked, missing, unknown, message]);
 
   const form = useRef<HTMLFormElement>(null);
 
@@ -94,20 +99,20 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
   }, [errors]);
 
   if (blocked) return (
-    <div className="overflow-y-auto p-5">
+    <div ref={restriction} tabIndex={-1} role="group" aria-label="데모 회원은 처방을 삭제할 수 없어요" className="overflow-y-auto p-5">
       <DemoKakaoNotice message="처방 삭제는 카카오로 시작하면 쓸 수 있어요" onStart={startKakao} />
     </div>
   );
   if (unknown) return (
     <div className="overflow-y-auto p-5">
       <p role="alert" className="break-keep">삭제 결과를 확인하지 못했어요. 내 약 목록에서 처방이 남아 있는지 확인해 주세요.</p>
-      <button type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("unknown")}>목록에서 확인</button>
+      <button ref={recovery} type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("unknown")}>목록에서 확인</button>
     </div>
   );
   if (missing) return (
     <div className="overflow-y-auto p-5">
       <p role="alert">이 처방을 더 이상 찾을 수 없어요.</p>
-      <button type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("missing")}>목록 새로고침</button>
+      <button ref={recovery} type="button" className="tap mt-4 w-full rounded-xl bg-olive font-bold text-white" onClick={() => onDone("missing")}>목록 새로고침</button>
     </div>
   );
   if (loadError) return <LoadStatus error={loadError} onRetry={() => {
@@ -175,7 +180,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
         {deleting ? (
           <>
             {message && (
-              <p ref={deleteError} role="alert" className="mb-3 scroll-mt-2 break-keep text-error wrap-anywhere">{message}</p>
+              <p ref={deleteError} tabIndex={-1} className="mb-3 scroll-mt-2 break-keep text-error wrap-anywhere">{message}</p>
             )}
             <p className="text-lg font-bold">이 처방을 삭제할까요?</p>
             <p className="mt-1 break-keep">
