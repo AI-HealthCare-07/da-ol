@@ -186,6 +186,8 @@ export default function ChatPage() {
       } else if (err instanceof ApiError && (err.code === "RATE_LIMITED" || err.code === "DEMO_CLOSED")) {
         // 서버가 받지 않은 질문은 대화 기록에 남기지 않습니다.
         setMessages((prev) => prev.filter((m) => m.id !== userId && m.id !== answerId));
+        // 응답을 기다리며 다음 질문을 작성했다면 그 초안을 우선한다.
+        setDrafts((prev) => prev[sessionId] ? prev : { ...prev, [sessionId]: question.content });
         setLimit({ message: err.message, demoClosed: err.code === "DEMO_CLOSED" });
         return;
       }
@@ -241,7 +243,8 @@ export default function ChatPage() {
       setSessionId(res.session_id);
       setView("chat");
     } catch (err) {
-      // 404(지운 대화방)면 서버 문구. 목록 화면에 남고, 목록은 불러오는 표시가 끝나면 새로 받습니다
+      // 모바일 목록은 재진입 시 다시 조회하고, PC의 열린 목록도 갱신한다.
+      if (err instanceof ApiError && err.status === 404) setHistoryVersion((n) => n + 1);
       setBanner(err instanceof ApiError ? err.message : "대화를 불러오지 못했어요. 다시 시도해 주세요.");
     } finally {
       setOpening(false);
