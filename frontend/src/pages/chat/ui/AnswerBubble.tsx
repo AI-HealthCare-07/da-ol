@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Link } from "react-router";
 import type { AssistantMessage } from "../model/message";
 import ChatFairy from "./ChatFairy";
@@ -7,21 +8,23 @@ import ChatFairy from "./ChatFairy";
 interface Props {
   message: AssistantMessage;
   alternate: boolean;
+  emergencyRef?: Ref<HTMLDivElement>;
   onRetry: () => void;
 }
 
-export default function AnswerBubble({ message: m, alternate, onRetry }: Props) {
+export default function AnswerBubble({ alternate, ...content }: Props) {
+  const m = content.message;
   const unavailable = m.outOfScope || m.status === "failed";
   const pose = unavailable ? "sad" : !m.text ? "think" : alternate ? "guide" : "explain";
   return (
     <div className="mb-4 flex items-start gap-2 lg:max-w-[85%]">
       {!m.emergency && <ChatFairy pose={pose} />}
-      <AnswerContent message={m} onRetry={onRetry} />
+      <AnswerContent {...content} />
     </div>
   );
 }
 
-function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry">) {
+function AnswerContent({ message: m, emergencyRef, onRetry }: Omit<Props, "alternate">) {
   // 답변 글자가 안 오는 건 자해 응급(109)과 범위 밖뿐. 신체 응급(119)은 카드 뒤에 답변이 이어져서 기다리는 표시를 남김(명세 7-6 비고)
   const waiting = m.status === "streaming" && m.emergency?.type !== "self_harm" && !m.outOfScope;
   const showBubble = m.text !== "" || waiting;
@@ -29,7 +32,11 @@ function AnswerContent({ message: m, onRetry }: Pick<Props, "message" | "onRetry
   return (
     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
       {m.emergency && (
-        <div className="mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4" role="alert">
+        <div
+          ref={emergencyRef}
+          role="alert"
+          className="chat-emergency mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4 max-lg:scroll-mb-[calc(9rem+var(--tabs-height,0px))]"
+        >
           <p className="font-bold text-[#b42318]">{m.emergency.call}에 바로 연락하세요</p>
           <p className="mt-2 leading-7 whitespace-pre-wrap">{m.emergency.text}</p>
           <a

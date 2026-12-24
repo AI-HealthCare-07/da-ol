@@ -1,5 +1,5 @@
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
 import { createSession, getSessionMessages, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
@@ -30,17 +30,24 @@ export default function ChatPage() {
   const [banner, setBanner] = useState(""); // 이전 대화를 열지 못했을 때 위 안내
   const nextId = useRef(1);
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
+  const emergencyRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
 
   // 답변이 나오는 중인 말풍선이 하나라도 있으면 새 질문을 막습니다 (명세 7-6 ANSWER_IN_PROGRESS)
   const streaming = messages.some((m) => m.role === "assistant" && m.status === "streaming");
   const busy = streaming || opening || creating;
 
-  // 말풍선이 생기거나 글자가 붙을 때마다 맨 아래로
+  // 새 응급 안내가 도착했을 때만 전화 버튼까지 보여 주고 뒤따르는 답변은 스크롤하지 않습니다.
+  const last = messages.at(-1);
+  const emergencyId = last?.role === "assistant" && last.question && last.emergency ? last.id : null;
+  useLayoutEffect(() => {
+    if (emergencyId !== null) emergencyRef.current?.scrollIntoView({ block: "end", behavior: "instant" });
+  }, [emergencyId]);
+
   useEffect(() => {
-    if (!messages.length) return;
-    bottomRef.current?.scrollIntoView({ behavior: streaming ? "auto" : "smooth", block: "end" });
-  }, [messages, streaming]);
+    if (!messages.length || emergencyId !== null) return;
+    bottomRef.current?.scrollIntoView({ behavior: streaming ? "instant" : "smooth", block: "end" });
+  }, [messages, streaming, emergencyId]);
 
   // 화면을 나가면 열린 스트림을 끊습니다(서버도 LLM 호출을 멈춤, 명세 7-6 비고)
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -336,7 +343,15 @@ export default function ChatPage() {
             );
             const alternate = answerCount % 2 === 1;
             if (!m.emergency && !m.outOfScope && m.status === "done" && m.text) answerCount++;
-            return <AnswerBubble key={m.id} message={m} alternate={alternate} onRetry={() => retry(m)} />;
+            return (
+              <AnswerBubble
+                key={m.id}
+                message={m}
+                alternate={alternate}
+                emergencyRef={m.id === emergencyId ? emergencyRef : undefined}
+                onRetry={() => retry(m)}
+              />
+            );
           })}
           <div ref={bottomRef} className="max-lg:scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
         </div>

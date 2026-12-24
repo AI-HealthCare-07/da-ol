@@ -1,3 +1,20 @@
+/* 작은 화면에서도 큰 글씨와 48px 전화 버튼을 함께 표시합니다. */
+@media (max-height: 600px) and (width < 64rem) {
+  .chat-emergency {
+    padding: 4px 8px;
+    /* 큰 글씨 입력 영역 136px과 카드 아래 간격 2px */
+    scroll-margin-bottom: calc(var(--tabs-height, 0px) + 138px);
+  }
+
+  .chat-emergency > p {
+    line-height: 24px;
+  }
+
+  .chat-emergency > :not(:first-child) {
+    margin-top: 4px;
+  }
+}
+
 .chat-bubble {
   position: relative;
   border-radius: 4px 18px 18px;
