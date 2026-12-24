@@ -11,7 +11,10 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
   const error = errors[name];
   const props = {
     id, name, maxLength, defaultValue: value ?? "",
-    "aria-invalid": !!error, "aria-describedby": error ? id + "-error" : undefined,
+    "aria-invalid": !!error,
+    "aria-describedby": [
+      error ? id + "-error" : type === "days" && id + "-range",
+    ].filter(Boolean).join(" ") || undefined,
     className: "block min-h-12 w-full min-w-0 rounded-xl border border-olive-line bg-white px-3 py-2 font-normal text-ink aria-invalid:border-error",
   };
   return (
@@ -26,6 +29,9 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
             }}
           />}
+      {type === "days" && !error && (
+        <p id={id + "-range"} className="mt-1 text-base text-ink-sub">1~365일</p>
+      )}
       {error && <p id={id + "-error"} className="mt-1 text-error [@media(max-height:440px)]:leading-tight">{error}</p>}
     </div>
   );
