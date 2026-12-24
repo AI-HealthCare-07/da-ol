@@ -11,6 +11,9 @@ type Props = {
 type View = "처방 관리" | "처방 수정" | "처방 삭제";
 
 export default function PrescriptionActions({ prescription, hospital, date, onChange }: Props) {
+  const firstDrug = prescription.items[0]?.drug_name;
+  const remaining = prescription.drug_count - 1;
+  const summary = firstDrug ? firstDrug + (remaining > 0 ? ` 외 ${remaining}개` : "") : "";
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -72,6 +75,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
             <div className="overflow-y-auto px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
               <p className="font-bold break-keep text-olive-ink wrap-anywhere">{hospital}</p>
               <p className="mt-1 text-ink-sub">{date} · 약 {prescription.drug_count}개</p>
+              {summary && <p className="mt-2 break-keep wrap-anywhere">{summary}</p>}
               <div className="mt-5 grid gap-2">
                 <button type="button" className="tap flex items-center gap-3 rounded-2xl bg-leaf-soft px-4 py-3 font-bold text-olive-ink hover:bg-olive-soft" onClick={() => choose("처방 수정")}>
                   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
