@@ -20,7 +20,12 @@ function Notice({ title, children, enabled = false }: { title: string; children:
             {enabled && <path d="M2 9q0-4 3-7m17 7q0-4-3-7" />}
           </svg>
         </span>
-        <h2 className="text-center text-xl font-extrabold text-balance break-keep">{title}</h2>
+        <h2
+          tabIndex={-1}
+          className="scroll-mt-16 rounded-md text-center text-xl font-extrabold text-balance break-keep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+        >
+          {title}
+        </h2>
       </div>
       <div className="notice-body space-y-4 p-4 text-center leading-7 text-pretty break-keep">{children}</div>
     </section>
@@ -33,6 +38,8 @@ export default function NotificationSettingsPage() {
   const [failedAction, setFailedAction] = useState<"on" | "off">();
   const [subscriptionIssue, setSubscriptionIssue] = useState<"registration" | "removal">();
   const actionGroup = useRef<HTMLDivElement>(null);
+  const settings = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
   const revision = useRef(0);
   const changing = useRef(false);
 
@@ -67,12 +74,20 @@ export default function NotificationSettingsPage() {
 
   const showFailure = (state === "off" && !!failedAction) || (state === "on" && !!subscriptionIssue);
   useLayoutEffect(() => {
-    if (showFailure && !busy) actionGroup.current?.scrollIntoView({ block: "nearest" });
-  }, [showFailure, busy, subscriptionIssue]);
+    if (busy || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    // 기다리는 동안 다른 곳으로 이동했다면 그 위치를 유지합니다.
+    const button = actionGroup.current?.querySelector("button") ?? settings.current?.querySelector(".device-notice button");
+    if (document.activeElement !== document.body && document.activeElement !== button) return;
+    const target = button ?? settings.current?.querySelector<HTMLElement>(".device-notice h2");
+    target?.focus({ preventScroll: true });
+    (actionGroup.current ?? target)?.scrollIntoView({ block: "nearest" });
+  }, [busy, state]);
 
   const run = async (target?: "on" | "off") => {
     if (changing.current) return;
     changing.current = true;
+    restoreFocus.current = true;
     revision.current++;
     setBusy(true);
     let failed = false;
@@ -88,7 +103,7 @@ export default function NotificationSettingsPage() {
   };
 
   return (
-    <div className="space-y-6 px-4 pt-2 pb-6">
+    <div ref={settings} className="space-y-6 px-4 pt-2 pb-6">
       <h2 className="text-xl font-bold">이 기기 알림</h2>
       {state === null && <p role="status" className="py-6 text-center text-ink-sub">알림 상태를 확인하고 있어요…</p>}
       {state === "failed" && (
@@ -96,7 +111,7 @@ export default function NotificationSettingsPage() {
           <p>{busy ? "잠시만 기다려 주세요." : "잠시 후 다시 확인해 주세요."}</p>
           <button
             type="button"
-            className="tap min-w-[calc(6em+3rem)] rounded-2xl olive-action px-6 font-bold"
+            className="tap min-w-[calc(6em+3rem)] scroll-mt-16 scroll-mb-[calc(var(--tabs-height,0px)+0.75rem)] rounded-2xl olive-action px-6 font-bold"
             disabled={busy}
             onClick={() => void run()}
           >
