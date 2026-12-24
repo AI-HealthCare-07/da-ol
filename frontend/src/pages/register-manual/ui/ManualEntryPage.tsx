@@ -189,6 +189,8 @@ export default function ManualEntryPage() {
   };
 
   const submit = async () => {
+    // 저장 중 앞으로 가기로 건강 프로필 창을 다시 열어도 중복 등록하지 않는다.
+    if (!canSubmit) return;
     setProfileStep(null);
     setSaving(true);
     setServerErrors({});
