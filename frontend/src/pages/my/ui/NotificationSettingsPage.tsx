@@ -35,6 +35,8 @@ function Notice({ title, children, enabled = false }: { title: string; children:
 export default function NotificationSettingsPage() {
   const [state, setState] = useState<PushState | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsPermission, setNeedsPermission] = useState(false);
+  const [permissionDismissed, setPermissionDismissed] = useState(false);
   const [failedAction, setFailedAction] = useState<"on" | "off">();
   const [subscriptionIssue, setSubscriptionIssue] = useState<"registration" | "removal">();
   const actionGroup = useRef<HTMLDivElement>(null);
@@ -51,6 +53,9 @@ export default function NotificationSettingsPage() {
       .then((current) => {
         if (request !== revision.current) return;
         setState(current);
+        const shouldAsk = current === "off" && window.Notification?.permission === "default";
+        setNeedsPermission(shouldAsk);
+        if (!shouldAsk) setPermissionDismissed(false);
         // 해제 요청이 예외 없이 끝나도 구독이 남을 수 있어 실제 상태를 확인합니다.
         if (current === "off") setSubscriptionIssue(undefined);
         else if (target === "off") setSubscriptionIssue("removal");
@@ -82,7 +87,7 @@ export default function NotificationSettingsPage() {
     const target = button ?? settings.current?.querySelector<HTMLElement>(".device-notice h2");
     target?.focus({ preventScroll: true });
     (actionGroup.current ?? target)?.scrollIntoView({ block: "nearest" });
-  }, [busy, state]);
+  }, [busy, state, permissionDismissed]);
 
   const run = async (target?: "on" | "off") => {
     if (changing.current) return;
@@ -90,9 +95,10 @@ export default function NotificationSettingsPage() {
     restoreFocus.current = true;
     revision.current++;
     setBusy(true);
+    setPermissionDismissed(false);
     let failed = false;
     try {
-      if (target === "on") await enablePush();
+      if (target === "on") setPermissionDismissed((await enablePush()) === "off");
       if (target === "off") await disablePush();
     } catch {
       failed = true;
@@ -128,7 +134,11 @@ export default function NotificationSettingsPage() {
       {state === "off" && (
         <Notice title="알림이 꺼져 있어요">
           <p>켜면 복용 시간이 되었을 때 이 기기로 알려 드려요.</p>
-          <p className="rounded-2xl bg-cream px-4 py-2 text-ink-sub">알림 허용 창이 뜨면 [허용]을 눌러 주세요.</p>
+          {needsPermission && (
+            <p className="rounded-2xl bg-cream px-4 py-2 text-ink-sub">
+              {permissionDismissed ? "알림 설정은 바뀌지 않았어요." : "알림 허용 창이 뜨면 [허용]을 눌러 주세요."}
+            </p>
+          )}
         </Notice>
       )}
       {state === "denied" && (
@@ -161,7 +171,7 @@ export default function NotificationSettingsPage() {
       {(state === "off" || state === "on") && (
         <div
           ref={actionGroup}
-          className={`flex flex-col gap-6 scroll-mb-[calc(var(--tabs-height,0px)+0.75rem)] scroll-mt-16 ${showFailure ? "notification-recovery" : ""}`}
+          className={`flex flex-col gap-6 scroll-mb-[calc(var(--tabs-height,0px)+0.75rem)] ${permissionDismissed ? "scroll-mt-40" : "scroll-mt-16"} ${showFailure ? "notification-recovery" : ""}`}
         >
           {state === "on" && subscriptionIssue === "removal" && (
             <Notice title="이 기기에서 알림을 끄지 못했어요">
