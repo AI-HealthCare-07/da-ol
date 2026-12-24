@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -76,6 +77,7 @@ logger = logging.getLogger(__name__)
 HISTORY_TURNS = 10  # LLM에 넣는 최근 대화 수(질문·답 1쌍 = 1턴, 명세 7-5)
 # 답변 길이 상한(생각 토큰 포함). 1,000에서는 처방 20건 계정 50건 중 16건 max_tokens 실패 (12/21 t3.medium 챗봇 100명 측정)
 CHAT_MAX_TOKENS = 2000
+GUIDELINE_SEARCH_TIMEOUT_SEC = 2.0  # 생활 지침 검색 대기 상한. 초과 시 약 근거만으로 답변(12/15 결정)
 DRUG_TEXT_LIMIT = 2000  # 약 원문 칸마다 넣는 최대 글자 수(토큰 비용)
 ASKED_DRUG_LIMIT = 2  # 질문에 나온 복용 중이 아닌 약 최대 수(허가정보 약 1개당 근거 최대 6,000자, 토큰 비용)
 ASKED_DRUG_NOTE = "복용 중이 아닌 약"  # 약 정보 근거 제목 표시(LLM이 복용 중인 약과 구분)
@@ -593,11 +595,18 @@ def _split_interaction(text: str) -> tuple[str, str]:
 
 
 async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
-    """생활 지침 조각 검색. 임베딩 실패 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
+    """생활 지침 조각 검색. 검색 실패 또는 2초 초과 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
     try:
-        return await search_chunks(question, user_id=user_id)
+        async with asyncio.timeout(GUIDELINE_SEARCH_TIMEOUT_SEC):
+            return await search_chunks(question, user_id=user_id)
+    except TimeoutError:
+        logger.warning("chat guideline search timed out")
+        return []
     except EmbeddingFailed as e:
         logger.warning("chat guideline search failed: %s", e)
+        return []
+    except Exception as e:  # 조각 조회 DB 오류
+        logger.warning("chat guideline search failed: error=%s", type(e).__name__)
         return []
 
 
