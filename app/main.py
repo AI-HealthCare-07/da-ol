@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,6 +13,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.middleware import RequestLoggingMiddleware, install_drop_traceback_filter
 from app.core.queue import close_queue
 from app.repositories.scan_repository import check_stored_rows_readable
+from app.services.rag_keyword import get_kiwi
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,6 +32,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     check_encryption_key()
     await check_stored_rows_readable()
+    await asyncio.to_thread(get_kiwi)  # 첫 챗봇 질문이 기다리지 않도록 형태소 분석기를 미리 불러옴(GUIDE-003)
     yield
     await close_queue()  # 작업 큐 연결 닫기 (연결은 처음 넣을 때 생김, app/core/queue.py)
 

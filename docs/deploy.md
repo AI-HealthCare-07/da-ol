@@ -161,6 +161,9 @@ docker compose exec -T fastapi uv run --no-sync aerich heads
 # 4) 프롬프트가 등록됐는지 (비어 있으면 처방 인식·가이드가 실패함)
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select kind, version, model, created_at from prompt_versions order by id;"'
 
+# 5) 챗봇 생활 지침 조각 (total이 1 이상이고 empty가 0이면 정상, empty는 키워드 검색용 낱말이 없는 조각 수)
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select count(*) as total, count(*) filter (where search_text is null) as empty from rag_chunks;"'
+
 # 6) 둘러보기 원본 회원과 가이드 (4줄이 모두 completed·completed_with_replacements면 정상, 행이 없으면 2장 6단계)
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select g.guide_type, g.status from guides g join users u on u.id = g.user_id where u.kakao_id = '\''demo_template'\'' order by g.id;"'
 
@@ -190,6 +193,10 @@ docker compose ps -q | xargs docker inspect --format '{{.Name}} {{.HostConfig.Lo
 ```
 
 - `started`는 UTC라 한국 시간은 9시간을 더합니다.
+- 5)에서 `empty`가 0이 아니면 아래 명령으로 채웁니다(GUIDE-003). 채우지 않아도 에러 없이 임베딩 검색만 동작하므로 이 확인으로만 알 수 있습니다. OpenAI를 호출하지 않고 빈 조각만 채우며, 챗봇에는 최대 1분 뒤 반영됩니다. `total`이 0이면 근거 자료 적재부터 필요합니다(README의 "RAG 근거 자료").
+  ```bash
+  docker compose exec -T fastapi uv run --no-sync python -m app.jobs.fill_search_text
+  ```
 - 8)에서 `NoCredentialsError`가 나면 EC2에 IAM 역할이 붙어 있는지, 메타데이터 옵션의 IMDSv2 홉 제한이 2인지 봅니다(ARCHITECTURE D4). `403`이면 역할에 `s3:ListBucket` 권한이 없는 것입니다.
 - 9)는 서버 안에서 본 것이고, 밖에서 보려면 AWS 콘솔 → 인스턴스 → 보안 탭의 인바운드 규칙이 22(팀원 IP)·80·443뿐인지 봅니다(1-1).
 - 10)은 12/21 점검 때 644(다른 계정도 읽기 가능)여서 600으로 바꿨습니다. 이미 있는 파일에 `scp`로 덮어쓰면 권한이 유지됩니다.
