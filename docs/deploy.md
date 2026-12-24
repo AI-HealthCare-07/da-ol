@@ -109,6 +109,7 @@ grep -q '^DEMO_LIMITS_OFF=' .env \
   && sed -i 's/^DEMO_LIMITS_OFF=.*/DEMO_LIMITS_OFF=true/' .env \
   || echo 'DEMO_LIMITS_OFF=true' >> .env
 docker compose up -d --force-recreate fastapi worker cleanup
+docker compose exec -T nginx nginx -s reload          # fastapi 주소를 다시 읽음. 빠지면 502가 날 수 있음
 docker compose exec fastapi printenv DEMO_LIMITS_OFF  # true가 나오면 정상
 ```
 
@@ -126,7 +127,7 @@ docker compose exec fastapi printenv DEMO_LIMITS_OFF  # true가 나오면 정상
 
 ```bash
 cd ~/project
-sed -i 's/^APP_VERSION=.*/APP_VERSION=v1.0.1/' .env && docker compose pull fastapi worker cleanup && docker compose up -d
+sed -i 's/^APP_VERSION=.*/APP_VERSION=v1.0.1/' .env && docker compose pull fastapi worker cleanup && docker compose up -d && docker compose exec -T nginx nginx -s reload
 ```
 
 - 프론트는 `WEB_VERSION`과 `nginx`로 같은 방법을 씁니다.
