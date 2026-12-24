@@ -1,12 +1,11 @@
 import "./HomePage.css";
 import NextDose from "./NextDose";
 import DoneCheck from "@/shared/ui/DoneCheck";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
 import { DoseConditionPicker, DoseTimeEditor, type EditableDose } from "@/features/prescription";
-// three.js가 커서 홈에서만 따로 불러옵니다
-const PillBox3D = lazy(() => import("./PillBox3D"));
+import PillBox3D from "./PillBox3D";
 import { ApiError } from "@/shared/api/client";
 import { pickSlotIndex } from "../lib/pickSlot";
 import type { HomeResponse, HomeSlot, IntakePatchResponse } from "@/shared/api/types";
@@ -490,17 +489,16 @@ export default function HomePage() {
       // 작은 화면에서도 회차를 볼 수 있도록 약통 너비에 높이 기준 상한을 둔다.
       <div className="relative isolate max-lg:flex max-lg:justify-center max-lg:overflow-clip before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[42%] before:rounded-t-[32px] before:bg-cream lg:before:hidden">
       <div className="home-pillbox">
-        <Suspense fallback={null}>
-          <PillBox3D
-            slotDone={slotDone}
-            current={current}
-            rotate={rotate}
-            bloomed={home.flower.bloomed}
-            animateBloom={bloomAnim}
-            flowerCode={home.flower.flower_code}
-            label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
-          />
-        </Suspense>
+        <PillBox3D
+          key={slotDone.length}
+          slotDone={slotDone}
+          current={current}
+          rotate={rotate}
+          bloomed={home.flower.bloomed}
+          animateBloom={bloomAnim}
+          flowerCode={home.flower.flower_code}
+          label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
+        />
       </div>
 
       </div>

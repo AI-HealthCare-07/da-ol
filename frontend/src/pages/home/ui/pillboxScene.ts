@@ -1,4 +1,5 @@
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as THREE from "three";
 import { flowerLook } from "@/entities/flower";
 
@@ -37,7 +38,12 @@ function softenPlantSeams(material: THREE.MeshBasicMaterial) {
   };
 }
 
-export function createPillBoxScene(container: HTMLElement, slotCount: number): PillBoxScene {
+export function createPillBoxScene(
+  container: HTMLElement,
+  slotCount: number,
+  modelData: ArrayBuffer,
+  onStatus: (status: "ready" | "error") => void,
+): PillBoxScene {
   const N = slotCount + 1;
   const S = (Math.PI * 2) / N;
   const frontLimit = Math.cos(S / 2);
@@ -93,21 +99,20 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   };
   let shown = 0; // 지금 창 아래에 있는 칸
   let rotTarget = 0;
-  let first = true;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let bloom = 0; // 0 = 새싹, 1 = 다 핀 꽃
 
   let disposed = false;
   let updatePlant: ((progress: number, time: number) => void) | undefined;
   let blank: THREE.Object3D | undefined;
-  const error = document.createElement("span");
+  let presented = false;
   function showLoadError() {
-    error.textContent = "약통을 불러오지 못했어요. 아래 약 목록을 확인해 주세요.";
-    if (!disposed) renderer.domElement.replaceWith(error);
+    if (!disposed) onStatus("error");
   }
 
   const textures = new Set<THREE.Texture>();
-  new GLTFLoader().load("/daol-pillbox.glb", ({ scene: model }) => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.parse(modelData, "", ({ scene: model }) => {
     model.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.castShadow = node.receiveShadow = true;
@@ -241,13 +246,12 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       blossom.visible = opening > 0.01;
     };
     invalidate();
-  }, undefined, showLoadError);
+  }, showLoadError);
 
   function setState(next: PillBoxState) {
-    if (first) {
+    if (!presented) {
       rotTarget = -next.current * S;
       base.rotation.y = rotTarget;
-      first = false;
     } else if (next.current !== shown) {
       if (next.rotate === "advance") {
         const steps = (next.current - shown + N) % N || N;
@@ -259,7 +263,9 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
         rotTarget = t;
       }
     }
-    if (next.bloomed && !next.animateBloom) bloom = 1; // 이미 핀 꽃은 애니메이션 없이
+    // 로딩 중 바뀐 상태는 미리보기와 같은 모습에서 시작한다.
+    if (!presented) bloom = next.bloomed ? 1 : 0;
+    else if (next.bloomed && !next.animateBloom) bloom = 1;
     shown = next.current;
     state = next;
     invalidate();
@@ -280,7 +286,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     camera.top = camera.right * h / w;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera); // 버퍼 크기를 바꾼 직후 빈 화면이 보이지 않도록 다시 그린다.
+    if (presented) renderer.render(scene, camera); // 버퍼 크기를 바꾼 직후 빈 화면이 보이지 않도록 다시 그린다.
   };
   const ro = new ResizeObserver(resize);
   ro.observe(container);
@@ -299,7 +305,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
   // 동작 줄이기에서는 상태·모델·환경 설정이 바뀔 때만 최종 장면을 그린다.
   function invalidate() {
     moving = true;
-    if (visible && !raf && !disposed) raf = requestAnimationFrame(tick);
+    if (updatePlant && visible && !raf && !disposed) raf = requestAnimationFrame(tick);
   }
   let last = 0;
   let moving = true;
@@ -316,7 +322,7 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     moving = !near(base.rotation.y, rotTarget);
     pills.forEach((h, k) => {
       const target = state.slotDone[k] ? 0.001 : 1;
-      const s = h.scale.x + (target - h.scale.x) * ease(0.18);
+      const s = presented ? h.scale.x + (target - h.scale.x) * ease(0.18) : target;
       h.scale.setScalar(s);
       // 고정 창보다 칸이 좁은 날에도 옆 회차의 약은 노출하지 않는다.
       h.visible = N <= 8 || Math.cos(base.rotation.y + k * S) > frontLimit;
@@ -330,6 +336,10 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
     if (blank) blank.visible = N <= 6 || Math.cos(base.rotation.y - S) > frontLimit;
     updatePlant?.(bloom, t);
     renderer.render(scene, camera);
+    if (!presented && renderer.domElement.width > 0 && !renderer.getContext().isContextLost()) {
+      presented = true;
+      onStatus("ready");
+    }
   };
   const io = new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
@@ -355,7 +365,6 @@ export function createPillBoxScene(container: HTMLElement, slotCount: number): P
       // dispose()만으로는 WebGL 컨텍스트가 바로 풀리지 않아, 홈↔다른 탭을 16번쯤 오가면
       // 크롬이 "Too many active WebGL contexts"로 가장 오래된 컨텍스트를 끊음(#76 측정). 직접 반납합니다.
       renderer.forceContextLoss();
-      error.remove();
       renderer.domElement.remove();
     },
   };
