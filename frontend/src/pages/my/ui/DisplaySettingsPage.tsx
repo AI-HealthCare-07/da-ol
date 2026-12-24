@@ -23,6 +23,7 @@ export default function DisplaySettingsPage() {
           type="button"
           role="switch"
           aria-checked={large}
+          aria-describedby="text-size-description"
           onClick={toggle}
           className="tap flex w-full items-center justify-between gap-4 text-left text-lg font-bold"
         >
@@ -37,11 +38,11 @@ export default function DisplaySettingsPage() {
           </span>
         </button>
         {saveFailed ? (
-          <p ref={warning} role="alert" className="mt-2 scroll-mt-32 scroll-mb-[calc(var(--tabs-height,0px)+0.5rem)] rounded-xl bg-whitegold-light px-3 py-2 text-pretty break-keep text-sun-ink">
+          <p id="text-size-description" ref={warning} role="alert" className="mt-2 scroll-mt-32 scroll-mb-[calc(var(--tabs-height,0px)+0.5rem)] rounded-xl bg-whitegold-light px-3 py-2 text-pretty break-keep text-sun-ink">
             저장하지 못해 이 탭에만 적용했어요. 다시 열면 글자 크기가 달라질 수 있어요.
           </p>
         ) : (
-          <p className="mt-2 break-keep text-ink-sub">
+          <p id="text-size-description" className="mt-2 break-keep text-ink-sub">
             모든 화면의 글자가 커져요. <span className="whitespace-nowrap">이 기기에만 적용돼요.</span>
           </p>
         )}
