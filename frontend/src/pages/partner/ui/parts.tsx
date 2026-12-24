@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
+import DoneCheck from "@/shared/ui/DoneCheck";
 
 // 파트너 화면 두 개가 같이 쓰는 작은 조각
 
 export const CARD = "rounded-2xl bg-white p-5 shadow-sm";
-export const PRIMARY = "tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]";
+export const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
 export const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
 export const KAKAO = "tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]";
 
@@ -21,9 +22,9 @@ export function Check({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-[15px] font-bold text-white ${on ? "border-leaf bg-leaf" : "border-line bg-white"}`}
+      className={`flex size-[30px] flex-none items-center justify-center rounded-full border-2 text-white ${on ? "border-olive bg-olive" : "border-olive-line bg-white"}`}
     >
-      {on ? "✓" : ""}
+      <DoneCheck checked={on} />
     </span>
   );
 }
