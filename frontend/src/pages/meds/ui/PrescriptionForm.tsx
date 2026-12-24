@@ -5,6 +5,7 @@ import { ApiError } from "@/shared/api/client";
 import { deletePrescription, getPrescription, updatePrescription, type PrescriptionDetail } from "@/shared/api/prescriptions";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { fieldErrors, readChanges } from "../prescriptionChanges";
+import PrescriptionMeta from "./PrescriptionMeta";
 import PrescriptionEditor, { DrugName } from "./PrescriptionEditor";
 
 const PREVIEW_COUNT = 3;
@@ -188,7 +189,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
             </p>
             <div className="mt-4 rounded-2xl bg-cream p-4">
               <p className="font-bold text-olive-ink wrap-anywhere">{detail.hospital_name || "병원 이름 없음"}</p>
-              <p className="mt-1 text-ink-sub">{detail.prescribed_date ? `${detail.prescribed_date} 처방` : `${detail.created_at.slice(0, 10)} 등록`} · 약 {detail.items.length}개</p>
+              <PrescriptionMeta prescription={detail} count={detail.items.length} />
               <DeleteDrugList items={detail.items} />
             </div>
             <details className="mt-2">

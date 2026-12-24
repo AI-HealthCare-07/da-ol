@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { PrescriptionSummary } from "@/shared/api/prescriptions";
+import PrescriptionMeta from "./PrescriptionMeta";
 import PrescriptionForm, { type Result } from "./PrescriptionForm";
 
 type Props = {
@@ -74,7 +75,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
           {view === "처방 관리" ? (
             <div className="overflow-y-auto px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
               <p className="font-bold break-keep text-olive-ink wrap-anywhere">{hospital}</p>
-              <p className="mt-1 text-ink-sub">{date} · 약 {prescription.drug_count}개</p>
+              <PrescriptionMeta prescription={prescription} count={prescription.drug_count} />
               {summary && <p className="mt-2 break-keep wrap-anywhere">{summary}</p>}
               <div className="mt-5 grid gap-2">
                 <button type="button" className="tap flex items-center gap-3 rounded-2xl bg-leaf-soft px-4 py-3 font-bold text-olive-ink hover:bg-olive-soft" onClick={() => choose("처방 수정")}>
