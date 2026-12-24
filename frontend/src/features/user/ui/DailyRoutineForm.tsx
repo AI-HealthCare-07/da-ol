@@ -341,7 +341,7 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
               <span>평일과 주말 일과가 달라요</span>
               <span
                 aria-hidden
-                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${weekend ? "bg-olive" : "bg-olive-line"}`}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${weekend ? "bg-olive" : "bg-ink-sub/75"}`}
               >
                 <span
                   className={`absolute top-1 h-5 w-5 rounded-full bg-white left-1 transition-transform motion-reduce:transition-none ${weekend ? "translate-x-5" : ""}`}
