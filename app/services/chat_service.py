@@ -4,7 +4,7 @@
 - `start_message(...)`: `SSE` 송출 이전 단계. 대화방 조회(`404`)·응답 진행 중 확인(`409`) 후 마스킹된 질문과 `streaming` 답변 레코드를 저장합니다.
   첫 질문이면 대화방 제목(앞 `20`자, `REQ-CHAT-003`)도 저장합니다.
 - `stream_answer(...)`: `7-6` 처리 순서 ②~⑧. `(이벤트명, data)`를 순차 반환하고, 라우터에서 `SSE` 형식으로 변환합니다.
-- 자해·자살 응급 및 범위 외 질문은 `LLM`을 호출하지 않습니다. 신체 응급은 안내 후 답변을 이어갑니다.
+- 자해·자살 응급 및 범위 외 질문은 `LLM`을 호출하지 않습니다. 신체 응급은 안내 후 답변을 이어가고, 일일 한도를 초과하면 안내만 보냅니다.
 - 응급·범위 외·실패 질문은 일일 사용량에서 제외합니다(`REQ-CHAT-006`).
 - 회원 연결 종료 또는 도중 실패 시 `LLM` 스트림을 종료하고, 미완료 답변 레코드를 `failed`로 갱신합니다.
   연결 종료 시 `Starlette`가 태스크를 취소하므로 정리 작업은 취소 보호 구간(`anyio.CancelScope(shield=True)`)에서 실행합니다.
@@ -142,6 +142,7 @@ class ChatTurn:
     answer_id: int
     masked_content: str
     emergency: dict[str, str] | None  # 7-6 emergency 이벤트 data(응급 아님: None)
+    notice_only: bool = False  # 하루 한도를 넘은 응급 질문. 안내만 송출하고 LLM 미호출
 
 
 async def create_session(user_id: int) -> ChatSession:
@@ -154,18 +155,24 @@ def session_title(masked: str) -> str:
     return " ".join(masked.split())[:TITLE_LENGTH]
 
 
+def is_emergency(user: User, content: str) -> bool:
+    """하루 한도를 넘은 회원에게도 LLM 호출 없이 119·109 안내를 보여 주기 위해 응급 표현이 있는지 확인합니다."""
+    return detect_emergency(mask_text(content, user.name)) is not None
+
+
 async def start_message(
     session_id: int,
     user: User,
     content: str,
     *,
     is_recommended_question: bool,
+    notice_only: bool = False,
     now: datetime | None = None,
 ) -> ChatTurn:
     """질문을 가려 저장하고 `streaming` 답변 행을 생성합니다(7-6 처리 순서 ①).
 
     - 없는 대화방·다른 회원의 대화방이면 404 `NOT_FOUND`.
-    - 60초 안에 생성된 `streaming` 답변이 있으면 409 `ANSWER_IN_PROGRESS`, 60초가 지난 행은 `failed`로 변경.
+    - 60초 안에 생성된 `streaming` 답변이 있으면 409 `ANSWER_IN_PROGRESS`, 60초가 지난 행은 `failed`로 변경하고 그 질문을 사용량에서 제외.
     - 같은 대화방에 동시에 질문이 들어와도 대화방 행 잠금으로 하나만 통과합니다.
     - 응급 표현은 여기서 한 번만 판단해 답변 행 `message_type`에 저장하고 `ChatTurn`으로 전달합니다.
     """
@@ -184,7 +191,18 @@ async def start_message(
         streaming = ChatMessage.filter(session_id=session.id, status=ChatMessageStatus.STREAMING).using_db(conn)
         if await streaming.filter(created_at__gt=current - timedelta(seconds=ANSWER_LOCK_SECONDS)).exists():
             raise AppError(status.HTTP_409_CONFLICT, ErrorCode.ANSWER_IN_PROGRESS, ANSWER_IN_PROGRESS_MESSAGE)
+        # 답변 행 잠금: 늦게 반환된 답변이 동시에 completed로 저장되는 것을 방지
+        stale_ids = [row.id for row in await streaming.select_for_update()]
         await streaming.update(status=ChatMessageStatus.FAILED)
+        for stale_id in stale_ids:  # 답변 바로 앞의 회원 질문을 사용량에서 제외(CHAT-006)
+            stale_question = (
+                await ChatMessage.filter(session_id=session.id, role=ChatRole.USER, id__lt=stale_id)
+                .using_db(conn)
+                .order_by("-id")
+                .first()
+            )
+            if stale_question is not None:
+                await exclude_message_from_quota(stale_question.id, conn=conn)
         question = await ChatMessage.create(
             session_id=session.id,
             role=ChatRole.USER,
@@ -203,7 +221,7 @@ async def start_message(
         if session.title is None:  # 첫 질문만 제목으로 사용(`CHAT-003`)
             session.title = session_title(masked)
         await session.save(using_db=conn, update_fields=["updated_at", "title"])
-    return ChatTurn(session.id, question.id, answer.id, masked, emergency)
+    return ChatTurn(session.id, question.id, answer.id, masked, emergency, notice_only)
 
 
 async def stream_answer(
@@ -240,6 +258,10 @@ async def _events(
             yield "done", {"message_id": turn.answer_id, "show_profile_link": False}
             return
         message_type = ChatMessageType.EMERGENCY_PHYSICAL
+        if turn.notice_only:  # 안내 문구는 화면이 카드로 표시하므로 답변 내용은 빈 값으로 저장
+            await _save_notice(turn, message_type, "")
+            yield "done", {"message_id": turn.answer_id, "show_profile_link": False}
+            return
 
     # ③ 범위 확인 (신체 응급은 안내 후 답변을 이어 가므로 제외)
     today, day = await chat_day(user.id, datetime.now(config.TIMEZONE))
@@ -410,6 +432,7 @@ async def load_history(session_id: int, *, before_id: int) -> list[dict[str, str
         and answer.role == ChatRole.ASSISTANT
         and answer.status == ChatMessageStatus.COMPLETED
         and answer.message_type in HISTORY_TYPES
+        and answer.content  # 한도 초과로 119 안내만 보낸 답변(빈 값) 제외
     ]
     return [message for turn in turns[-HISTORY_TURNS:] for message in turn]
 
@@ -622,7 +645,7 @@ async def _has_answer(turn: ChatTurn) -> bool:
 
 
 async def _save_notice(turn: ChatTurn, message_type: ChatMessageType, text: str) -> None:
-    """LLM 없이 끝난 답변(자해·자살 응급, 범위 밖)을 고정 문구로 저장하고, 질문을 사용량에서 제외합니다. 아직 `streaming`인 답변만 변경합니다."""
+    """LLM 없이 끝난 답변(자해·자살 응급, 범위 밖, 한도를 넘은 신체 응급)을 저장하고, 질문을 사용량에서 제외합니다. 아직 `streaming`인 답변만 변경합니다."""
     updated = await ChatMessage.filter(id=turn.answer_id, status=ChatMessageStatus.STREAMING).update(
         content=text, status=ChatMessageStatus.COMPLETED, message_type=message_type
     )
