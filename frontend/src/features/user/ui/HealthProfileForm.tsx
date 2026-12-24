@@ -272,7 +272,20 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   );
 
   return (
-    <div className="pb-32">
+    <div
+      className="pb-32"
+      onFocusCapture={(e) => {
+        const target = e.target;
+        const bar = saveButton.current?.parentElement;
+        if (!grouped || !bar || target.closest("dialog") || bar.contains(target) || !target.matches(":focus-visible")) return;
+        const { top, bottom } = target.getBoundingClientRect();
+        const start = (document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 8;
+        const end = bar.getBoundingClientRect().top - 8;
+        if (top < start || bottom > end) {
+          window.scrollBy({ top: (top + bottom - start - end) / 2, behavior: "instant" });
+        }
+      }}
+    >
       {grouped ? (
         <div className="flex items-center justify-center gap-2 rounded-3xl bg-leaf-soft p-4">
           <div className="size-16 shrink-0 overflow-hidden" aria-hidden="true">
