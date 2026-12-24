@@ -157,9 +157,11 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
                 className="tap min-w-0 flex-1 rounded-2xl py-2 pl-4 text-left hover:text-olive disabled:opacity-40"
               >
                 <span className="line-clamp-2 font-bold text-balance break-keep [overflow-wrap:anywhere]">{s.title}</span>
-                <span className="mt-1 block text-base text-ink-sub">
-                  {whenLabel(s.updated_at)}
-                  {s.session_id === currentSessionId && " · 지금 보는 대화"}
+                <span className="mt-1 flex flex-wrap gap-x-2 text-base text-ink-sub">
+                  <span className="whitespace-nowrap">{whenLabel(s.updated_at)}</span>
+                  {s.session_id === currentSessionId && (
+                    <span className="font-semibold whitespace-nowrap text-olive-ink">지금 보는 대화</span>
+                  )}
                 </span>
               </button>
               <button
