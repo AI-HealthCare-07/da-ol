@@ -89,6 +89,10 @@ def _how_to_take(drug: ConfirmedDrug) -> dict[str, Any]:
         "dose_times": [dose["dose_time"] for dose in drug["doses"] if dose["dose_time"]],
         # 오늘 일과에서 먹지 않는 끼니의 회차(meal_skipped). 화면의 약사·의사 확인 안내용 (7-1 비고, #334 리뷰)
         "skipped_meals": [dose["meal"] for dose in drug["doses"] if dose["reason"] == "meal_skipped"],
+        # 위 두 칸에 없는 회차의 번호(meal_unknown·timing_unknown). 시각이 빠진 회차의 안내 누락 방지 (7-1 비고, #359 리뷰)
+        "unconfirmed_dose_nos": [
+            dose["dose_no"] for dose in drug["doses"] if not dose["dose_time"] and dose["reason"] != "meal_skipped"
+        ],
         "easy_text": build_easy_text(drug),
     }
 
