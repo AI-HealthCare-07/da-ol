@@ -90,6 +90,7 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
 
 1. 최신 `dev`(또는 배포할 커밋)를 받습니다.
 2. **버전 올리기**: `envs/.prod.env`의 `APP_VERSION`(백엔드)·`WEB_VERSION`(프론트)을 새 값으로 바꿉니다(예: `v1.0.1` → `v1.0.2`).
+   - 새로 생긴 값이 `.prod.env`에 있는지도 봅니다(`envs/example.prod.env`와 키 이름 비교). `KAKAO_ADMIN_KEY`가 없으면 회원탈퇴가 502가 되고(12/23에 겪음), `FRONTEND_BASE_URL`이 없으면 파트너 초대 링크가 `http://localhost:5173`으로 만들어집니다.
 3. `./scripts/deployment.sh` 실행
    - 빌드할 이미지: `1`(fastapi, cleanup·worker 포함), `2`(프론트·nginx), 둘 다면 `1 2`
    - FastAPI 버전을 물으면 **2번에서 넣은 `APP_VERSION`과 같은 값**을 입력합니다.
@@ -99,6 +100,21 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    ```bash
    docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template --reset
    ```
+
+**데모데이 한도 풀기 (12/29, REQ-USER-014)**: 이미지를 새로 만들지 않고 서버에서 값만 바꿉니다.
+
+```bash
+cd ~/project
+grep -q '^DEMO_LIMITS_OFF=' .env \
+  && sed -i 's/^DEMO_LIMITS_OFF=.*/DEMO_LIMITS_OFF=true/' .env \
+  || echo 'DEMO_LIMITS_OFF=true' >> .env
+docker compose up -d --force-recreate fastapi worker cleanup
+docker compose exec fastapi printenv DEMO_LIMITS_OFF  # true가 나오면 정상
+```
+
+- 맥의 `envs/.prod.env`도 같은 날 `true`로 바꿉니다. 안 그러면 다음 배포 때 서버 `.env`를 덮어써 다시 꺼지고, 미리 바꾸면 그 전 배포에서 먼저 풀립니다.
+- `restart`로는 새 값이 들어가지 않습니다. 같은 와이파이에서 데모 로그인을 6번 넘게 해도 429가 안 뜨면 풀린 것입니다.
+- 행사 뒤에는 EC2를 내리므로 되돌리지 않습니다. 그대로 켜 둘 때는 ARCHITECTURE D12 "다시 볼 때"를 봅니다.
 
 > ⚠️ **버전을 꼭 같이 바꾸세요.** 스크립트에 입력한 FastAPI 버전은 이미지 태그로만 쓰이고, 서버는 `.prod.env`의 `APP_VERSION` 태그로 이미지를 받습니다. `.prod.env`를 안 바꾸면 새 이미지를 올려도 서버는 예전 버전으로 뜹니다. 프론트는 스크립트가 `WEB_VERSION`을 그대로 써서 묻지 않습니다.
 
@@ -178,6 +194,7 @@ docker compose ps -q | xargs docker inspect --format '{{.Name}} {{.HostConfig.Lo
 - 10)은 12/21 점검 때 644(다른 계정도 읽기 가능)여서 600으로 바꿨습니다. 이미 있는 파일에 `scp`로 덮어쓰면 권한이 유지됩니다.
 - 11)의 제한은 compose의 `x-logging`으로 겁니다(12/21 점검 때 제한이 없어서 추가). 적용하는 배포에서는 설정이 바뀌어 컨테이너가 모두 다시 만들어지고 예전 로그도 같이 지워지니, 남길 로그가 있으면 배포 전에 저장해 둡니다.
 - 2)에서 `worker`의 `restart`만 높으면 redis부터 봅니다. worker는 Redis에 못 붙으면 계속 재시작합니다(`docker compose logs --tail 30 redis worker`).
+- 서버 메모리가 5분 평균 70%를 넘으면 메일이 옵니다(CloudWatch 알람, ARCHITECTURE D11). 메일을 받으면 `free -h`와 `docker stats --no-stream`으로 어느 컨테이너가 쓰는지 봅니다.
 - 화면 확인: `https://daol.site`에서 카카오 로그인 → 홈이 뜨는지, `https://daol.site/api/docs`가 열리는지 봅니다. 로그아웃한 뒤 [로그인 없이 둘러보기] → 홈에 처방 2건(화원대학내과·구지속편한내과)이 보이는지도 봅니다.
 
 ## 6. 하지 말 것
