@@ -8,6 +8,7 @@ import ChatFairy from "./ChatFairy";
 interface Props {
   message: AssistantMessage;
   alternate: boolean;
+  retryDisabled: boolean;
   emergencyRef?: Ref<HTMLDivElement>;
   onRetry: () => void;
 }
@@ -24,7 +25,7 @@ export default function AnswerBubble({ alternate, ...content }: Props) {
   );
 }
 
-function AnswerContent({ message: m, emergencyRef, onRetry }: Omit<Props, "alternate">) {
+function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled }: Omit<Props, "alternate">) {
   // 답변 글자가 안 오는 건 자해 응급(109)과 범위 밖뿐. 신체 응급(119)은 카드 뒤에 답변이 이어져서 기다리는 표시를 남김(명세 7-6 비고)
   const waiting = m.status === "streaming" && m.emergency?.type !== "self_harm" && !m.outOfScope;
   const showBubble = m.status !== "failed" && (m.text !== "" || waiting);
@@ -97,7 +98,8 @@ function AnswerContent({ message: m, emergencyRef, onRetry }: Omit<Props, "alter
             <button
               type="button"
               onClick={onRetry}
-              className="tap mt-2 rounded-2xl bg-white px-4 font-bold text-olive-ink"
+              disabled={retryDisabled}
+              className="tap mt-2 rounded-2xl bg-white px-4 font-bold text-olive-ink disabled:opacity-50"
             >
               다시 보내기
             </button>

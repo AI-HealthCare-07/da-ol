@@ -432,6 +432,7 @@ export default function ChatPage() {
                 key={m.id}
                 message={m}
                 alternate={alternate}
+                retryDisabled={busy}
                 emergencyRef={m.id === emergencyId ? emergencyRef : undefined}
                 onRetry={() => retry(m)}
               />
