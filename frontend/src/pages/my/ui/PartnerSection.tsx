@@ -41,7 +41,8 @@ export default function PartnerSection() {
   const [agree, setAgree] = useState(returned?.partnerAfter === "invite");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(returned?.partnerError ?? "");
-  const [copiedUrl, setCopiedUrl] = useState("");
+  const [copyResult, setCopyResult] = useState<"success" | "failed" | null>(null);
+  const copyAttempt = useRef(0);
   const endDialog = useRef<HTMLDialogElement>(null);
   const ending = useRef(false);
   const [endError, setEndError] = useState("");
@@ -65,6 +66,8 @@ export default function PartnerSection() {
 
   // 변경 직후에는 이전 링크가 만료될 수 있다. 재시도는 조회만 반복한다.
   const reload = useCallback((message: string) => {
+    copyAttempt.current++;
+    setCopyResult(null);
     setLinks(null);
     setLoadFailed(false);
     setCompleted(message);
@@ -135,11 +138,13 @@ export default function PartnerSection() {
   };
 
   const copy = async (url: string) => {
+    const attempt = ++copyAttempt.current;
+    setCopyResult(null);
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedUrl(url);
+      if (attempt === copyAttempt.current) setCopyResult("success");
     } catch {
-      setError("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요");
+      if (attempt === copyAttempt.current) setCopyResult("failed");
     }
   };
 
@@ -212,7 +217,7 @@ export default function PartnerSection() {
           )}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className={PRIMARY} disabled={busy} onClick={() => void copy(own.invite_url!)}>
-              {copiedUrl === own.invite_url ? "복사했어요" : "링크 복사"}
+              {copyResult === "success" ? "복사했어요" : "링크 복사"}
             </button>
             {"share" in navigator ? (
               <button type="button" className={SECONDARY} disabled={busy} onClick={() => void share(own.invite_url!)}>
@@ -224,6 +229,11 @@ export default function PartnerSection() {
               </button>
             )}
           </div>
+          {copyResult === "failed" && (
+            <p role="alert" className="text-base text-balance break-keep text-error">
+              복사하지 못했어요. 링크를 길게 눌러 복사해 주세요
+            </p>
+          )}
           <button type="button" className="tap w-full py-2 text-base text-ink-sub underline underline-offset-4" disabled={busy} onClick={() => void end(own)}>
             초대 취소
           </button>
