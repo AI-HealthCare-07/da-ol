@@ -34,10 +34,13 @@ function receiveBody(nickname: string) {
 
 export default function PartnerInvitePage() {
   const { token = "" } = useParams();
+  return <PartnerInvite key={token} token={token} />;
+}
+
+function PartnerInvite({ token }: { token: string }) {
   const navigate = useNavigate();
   const { status, reloadMe } = useAuth();
-  const [preview, setPreview] = useState<PartnerInvitePreview | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [preview, setPreview] = useState<PartnerInvitePreview | "expired" | "failed" | "retrying" | null>(null);
   const [agreed, setAgreed] = useState<Record<ConsentKey, boolean>>({
     agree_terms: false,
     agree_privacy: false,
@@ -48,18 +51,39 @@ export default function PartnerInvitePage() {
   const [error, setError] = useState<ApiError | null>(null);
   const [kakaoError, setKakaoError] = useState("");
 
+  const loading = preview === null || preview === "retrying";
   useEffect(() => {
+    if (!loading) return;
+    let active = true;
     previewPartnerInvite(token)
-      .then(setPreview)
-      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : "초대를 불러오지 못했어요. 잠시 후 다시 열어 주세요"));
-  }, [token]);
+      .then((result) => {
+        if (active) setPreview(result);
+      })
+      .catch((e: unknown) => {
+        if (active) setPreview(e instanceof ApiError && e.status === 410 ? "expired" : "failed");
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, loading]);
 
-  if (loadError)
+  if (preview === "expired" || error?.status === 410)
     return (
       <PartnerFrame>
-        <section className={CARD} role="status">
-          <p className="text-lg font-bold">{loadError}</p>
+        <section className={`${CARD} break-keep`} role="status">
+          <p className="text-lg font-bold">이 초대 링크는 더 이상 사용할 수 없어요</p>
           <p className="mt-2 text-[16px] text-ink-sub">초대한 분께 새 링크를 보내 달라고 해 주세요.</p>
+        </section>
+      </PartnerFrame>
+    );
+  if (preview === "failed" || preview === "retrying")
+    return (
+      <PartnerFrame>
+        <section className={`${CARD} break-keep`}>
+          <p className="text-lg font-bold" role="status">초대를 불러오지 못했어요</p>
+          <button type="button" className={`${PRIMARY} mt-4`} disabled={loading} onClick={() => setPreview("retrying")}>
+            {loading ? "불러오는 중…" : "다시 불러오기"}
+          </button>
         </section>
       </PartnerFrame>
     );
