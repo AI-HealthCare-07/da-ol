@@ -30,6 +30,7 @@ export default function NotificationSettingsPage() {
   const [state, setState] = useState<PushState | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failedAction, setFailedAction] = useState<"on" | "off">();
+  const [registrationUncertain, setRegistrationUncertain] = useState(false);
   const revision = useRef(0);
   const changing = useRef(false);
 
@@ -41,6 +42,8 @@ export default function NotificationSettingsPage() {
       .then((current) => {
         if (request !== revision.current) return;
         setState(current);
+        // 브라우저 구독만 다시 조회해서는 서버 등록 성공을 확인할 수 없습니다.
+        if (current === "off") setRegistrationUncertain(false);
         setFailedAction(failure);
       });
   }, []);
@@ -66,9 +69,15 @@ export default function NotificationSettingsPage() {
     setFailedAction(undefined);
     let failed = false;
     try {
-      await (target === "on" ? enablePush() : disablePush());
+      if (target === "on") {
+        const result = await enablePush();
+        if (result === "on") setRegistrationUncertain(false);
+      } else {
+        await disablePush();
+      }
     } catch {
       failed = true;
+      if (target === "on") setRegistrationUncertain(true);
     }
     await refresh(failed ? target : undefined);
     changing.current = false;
@@ -91,13 +100,17 @@ export default function NotificationSettingsPage() {
           </button>
         </Notice>
       )}
-      {state === "on" && (
+      {state === "on" && registrationUncertain && (
+        <Notice title="알림 등록을 확인할 수 없어요">
+          <p>이 기기로 복약 알림이 오지 않을 수 있어요.</p>
+          <p className="rounded-2xl bg-whitegold-light px-4 py-2 font-semibold text-sun-ink">
+            아래에서 알림을 끈 뒤 다시 켜 주세요.
+          </p>
+        </Notice>
+      )}
+      {state === "on" && !registrationUncertain && (
         <Notice title="알림이 켜져 있어요" enabled>
-          {failedAction === "on" ? (
-            <p role="alert" className="text-error">다올에 알림이 등록됐는지 확인하지 못했어요. 알림을 껐다가 다시 켜 주세요.</p>
-          ) : (
-            <p>복용 시간이 되면 이 기기로 알려 드려요.</p>
-          )}
+          <p>복용 시간이 되면 이 기기로 알려 드려요.</p>
           <p className="rounded-2xl bg-leaf-soft px-4 py-2 text-olive-ink">잠금 화면에 보여도 괜찮게, 약 이름은 알림에 넣지 않아요.</p>
         </Notice>
       )}
