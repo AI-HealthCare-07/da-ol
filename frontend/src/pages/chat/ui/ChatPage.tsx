@@ -25,7 +25,17 @@ export default function ChatPage() {
   const [suggestions, setSuggestions] = useState<Suggestion[] | "loading" | "failed">("loading");
   const [error, setError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState("");
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const input = sessionId === null ? "" : drafts[sessionId] ?? "";
+
+  const setDraft = (id: number, value: string) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (value) next[id] = value;
+      else delete next[id];
+      return next;
+    });
+  };
   const [view, setView] = useState<"chat" | "list">("chat");
   const [opening, setOpening] = useState(false); // 이전 대화·새 대화를 불러오는 중
   const [creating, setCreating] = useState(false); // 지운 대화 대신 새 대화방을 만드는 중(목록은 그대로 보임)
@@ -190,6 +200,7 @@ export default function ChatPage() {
   const startNew = async () => {
     setBanner("");
     if (messages.length === 0 && sessionId !== null) {
+      setDraft(sessionId, "");
       showGreeting();
       return;
     }
@@ -227,6 +238,7 @@ export default function ChatPage() {
 
   // 지금 열린 대화를 지웠으면 빈 새 대화로 바꿉니다
   const onDeleted = (id: number) => {
+    setDraft(id, "");
     if (id !== sessionId) return;
     setMessages([]);
     setSessionId(null);
@@ -241,8 +253,8 @@ export default function ChatPage() {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const content = input.trim();
-    if (!content || busy) return;
-    setInput("");
+    if (!content || busy || sessionId === null) return;
+    setDraft(sessionId, "");
     void ask({ content, is_recommended_question: false });
   };
 
@@ -434,7 +446,7 @@ export default function ChatPage() {
           <div className="flex gap-2">
             <textarea
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => sessionId !== null && setDraft(sessionId, e.target.value)}
               maxLength={MAX_LENGTH}
               rows={2}
               placeholder={messages.length ? "이어서 물어보세요" : "궁금한 걸 물어보세요"}
