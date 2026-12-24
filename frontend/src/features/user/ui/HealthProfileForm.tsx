@@ -115,6 +115,14 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   const h = parseMeasure(height, 50, 250);
   const w = parseMeasure(weight, 10, 300);
   const profile = useRef<HTMLFieldSetElement>(null);
+  const pendingOther = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (pendingOther.current === null) return;
+    const input = profile.current?.querySelectorAll<HTMLInputElement>("input[data-other]")[pendingOther.current];
+    pendingOther.current = null;
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [others.length]);
   const id = useId();
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const errors: Record<string, string> = { ...serverErrors };
@@ -378,6 +386,12 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
                     onClick={() => {
                       clearError("conditions");
                       setNoneChecked(false);
+                    pendingOther.current = others.length;
+                    setChecked((prev) => {
+                      const next = new Set(prev);
+                      next.delete(`other-${others.length}`);
+                      return next;
+                    });
                       setOthers((o) => [...o, ""]);
                     }}
                   >
@@ -388,6 +402,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
               {others.map((text, i) => (
                 <div key={i} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
                   <input
+                    data-other
                     {...validation(`other-${i}`, true)}
                     className={field}
                     value={text}
