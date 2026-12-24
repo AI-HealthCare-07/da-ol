@@ -22,7 +22,7 @@ export default function ChatPage() {
   const compactLandscape = useMediaQuery("(orientation: landscape) and (max-height: 480px) and (width < 64rem)");
   const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionId, setSessionId] = useState<number | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[] | "loading" | "failed">("loading");
   const [error, setError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -73,11 +73,9 @@ export default function ChatPage() {
 
   useEffect(() => {
     let ignore = false;
-    Promise.all([createSession(), getSuggestions()])
-      .then(([session, sug]) => {
-        if (ignore) return;
-        setSessionId(session.session_id);
-        setSuggestions(sug.questions);
+    createSession()
+      .then((session) => {
+        if (!ignore) setSessionId(session.session_id);
       })
       .catch(() => {
         if (!ignore) setError("상담을 시작하지 못했어요. 다시 시도해 주세요.");
@@ -86,6 +84,22 @@ export default function ChatPage() {
       ignore = true;
     };
   }, []);
+
+  // 추천 질문을 기다리거나 다시 불러오는 동안에도 대화방은 그대로 사용합니다.
+  useEffect(() => {
+    if (suggestions !== "loading") return;
+    let ignore = false;
+    getSuggestions()
+      .then(({ questions }) => {
+        if (!ignore) setSuggestions(questions);
+      })
+      .catch(() => {
+        if (!ignore) setSuggestions("failed");
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [suggestions]);
 
   // id번 답변 칸만 change로 바꾸고 나머지는 그대로 둡니다.
   const updateAnswer = (id: number, change: (m: AssistantMessage) => AssistantMessage) => {
@@ -341,7 +355,22 @@ export default function ChatPage() {
               어떤 점이 궁금하신가요?
             </p>
           </div>
-          {messages.length === 0 && suggestions.length > 0 && (
+          {messages.length === 0 && suggestions === "failed" && (
+            <div className="flex flex-col items-end gap-2">
+              <p role="status" className="text-right break-keep text-ink-sub">추천 질문을 불러오지 못했어요.</p>
+              <button
+                type="button"
+                onClick={() => setSuggestions("loading")}
+                className="tap rounded-2xl border border-olive-line bg-white px-4 font-bold text-olive-ink shadow-card hover:bg-leaf-soft"
+              >
+                추천 질문 다시 불러오기
+              </button>
+            </div>
+          )}
+          {messages.length === 0 && suggestions === "loading" && (
+            <p role="status" className="text-right text-ink-sub">추천 질문을 불러오고 있어요.</p>
+          )}
+          {messages.length === 0 && Array.isArray(suggestions) && suggestions.length > 0 && (
             <div className="flex flex-col items-end gap-2">
               <p className="font-bold text-olive-ink">이런 질문은 어떠세요?</p>
               {suggestions.map((s) => (
