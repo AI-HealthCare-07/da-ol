@@ -14,7 +14,8 @@ import { CARD, ErrorText, Modal, PartnerFrame, PRIMARY, SECONDARY } from "./part
 export default function PartnerHomePage() {
   const { me, signOut } = useAuth();
   const loc = useLocation();
-  const justLinked = (loc.state as { justLinked?: string } | null)?.justLinked;
+  const incomingId = (loc.state as { justLinkedId?: number } | null)?.justLinkedId;
+  const [linkedId, setLinkedId] = useState(incomingId);
   const [links, setLinks] = useState<PartnerLinksResponse | null>(null);
   const [loadError, setLoadError] = useState("");
   const [ending, setEnding] = useState<{ id: number; nickname: string } | null>(null);
@@ -23,6 +24,13 @@ export default function PartnerHomePage() {
   const navigate = useNavigate();
   const [withdrawing, setWithdrawing] = useState<"confirm" | "busy" | null>(null);
   const [withdrawError, setWithdrawError] = useState("");
+
+  const justLinked = links?.as_partner.find((link) => link.partner_link_id === linkedId)?.member_nickname;
+
+  // 새로고침하거나 뒤로 돌아왔을 때 완료 안내를 다시 띄우지 않습니다.
+  useEffect(() => {
+    if (incomingId != null) void navigate("/partner", { replace: true, state: null });
+  }, [incomingId, navigate]);
 
   const load = useCallback(() => {
     getPartnerLinks()
@@ -40,6 +48,7 @@ export default function PartnerHomePage() {
     setError("");
     try {
       await endPartnerLink(ending.id);
+      if (ending.id === linkedId) setLinkedId(undefined);
       setEnding(null);
       load();
     } catch (e) {
@@ -65,7 +74,7 @@ export default function PartnerHomePage() {
   return (
     <PartnerFrame>
       {justLinked && (
-        <section className="rounded-2xl bg-leaf p-5 text-white" role="status">
+        <section className="rounded-2xl bg-olive-soft p-5 break-keep text-olive-ink [overflow-wrap:anywhere]" role="status">
           <p className="text-lg font-bold">{justLinked}님과 연결되었어요</p>
           <p className="mt-1 text-[16px]">이제 {justLinked}님이 약을 깜빡하면 카카오톡으로 알려 드려요.</p>
         </section>

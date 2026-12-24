@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { ApiError } from "@/shared/api/client";
+import { getMe } from "@/shared/api/auth";
+import { ApiError, isSessionExpired } from "@/shared/api/client";
 import { acceptPartnerInvite, previewPartnerInvite } from "@/shared/api/partner";
 import type { PartnerInvitePreview } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
@@ -13,6 +14,7 @@ import { CARD, Check, ErrorText, KAKAO, Modal, PartnerFrame, PRIMARY, kstDateTim
 // 로그인 전: 누가 초대했는지 보여 주고 카카오 로그인(친구 목록 제공 동의 포함) → 이 화면으로 돌아옴
 // 로그인 뒤: 간단 동의 3개 → [연결하기] → 파트너 화면. 회원의 약 이름·건강 정보는 보여 주지 않습니다.
 
+type AcceptedLink = Awaited<ReturnType<typeof acceptPartnerInvite>>;
 type ConsentKey = "agree_terms" | "agree_privacy" | "agree_partner_receive";
 
 const PRIVACY = [
@@ -39,7 +41,7 @@ export default function PartnerInvitePage() {
 
 function PartnerInvite({ token }: { token: string }) {
   const navigate = useNavigate();
-  const { status, reloadMe } = useAuth();
+  const { status, applyMe } = useAuth();
   const [preview, setPreview] = useState<PartnerInvitePreview | "expired" | "failed" | "retrying" | null>(null);
   const [agreed, setAgreed] = useState<Record<ConsentKey, boolean>>({
     agree_terms: false,
@@ -48,6 +50,7 @@ function PartnerInvite({ token }: { token: string }) {
   });
   const [viewing, setViewing] = useState<{ label: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [acceptedLink, setAcceptedLink] = useState<AcceptedLink | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [kakaoError, setKakaoError] = useState("");
 
@@ -66,6 +69,41 @@ function PartnerInvite({ token }: { token: string }) {
       active = false;
     };
   }, [token, loading]);
+
+  // 수락한 초대는 다시 사용할 수 없으므로 이후에는 회원 정보만 재조회합니다.
+  const finishLink = async (link: AcceptedLink) => {
+    setBusy(true);
+    try {
+      if (!USE_MOCK) applyMe(await getMe());
+      void navigate("/partner", { replace: true, state: { justLinkedId: link.partner_link_id } });
+    } catch (e) {
+      if (isSessionExpired(e)) {
+        void navigate("/login", {
+          replace: true,
+          state: { from: "/partner", error: "파트너 연결을 마쳤어요. 다시 로그인해 주세요." },
+        });
+        return;
+      }
+      setAcceptedLink(link);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (acceptedLink !== null)
+    return (
+      <PartnerFrame>
+        <section className={`${CARD} break-keep [overflow-wrap:anywhere]`}>
+          <p className="text-xl font-bold text-olive-ink">{acceptedLink.member_nickname}님과 연결되었어요</p>
+          <p role="status" className="mt-2 text-ink-sub">
+            {busy ? "회원 정보를 불러오는 중이에요…" : "회원 정보를 불러오지 못했어요. 잠시 후 다시 불러와 주세요."}
+          </p>
+          <button type="button" className={`${PRIMARY} mt-4`} disabled={busy} onClick={() => void finishLink(acceptedLink)}>
+            다시 불러오기
+          </button>
+        </section>
+      </PartnerFrame>
+    );
 
   if (preview === "expired" || error?.status === 410)
     return (
@@ -102,16 +140,15 @@ function PartnerInvite({ token }: { token: string }) {
   const allAgreed = consents.every((c) => agreed[c.key]);
 
   const accept = async () => {
+    if (busy || !allAgreed) return;
     setKakaoError("");
     setBusy(true);
     setError(null);
     try {
       const res = await acceptPartnerInvite(token, agreed);
-      if (!USE_MOCK) await reloadMe(); // 간단 가입하면 is_partner가 바뀜 (가짜 모드는 서버가 없어 건너뜀)
-      void navigate("/partner", { replace: true, state: { justLinked: res.member_nickname } });
+      await finishLink(res);
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError(500, { code: "INTERNAL_ERROR", message: "연결하지 못했어요. 다시 시도해 주세요" }));
-    } finally {
       setBusy(false);
     }
   };
@@ -141,6 +178,8 @@ function PartnerInvite({ token }: { token: string }) {
           <section className="space-y-2 rounded-2xl bg-white p-4">
             <button
               type="button"
+              aria-pressed={allAgreed}
+              disabled={busy}
               onClick={() => setAgreed(Object.fromEntries(consents.map((c) => [c.key, !allAgreed])) as Record<ConsentKey, boolean>)}
               className="tap flex w-full items-center gap-2 text-left text-lg font-bold"
             >
@@ -151,6 +190,8 @@ function PartnerInvite({ token }: { token: string }) {
               <div key={c.key} className="flex items-center gap-2">
                 <button
                   type="button"
+                  aria-pressed={agreed[c.key]}
+                  disabled={busy}
                   onClick={() => setAgreed((a) => ({ ...a, [c.key]: !a[c.key] }))}
                   className="tap flex flex-1 items-center gap-2 text-left text-[16px]"
                 >
