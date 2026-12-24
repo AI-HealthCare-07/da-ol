@@ -73,6 +73,7 @@ const tablet = (time: string, meal: string) => ({
   as_needed: false,
   dose_times: [time],
   skipped_meals: [],
+  unconfirmed_dose_nos: [],
   easy_text: `하루 한 번, ${meal} 식사 후 30분에 1정씩 드세요.`,
 });
 
@@ -133,7 +134,13 @@ const GUIDE_COMPLETED: GuideResponse = {
           prescription_item_id: 502,
           drug_name: "가상정2",
           has_public_data: true,
-          how_to_take: tablet("19:00", "저녁"),
+          // 1회차만 끼니를 고른 약: 2회차는 번호로 확인 안내 (test_how_to_take_unconfirmed_dose_nos)
+          how_to_take: {
+            ...tablet("19:00", "저녁"),
+            times_per_day: 2,
+            unconfirmed_dose_nos: [2],
+            easy_text: "하루 두 번, 식사 후 30분에 1정씩 드세요.",
+          },
           cautions: textItems(
             2,
             "c",
@@ -169,6 +176,7 @@ const GUIDE_COMPLETED: GuideResponse = {
             as_needed: false,
             dose_times: [],
             skipped_meals: [],
+            unconfirmed_dose_nos: [1, 2],
             easy_text: "하루 두 번, 적당량을 바르세요. 바르는 시간은 의사·약사에게 확인해 주세요.",
           },
           cautions: [],
@@ -187,6 +195,7 @@ const GUIDE_COMPLETED: GuideResponse = {
             as_needed: true,
             dose_times: [],
             skipped_meals: [],
+            unconfirmed_dose_nos: [],
             easy_text: "필요할 때 1정씩 드세요.",
           },
           cautions: [],

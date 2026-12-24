@@ -25,6 +25,7 @@ export interface HowToTake {
   as_needed: boolean; // 필요시 약이면 true. times_per_day는 하루 최대 횟수 (명세 7-1, 12/09 회의 안건 5)
   dose_times: string[]; // 필요시 약·확인 필요 회차는 빈 목록
   skipped_meals: Meal[]; // 오늘 일과에서 먹지 않는 끼니의 회차(meal_skipped). 없으면 빈 목록 (명세 7-1)
+  unconfirmed_dose_nos: number[]; // 끼니나 복용법을 몰라 시각이 없는 회차 번호. 없으면 빈 목록 (명세 7-1)
   easy_text: string;
 }
 
