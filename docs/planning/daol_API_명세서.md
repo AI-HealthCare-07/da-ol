@@ -3077,7 +3077,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 ### 7-6. [POST] /api/v1/chat/sessions/{session_id}/messages
 - 설명: 질문을 보내면 답변을 SSE(`text/event-stream`)로 조금씩 내려줍니다.
 - 인증: 필요
-- 관련 요구사항: REQ-CHAT-001·002·004·005, REQ-VERI-004·007
+- 관련 요구사항: REQ-CHAT-001·002·004·005·006, REQ-VERI-004·007
 - 관련 화면: F-1 챗봇
 - 관련 테이블: `chat_sessions`, `chat_messages`, `rag_documents`, `rag_chunks`, `prompt_versions`, `llm_call_logs`
 - Path / Query: Path `session_id`(`chat_sessions.id`)
@@ -3118,7 +3118,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   event: done
   data: {"message_id": 812, "show_profile_link": false}
   ```
-- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문(공백만 포함)·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
+- 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문(공백만 포함)·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `RATE_LIMITED`(429) 오늘 질문 50개(데모 회원 10개)를 다 씀(2차, CHAT-006) → "오늘 사용량을 모두 사용했어요. 내일 다시 이용해 주세요" / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
   - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약(질문에 이름이 나온 약만, 없으면 모두) + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`, `max_tokens` 2,000, 생각 토큰 포함) ⑥ 답변 검사(`check_full()`, 2차부터 상표명 사전 `drug_names` 포함) ⑦ 답변 저장, 검사에 걸리면 `correction`(2차) ⑧ `sources`(약 근거는 [약 정보 근거]에 넣은 약 중 질문·답변에 나온 약만) → `done`
   - 이 비고의 ①~⑧은 위 처리 순서의 단계 번호입니다. 줄 앞의 번호는 그 단계의 보충 설명이라는 뜻이며, 한 단계에 설명이 여러 개면 같은 번호를 반복합니다.
@@ -3136,7 +3136,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
   - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
   - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`. 응급 종류는 ① 답변 행을 만들 때 저장합니다(답변이 `failed`가 되어도 7-5-2 안내 카드 유지).
-  - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
+  - 하루 사용량(2차, CHAT-006): 회원 한 명이 하루 50개까지 질문할 수 있고 KST 0시에 초기화합니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
+    - 차감함: 답변이 끝난 일반 질문. 추천 질문 버튼도 1개로 셉니다. 지운 대화방의 질문도 그대로 셉니다(7-5-3).
+    - 차감하지 않음: 응급 안내(`physical`·`self_harm`), 범위 밖 안내(`out_of_scope`), 답변 생성 실패(`failed`, 도중에 연결이 끊긴 것 포함). 질문을 저장할 때 먼저 세고, 이렇게 끝나면 `chat_messages.counts_toward_quota`를 `false`로 바꿔 돌려줍니다.
+    - 확인은 질문을 저장하기 전에 잠금 없이 합니다. 같은 대화방의 동시 질문은 `ANSWER_IN_PROGRESS`로 막히지만, 여러 대화방에서 동시에 보내면 한도를 몇 개 넘을 수 있습니다. 비용을 줄이기 위한 제한이라 받아들입니다(#261 리뷰). 구현 `app/services/chat_quota.py`
 
 ### 7-7. 내부 함수: `start_guide_generation(db, prescription_id, background_tasks)`
 - 설명: 확정된 처방으로 복약 가이드와 생활습관 가이드를 따로, 동시에 만들기 시작합니다. 바로 돌아오고, 실제 생성은 백그라운드에서 합니다.
@@ -3943,7 +3946,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   2. 잔액은 0보다 작아질 수 있습니다. 받은 포인트를 쓴 뒤 체크를 풀었다 다시 해서 또 받는 일을 막기 위함입니다. 화면은 음수를 그대로 보여 주고, 구매만 막힙니다.
   3. 행이 지워져도 내역은 남습니다(`point_logs.daily_flower_id`는 `SET NULL`, 날짜는 `point_logs.log_date`).
 - 받아들이는 규칙: 지난 날 체크를 풀었다가 다시 하면 그날 5P는 돌아오지 않습니다(다시 필 때는 지난 날짜라 0P). 쉼표(3차, MED-024) 날은 꽃 행을 만들지 않으므로 포인트도 없습니다.
-- 연속 기록 보너스(7일·30일, `streak_bonus`)는 연속 기록(MED-018, 재경)이 생긴 뒤 붙입니다. 보너스 수치는 팀 협의(REQ-MED-022 비고).
+- 연속 기록 보너스(7일·30일, `streak_bonus`)는 이번에 구현하지 않고 계획만 남깁니다(12/23 팀장 결정). 지금은 `streak_bonus` 내역이 생기지 않습니다. 계획은 REQ-MED-018 비고에 있습니다.
 
 ### [GET] /api/v1/points/me
 - 설명: 지금 포인트와 적립·사용 내역입니다(A-6).
@@ -3980,7 +3983,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
   - 계절 한정 상품은 오늘이 `available_from` ~ `available_to` 안일 때 목록에 나옵니다. 포인세티아는 판매 직전 11월에도 목록에 표시하며 `purchasable=false`, `lock_reason="12월 판매 예정"`으로 응답합니다. 이때 구매 요청은 409 `ITEM_NOT_AVAILABLE`입니다. 이미 산 상품은 기간이 지나도 나옵니다(다음에 키울 꽃으로 고를 수 있게).
   - `owned`: 기본 꽃이거나 `user_items`에 있음. `points_short`: 가격 − 잔액(0 이상). `purchasable`: 안 가졌고, 잠금이 없고, `points_short = 0`.
-  - `lock_reason`: 판매 예정이거나 해금 조건을 못 채웠을 때 화면에 보일 문장. 연속 기록(MED-018)이 생기기 전에는 `unlock_streak_days`가 있는 상품은 늘 잠겨 있습니다.
+  - `lock_reason`: 판매 예정이거나 해금 조건을 못 채웠을 때 화면에 보일 문장. `unlock_streak_days`가 있는 상품(소나무 분재)은 연속 기록과 상관없이 늘 잠겨 있습니다. 연속 기록 해금은 구현하지 않고 계획만 남깁니다(12/23 팀장 결정, REQ-MED-018 비고). 상점 화면은 이 문장 대신 분재를 연속 10일로 안내하고, 서버에 없는 난초(연속 5일)도 화면에만 보여 줍니다(시연용, 와이어프레임 A-5).
   - 순서: 기본 꽃 → 가격 오름차순 → `flower_type_id`.
 
 ### [POST] /api/v1/shop/items/{flower_type_id}/purchase
@@ -4232,3 +4235,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-23 | 재경 | 4장 `[내부] judge_flower()`에 `garden_profiles.longest_streak` 전체 재계산·저장 및 관련 테이블 추가(REQ-MED-018, #368) |
 | 2026-12-23 | 유정 | 7-1 `how_to_take`에 `unconfirmed_dose_nos` 추가: 끼니나 복용법을 모르는 회차 번호, D-2에서 일부 회차만 모를 때도 확인 안내(#359 리뷰) |
 | 2026-12-24 | 유정 | 7-6 ④ 비고: 생활 지침 검색 실패·2초 초과 시 약 근거만으로 답변(12/15 회의 결정) |
+| 2026-12-24 | 설아 | 7-6 에러에 `RATE_LIMITED`(429, 하루 50개·데모 10개)와 비고에 차감 규칙·동시 요청 때 한도를 넘을 수 있는 점 추가(REQ-CHAT-006, #261 리뷰) |
+| 2026-12-24 | 설아 | 7-H 연속 기록 보너스(`streak_bonus`)와 연속 기록 해금(난초 5일·소나무 분재 10일)은 구현하지 않고 계획만 남김(12/23 팀장 결정, REQ-MED-018 비고) |
