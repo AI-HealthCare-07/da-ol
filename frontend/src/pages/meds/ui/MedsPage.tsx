@@ -97,6 +97,8 @@ export default function MedsPage() {
       ? mobilePosition : null,
   );
   const restoring = useRef(initial);
+  const editedId = useRef<number | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const selectedLink = useRef<HTMLAnchorElement>(null);
   const selectionPending = useRef(false);
   const [tab, setTab] = useState<PrescriptionTab>(initial?.tab ?? (state?.medsTab === "ended" ? "ended" : "active"));
@@ -134,6 +136,21 @@ export default function MedsPage() {
     selectionPending.current = openId !== null && !details[openId] && !detailError;
   }, [itemId, guideId, last, openId, details, detailError]);
 
+  // 저장 후 처방 순서와 탭이 달라질 수 있어 기존 스크롤 대신 처방 번호로 찾는다.
+  useLayoutEffect(() => {
+    if (editedId.current === null) return;
+    if (error) {
+      list.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (request || !last) return;
+    const button = list.current?.querySelector<HTMLButtonElement>(`[data-prescription="${editedId.current}"]`);
+    editedId.current = null;
+    if (!button || document.querySelector("dialog[open]")) return;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [request, last, error]);
+
   // 더 보기와 회차까지 그려져야 원래 스크롤 높이를 확보할 수 있다.
   useLayoutEffect(() => {
     const position = restoring.current;
@@ -153,7 +170,9 @@ export default function MedsPage() {
           next[response.page - 1] = response;
           return next;
         });
-        const more = response.page < (restoring.current?.page ?? 1) && response.page * response.size < response.total;
+        const searching = editedId.current !== null && !response.items.some((p) => p.prescription_id === editedId.current);
+        const more = (searching || response.page < (restoring.current?.page ?? 1))
+          && response.page * response.size < response.total;
         setRequest(more ? { page: response.page + 1 } : null);
       })
       .catch(() => {
@@ -198,6 +217,7 @@ export default function MedsPage() {
       void navigate("/meds", { replace: true, state: { medsTab: next } });
     }
     restoring.current = null;
+    editedId.current = null;
     setPages([]);
     setRequest({ page: 1 });
     setError("");
@@ -216,6 +236,7 @@ export default function MedsPage() {
       void navigate("/meds", { replace: true, state: { medsTab: nextTab } });
     }
     restoring.current = null;
+    editedId.current = updated?.prescription_id ?? null;
     setTab(nextTab);
     setOpenId(updated && openId === p.prescription_id ? openId : null);
     setDetails(updated ? { [updated.prescription_id]: updated } : {});
@@ -233,7 +254,7 @@ export default function MedsPage() {
   };
 
   return (
-    <div className="px-4 pt-2 pb-6">
+    <div ref={list} className="px-4 pt-2 pb-6">
       {(guideId || itemId) && <h1 className="mb-4 text-[30px] leading-tight font-black">내 약</h1>}
       {/* 탭: 복용 중 / 복용 종료 (처방 단위, 와이어프레임 C-1). 기준은 서버가 날짜로 계산(명세 5-0 '복용 중') */}
       <div className="mb-4 grid grid-cols-2 rounded-[18px] bg-surface-muted p-1">
@@ -279,6 +300,7 @@ export default function MedsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-3xl bg-olive-soft p-4">
             <button
               type="button"
+              data-prescription={p.prescription_id}
               onClick={() => toggle(p.prescription_id)}
               aria-expanded={openId === p.prescription_id} // 화면 읽기 프로그램에 펼침·접힘을 알려 줌
               className="tap group min-w-0 flex-[1_1_7.5em] rounded-lg text-left"
