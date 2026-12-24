@@ -49,7 +49,7 @@ function Field({ label, drugName, name, errors, value, maxLength, type = "text" 
   );
 }
 
-function DrugName({ name }: { name: string }) {
+export function DrugName({ name }: { name: string }) {
   const suffix = name.match(/^(.+?)\s*(\([^()]+\))$/);
   return (
     <p className="text-balance break-keep wrap-anywhere">

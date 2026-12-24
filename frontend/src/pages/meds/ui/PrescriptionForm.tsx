@@ -5,7 +5,7 @@ import { ApiError } from "@/shared/api/client";
 import { deletePrescription, getPrescription, updatePrescription, type PrescriptionDetail } from "@/shared/api/prescriptions";
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { fieldErrors, readChanges } from "../prescriptionChanges";
-import PrescriptionEditor from "./PrescriptionEditor";
+import PrescriptionEditor, { DrugName } from "./PrescriptionEditor";
 
 const PREVIEW_COUNT = 3;
 
@@ -15,9 +15,9 @@ function DeleteDrugList({ items }: { items: PrescriptionDetail["items"] }) {
   const remaining = items.length - PREVIEW_COUNT;
   return (
     <>
-      <ul id={listId} className="mt-3 space-y-1 border-t border-line pt-3">
+      <ul id={listId} className="mt-3 space-y-3 border-t border-line pt-3">
         {(expanded ? items : items.slice(0, PREVIEW_COUNT)).map((item) => (
-          <li key={item.prescription_item_id} className="wrap-anywhere">{item.drug_name}</li>
+          <li key={item.prescription_item_id}><DrugName name={item.drug_name} /></li>
         ))}
       </ul>
       {remaining > 0 && (
