@@ -44,7 +44,15 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
     return () => { active = false; };
   }, [id, retry, blocked]);
 
+  const focusError = useRef(false);
+  function showErrors(next: Record<string, string>) {
+    focusError.current = true;
+    setErrors(next);
+  }
+
   useEffect(() => {
+    if (!focusError.current) return;
+    focusError.current = false;
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [errors]);
 
@@ -69,6 +77,14 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
     if (!detail || deleting || saving) return;
     const change = readChanges(detail, new FormData(event.currentTarget));
     setDirty(Object.keys(change.body).length > 0);
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+    const name = field.name;
+    if (!errors[name]) return;
+    const next = { ...errors };
+    if (change.errors[name]) next[name] = change.errors[name];
+    else delete next[name];
+    setErrors(next);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -77,7 +93,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
     const change = deleting ? null : readChanges(detail, new FormData(event.currentTarget));
     setMessage("");
     if (change) {
-      setErrors(change.errors);
+      showErrors(change.errors);
       if (Object.keys(change.errors).length) return;
       if (!Object.keys(change.body).length) {
         setMessage("변경한 내용이 없어요.");
@@ -97,7 +113,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
         if (error.status === 404) { setDirty(false); setMissing(true); }
         else if (error.code === "DEMO_NOT_ALLOWED") setForbidden(true);
         else {
-          if (change && error.fields) setErrors(fieldErrors(error.fields, change.body));
+          if (change && error.fields) showErrors(fieldErrors(error.fields, change.body));
           setMessage(error.fields?.body ?? error.message);
         }
       } else {
