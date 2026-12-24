@@ -142,13 +142,13 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
   // 저장 시에만 첫 오류로 이동한다. 입력을 고치는 동안에는 다음 칸으로 초점을 옮기지 않는다.
   const focusError = useRef(false);
   useLayoutEffect(() => {
-    if (!focusError.current) return;
+    if (saving || !focusError.current) return;
     focusError.current = false;
     const target = section.current?.querySelector<HTMLElement>('input[aria-invalid="true"]:enabled, [role="alert"]');
     if (!target) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "center", behavior: "instant" });
-  }, [fieldErrors, notice]);
+  }, [fieldErrors, notice, saving]);
 
   const changeRoutine = (day: "weekday" | "weekend", next: Routine) => {
     const prev = day === "weekday" ? weekday : weekend;
@@ -326,39 +326,41 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
               지금은 기본 일과를 사용하고 있어요. 아래 시간을 내 일과에 맞게 바꿔 주세요.
             </p>
           )}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={weekend !== null}
-            onClick={toggleWeekend}
-            className="tap mt-4 flex w-full items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-2 text-left font-bold break-keep aria-checked:bg-leaf-soft aria-checked:text-olive-ink"
-          >
-            <span>평일과 주말 일과가 달라요</span>
-            <span
-              aria-hidden
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${weekend ? "bg-olive" : "bg-olive-line"}`}
+          <fieldset disabled={saving} className="min-w-0 disabled:opacity-60">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={weekend !== null}
+              onClick={toggleWeekend}
+              className="tap mt-4 flex w-full items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-2 text-left font-bold break-keep aria-checked:bg-leaf-soft aria-checked:text-olive-ink"
             >
+              <span>평일과 주말 일과가 달라요</span>
               <span
-                className={`absolute top-1 h-5 w-5 rounded-full bg-white left-1 transition-transform motion-reduce:transition-none ${weekend ? "translate-x-5" : ""}`}
-              />
-            </span>
-          </button>
-          <RoutineFields
-            title={weekend ? "평일 (월~금)" : "매일"}
-            value={weekday}
-            onChange={(next) => changeRoutine("weekday", next)}
-            onToggleMeal={(key, time) => toggleMeal("weekday", key, time)}
-            errors={errorsFor("weekday")}
-          />
-          {weekend && (
+                aria-hidden
+                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${weekend ? "bg-olive" : "bg-olive-line"}`}
+              >
+                <span
+                  className={`absolute top-1 h-5 w-5 rounded-full bg-white left-1 transition-transform motion-reduce:transition-none ${weekend ? "translate-x-5" : ""}`}
+                />
+              </span>
+            </button>
             <RoutineFields
-              title="주말 (토·일)"
-              value={weekend}
-              onChange={(next) => changeRoutine("weekend", next)}
-              onToggleMeal={(key, time) => toggleMeal("weekend", key, time)}
-              errors={errorsFor("weekend")}
+              title={weekend ? "평일 (월~금)" : "매일"}
+              value={weekday}
+              onChange={(next) => changeRoutine("weekday", next)}
+              onToggleMeal={(key, time) => toggleMeal("weekday", key, time)}
+              errors={errorsFor("weekday")}
             />
-          )}
+            {weekend && (
+              <RoutineFields
+                title="주말 (토·일)"
+                value={weekend}
+                onChange={(next) => changeRoutine("weekend", next)}
+                onToggleMeal={(key, time) => toggleMeal("weekend", key, time)}
+                errors={errorsFor("weekend")}
+              />
+            )}
+          </fieldset>
           {notice && (
             <p role="alert" tabIndex={-1} className="mt-4 text-base text-error">
               {notice}
