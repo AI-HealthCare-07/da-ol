@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { PrescriptionDetail } from "@/shared/api/prescriptions";
 
 type Errors = Record<string, string>;
@@ -9,18 +9,30 @@ function Field({ label, drugName, name, errors, value, maxLength, type = "text" 
 }) {
   const id = useId();
   const error = errors[name];
+  const [length, setLength] = useState(value?.length ?? 0);
   const props = {
     id, name, maxLength, defaultValue: value ?? "",
     "aria-invalid": !!error,
     "aria-describedby": [
       error ? id + "-error" : type === "days" && id + "-range",
+      type === "memo" && id + "-count",
     ].filter(Boolean).join(" ") || undefined,
     className: "block min-h-12 w-full min-w-0 rounded-xl border border-olive-line bg-white px-3 py-2 font-normal text-ink aria-invalid:border-error",
   };
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block font-bold">{drugName && <span className="sr-only">{drugName} </span>}{label}</label>
-      {type === "memo" ? <textarea {...props} rows={2} />
+      <div className="mb-1 flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="font-bold">
+          {drugName && <span className="sr-only">{drugName} </span>}{label}
+        </label>
+        {type === "memo" && (
+          <span id={id + "-count"} className="text-base tabular-nums text-ink-sub">
+            <span aria-hidden="true">{length}/{maxLength}</span>
+            <span className="sr-only">최대 {maxLength}자 중 {length}자 입력</span>
+          </span>
+        )}
+      </div>
+      {type === "memo" ? <textarea {...props} rows={2} onChange={(event) => setLength(event.target.value.length)} />
         : <input
             {...props}
             type={type === "date" ? "date" : "text"}
