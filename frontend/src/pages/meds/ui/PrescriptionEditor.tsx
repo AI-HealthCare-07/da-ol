@@ -44,7 +44,8 @@ export default function PrescriptionEditor({ detail, errors }: { detail: Prescri
       </div>
       <div className="lg:col-span-2">
         <h3 className="text-lg font-bold text-olive-ink">약별 복용 정보</h3>
-        <p className="mt-1 break-keep text-ink-sub">처방전에 적힌 내용과 다르게 등록된 부분만 고쳐 주세요. 지난 복약 기록은 바뀌지 않아요.</p>
+        <p className="mt-1 break-keep text-ink-sub">처방전과 다르게 등록된 부분만 고쳐 주세요. 지난 복약 기록은 바뀌지 않아요.</p>
+        <p className="mt-2 break-keep text-olive-ink">하루 복용 횟수를 바꾸거나 약을 <span className="whitespace-nowrap">추가·삭제하려면</span> 새 처방으로 등록해 주세요.</p>
       </div>
       {detail.items.map((item) => (
         <div key={item.prescription_item_id} className="rounded-2xl bg-cream p-4 lg:col-span-2" role="group" aria-label={item.drug_name}>
