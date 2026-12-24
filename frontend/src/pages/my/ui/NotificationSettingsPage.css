@@ -1,0 +1,14 @@
+/* 고정 헤더와 하단 탭 사이에 실패 안내와 버튼을 함께 표시합니다. */
+@media (max-height: 600px) {
+  .notification-recovery { gap: 12px; }
+  .notification-recovery .notice-heading { padding-block: 12px; }
+  .notification-recovery .notice-heading > span { display: none; }
+}
+
+@media (max-height: 480px) {
+  .notification-recovery { gap: 8px; }
+  .notification-recovery > button { padding-block: 8px; }
+  .notification-recovery .notice-heading,
+  .notification-recovery .notice-body { padding-block: 4px; }
+  .notification-recovery .notice-body p { margin-block: 0; padding-block: 2px; }
+}

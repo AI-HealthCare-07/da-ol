@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { disablePush, enablePush, getPushState, type PushState } from "@/shared/lib/webPush";
 import PartnerSection from "./PartnerSection";
+import "./NotificationSettingsPage.css";
 
 // E-3 알림 설정 (2차, REQ-NOTI-002, 명세 7-G). 이 기기의 복약 웹 푸시를 켜고 끕니다.
 // 켜져 있는지는 서버가 아니라 브라우저 구독으로 봅니다. 허용 창은 [알림 켜기]를 누를 때만 뜹니다.
@@ -12,7 +13,7 @@ const SECONDARY = "tap w-full rounded-2xl border border-line bg-white py-4 text-
 function Notice({ title, children, enabled = false }: { title: string; children: ReactNode; enabled?: boolean }) {
   return (
     <section className="rounded-3xl bg-white shadow-card" role="status">
-      <div className="flex flex-col items-center gap-2 rounded-t-3xl bg-olive-soft px-4 py-6 text-olive-ink">
+      <div className="notice-heading flex flex-col items-center gap-2 rounded-t-3xl bg-olive-soft px-4 py-6 text-olive-ink">
         <span className={`grid size-16 place-items-center rounded-full ${enabled ? "bg-olive text-white" : "bg-white"}`}>
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M6 9a6 6 0 0 1 12 0q0 5 2 7v1H4v-1q2-2 2-7M10 20q2 2 4 0" />
@@ -21,7 +22,7 @@ function Notice({ title, children, enabled = false }: { title: string; children:
         </span>
         <h2 className="text-center text-xl font-extrabold text-balance break-keep">{title}</h2>
       </div>
-      <div className="space-y-4 p-4 text-center leading-7 text-pretty break-keep">{children}</div>
+      <div className="notice-body space-y-4 p-4 text-center leading-7 text-pretty break-keep">{children}</div>
     </section>
   );
 }
@@ -31,6 +32,7 @@ export default function NotificationSettingsPage() {
   const [busy, setBusy] = useState(false);
   const [failedAction, setFailedAction] = useState<"on" | "off">();
   const [subscriptionIssue, setSubscriptionIssue] = useState<"registration" | "removal">();
+  const actionGroup = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
   const changing = useRef(false);
 
@@ -63,12 +65,16 @@ export default function NotificationSettingsPage() {
     };
   }, [refresh]);
 
+  const showFailure = (state === "off" && !!failedAction) || (state === "on" && !!subscriptionIssue);
+  useLayoutEffect(() => {
+    if (showFailure && !busy) actionGroup.current?.scrollIntoView({ block: "nearest" });
+  }, [showFailure, busy, subscriptionIssue]);
+
   const run = async (target?: "on" | "off") => {
     if (changing.current) return;
     changing.current = true;
     revision.current++;
     setBusy(true);
-    setFailedAction(undefined);
     let failed = false;
     try {
       if (target === "on") await enablePush();
@@ -96,21 +102,6 @@ export default function NotificationSettingsPage() {
           >
             {busy ? "확인 중…" : "다시 확인하기"}
           </button>
-        </Notice>
-      )}
-      {state === "on" && subscriptionIssue === "removal" && (
-        <Notice title="이 기기에서 알림을 끄지 못했어요">
-          <p role="alert" className="rounded-2xl bg-whitegold-light px-4 py-2 font-semibold text-sun-ink">
-            아래의 ‘알림 끄기’를 다시 눌러 주세요.
-          </p>
-        </Notice>
-      )}
-      {state === "on" && subscriptionIssue === "registration" && (
-        <Notice title="알림 등록을 확인할 수 없어요">
-          <p>이 기기로 복약 알림이 오지 않을 수 있어요.</p>
-          <p className="rounded-2xl bg-whitegold-light px-4 py-2 font-semibold text-sun-ink">
-            아래에서 알림을 끈 뒤 다시 켜 주세요.
-          </p>
         </Notice>
       )}
       {state === "on" && !subscriptionIssue && (
@@ -152,26 +143,48 @@ export default function NotificationSettingsPage() {
         </Notice>
       )}
 
-      {state === "off" && (
-        <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run("on")}>
-          {busy ? "켜는 중…" : "알림 켜기"}
-        </button>
-      )}
-      {state === "on" && (
-        <button type="button" className={SECONDARY} disabled={busy} onClick={() => void run("off")}>
-          {busy ? "끄는 중…" : "알림 끄기"}
-        </button>
-      )}
-      {/* 서버 삭제 요청이 실패해도 브라우저 구독은 해제될 수 있다. */}
-      {failedAction === "off" && state === "off" && (
-        <p role="alert" className="rounded-2xl bg-whitegold-light p-4 text-center leading-7 break-keep text-sun-ink">
-          이 기기 알림은 꺼졌어요. 다올에 변경 사항이 저장됐는지는 확인하지 못했어요.
-        </p>
-      )}
-      {failedAction === "on" && state === "off" && (
-        <p role="alert" className="rounded-2xl bg-error-soft p-4 text-center leading-7 break-keep text-error">
-          알림을 켜지 못했어요. 다시 시도해 주세요
-        </p>
+      {(state === "off" || state === "on") && (
+        <div
+          ref={actionGroup}
+          className={`flex flex-col gap-6 scroll-mb-[calc(var(--tabs-height,0px)+0.75rem)] scroll-mt-16 ${showFailure ? "notification-recovery" : ""}`}
+        >
+          {state === "on" && subscriptionIssue === "removal" && (
+            <Notice title="이 기기에서 알림을 끄지 못했어요">
+              <p role="alert" className="rounded-2xl bg-whitegold-light px-4 py-2 font-semibold text-sun-ink">
+                아래의 ‘알림 끄기’를 다시 눌러 주세요.
+              </p>
+            </Notice>
+          )}
+          {state === "on" && subscriptionIssue === "registration" && (
+            <Notice title="알림 등록을 확인할 수 없어요">
+              <p>이 기기로 복약 알림이 오지 않을 수 있어요.</p>
+              <p className="rounded-2xl bg-whitegold-light px-4 py-2 font-semibold text-sun-ink">
+                아래에서 알림을 끈 뒤 다시 켜 주세요.
+              </p>
+            </Notice>
+          )}
+          {state === "off" && (
+            <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run("on")}>
+              {busy ? "켜는 중…" : "알림 켜기"}
+            </button>
+          )}
+          {state === "on" && (
+            <button type="button" className={SECONDARY} disabled={busy} onClick={() => void run("off")}>
+              {busy ? "끄는 중…" : "알림 끄기"}
+            </button>
+          )}
+          {/* 서버 삭제 요청이 실패해도 브라우저 구독은 해제될 수 있다. */}
+          {failedAction === "off" && state === "off" && (
+            <p role="alert" className="rounded-2xl bg-whitegold-light p-4 text-center leading-7 break-keep text-sun-ink">
+              이 기기 알림은 꺼졌어요. 다올에 변경 사항이 저장됐는지는 확인하지 못했어요.
+            </p>
+          )}
+          {failedAction === "on" && state === "off" && (
+            <p role="alert" className="rounded-2xl bg-error-soft p-4 text-center leading-7 break-keep text-error">
+              알림을 켜지 못했어요. 다시 시도해 주세요
+            </p>
+          )}
+        </div>
       )}
       <PartnerSection />
     </div>
