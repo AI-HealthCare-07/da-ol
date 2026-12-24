@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
-import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
+import { needsProfilePrompt, ProfilePrompt, useProfilePrompt } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { DOSE_TIMING_OPTIONS, DOSE_UNITS, doseAmountError, MEAL_OPTIONS, type DoseTiming, type Meal } from "@/shared/api/prescriptions";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
@@ -286,7 +286,7 @@ export default function ScanReviewForm({
   // 고른 끼니가 회원 일과에서 먹지 않는 끼니라 시각을 못 정한 회차(응답 reason meal_skipped, 12/16 회의).
   // 말없이 목록에서 빼면 헷갈려서 그 자리에 안내를 남김. 키: condition_id, 값: 고른 끼니
   const [skipped, setSkipped] = useState<Record<number, Meal | null>>({});
-  const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
+  const [profileStep, setProfileStep, profileTrigger] = useProfilePrompt(); // 저장 전 건강 프로필 팝업
   const { me } = useAuth();
 
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -473,7 +473,7 @@ export default function ScanReviewForm({
         <div className="max-lg:app-bar bg-cream pt-4 max-lg:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
           {formError && <p className="mb-2 rounded-xl bg-error-soft p-2 text-center text-error">{formError}</p>}
           {blockReason && !saving && <p className="mb-2 text-center text-base text-ink-sub">{blockReason}</p>}
-          <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
+          <button ref={profileTrigger} onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
             {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
           </button>
         </div>

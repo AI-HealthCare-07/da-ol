@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { DemoKakaoNotice, needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
+import { DemoKakaoNotice, needsProfilePrompt, ProfilePrompt, useProfilePrompt } from "@/features/user";
 import { DrugSearch, type PickedDrug } from "@/features/prescription";
 import { ApiError } from "@/shared/api/client";
 import {
@@ -144,7 +144,7 @@ export default function ManualEntryPage() {
   }
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<number, string[]>>({});
-  const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
+  const [profileStep, setProfileStep, profileTrigger] = useProfilePrompt(); // 저장 전 건강 프로필 팝업
   const [scrollKey, setScrollKey] = useState<number | null>(null); // 방금 추가한 약 카드로 스크롤
 
   // [+ 약 추가하기]로 생긴 카드를 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않게
@@ -266,7 +266,7 @@ export default function ManualEntryPage() {
             </button>
           )}
           <button
-            onClick={onSubmitClick}
+            ref={profileTrigger} onClick={onSubmitClick}
             disabled={!canSubmit}
             className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
           >
