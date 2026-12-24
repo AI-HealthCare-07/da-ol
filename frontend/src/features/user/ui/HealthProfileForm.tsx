@@ -115,6 +115,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   const w = parseMeasure(weight, 10, 300);
   const profile = useRef<HTMLFieldSetElement>(null);
   const id = useId();
+  const [checked, setChecked] = useState<Set<string>>(new Set());
   const errors: Record<string, string> = { ...serverErrors };
   if (h.error) errors.height_cm = h.error;
   if (w.error) errors.weight_kg = w.error;
@@ -148,7 +149,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
     // 일과 오류로 이동한 경우에는 초점을 빼앗지 않는다.
     else if (document.activeElement === document.body) saveButton.current?.focus();
     pendingFocus.current = null;
-  }, [saving, serverErrors]);
+  }, [saving, serverErrors, checked]);
 
   const toggleCode = (code: string) => {
     clearError("conditions");
@@ -169,7 +170,12 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   };
 
   const submit = async () => {
-    if (saving || focusFirstError()) return;
+    if (saving) return;
+    if (Object.keys(errors).length) {
+      pendingFocus.current = "error";
+      setChecked(new Set(Object.keys(errors)));
+      return;
+    }
     const body: HealthProfileInput = {
       height_cm: h.value,
       weight_kg: w.value,
@@ -219,14 +225,16 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   const chip = (on: boolean) => grouped
     ? `tap rounded-full px-4 font-bold ${on ? "bg-olive text-white" : "bg-leaf-soft text-olive-ink"}`
     : `tap rounded-xl border-[1.5px] px-4 ${on ? "border-olive bg-leaf-soft font-bold text-olive" : "border-line bg-white"}`;
-  const validation = (key: string) => ({
-    "aria-invalid": !!errors[key],
-    "aria-describedby": errors[key] ? `${id}-${key}` : undefined,
+  const visibleError = (key: string) => errors[key] && (checked.has(key) || serverErrors[key]);
+  const validation = (key: string, hasCount = false) => ({
+    "aria-invalid": !!visibleError(key),
+    "aria-describedby": [visibleError(key) && `${id}-${key}`, hasCount && `${id}-${key}-count`].filter(Boolean).join(" ") || undefined,
+    onBlur: () => setChecked((prev) => new Set(prev).add(key)),
   });
   const group = (key: keyof HealthProfileInput, label: string) => ({
     ...validation(key), role: "group", "aria-label": label, tabIndex: errors[key] ? -1 : undefined,
   });
-  const err = (key: string) => errors[key] && (
+  const err = (key: string) => visibleError(key) && (
     <p id={`${id}-${key}`} role="alert" className={`mt-2 break-keep text-error ${grouped ? "" : "text-[15px]"}`}>
       {errors[key]}
     </p>
