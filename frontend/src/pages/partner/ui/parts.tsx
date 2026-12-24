@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import DoneCheck from "@/shared/ui/DoneCheck";
 
 // 파트너 화면 두 개가 같이 쓰는 작은 조각
@@ -29,20 +29,53 @@ export function Check({ on }: { on: boolean }) {
   );
 }
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, scrollBody }: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  scrollBody?: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-2 text-xl font-bold">{title}</h2>
+    <dialog
+      ref={dialog}
+      role="dialog"
+      aria-label={title}
+      className={`fixed inset-0 m-0 size-full max-h-none max-w-none items-end justify-center bg-transparent text-ink backdrop:bg-black/30 open:flex sm:items-center ${
+        scrollBody ? "overflow-y-auto overscroll-contain" : ""
+      }`}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab") return;
+        const items = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]');
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!first || e.target === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      }}
+    >
+      <div className={`w-full max-w-[480px] rounded-t-3xl bg-white px-4 sm:rounded-3xl ${
+        scrollBody ? "flex max-h-dvh flex-col pt-6 pb-[max(24px,env(safe-area-inset-bottom))]" : "py-6"
+      }`}>
+        <h2 className="mb-2 shrink-0 text-xl font-bold">{title}</h2>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }
 

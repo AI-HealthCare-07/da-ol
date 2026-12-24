@@ -160,9 +160,9 @@ export default function PartnerInvitePage() {
       )}
 
       {viewing && (
-        <Modal title={viewing.label} onClose={() => setViewing(null)}>
-          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
-          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-leaf py-2 font-bold text-white">
+        <Modal scrollBody title={viewing.label} onClose={() => setViewing(null)}>
+          <p tabIndex={0} className="min-h-0 max-h-[60dvh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive">{viewing.body}</p>
+          <button onClick={() => setViewing(null)} className="tap mt-6 w-full shrink-0 rounded-xl olive-action py-2 font-bold">
             확인
           </button>
         </Modal>
