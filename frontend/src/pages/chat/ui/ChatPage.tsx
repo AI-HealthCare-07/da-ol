@@ -119,6 +119,7 @@ export default function ChatPage() {
 
   const ask = async (question: Question) => {
     if (sessionId === null || busy) return;
+    setBanner("");
     const userId = nextId.current++;
     followAnswer.current = true;
     const answerId = nextId.current++;
@@ -373,7 +374,7 @@ export default function ChatPage() {
       <div className="chat-panel min-w-0 lg:flex lg:h-full lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-leaf-soft lg:p-4 lg:shadow-card">
         {toolbar}
         <div ref={messagesRef} className="chat-messages max-lg:pb-40 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
-          {bannerView}
+          {!desktop && bannerView}
           <div className="mb-6 flex items-start gap-2 lg:max-w-[85%]">
             <ChatFairy pose="think" />
             <p className="chat-bubble min-w-0 bg-olive-soft p-4 leading-7 text-balance break-keep [overflow-wrap:anywhere]">
@@ -439,6 +440,7 @@ export default function ChatPage() {
           <div ref={bottomRef} className="chat-end max-lg:scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
         </div>
 
+        {desktop && bannerView}
         <form
           onSubmit={onSubmit}
           className="max-lg:app-bar z-[5] max-lg:bg-cream max-lg:px-4 lg:shrink-0 pt-4 max-lg:pb-[max(16px,env(safe-area-inset-bottom))]"
