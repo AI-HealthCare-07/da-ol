@@ -470,7 +470,7 @@ export default function ScanReviewForm({
           </button>
         )}
 
-        <div className="max-lg:app-bar bg-cream pt-4 max-lg:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="max-lg:[@media(min-height:420px)]:app-bar bg-cream pt-4 max-lg:[@media(min-height:420px)]:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
           {formError && <p className="mb-2 rounded-xl bg-error-soft p-2 text-center text-error">{formError}</p>}
           {blockReason && !saving && <p className="mb-2 text-center text-base text-ink-sub">{blockReason}</p>}
           <button ref={profileTrigger} onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
@@ -501,7 +501,9 @@ const readDismissed = (scanId: number) => readNumberSet(dismissKey(scanId));
 // 문서 종류 다시 고르기(명세 6장 PATCH ②). OCR은 다시 하지 않고 정리만 다시 하며, 그동안 고친 값은 지워져서 먼저 묻습니다.
 // 묻는 창은 브라우저 기본 창 대신 건강 프로필 팝업(ProfilePrompt)과 같은 모양의 앱 안 팝업입니다(#203 리뷰)
 function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: DocType) => void }) {
-  const [asking, setAsking] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const label = (d: DocType) => (d === "pill_envelope" ? "약봉투" : "처방전");
   const other: DocType = docType === "pill_envelope" ? "prescription" : "pill_envelope";
   const targetLabel = other === "prescription" ? "처방전으로" : "약봉투로";
@@ -511,32 +513,46 @@ function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: Doc
       <p className="text-base">
         읽은 문서: <span className="font-bold">{label(docType)}</span>
       </p>
-      <button type="button" onClick={() => setAsking(true)} className="tap text-base font-bold text-olive-ink">
+      <button
+        ref={trigger}
+        type="button"
+        onFocus={(event) => {
+          if (window.innerHeight < 420) event.currentTarget.scrollIntoView({ block: "center" });
+        }}
+        onClick={() => { dialog.current?.showModal(); cancel.current?.focus(); }}
+        className="tap text-base font-bold text-olive-ink"
+      >
         {targetLabel} 다시 읽기
       </button>
-      {asking && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsking(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="rescan-title" className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 id="rescan-title" className="text-xl font-bold">{targetLabel} 다시 읽을까요?</h2>
-            <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
-            <div className="mt-6 grid gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAsking(false);
-                  onChange(other);
-                }}
-                className="tap rounded-xl bg-olive py-2 text-lg font-bold text-white"
-              >
-                다시 읽기
-              </button>
-              <button type="button" onClick={() => setAsking(false)} className="tap rounded-xl bg-surface-muted py-2 text-lg font-bold">
-                그대로 둘게요
-              </button>
-            </div>
+      <dialog
+        ref={dialog}
+        aria-labelledby="rescan-title"
+        onClose={() => {
+          if (window.innerHeight < 420) trigger.current?.scrollIntoView({ block: "center" });
+        }}
+        className="mx-auto mt-auto mb-0 max-h-dvh w-full max-w-[480px] rounded-t-3xl bg-white text-ink backdrop:bg-black/40 sm:my-auto sm:rounded-3xl"
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+      >
+        <div className="px-4 py-6">
+          <h2 id="rescan-title" className="text-xl font-bold">{targetLabel} 다시 읽을까요?</h2>
+          <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
+          <div className="mt-6 grid gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                dialog.current?.close();
+                onChange(other);
+              }}
+              className="tap rounded-xl bg-olive py-2 text-lg font-bold text-white"
+            >
+              다시 읽기
+            </button>
+            <button type="button" ref={cancel} onClick={() => dialog.current?.close()} className="tap rounded-xl bg-surface-muted py-2 text-lg font-bold">
+              그대로 둘게요
+            </button>
           </div>
         </div>
-      )}
+      </dialog>
     </div>
   );
 }
