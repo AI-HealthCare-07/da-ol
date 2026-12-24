@@ -1,0 +1,36 @@
+@media (orientation: landscape) and (max-height: 420px) {
+  .display-settings {
+    gap: 8px;
+  }
+
+  .display-settings > section {
+    padding-block: 0 8px;
+  }
+
+  .display-settings > section > p {
+    margin-top: 0;
+  }
+
+  .display-settings > .display-preview {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    column-gap: 16px;
+    padding-top: 8px;
+  }
+
+  .display-preview > p:last-child {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-height: 360px) {
+    .display-settings:has([role="alert"]) > section {
+      padding-block: 2px;
+    }
+
+    .display-settings [role="alert"] {
+      padding-block: 2px;
+      line-height: 1.2;
+    }
+  }
+}

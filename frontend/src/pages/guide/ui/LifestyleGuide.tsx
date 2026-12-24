@@ -1,7 +1,7 @@
 import type { Done, LifestyleContent, LifestyleGuide as Guide, LifestyleItem } from "../api/guide";
 import CheckNotice from "./CheckNotice";
 import Fold from "./Fold";
-import GuideFailed from "./GuideFailed";
+import GuideFailed, { type RetryProps } from "./GuideFailed";
 import GuideProgress from "./GuideProgress";
 
 // D-2 생활습관 가이드 탭 (REQ-GUIDE-002, 명세 7-1 lifestyle)
@@ -13,13 +13,11 @@ const EMPTY_TEXT: Record<Done<LifestyleContent>["status"], string> = {
   completed_with_replacements: "자세한 생활 주의사항은 의사·약사에게 확인해 주세요", // 검사로 카드가 모두 빠진 경우
 };
 
-interface Props {
+interface Props extends RetryProps {
   guide: Guide;
-  prescriptionId: number;
-  onRetried: () => void;
 }
 
-export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Props) {
+export default function LifestyleGuide({ guide, ...retryProps }: Props) {
   switch (guide.status) {
     case "generating":
     case "verifying":
@@ -28,7 +26,7 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
     case "completed_with_replacements": {
       const { topics, items } = guide.content;
       if (items.length === 0) {
-        return <p className="rounded-2xl bg-white p-4 text-center text-ink-sub shadow-sm">{EMPTY_TEXT[guide.status]}</p>;
+        return <p className="rounded-3xl bg-white px-4 py-6 text-center leading-7 break-keep text-ink-sub shadow-card">{EMPTY_TEXT[guide.status]}</p>;
       }
       const groups = topics
         .map((topic) => ({ topic, items: items.filter((i) => i.topic === topic) }))
@@ -36,9 +34,9 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
       return (
         <div className="space-y-6">
           {groups.map((g) => (
-            <section key={g.topic}>
-              <h2 className="mb-2 text-lg font-bold">{g.topic}</h2>
-              <div className="space-y-2">
+            <section key={g.topic} className="rounded-3xl bg-white p-4 shadow-card">
+              <h2 className="-mx-4 -mt-4 mb-4 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-balance text-olive-ink max-[359px]:text-lg [overflow-wrap:anywhere]">{g.topic}</h2>
+              <div className="divide-y divide-line">
                 {g.items.map((item) => (
                   <LifestyleCard key={item.item_id} item={item} />
                 ))}
@@ -49,24 +47,24 @@ export default function LifestyleGuide({ guide, prescriptionId, onRetried }: Pro
       );
     }
     case "failed":
-      return <GuideFailed prescriptionId={prescriptionId} onRetried={onRetried} />;
+      return <GuideFailed {...retryProps} />;
   }
 }
 
 function LifestyleCard({ item }: { item: LifestyleItem }) {
   return (
-    <article className="rounded-2xl bg-white p-4 shadow-sm">
+    <article className="py-4 first:pt-0 last:pb-0 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2">
         {item.is_contraindication && (
-          <strong className="rounded-full bg-whitegold-light px-2 leading-6 text-[14px] text-sun-ink">금기 사항</strong>
+          <strong className="shrink-0 rounded-full bg-whitegold-light px-2 py-1 leading-6 text-sun-ink">금기 사항</strong>
         )}
-        <h3 className="text-[15px] text-ink-sub">{item.drug_name}</h3>
+        <h3 className="min-w-0 text-lg font-bold text-olive-ink">{item.drug_name}</h3>
       </div>
-      <p className="mt-2 leading-7">{item.text}</p>
-      {item.my_situation && <p className="mt-2 text-[14px] text-leaf">{item.my_situation}</p>}
+      <p className="mt-2 leading-7 break-keep">{item.text}</p>
+      {item.my_situation && <p className="mt-2 rounded-xl bg-leaf-soft px-4 py-2 leading-7 break-keep text-olive-ink">{item.my_situation}</p>}
       {/* 검증에 걸린 금기 카드는 빠지지 않고 고정 문장으로 바뀌어 옵니다(명세 7-1 상태 표). 원문이 아니라 '확인이 필요해요' 그대로 */}
       {item.check === "fallback" && <CheckNotice />}
-      <Fold summary={<span className="text-[15px] font-bold">근거 보기</span>}>
+      <Fold drugName={item.drug_name} topic={item.topic} summary="근거 보기">
         {item.source_text.map((line, i) => (
           <p key={i}>{line}</p>
         ))}

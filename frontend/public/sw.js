@@ -1,6 +1,6 @@
 // 서비스 워커 (REQ-NFR-019, REQ-NOTI-002). 인터넷이 끊겼을 때 안내 화면(offline.html)을 보여 주고, 복약 웹 푸시를 알림으로 띄웁니다.
 // 화면 파일·API 응답·푸시 내용은 저장하지 않습니다. 새 배포 뒤 옛 화면이 남거나, 같은 기기에 처방 정보가 남지 않게 하려는 것입니다.
-const CACHE = "daol-offline-v1"; // offline.html을 고치면 숫자를 올립니다
+const CACHE = "daol-offline-v2"; // offline.html을 고치면 숫자를 올립니다
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

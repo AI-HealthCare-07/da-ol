@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import TimeField from "@/shared/ui/TimeField";
+import { isClockTime } from "@/shared/lib/clockTime";
 import { ApiError } from "@/shared/api/client";
 import { type DoseScheduleAdjusted, type DoseScheduleWarning, updateDoseSchedule } from "@/shared/api/prescriptions";
 
@@ -52,6 +54,7 @@ interface Props {
 }
 
 export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props) {
+  const id = useId();
   const [rows, setRows] = useState<Record<number, RowState>>({});
   const row = (d: EditableDose): RowState => rows[d.scheduleId] ?? { value: d.time, saving: false, error: "", result: null };
   const patch = (id: number, p: Partial<RowState>, base: RowState) => setRows((r) => ({ ...r, [id]: { ...base, ...(r[id] ?? {}), ...p } }));
@@ -72,39 +75,42 @@ export default function DoseTimeEditor({ doses, today, onSaved, onClose }: Props
   };
 
   return (
-    <div className="rounded-xl bg-cream p-4">
-      <p className="text-[15px] font-bold text-sun-ink">{PHARMACIST_NOTICE}</p>
+    <div className="rounded-xl bg-cream p-4 text-base break-keep [overflow-wrap:anywhere]">
+      <p className="text-balance font-bold text-sun-ink">{PHARMACIST_NOTICE}</p>
       <ul className="mt-4 space-y-4">
         {doses.map((d) => {
           const r = row(d);
-          const changed = /^\d{2}:\d{2}$/.test(r.value) && r.value !== d.time;
+          const valid = isClockTime(r.value);
+          const changed = valid && r.value !== d.time;
+          const error = r.error || (!valid && r.value.length >= 5 ? "00:00부터 23:59까지 입력해 주세요." : "");
+          const errorId = error ? `${id}-${d.scheduleId}` : undefined;
           return (
-            <li key={d.scheduleId}>
-              <p className="text-[15px]">
+            <li key={d.scheduleId} className="@container">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                 {d.label}
-                {d.isAdjusted && <span className="ml-2 rounded-md bg-leaf-soft px-2 leading-6 text-[13px] text-leaf">직접 바꾼 시각</span>}
+                {d.isAdjusted && <span className="rounded-lg bg-leaf-soft px-2 py-1 whitespace-nowrap text-olive-ink">직접 바꾼 시각</span>}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <input
-                  type="time"
-                  className="tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf"
+                <TimeField
+                  className="w-36 flex-auto @min-[24em]:w-48 @min-[24em]:flex-none"
+                  label={`${d.label} 복용 시각`}
                   value={r.value}
                   disabled={r.saving}
-                  onChange={(e) => patch(d.scheduleId, { value: e.target.value, error: "", result: null }, r)}
-                  aria-label={`${d.label} 복용 시각`}
+                  errorId={errorId}
+                  onChange={(value) => patch(d.scheduleId, { value, error: "", result: null }, r)}
                 />
-                <button type="button" className="tap rounded-xl bg-leaf px-4 font-bold text-white disabled:bg-[#cfd8c8]" disabled={!changed || r.saving} onClick={() => void save(d, r.value)}>
+                <button type="button" className="tap shrink-0 rounded-xl olive-action px-4 font-bold" disabled={!changed || r.saving} onClick={() => void save(d, r.value)}>
                   저장
                 </button>
                 {d.isAdjusted && (
-                  <button type="button" className="tap rounded-xl border-[1.5px] border-line bg-white px-4" disabled={r.saving} onClick={() => void save(d, null)}>
+                  <button type="button" className="tap grow rounded-xl border-[1.5px] border-line bg-white px-4 @min-[24em]:grow-0" disabled={r.saving} onClick={() => void save(d, null)}>
                     원래 시각으로
                   </button>
                 )}
               </div>
-              {r.error && <p className="mt-2 text-[15px] text-[#c0502a]">{r.error}</p>}
+              {error && <p id={errorId} role="alert" className="mt-2 text-error">{error}</p>}
               {r.result && (
-                <div className="mt-2 space-y-2 text-[15px]">
+                <div className="mt-2 space-y-2">
                   {resultLines(r.result, today).map((line) => (
                     <p key={line} className="text-ink-sub">{line}</p>
                   ))}

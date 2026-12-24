@@ -1,0 +1,265 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1053" height="1806" font-family="Apple SD Gothic Neo,sans-serif" fill="#332f23">
+<rect width="100%" height="100%" fill="#fbf8f2"/>
+<text x="36" y="52" font-size="30" font-weight="700">다올   /   웜 올리브 UI 팔레트</text>
+<text x="36" y="84" font-size="16" font-weight="500">홈 정리 전 기준 70개   ·   투명색은 크림 배경 위에 표시</text>
+<text x="36" y="145" font-size="21" font-weight="700">공통 색상 토큰   17</text>
+<rect x="36" y="164" width="151" height="62" rx="9" fill="#51662F" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="247" font-size="15" font-weight="600">#51662F</text>
+<text x="36" y="266" font-size="14" font-weight="500">olive</text>
+<rect x="202" y="164" width="151" height="62" rx="9" fill="#4A592A" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="247" font-size="15" font-weight="600">#4A592A</text>
+<text x="202" y="266" font-size="14" font-weight="500">olive-ink</text>
+<rect x="368" y="164" width="151" height="62" rx="9" fill="#E6E9CB" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="247" font-size="15" font-weight="600">#E6E9CB</text>
+<text x="368" y="266" font-size="14" font-weight="500">olive-soft</text>
+<rect x="534" y="164" width="151" height="62" rx="9" fill="#CDD4AF" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="247" font-size="15" font-weight="600">#CDD4AF</text>
+<text x="534" y="266" font-size="14" font-weight="500">olive-line</text>
+<rect x="700" y="164" width="151" height="62" rx="9" fill="#E3E6D4" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="247" font-size="15" font-weight="600">#E3E6D4</text>
+<text x="700" y="266" font-size="14" font-weight="500">olive-muted</text>
+<rect x="866" y="164" width="151" height="62" rx="9" fill="#F2F4E7" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="247" font-size="15" font-weight="600">#F2F4E7</text>
+<text x="866" y="266" font-size="14" font-weight="500">leaf-soft</text>
+<rect x="36" y="280" width="151" height="62" rx="9" fill="#FBF8F2" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="363" font-size="15" font-weight="600">#FBF8F2</text>
+<text x="36" y="382" font-size="14" font-weight="500">cream</text>
+<rect x="202" y="280" width="151" height="62" rx="9" fill="#EFE9DE" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="363" font-size="15" font-weight="600">#EFE9DE</text>
+<text x="202" y="382" font-size="14" font-weight="500">surface-muted</text>
+<rect x="368" y="280" width="151" height="62" rx="9" fill="#E6DCCB" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="363" font-size="15" font-weight="600">#E6DCCB</text>
+<text x="368" y="382" font-size="14" font-weight="500">line</text>
+<rect x="534" y="280" width="151" height="62" rx="9" fill="#F0DCBB" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="363" font-size="15" font-weight="600">#F0DCBB</text>
+<text x="534" y="382" font-size="14" font-weight="500">whitegold</text>
+<rect x="700" y="280" width="151" height="62" rx="9" fill="#FDF4E3" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="363" font-size="15" font-weight="600">#FDF4E3</text>
+<text x="700" y="382" font-size="14" font-weight="500">whitegold-light</text>
+<rect x="866" y="280" width="151" height="62" rx="9" fill="#F4C24D" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="363" font-size="15" font-weight="600">#F4C24D</text>
+<text x="866" y="382" font-size="14" font-weight="500">sun</text>
+<rect x="36" y="396" width="151" height="62" rx="9" fill="#865504" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="479" font-size="15" font-weight="600">#865504</text>
+<text x="36" y="498" font-size="14" font-weight="500">sun-ink</text>
+<rect x="202" y="396" width="151" height="62" rx="9" fill="#332F23" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="479" font-size="15" font-weight="600">#332F23</text>
+<text x="202" y="498" font-size="14" font-weight="500">ink</text>
+<rect x="368" y="396" width="151" height="62" rx="9" fill="#685F50" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="479" font-size="15" font-weight="600">#685F50</text>
+<text x="368" y="498" font-size="14" font-weight="500">ink-sub</text>
+<rect x="534" y="396" width="151" height="62" rx="9" fill="#AD4423" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="479" font-size="15" font-weight="600">#AD4423</text>
+<text x="534" y="498" font-size="14" font-weight="500">error</text>
+<rect x="700" y="396" width="151" height="62" rx="9" fill="#FBEEE8" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="479" font-size="15" font-weight="600">#FBEEE8</text>
+<text x="700" y="498" font-size="14" font-weight="500">error-soft</text>
+<text x="36" y="554" font-size="21" font-weight="700">화면 및 아이콘   33</text>
+<rect x="36" y="573" width="151" height="62" rx="9" fill="#FFF5F5" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="656" font-size="15" font-weight="600">#FFF5F5</text>
+<text x="36" y="675" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="573" width="151" height="62" rx="9" fill="#E46459" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="656" font-size="15" font-weight="600">#E46459</text>
+<text x="202" y="675" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="573" width="151" height="62" rx="9" fill="#D74B49" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="656" font-size="15" font-weight="600">#D74B49</text>
+<text x="368" y="675" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="573" width="151" height="62" rx="9" fill="#D64545" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="656" font-size="15" font-weight="600">#D64545</text>
+<text x="534" y="675" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="573" width="151" height="62" rx="9" fill="#973E36" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="656" font-size="15" font-weight="600">#973E36</text>
+<text x="700" y="675" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="573" width="151" height="62" rx="9" fill="#B42318" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="656" font-size="15" font-weight="600">#B42318</text>
+<text x="866" y="675" font-size="14" font-weight="500">
+</text>
+<rect x="36" y="689" width="151" height="62" rx="9" fill="#87362F" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="772" font-size="15" font-weight="600">#87362F</text>
+<text x="36" y="791" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="689" width="151" height="62" rx="9" fill="#FFFDF7" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="772" font-size="15" font-weight="600">#FFFDF7</text>
+<text x="202" y="791" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="689" width="151" height="62" rx="9" fill="#FFF3DC" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="772" font-size="15" font-weight="600">#FFF3DC</text>
+<text x="368" y="791" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="689" width="151" height="62" rx="9" fill="#F3EFD8" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="772" font-size="15" font-weight="600">#F3EFD8</text>
+<text x="534" y="791" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="689" width="151" height="62" rx="9" fill="#F6D88C" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="772" font-size="15" font-weight="600">#F6D88C</text>
+<text x="700" y="791" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="689" width="151" height="62" rx="9" fill="#F6B573" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="772" font-size="15" font-weight="600">#F6B573</text>
+<text x="866" y="791" font-size="14" font-weight="500">
+</text>
+<rect x="36" y="805" width="151" height="62" rx="9" fill="#DFBD73" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="888" font-size="15" font-weight="600">#DFBD73</text>
+<text x="36" y="907" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="805" width="151" height="62" rx="9" fill="#F4B23E" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="888" font-size="15" font-weight="600">#F4B23E</text>
+<text x="202" y="907" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="805" width="151" height="62" rx="9" fill="#FEE500" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="888" font-size="15" font-weight="600">#FEE500</text>
+<text x="368" y="907" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="805" width="151" height="62" rx="9" fill="#D89724" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="888" font-size="15" font-weight="600">#D89724</text>
+<text x="534" y="907" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="805" width="151" height="62" rx="9" fill="#DCE2BB" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="888" font-size="15" font-weight="600">#DCE2BB</text>
+<text x="700" y="907" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="805" width="151" height="62" rx="9" fill="#D3DBAF" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="888" font-size="15" font-weight="600">#D3DBAF</text>
+<text x="866" y="907" font-size="14" font-weight="500">
+</text>
+<rect x="36" y="921" width="151" height="62" rx="9" fill="#B5BF65" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1004" font-size="15" font-weight="600">#B5BF65</text>
+<text x="36" y="1023" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="921" width="151" height="62" rx="9" fill="#97A65E" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1004" font-size="15" font-weight="600">#97A65E</text>
+<text x="202" y="1023" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="921" width="151" height="62" rx="9" fill="#849956" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="1004" font-size="15" font-weight="600">#849956</text>
+<text x="368" y="1023" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="921" width="151" height="62" rx="9" fill="#6FB04A" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="1004" font-size="15" font-weight="600">#6FB04A</text>
+<text x="534" y="1023" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="921" width="151" height="62" rx="9" fill="#5F9F3E" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="1004" font-size="15" font-weight="600">#5F9F3E</text>
+<text x="700" y="1023" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="921" width="151" height="62" rx="9" fill="#3F8A46" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="1004" font-size="15" font-weight="600">#3F8A46</text>
+<text x="866" y="1023" font-size="14" font-weight="500">
+</text>
+<rect x="36" y="1037" width="151" height="62" rx="9" fill="#B63E42" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1120" font-size="15" font-weight="600">#B63E42</text>
+<text x="36" y="1139" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="1037" width="151" height="62" rx="9" fill="#FFFFFF" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1120" font-size="15" font-weight="600">#FFFFFF</text>
+<text x="202" y="1139" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="1037" width="151" height="62" rx="9" fill="#E4E4E2" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="1120" font-size="15" font-weight="600">#E4E4E2</text>
+<text x="368" y="1139" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="1037" width="151" height="62" rx="9" fill="#969690" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="1120" font-size="15" font-weight="600">#969690</text>
+<text x="534" y="1139" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="1037" width="151" height="62" rx="9" fill="#8C887F" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="1120" font-size="15" font-weight="600">#8C887F</text>
+<text x="700" y="1139" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="1037" width="151" height="62" rx="9" fill="#79736C" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="1120" font-size="15" font-weight="600">#79736C</text>
+<text x="866" y="1139" font-size="14" font-weight="500">
+</text>
+<rect x="36" y="1153" width="151" height="62" rx="9" fill="#71716B" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1236" font-size="15" font-weight="600">#71716B</text>
+<text x="36" y="1255" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="1153" width="151" height="62" rx="9" fill="#191919" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1236" font-size="15" font-weight="600">#191919</text>
+<text x="202" y="1255" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="1153" width="151" height="62" rx="9" fill="#000000" fill-opacity="1.0" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="1236" font-size="15" font-weight="600">#000000</text>
+<text x="368" y="1255" font-size="14" font-weight="500">
+</text>
+<text x="36" y="1311" font-size="21" font-weight="700">투명도 및 그림자   20</text>
+<rect x="36" y="1330" width="151" height="62" rx="9" fill="#973E36" fill-opacity="0.1" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1413" font-size="15" font-weight="600">#973E36 · 10%</text>
+<text x="36" y="1432" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="1330" width="151" height="62" rx="9" fill="#593A1F" fill-opacity="0.050980392156862744" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1413" font-size="15" font-weight="600">#593A1F0D</text>
+<text x="202" y="1432" font-size="14" font-weight="500">불투명도 5.1%</text>
+<rect x="368" y="1330" width="151" height="62" rx="9" fill="#FBF8F2" fill-opacity="0.95" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="1413" font-size="15" font-weight="600">#FBF8F2 · 95%</text>
+<text x="368" y="1432" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="1330" width="151" height="62" rx="9" fill="#E6DCCB" fill-opacity="0.6" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="1413" font-size="15" font-weight="600">#E6DCCB · 60%</text>
+<text x="534" y="1432" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="1330" width="151" height="62" rx="9" fill="#786B5B" fill-opacity="0.10980392156862745" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="1413" font-size="15" font-weight="600">#786B5B1C</text>
+<text x="700" y="1432" font-size="14" font-weight="500">불투명도 11.0%</text>
+<rect x="866" y="1330" width="151" height="62" rx="9" fill="#493B21" fill-opacity="0.0392156862745098" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="1413" font-size="15" font-weight="600">#493B210A</text>
+<text x="866" y="1432" font-size="14" font-weight="500">shadow-card</text>
+<rect x="36" y="1446" width="151" height="62" rx="9" fill="#493B21" fill-opacity="0.06274509803921569" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1529" font-size="15" font-weight="600">#493B2110</text>
+<text x="36" y="1548" font-size="14" font-weight="500">불투명도 6.3%</text>
+<rect x="202" y="1446" width="151" height="62" rx="9" fill="#E6E9CB" fill-opacity="0.5" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1529" font-size="15" font-weight="600">#E6E9CB · 50%</text>
+<text x="202" y="1548" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="1446" width="151" height="62" rx="9" fill="#51662F" fill-opacity="0.2" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="1529" font-size="15" font-weight="600">#51662F · 20%</text>
+<text x="368" y="1548" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="1446" width="151" height="62" rx="9" fill="#51662F" fill-opacity="0.35" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="1529" font-size="15" font-weight="600">#51662F · 35%</text>
+<text x="534" y="1548" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="1446" width="151" height="62" rx="9" fill="#51662F" fill-opacity="0.9" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="1529" font-size="15" font-weight="600">#51662F · 90%</text>
+<text x="700" y="1548" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="1446" width="151" height="62" rx="9" fill="#4A592A" fill-opacity="0.0784313725490196" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="1529" font-size="15" font-weight="600">#4A592A14</text>
+<text x="866" y="1548" font-size="14" font-weight="500">불투명도 7.8%</text>
+<rect x="36" y="1562" width="151" height="62" rx="9" fill="#4A592A" fill-opacity="0.25882352941176473" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1645" font-size="15" font-weight="600">#4A592A42</text>
+<text x="36" y="1664" font-size="14" font-weight="500">불투명도 25.9%</text>
+<rect x="202" y="1562" width="151" height="62" rx="9" fill="#FFFFFF" fill-opacity="0.5" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1645" font-size="15" font-weight="600">#FFFFFF · 50%</text>
+<text x="202" y="1664" font-size="14" font-weight="500">
+</text>
+<rect x="368" y="1562" width="151" height="62" rx="9" fill="#FFFFFF" fill-opacity="0.6" stroke="#332f23" stroke-opacity=".12"/>
+<text x="368" y="1645" font-size="15" font-weight="600">#FFFFFF · 60%</text>
+<text x="368" y="1664" font-size="14" font-weight="500">
+</text>
+<rect x="534" y="1562" width="151" height="62" rx="9" fill="#FFFFFF" fill-opacity="0.7" stroke="#332f23" stroke-opacity=".12"/>
+<text x="534" y="1645" font-size="15" font-weight="600">#FFFFFF · 70%</text>
+<text x="534" y="1664" font-size="14" font-weight="500">
+</text>
+<rect x="700" y="1562" width="151" height="62" rx="9" fill="#FFFFFF" fill-opacity="0.9" stroke="#332f23" stroke-opacity=".12"/>
+<text x="700" y="1645" font-size="15" font-weight="600">#FFFFFF · 90%</text>
+<text x="700" y="1664" font-size="14" font-weight="500">
+</text>
+<rect x="866" y="1562" width="151" height="62" rx="9" fill="#000000" fill-opacity="0.2" stroke="#332f23" stroke-opacity=".12"/>
+<text x="866" y="1645" font-size="15" font-weight="600">#000000 · 20%</text>
+<text x="866" y="1664" font-size="14" font-weight="500">
+</text>
+<rect x="36" y="1678" width="151" height="62" rx="9" fill="#000000" fill-opacity="0.3" stroke="#332f23" stroke-opacity=".12"/>
+<text x="36" y="1761" font-size="15" font-weight="600">#000000 · 30%</text>
+<text x="36" y="1780" font-size="14" font-weight="500">
+</text>
+<rect x="202" y="1678" width="151" height="62" rx="9" fill="#000000" fill-opacity="0.4" stroke="#332f23" stroke-opacity=".12"/>
+<text x="202" y="1761" font-size="15" font-weight="600">#000000 · 40%</text>
+<text x="202" y="1780" font-size="14" font-weight="500">
+</text>
+</svg>

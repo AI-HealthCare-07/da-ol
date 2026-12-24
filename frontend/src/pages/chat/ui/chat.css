@@ -1,0 +1,153 @@
+@import "../assets/nuka/ranges.css";
+
+/* 작은 화면에서도 큰 글씨와 48px 전화 버튼을 함께 표시합니다. */
+@media (max-height: 600px) and (width < 64rem) {
+  .chat-emergency {
+    padding: 4px 8px;
+    /* 큰 글씨 입력 영역 136px과 카드 아래 간격 2px */
+    scroll-margin-bottom: calc(var(--tabs-height, 0px) + 138px);
+  }
+
+  .chat-emergency > p {
+    line-height: 24px;
+  }
+
+  .chat-emergency > :not(:first-child) {
+    margin-top: 4px;
+  }
+}
+
+.chat-bubble {
+  position: relative;
+  border-radius: 4px 18px 18px;
+}
+
+.chat-bubble::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-dots > span { animation: chat-pulse 1.5s ease-in-out infinite; }
+  .chat-dots > span:nth-child(2) { animation-delay: 0.2s; }
+  .chat-dots > span:nth-child(3) { animation-delay: 0.4s; }
+}
+
+@keyframes chat-pulse {
+  0%, 60%, 100% { opacity: 0.35; }
+  30% { opacity: 1; }
+}
+
+/* 208×248 원본에서 팔을 제외한 몸통을 중앙에 두고, 잎 끝과 발을 guide에 맞춥니다. */
+.chat-fairy[data-pose="explain"] {
+  scale: -1 1;
+  translate: 4.5% 0;
+}
+
+.chat-fairy[data-pose="sad"] {
+  scale: 1.09;
+}
+
+.chat-fairy[data-pose="think"] {
+  scale: 1.035;
+  translate: 4.5% 1.5%;
+  /* 원본에 포함된 바닥 그림자만 발 윤곽을 따라 가립니다. */
+  clip-path: polygon(
+    0 0, 100% 0, 100% 84%, 69% 84%, 68% 90%, 64% 92.5%, 52% 92.5%,
+    49% 90%, 49% 86.5%, 43% 86.5%, 41% 91%, 39% 92.5%, 27% 92.5%, 23% 90%, 22% 84%, 0 84%
+  );
+}
+
+.chat-greeting {
+  font-family: "Nuka Chat", sans-serif;
+}
+
+/* 낮은 가로 화면은 도구와 대화를 나란히 두고 대화 안에서 스크롤합니다. */
+@media (orientation: landscape) and (max-height: 480px) and (width < 64rem) {
+  .chat-panel {
+    display: grid;
+    grid-template-columns: min(43%, 260px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    margin-inline: calc(50% - min(48vw, 440px));
+    /* 헤더 56px과 위아래 4px만 남기고 공통 본문 여백을 조정합니다. */
+    height: calc(100dvh - var(--tabs-height, 0px) - 64px);
+    margin-block: -4px -20px;
+  }
+
+  .chat-panel > .sticky {
+    position: static;
+    gap: 4px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .chat-panel > .sticky :is(button, p) {
+    padding-inline: 8px;
+  }
+
+  .chat-panel > .sticky p {
+    flex: none;
+    padding-block: 4px;
+    line-height: 24px;
+  }
+
+  .chat-messages {
+    overflow-y: auto;
+    padding: 0 4px;
+  }
+
+  .chat-messages .chat-bubble:has(> .chat-greeting) {
+    padding: 6px 8px;
+    line-height: 24px;
+  }
+
+  .chat-greeting {
+    margin-bottom: 4px;
+  }
+
+  .chat-messages :is(.chat-end, .chat-emergency) {
+    scroll-margin-bottom: 0;
+  }
+
+  .chat-emergency {
+    padding-block: 2px;
+  }
+
+  .chat-emergency > :not(:first-child) {
+    margin-top: 2px;
+  }
+
+  .chat-panel > form {
+    position: static;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    translate: none;
+    max-width: none;
+    padding: 4px 0 0;
+  }
+
+  .chat-panel > form > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .chat-panel textarea {
+    height: 48px;
+    padding: 11px 8px;
+  }
+
+  .chat-panel > form p {
+    order: -1;
+    margin-top: 0;
+  }
+}

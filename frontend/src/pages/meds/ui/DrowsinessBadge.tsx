@@ -2,7 +2,7 @@
 // C-1 약 카드와 C-2 약 상세가 같이 씀
 export default function DrowsinessBadge({ label }: { label: string }) {
   return (
-    <span className="inline-block rounded-full bg-whitegold-light px-2 leading-6 text-[14px] font-bold text-sun-ink">
+    <span className="inline-block rounded-lg bg-whitegold-light px-2 py-1 text-base break-keep font-bold text-sun-ink">
       {label}
     </span>
   );

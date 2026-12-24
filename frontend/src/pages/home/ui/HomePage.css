@@ -1,0 +1,29 @@
+/* 꽃이 핀 상태까지 캔버스 안에 두고, 짧은 화면은 회차 버튼 자리를 먼저 확보한다. */
+.home-pillbox {
+  width: min(calc(106.5% - 15.5px), clamp(212px, 100svh - 350px, 480px));
+  flex: none;
+  margin: 0 auto;
+  aspect-ratio: 10 / 9;
+}
+
+@media (min-width: 1024px) {
+  .home-pillbox {
+    width: min(calc(91.6% + 19px), 480px);
+    margin-top: -4%;
+    margin-bottom: -3%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-day,
+  .home-slot-selection,
+  .home-slot-track {
+    transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .home-week:has(:focus-visible) .home-day,
+  .home-slot-track:has(:focus-visible),
+  .home-slot-track:has(:focus-visible) .home-slot-selection {
+    transition: none;
+  }
+}

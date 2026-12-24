@@ -1,0 +1,139 @@
+/* 인사말과 기본 문자는 공통 파일에서, 한글 닉네임은 해당 글자 범위만 불러옵니다. */
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./base.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+20-7E, U+A1-A3, U+A5, U+A9, U+AE, U+B0-B1, U+B6-B7, U+BF, U+D7, U+F7, U+2002-2007, U+2009-200A, U+2012-2015, U+2018-2019, U+201C-201D, U+2020-2023, U+2025-2026, U+2032-2033, U+203B, U+20A9, U+20AC, U+2103, U+2109, U+2122, U+2190-2199, U+2212, U+2260, U+2264-2265, U+24B8, U+24C7, U+25A0-25A1, U+25AA, U+25C7, U+25CB, U+25E6, U+2605-2606, U+2661, U+2664-2665, U+2667, U+274C, U+2E3A-2E3B, U+3008-3011, U+3014-3015, U+3131-3163, U+B155, U+B2D8, U+B2E4, U+C138, U+C548, U+C62C, U+C694, U+D558, U+FB00-FB04, U+FF04, U+FFE1, U+FFE5-FFE6;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./ac00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+AC00-ADFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./ae00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+AE00-AFFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./b000.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+B000-B154, U+B156-B1FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./b200.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+B200-B2D7, U+B2D9-B2E3, U+B2E5-B3FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./b400.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+B400-B5FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./b600.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+B600-B7FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./b800.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+B800-B9FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./ba00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+BA00-BBFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./bc00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+BC00-BDFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./be00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+BE00-BFFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./c000.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+C000-C137, U+C139-C1FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./c200.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+C200-C3FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./c400.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+C400-C547, U+C549-C5FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./c600.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+C600-C62B, U+C62D-C693, U+C695-C7FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./c800.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+C800-C9FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./ca00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+CA00-CBFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./cc00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+CC00-CDFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./ce00.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+CE00-CFFF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./d000.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+D000-D1FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./d200.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+D200-D3FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./d400.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+D400-D557, U+D559-D5FF;
+}
+@font-face {
+  font-family: "Nuka Chat";
+  src: url("./d600.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+D600-D7A3;
+}
