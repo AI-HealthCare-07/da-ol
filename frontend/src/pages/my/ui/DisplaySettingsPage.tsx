@@ -19,7 +19,7 @@ export default function DisplaySettingsPage() {
 
   return (
     <div className="display-settings flex flex-col gap-6 px-4 pt-2 pb-6">
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="rounded-3xl bg-white p-4 shadow-card">
         <button
           type="button"
           role="switch"
