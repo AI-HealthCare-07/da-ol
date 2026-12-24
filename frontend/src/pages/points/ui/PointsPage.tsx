@@ -49,13 +49,13 @@ export default function PointsPage() {
   return (
     <div className="px-4 pt-2 pb-6 lg:split-layout">
       <div className="lg:sticky-summary">
-        <section className="flex items-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
+        <section className="flex flex-wrap items-center gap-2 rounded-3xl bg-olive-soft p-4 sm:gap-4 lg:max-xl:gap-1">
           <CoinIcon className="size-16 shrink-0 sm:size-20 lg:max-xl:size-14" />
-          <div className="min-w-0 flex-1 break-words">
+          <div className="grow">
             <p className="text-base font-bold text-olive-ink">내 포인트</p>
-            <p className={`text-[28px] font-extrabold leading-tight tabular-nums ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
+            <p className={`whitespace-nowrap text-[28px] font-extrabold leading-tight tabular-nums ${points.point_balance < 0 ? "text-sun-ink" : "text-olive-ink"}`}>{points.point_balance}P</p>
           </div>
-          <Link to="/shop" className="tap flex shrink-0 items-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card hover:bg-leaf-soft">
+          <Link to="/shop" className="tap ml-auto flex shrink-0 items-center justify-center rounded-full bg-white px-4 text-base font-bold text-olive-ink shadow-card hover:bg-leaf-soft">
             꽃 상점
           </Link>
         </section>
@@ -70,15 +70,15 @@ export default function PointsPage() {
         ) : (
           <ul className="mt-2 divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
             {points.logs.map((log) => (
-              <li key={log.point_log_id} className="flex items-center justify-between gap-2 py-4">
-                <div className="min-w-0">
+              <li key={log.point_log_id} className="flex flex-wrap items-center justify-between gap-2 py-4">
+                <div className="min-w-0 flex-[1_1_8rem]">
                   <p className="break-keep text-lg font-bold [overflow-wrap:anywhere]">
                     {REASON_LABEL[log.reason]}
                     {log.item_name ? ` · ${log.item_name}` : ""}
                   </p>
                   <time dateTime={log.date} className="mt-1 block break-keep text-base text-ink-sub">{dateLabel(log.date)}</time>
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
+                <div className="ml-auto shrink-0 whitespace-nowrap text-right tabular-nums">
                   <p className={`text-xl font-extrabold ${log.amount > 0 ? "text-olive" : "text-sun-ink"}`}>
                     {log.amount > 0 ? "+" : ""}
                     {log.amount}P
