@@ -3,8 +3,8 @@ import type { PrescriptionDetail } from "@/shared/api/prescriptions";
 
 type Errors = Record<string, string>;
 
-function Field({ label, name, errors, value, maxLength, type = "text" }: {
-  label: string; name: string; errors: Errors; value: string | null;
+function Field({ label, drugName, name, errors, value, maxLength, type = "text" }: {
+  label: string; drugName?: string; name: string; errors: Errors; value: string | null;
   maxLength?: number; type?: "text" | "date" | "days" | "memo";
 }) {
   const id = useId();
@@ -19,7 +19,7 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
   };
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block font-bold">{label}</label>
+      <label htmlFor={id} className="mb-1 block font-bold">{drugName && <span className="sr-only">{drugName} </span>}{label}</label>
       {type === "memo" ? <textarea {...props} rows={2} />
         : <input
             {...props}
@@ -71,8 +71,8 @@ export default function PrescriptionEditor({ detail, errors }: { detail: Prescri
           <DrugName name={item.drug_name} />
           <p className="mt-1 text-ink-sub">{item.start_date} 시작 · {item.is_as_needed ? "필요시" : `하루 ${item.times_per_day}회`}</p>
           <div className="mt-3 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1">
-            <Field name={`dose-${item.prescription_item_id}`} label="1회 용량" value={item.dose_per_time.text} maxLength={50} errors={errors} />
-            <Field name={`days-${item.prescription_item_id}`} label="복용 일수" type="days" value={String(item.total_days)} errors={errors} />
+            <Field name={`dose-${item.prescription_item_id}`} drugName={item.drug_name} label="1회 용량" value={item.dose_per_time.text} maxLength={50} errors={errors} />
+            <Field name={`days-${item.prescription_item_id}`} drugName={item.drug_name} label="복용 일수" type="days" value={String(item.total_days)} errors={errors} />
           </div>
         </div>
       ))}
