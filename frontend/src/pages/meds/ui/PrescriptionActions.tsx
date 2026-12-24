@@ -14,6 +14,7 @@ type View = "처방 관리" | "처방 수정" | "처방 삭제";
 export default function PrescriptionActions({ prescription, hospital, date, onChange }: Props) {
   const firstDrug = prescription.items[0]?.drug_name;
   const remaining = prescription.drug_count - 1;
+  const dateYear = (prescription.prescribed_date || prescription.created_at).slice(0, 4);
   const summary = firstDrug ? firstDrug + (remaining > 0 ? ` 외 ${remaining}개` : "") : "";
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -41,7 +42,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
       <button
         type="button"
         className="tap grid size-12 place-items-center rounded-full text-olive-ink hover:bg-white/70"
-        aria-label={`${hospital} ${date} 처방 관리`}
+        aria-label={[`${hospital} ${dateYear}년 ${date}`, summary, "처방 관리"].filter(Boolean).join(", ")}
         aria-haspopup="dialog"
         onClick={() => {
           setView("처방 관리");
@@ -55,6 +56,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
       <dialog
         ref={dialog}
         aria-labelledby={title}
+        aria-describedby={view === "처방 삭제" ? `${title}-target ${title}-warning` : undefined}
         className={`fixed inset-0 mx-auto mt-auto mb-0 max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-t-3xl bg-white text-ink shadow-xl backdrop:bg-black/30 sm:mb-auto sm:rounded-3xl ${view === "처방 수정" ? "lg:max-w-2xl" : ""}`}
         onFocusCapture={({ target }) => {
           if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) lastField.current = target;
@@ -95,6 +97,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
           ) : (
             <PrescriptionForm
               id={prescription.prescription_id}
+              titleId={title}
               deleting={view === "처방 삭제"}
               saving={saving}
               setSaving={setSaving}

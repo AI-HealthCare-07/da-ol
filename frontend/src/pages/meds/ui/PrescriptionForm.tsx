@@ -40,6 +40,7 @@ export type Result = PrescriptionDetail | "deleted" | "missing" | "unknown";
 
 type Props = {
   id: number;
+  titleId: string;
   deleting: boolean;
   saving: boolean;
   setSaving: (saving: boolean) => void;
@@ -49,7 +50,7 @@ type Props = {
   onDone: (result: Result) => void;
 };
 
-export default function PrescriptionForm({ id, deleting, saving, setSaving, dirty, setDirty, close, onDone }: Props) {
+export default function PrescriptionForm({ id, titleId, deleting, saving, setSaving, dirty, setDirty, close, onDone }: Props) {
   const { me, startKakao } = useAuth();
   const [detail, setDetail] = useState<PrescriptionDetail | null>(null);
   const [retry, setRetry] = useState(0);
@@ -184,12 +185,14 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
               <p ref={deleteError} tabIndex={-1} className="mb-3 scroll-mt-2 break-keep text-error wrap-anywhere">{message}</p>
             )}
             <p className="text-lg font-bold">이 처방을 삭제할까요?</p>
-            <p className="mt-1 break-keep">
+            <p id={`${titleId}-warning`} className="mt-1 break-keep">
               약과 시간표, 지난 복약 기록, 가이드도 함께 삭제돼요. <strong className="inline-block text-error">되돌릴 수 없어요.</strong>
             </p>
             <div className="mt-4 rounded-2xl bg-cream p-4">
-              <p className="font-bold text-olive-ink wrap-anywhere">{detail.hospital_name || "병원 이름 없음"}</p>
-              <PrescriptionMeta prescription={detail} count={detail.items.length} />
+              <div id={`${titleId}-target`}>
+                <p className="font-bold text-olive-ink wrap-anywhere">{detail.hospital_name || "병원 이름 없음"}</p>
+                <PrescriptionMeta prescription={detail} count={detail.items.length} />
+              </div>
               <DeleteDrugList items={detail.items} />
             </div>
             <details className="mt-2">
