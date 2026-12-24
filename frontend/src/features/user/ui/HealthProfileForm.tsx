@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import ProfileHeading from "./ProfileHeading";
 import fairyFace from "@/shared/assets/fairy-face.png";
 import { ApiError } from "@/shared/api/client";
@@ -48,6 +48,7 @@ function WeeklyCount({ label, value, set }: {
 }
 
 interface Props {
+  ref?: Ref<{ isDirty: () => boolean }>;
   grouped?: boolean;
   initial: HealthProfile | null; // null이면 빈 폼
   isFemale: boolean; // 임신·수유 칸은 여성 회원만 (서버도 막음)
@@ -75,7 +76,7 @@ function parseMeasure(text: string, min: number, max: number): { value: number |
   return { value: n, error: "" };
 }
 
-export default function HealthProfileForm({ grouped = false, initial, isFemale, submitLabel = "저장", submitDisabled, onSaved, children, beforeSave }: Props) {
+export default function HealthProfileForm({ ref, grouped = false, initial, isFemale, submitLabel = "저장", submitDisabled, onSaved, children, beforeSave }: Props) {
   const [height, setHeight] = useState(numText(initial?.height_cm));
   const [weight, setWeight] = useState(numText(initial?.weight_kg));
   const [codes, setCodes] = useState<Set<string>>(
@@ -93,6 +94,20 @@ export default function HealthProfileForm({ grouped = false, initial, isFemale, 
   const [drinks, setDrinks] = useState<number | null>(initial?.drinks_per_week ?? null);
   const [exercise, setExercise] = useState<number | null>(initial?.exercise_per_week ?? null);
   const [saving, setSaving] = useState(false);
+  useImperativeHandle(ref, () => ({
+    isDirty: () => {
+      const conditions = initial?.conditions ?? [];
+      const original = conditions.filter((c) => c.condition_code !== "other");
+      const custom = conditions.filter((c) => c.condition_code === "other");
+      return height !== numText(initial?.height_cm) || weight !== numText(initial?.weight_kg)
+        || allergies !== (initial?.allergies ?? "") || pregnant !== (initial?.is_pregnant_or_nursing ?? null)
+        || smoker !== (initial?.is_smoker ?? null) || drinks !== (initial?.drinks_per_week ?? null)
+        || exercise !== (initial?.exercise_per_week ?? null)
+        || codes.size !== original.length || original.some((c) => !codes.has(c.condition_code))
+        || others.length !== custom.length || others.some((text, i) => text !== custom[i].condition_text)
+        || noneChecked !== (!!initial?.is_registered && !conditions.length);
+    },
+  }));
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [partialSave, setPartialSave] = useState<{ saved: string; reason: string } | null>(null);
 

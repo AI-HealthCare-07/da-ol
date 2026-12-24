@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useBlocker, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DailyRoutineForm, type DailyRoutineHandle, HealthProfileForm } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
@@ -14,6 +14,17 @@ export default function HealthProfilePage() {
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [error, setError] = useState("");
   const routine = useRef<DailyRoutineHandle>(null);
+  const form = useRef<{ isDirty: () => boolean }>(null);
+  const saved = useRef(false);
+  const leaveDialog = useRef<HTMLDialogElement>(null);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    !saved.current && currentLocation.pathname !== nextLocation.pathname
+    && !!(form.current?.isDirty() || routine.current?.isDirty()),
+  );
+  useEffect(() => {
+    if (blocker.state === "blocked") leaveDialog.current?.showModal();
+    else leaveDialog.current?.close();
+  }, [blocker.state]);
   const [routineState, setRoutineState] = useState<"loading" | "failed" | "ready">("loading");
   // 프로필만 재시도할 때도 가장 최근에 저장한 일과의 결과를 유지한다.
   const changedCount = useRef<number | null>(null);
@@ -50,6 +61,7 @@ export default function HealthProfilePage() {
   return (
     <div className="px-4 pt-2">
       <HealthProfileForm
+        ref={form}
         grouped
         initial={profile}
         submitDisabled={routineState === "loading"}
@@ -68,6 +80,7 @@ export default function HealthProfilePage() {
           };
         }}
         onSaved={() => {
+          saved.current = true;
           if (routineState === "failed") {
             alert("건강 프로필만 저장했어요. 생활 일과는 그대로예요.");
           } else {
@@ -78,6 +91,15 @@ export default function HealthProfilePage() {
       >
         {(saving) => <DailyRoutineForm ref={routine} saving={saving} onLoadState={setRoutineState} />}
       </HealthProfileForm>
+      <dialog ref={leaveDialog} aria-labelledby="leave-title" onCancel={() => blocker.reset?.()}
+        className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white p-5 text-ink shadow-card backdrop:bg-ink/40">
+        <h2 id="leave-title" className="text-xl font-bold break-keep">저장하지 않고 나갈까요?</h2>
+        <p className="mt-2 break-keep text-ink-sub">저장하지 않은 변경 내용이 사라져요.</p>
+        <div className="mt-5 grid grid-cols-2 gap-2 font-bold">
+          <button type="button" className="tap rounded-2xl bg-olive text-white" onClick={() => blocker.reset?.()}>계속 작성</button>
+          <button type="button" className="tap rounded-2xl bg-surface-muted" onClick={() => blocker.proceed?.()}>나가기</button>
+        </div>
+      </dialog>
     </div>
   );
 }

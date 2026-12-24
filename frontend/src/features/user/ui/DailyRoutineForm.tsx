@@ -96,6 +96,7 @@ function RoutineFields({
 type RoutineResult = { ok: boolean; changedCount?: number };
 
 export interface DailyRoutineHandle {
+  isDirty: () => boolean;
   /** 바꾼 게 없거나 저장했으면 true(바뀐 복용 시각 수 포함), 팝업 취소·검사 실패면 false */
   saveIfChanged: () => Promise<RoutineResult>;
 }
@@ -191,6 +192,7 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
   };
 
   useImperativeHandle(ref, () => ({
+    isDirty: () => !!weekday && !same(saved.current, { weekday, weekend }),
     saveIfChanged: async () => {
       setNotice("");
       setFieldErrors({});
