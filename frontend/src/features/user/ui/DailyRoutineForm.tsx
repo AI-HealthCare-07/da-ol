@@ -299,7 +299,7 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
   useEffect(load, [load]);
 
   return (
-    <section ref={section} id="routine" className="mt-6 scroll-mt-20 rounded-3xl bg-white p-4 shadow-card">
+    <section ref={section} id="routine" className="mt-6 scroll-mt-20 rounded-3xl bg-white p-4 shadow-card [&_input]:scroll-mt-3">
       <ProfileHeading title="생활 일과" />
       {error ? (
         <div className="pb-2 text-center break-keep">

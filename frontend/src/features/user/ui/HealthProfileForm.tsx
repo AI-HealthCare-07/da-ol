@@ -286,7 +286,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
       ) : <p className="text-ink-sub">모두 선택 항목이에요. 입력하면 가이드를 내 상황에 맞게 만들어요.</p>}
 
       <div className={grouped ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-6" : undefined}>
-        <fieldset ref={profile} disabled={saving} className="min-w-0 [&_[aria-invalid=true]]:scroll-mb-40 [&_input[aria-invalid=true]]:border-error">
+        <fieldset ref={profile} disabled={saving} className="min-w-0 [&_[aria-invalid=true]]:scroll-mb-40 [&_[aria-invalid=true]]:scroll-mt-3 [&_input[aria-invalid=true]]:border-error">
           <div className={card}>
             {grouped && <ProfileHeading title="기본 정보" />}
             <section className={`grid grid-cols-2 gap-2 ${grouped ? "max-[345px]:grid-cols-1" : "mt-6"}`}>
@@ -411,8 +411,8 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
           )}
         </div>
       )}
-      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <button ref={saveButton} onClick={submit} disabled={saving || submitDisabled} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
+      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] [@media(max-height:420px)]:pt-1 [@media(max-height:420px)]:pb-[max(4px,env(safe-area-inset-bottom))]">
+        <button ref={saveButton} onClick={submit} disabled={saving || submitDisabled} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold [@media(max-height:420px)]:py-1">
           {saving ? "저장 중…" : submitLabel}
         </button>
       </div>
