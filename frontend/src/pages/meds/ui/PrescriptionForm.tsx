@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DemoKakaoNotice } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
@@ -6,6 +6,34 @@ import { deletePrescription, getPrescription, updatePrescription, type Prescript
 import LoadStatus from "@/shared/ui/LoadStatus";
 import { fieldErrors, readChanges } from "../prescriptionChanges";
 import PrescriptionEditor from "./PrescriptionEditor";
+
+const PREVIEW_COUNT = 3;
+
+function DeleteDrugList({ items }: { items: PrescriptionDetail["items"] }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const remaining = items.length - PREVIEW_COUNT;
+  return (
+    <>
+      <ul id={listId} className="mt-3 space-y-1 border-t border-line pt-3">
+        {(expanded ? items : items.slice(0, PREVIEW_COUNT)).map((item) => (
+          <li key={item.prescription_item_id} className="wrap-anywhere">{item.drug_name}</li>
+        ))}
+      </ul>
+      {remaining > 0 && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          className="tap mt-2 w-full rounded-xl bg-white font-bold text-olive-ink"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "약 목록 접기" : `나머지 약 ${remaining}개 보기`}
+        </button>
+      )}
+    </>
+  );
+}
 
 export type Result = PrescriptionDetail | "deleted" | "missing" | "unknown";
 
@@ -156,9 +184,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
             <div className="mt-4 rounded-2xl bg-cream p-4">
               <p className="font-bold text-olive-ink wrap-anywhere">{detail.hospital_name || "병원 이름 없음"}</p>
               <p className="mt-1 text-ink-sub">{detail.prescribed_date ? `${detail.prescribed_date} 처방` : `${detail.created_at.slice(0, 10)} 등록`} · 약 {detail.items.length}개</p>
-              <ul className="mt-3 space-y-1 border-t border-line pt-3">
-                {detail.items.map((item) => <li key={item.prescription_item_id} className="wrap-anywhere">{item.drug_name}</li>)}
-              </ul>
+              <DeleteDrugList items={detail.items} />
             </div>
           </>
         ) : (
