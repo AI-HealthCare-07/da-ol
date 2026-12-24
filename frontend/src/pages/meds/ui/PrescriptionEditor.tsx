@@ -34,6 +34,9 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
 export default function PrescriptionEditor({ detail, errors }: { detail: PrescriptionDetail; errors: Errors }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <p className="break-keep text-ink-sub lg:col-span-2">
+        병원명·처방일·메모는 선택 사항이에요. 칸을 비우고 저장하면 기존 내용이 지워져요.
+      </p>
       <Field name="hospital_name" label="병원명" value={detail.hospital_name} maxLength={100} errors={errors} />
       <div>
         <Field name="prescribed_date" label="처방일" type="date" value={detail.prescribed_date} errors={errors} />
