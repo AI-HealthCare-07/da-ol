@@ -93,6 +93,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || saving) return;
+    if (deleting && (!(event.nativeEvent instanceof SubmitEvent) || !event.nativeEvent.submitter)) return;
     const change = deleting ? null : readChanges(detail, new FormData(event.currentTarget));
     setMessage("");
     if (change) {
@@ -154,7 +155,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
         <div className="flex gap-2">
           <button type="button" className="tap flex-1 rounded-2xl bg-surface-muted font-bold" onClick={close} disabled={saving}>취소</button>
           <button type="submit" disabled={saving || (!deleting && !dirty)} className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}>
-            {saving ? "처리 중…" : deleting ? "삭제" : "저장"}
+            {saving ? "처리 중…" : deleting ? "처방 삭제" : "저장"}
           </button>
         </div>
       </div>
