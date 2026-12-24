@@ -1,5 +1,5 @@
 // F-1 이전 대화 목록 + 지우기 확인 팝업 (2차 REQ-CHAT-003, 명세 7-5-1·7-5-3)
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "@/shared/api/client";
 import { monthDay, todayKST } from "@/shared/lib/date";
 import { deleteSession, listSessions, type SessionSummary } from "../api/chat";
@@ -48,15 +48,30 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
     fetchFirst();
   };
 
-  // 팝업이 열려 있으면 Esc로 닫기
-  useEffect(() => {
-    if (!target) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !deleting) setTarget(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [target, deleting]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const deletedIndex = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node || !target) return;
+    node.showModal(); // 첫 버튼인 취소에 초점을 두고 배경 조작을 막습니다.
+    return () => node.close();
+  }, [target]);
+
+  useLayoutEffect(() => {
+    if (target || !list.current) return;
+    if (deletedIndex.current === null) {
+      trigger.current?.focus();
+      trigger.current = null;
+      return;
+    }
+    trigger.current = null;
+    const rows = list.current.querySelectorAll<HTMLButtonElement>("li > button:first-child:enabled");
+    const next = rows[Math.min(deletedIndex.current, rows.length - 1)];
+    (next ?? list.current).focus();
+    deletedIndex.current = null;
+  }, [target, items]);
 
   const loadMore = async () => {
     setLoadingMore(true);
@@ -89,6 +104,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
     setNotice("");
     try {
       await deleteSession(target.session_id);
+      deletedIndex.current = items?.findIndex((s) => s.session_id === target.session_id) ?? 0;
       setItems((prev) => prev?.filter((x) => x.session_id !== target.session_id) ?? null);
       setTotal((t) => t - 1);
       onDeleted(target.session_id);
@@ -121,7 +137,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
   if (items === null) return <p className="pt-2 text-ink-sub">이전 대화를 불러오고 있어요...</p>;
 
   return (
-    <section aria-label="이전 대화 목록">
+    <section ref={list} tabIndex={-1} aria-label="이전 대화 목록">
       {notice && (
         <p role="alert" className="mb-4 rounded-xl bg-error-soft p-4 text-error">
           {notice}
@@ -148,7 +164,10 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
               </button>
               <button
                 type="button"
-                onClick={() => setTarget(s)}
+                onClick={(e) => {
+                  trigger.current = e.currentTarget;
+                  setTarget(s);
+                }}
                 disabled={disabled}
                 aria-label={`${s.title} 대화 지우기`}
                 title="대화 지우기"
@@ -177,13 +196,22 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
       )}
 
       {target && (
-        <div
-          className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 p-4"
-          role="dialog"
-          aria-modal="true"
+        <dialog
+          ref={dialog}
+          className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white shadow-card backdrop:bg-ink/40"
+          onCancel={(e) => {
+            e.preventDefault();
+            if (!deleting) setTarget(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Tab") return;
+            e.preventDefault();
+            const buttons = e.currentTarget.querySelectorAll("button");
+            buttons[e.target === buttons[0] ? 1 : 0].focus();
+          }}
           aria-labelledby="delete-chat-title"
         >
-          <div className="w-full max-w-[400px] rounded-3xl bg-white p-6 shadow-card">
+          <div className="p-6">
             <h2 id="delete-chat-title" className="text-xl font-bold text-ink">
               이 대화를 지울까요?
             </h2>
@@ -208,7 +236,7 @@ export default function SessionList({ refreshKey, currentSessionId, disabled, on
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   );
