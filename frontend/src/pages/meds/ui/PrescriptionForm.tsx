@@ -14,12 +14,13 @@ type Props = {
   deleting: boolean;
   saving: boolean;
   setSaving: (saving: boolean) => void;
+  dirty: boolean;
   setDirty: (dirty: boolean) => void;
   close: () => void;
   onDone: (result: Result) => void;
 };
 
-export default function PrescriptionForm({ id, deleting, saving, setSaving, setDirty, close, onDone }: Props) {
+export default function PrescriptionForm({ id, deleting, saving, setSaving, dirty, setDirty, close, onDone }: Props) {
   const { me, startKakao } = useAuth();
   const [detail, setDetail] = useState<PrescriptionDetail | null>(null);
   const [retry, setRetry] = useState(0);
@@ -97,10 +98,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
     if (change) {
       showErrors(change.errors);
       if (Object.keys(change.errors).length) return;
-      if (!Object.keys(change.body).length) {
-        setMessage("변경한 내용이 없어요.");
-        return;
-      }
+      if (!Object.keys(change.body).length) return;
     }
     setSaving(true);
     try {
@@ -153,7 +151,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, setD
         {message && <p role="alert" className="mb-3 text-error">{message}</p>}
         <div className="flex gap-2">
           <button type="button" className="tap flex-1 rounded-2xl bg-surface-muted font-bold" onClick={close} disabled={saving}>취소</button>
-          <button type="submit" disabled={saving} className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}>
+          <button type="submit" disabled={saving || (!deleting && !dirty)} className={`tap flex-1 rounded-2xl font-bold text-white disabled:opacity-60 ${deleting ? "bg-error" : "bg-olive"}`}>
             {saving ? "처리 중…" : deleting ? "삭제" : "저장"}
           </button>
         </div>

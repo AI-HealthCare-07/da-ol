@@ -94,6 +94,7 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
               saving={saving}
               setSaving={setSaving}
               close={requestClose}
+              dirty={dirty}
               setDirty={setDirty}
               onDone={(result) => {
                 close();
