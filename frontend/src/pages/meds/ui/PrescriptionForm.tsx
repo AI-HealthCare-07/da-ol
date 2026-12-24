@@ -186,6 +186,14 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
               <p className="mt-1 text-ink-sub">{detail.prescribed_date ? `${detail.prescribed_date} 처방` : `${detail.created_at.slice(0, 10)} 등록`} · 약 {detail.items.length}개</p>
               <DeleteDrugList items={detail.items} />
             </div>
+            <details className="mt-2">
+              <summary className="tap cursor-pointer content-center break-keep font-bold text-olive-ink">진료 질문과 화단은 어떻게 되나요?</summary>
+              <div className="space-y-2 break-keep text-ink-sub">
+                <p>이 처방에서 자동으로 만든 질문 중 ‘물어봤어요’를 누르지 않은 질문은 지워져요.</p>
+                <p>‘물어봤어요’를 누른 질문과 직접 쓰거나 버튼으로 추가한 질문은 남아요.</p>
+                <p>오늘의 꽃과 포인트, 복약 통계는 달라질 수 있어요. 지난날의 꽃과 그때 받은 포인트는 그대로예요.</p>
+              </div>
+            </details>
           </>
         ) : (
           <fieldset disabled={saving} className="min-w-0">
