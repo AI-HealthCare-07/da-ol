@@ -62,6 +62,7 @@ export default function HomePage() {
 
   // 마지막 홈 요청 번호. 요일 칸을 빠르게 바꾸면 요청이 겹치는데, 늦게 온 이전 날짜 응답이 화면(과 저장할 기록)을 덮지 않게 버림
   const requestSeq = useRef(0);
+  const summarySeq = useRef(0);
   // 오늘 응답을 받고 주소의 date만 지울 때, 주소가 바뀌어 같은 오늘을 한 번 더 부르지 않게
   const skipNextLoad = useRef(false);
   // 마지막으로 홈을 부른 시각. 날짜 바뀜 확인(아래)을 불러온 직후에 또 하지 않게
@@ -257,9 +258,10 @@ export default function HomePage() {
   // 체크 결과와 선택한 회차는 유지하고 서버가 계산하는 값만 갱신한다.
   const refreshHomeSummary = () => {
     const seq = requestSeq.current;
+    const summary = ++summarySeq.current;
     getHome(date)
       .then((h) => {
-        if (seq !== requestSeq.current || h.date !== home?.date) return;
+        if (seq !== requestSeq.current || summary !== summarySeq.current || h.date !== home?.date) return;
         const statuses = new Map(h.slots.map((slot) => [slot.items[0].intake_id, slot.slot_status]));
         setLoadedAt(Date.now());
         setHome((cur) => cur && {
