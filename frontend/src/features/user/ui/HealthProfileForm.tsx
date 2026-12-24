@@ -31,7 +31,7 @@ function WeeklyCount({ label, value, set }: {
 }) {
   const step = "tap rounded-[15px] bg-white text-2xl text-olive-ink shadow-card disabled:bg-olive-muted";
   return (
-    <div role="group" aria-label={label} className="flex items-center justify-between rounded-[18px] bg-surface-muted p-1">
+    <div role="group" aria-label={label} className="flex items-center justify-between gap-2 rounded-[18px] bg-surface-muted p-1">
       <button type="button" className={step} aria-label={`${label} 줄이기`} disabled={!value} onClick={() => set(Math.max(0, (value ?? 0) - 1))}>−</button>
       <select
         aria-label={label}
@@ -394,7 +394,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
             {isFemale && yesNo("is_pregnant_or_nursing", "임신·수유 중인가요?", pregnant, setPregnant, "mt-6")}
           </div>
 
-          <div className={grouped ? `${card} sm:grid sm:grid-cols-2 lg:max-xl:grid-cols-1 sm:gap-x-6 [&>h2]:col-span-full [&>section:first-of-type]:col-span-full` : ""}>
+          <div className={grouped ? `${card} grid grid-cols-[repeat(auto-fit,minmax(min(100%,13.5em),1fr))] gap-x-6 break-keep [&>h2]:col-span-full [&>section:first-of-type]:col-span-full` : ""}>
             {grouped && <ProfileHeading title="생활 습관" />}
             {yesNo("is_smoker", "담배를 피우나요?", smoker, setSmoker, grouped ? "" : "mt-6")}
 
