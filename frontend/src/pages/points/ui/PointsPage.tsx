@@ -17,8 +17,8 @@ const REASON_LABEL: Record<PointReason, string> = {
 };
 
 function dateLabel(ymd: string): string {
-  const [, m, d] = ymd.split("-").map(Number);
-  return `${m}월 ${d}일`;
+  const [year, m, d] = ymd.split("-").map(Number);
+  return `${year}년 ${m}월 ${d}일`;
 }
 
 export default function PointsPage() {
@@ -76,7 +76,7 @@ export default function PointsPage() {
                     {REASON_LABEL[log.reason]}
                     {log.item_name ? ` · ${log.item_name}` : ""}
                   </p>
-                  <p className="mt-1 text-base text-ink-sub">{dateLabel(log.date)}</p>
+                  <time dateTime={log.date} className="mt-1 block break-keep text-base text-ink-sub">{dateLabel(log.date)}</time>
                 </div>
                 <div className="shrink-0 text-right tabular-nums">
                   <p className={`text-xl font-extrabold ${log.amount > 0 ? "text-olive" : "text-sun-ink"}`}>
