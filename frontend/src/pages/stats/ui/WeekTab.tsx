@@ -13,7 +13,7 @@ export default function WeekTab({ week, last30Days }: { week: WeekStats; last30D
   const peak = Math.max(...week.time_slots.map((s) => s.adherence.percent ?? 0));
   return (
     <>
-      <section className="rounded-[24px] bg-olive-soft p-4 text-olive-ink">
+      <section className="@container rounded-[24px] bg-olive-soft p-4 text-olive-ink">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <h2 className="text-lg font-bold">최근 7일 복약률</h2>
           {last30Days && (
@@ -31,11 +31,12 @@ export default function WeekTab({ week, last30Days }: { week: WeekStats; last30D
         </p>
 
         {/* 요일별 막대: 높이 = 그날 복용률. 예정이 없던 날은 빈 막대 */}
-        <ul className="mt-6 grid grid-cols-7">
+        <p className="mt-3 text-right text-sm @min-[21rem]:hidden">단위 %</p>
+        <ul className="mt-1 grid grid-cols-7 @min-[21rem]:mt-6">
           {week.days.map((d) => (
             <li key={d.date} className="flex flex-col items-center gap-2">
-              <span className="text-sm font-semibold tabular-nums tracking-tight">
-                {d.adherence.percent === null ? "-" : `${d.adherence.percent}%`}
+              <span aria-hidden="true" className="text-sm font-semibold tabular-nums tracking-tight">
+                {d.adherence.percent === null ? "-" : <>{d.adherence.percent}<span className="hidden @min-[21rem]:inline">%</span></>}
               </span>
               <div
                 className="flex w-[18px] items-end overflow-hidden rounded-full bg-leaf-soft"
