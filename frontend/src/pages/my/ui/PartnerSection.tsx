@@ -12,7 +12,7 @@ import { goKakaoConsent } from "@/shared/lib/kakao";
 // 카카오 추가 동의(메시지 전송·친구 목록)는 [파트너 초대]를 처음 누를 때 받고, 돌아오면 바로 초대 링크를 만듭니다.
 
 const HERE = "/my/notifications";
-const CARD = "rounded-2xl bg-white p-5 shadow-sm";
+const CARD = "rounded-2xl bg-white p-5 shadow-sm [overflow-wrap:anywhere]";
 const PRIMARY = "tap w-full rounded-2xl olive-action py-4 text-lg font-bold";
 const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-white py-4 text-lg font-bold disabled:opacity-60";
 const PAUSED_REASON: Record<string, string> = {
@@ -240,8 +240,8 @@ export default function PartnerSection() {
         </div>
       ) : own.status === "active" ? (
         <div className={`${CARD} space-y-3`}>
-          <p className="text-lg font-bold">{own.partner_nickname}님에게 알리고 있어요</p>
-          <p className="text-[16px] text-ink-sub">약을 30분 넘게 체크하지 않으면 {own.partner_nickname}님에게 카카오톡으로 알려요.</p>
+          <p className="text-lg font-bold break-keep">{own.partner_nickname}님에게 알리고 있어요</p>
+          <p className="text-[16px] break-keep text-ink-sub">약을 30분 넘게 체크하지 않으면 {own.partner_nickname}님에게 카카오톡으로 알려요.</p>
           <button type="button" className={SECONDARY} disabled={busy} onClick={openEndDialog}>
             연결 끊기
           </button>
@@ -253,7 +253,7 @@ export default function PartnerSection() {
             {PAUSED_REASON[own.paused_reason ?? ""] ?? ""} [다시 켜기]를 눌러 카카오 동의를 다시 해 주세요.
           </p>
           {returned?.partnerAfter === "consented" && (
-            <p className="text-[16px] text-[#c0502a]">
+            <p className="text-[16px] break-keep text-[#c0502a]">
               {own.partner_nickname}님이 카카오톡 친구 목록에 보이지 않아요. 연결을 끊고 다시 초대해 주세요.
             </p>
           )}
