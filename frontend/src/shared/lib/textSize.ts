@@ -41,7 +41,14 @@ export function setLargeText(large: boolean) {
   apply(large);
 }
 
+// 다른 탭의 변경은 화면 설정을 열지 않은 동안에도 반영합니다.
+function syncTextSize(event: StorageEvent) {
+  if (event.key !== KEY && event.key !== null) return;
+  if (event.storageArea === window.localStorage) apply(readSavedTextSize());
+}
+
 // 앱 시작 때 화면을 그리기 전에 부릅니다(작은 글씨로 그렸다가 커지는 깜빡임 방지).
 export function applySavedTextSize() {
+  window.addEventListener("storage", syncTextSize);
   apply(readSavedTextSize());
 }
