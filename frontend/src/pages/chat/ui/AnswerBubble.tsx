@@ -10,7 +10,7 @@ interface Props {
   alternate: boolean;
   retryDisabled: boolean;
   emergencyRef?: Ref<HTMLDivElement>;
-  onRetry: () => void;
+  onRetry?: () => void;
 }
 
 export default function AnswerBubble({ alternate, ...content }: Props) {
@@ -94,7 +94,7 @@ function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled }: Omi
         <div className={`w-fit bg-error-soft p-4 text-error shadow-card ${showBubble || m.emergency ? "mt-2 rounded-2xl" : "chat-bubble"}`}>
           <p>{m.errorMessage}</p>
           {/* 이전 대화에서 불러온 실패 답변은 다시 보내기 없음 (명세 7-5-2 비고) */}
-          {m.question && (
+          {m.question && onRetry && (
             <button
               type="button"
               onClick={onRetry}

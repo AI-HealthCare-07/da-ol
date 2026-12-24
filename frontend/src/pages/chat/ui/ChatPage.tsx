@@ -2,6 +2,7 @@ import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
+import { todayKST } from "@/shared/lib/date";
 import { createSession, getSessionMessages, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
 import { applyEvent, fromHistory, type AssistantMessage, type ChatMessage, type Question } from "../model/message";
 import AnswerBubble from "./AnswerBubble";
@@ -16,7 +17,7 @@ const FAIL_TEXT = "답변을 불러오지 못했어요. 다시 보내기를 눌�
 const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다."; // 가이드와 같은 고정 문구
 
 export default function ChatPage() {
-  const { me } = useAuth();
+  const { me, startKakao } = useAuth();
   const desktop = useMediaQuery(DESKTOP_QUERY);
   // chat.css에서 창과 대화 영역 사이에 스크롤 대상이 바뀌는 기준입니다.
   const compactLandscape = useMediaQuery("(orientation: landscape) and (max-height: 480px) and (width < 64rem)");
@@ -24,6 +25,7 @@ export default function ChatPage() {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[] | "loading" | "failed">("loading");
   const [error, setError] = useState("");
+  const [limit, setLimit] = useState<{ message: string; demoClosed: boolean } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const input = sessionId === null ? "" : drafts[sessionId] ?? "";
@@ -50,6 +52,13 @@ export default function ChatPage() {
   // 답변이 나오는 중인 말풍선이 하나라도 있으면 새 질문을 막습니다 (명세 7-6 ANSWER_IN_PROGRESS)
   const streaming = messages.some((m) => m.role === "assistant" && m.status === "streaming");
   const busy = streaming || opening || creating;
+
+  useEffect(() => {
+    if (!limit) return;
+    const midnight = Date.parse(`${todayKST()}T00:00:00+09:00`) + 86_400_000;
+    const timer = window.setTimeout(() => setLimit(null), midnight - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [limit]);
 
   // 새 응급 안내가 도착했을 때만 전화 버튼까지 보여 주고 뒤따르는 답변은 스크롤하지 않습니다.
   const last = messages.at(-1);
@@ -118,7 +127,7 @@ export default function ChatPage() {
   };
 
   const ask = async (question: Question) => {
-    if (sessionId === null || busy) return;
+    if (sessionId === null || busy || limit) return;
     setBanner("");
     const userId = nextId.current++;
     followAnswer.current = true;
@@ -175,8 +184,10 @@ export default function ChatPage() {
       } else if (err instanceof ApiError && err.code === "VALIDATION_ERROR") {
         failText = "질문은 500자까지 입력할 수 있어요.";
       } else if (err instanceof ApiError && (err.code === "RATE_LIMITED" || err.code === "DEMO_CLOSED")) {
-        // 하루 한도(일반 50회·데모 10회)·데모 전체 마감(USER-014): 서버 문구 그대로 (명세 7-6 에러)
-        failText = err.message;
+        // 서버가 받지 않은 질문은 대화 기록에 남기지 않습니다.
+        setMessages((prev) => prev.filter((m) => m.id !== userId && m.id !== answerId));
+        setLimit({ message: err.message, demoClosed: err.code === "DEMO_CLOSED" });
+        return;
       }
     }
     setHistoryVersion((n) => n + 1);
@@ -186,7 +197,7 @@ export default function ChatPage() {
 
   const retry = (answer: AssistantMessage) => {
     const question = answer.question;
-    if (!question || busy) return;
+    if (!question || busy || limit) return;
     setMessages((prev) => prev.filter((x, i) => x.id !== answer.id && prev[i + 1]?.id !== answer.id));
     void ask(question);
   };
@@ -254,7 +265,7 @@ export default function ChatPage() {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const content = input.trim();
-    if (!content || busy || sessionId === null) return;
+    if (!content || busy || limit || sessionId === null) return;
     setDraft(sessionId, "");
     void ask({ content, is_recommended_question: false });
   };
@@ -406,8 +417,8 @@ export default function ChatPage() {
               {suggestions.map((s) => (
                 <button
                   key={s.text}
-                  disabled={busy}
-                  className="tap max-w-full rounded-2xl border border-olive-line bg-white px-4 py-2 text-left font-semibold break-keep text-olive-ink shadow-card hover:bg-leaf-soft [overflow-wrap:anywhere]"
+                  disabled={busy || !!limit}
+                  className="tap max-w-full rounded-2xl border border-olive-line bg-white px-4 py-2 text-left font-semibold break-keep text-olive-ink shadow-card hover:bg-leaf-soft disabled:opacity-50 [overflow-wrap:anywhere]"
                   onClick={() => void ask({ content: s.text, is_recommended_question: true })}
                 >
                   {s.text}
@@ -434,7 +445,7 @@ export default function ChatPage() {
                 alternate={alternate}
                 retryDisabled={busy}
                 emergencyRef={m.id === emergencyId ? emergencyRef : undefined}
-                onRetry={() => retry(m)}
+                onRetry={limit ? undefined : () => retry(m)}
               />
             );
           })}
@@ -446,8 +457,19 @@ export default function ChatPage() {
           onSubmit={onSubmit}
           className="max-lg:app-bar z-[5] max-lg:bg-cream max-lg:px-4 lg:shrink-0 pt-4 max-lg:pb-[max(16px,env(safe-area-inset-bottom))]"
         >
-          <div className="flex gap-2">
+          {limit && (
+            <div className="flex flex-1 flex-col items-center gap-2 rounded-2xl bg-whitegold-light p-3 text-center break-keep text-sun-ink landscape:flex-row">
+              <p role="alert" className="flex-1">{limit.message}</p>
+              {limit.demoClosed && (
+                <button type="button" onClick={() => void startKakao()} className="tap shrink-0 rounded-2xl bg-white px-4 font-bold text-olive-ink shadow-card">
+                  카카오로 시작하기
+                </button>
+              )}
+            </div>
+          )}
+          <div className={limit ? "hidden" : "flex gap-2"}>
             <textarea
+              disabled={!!limit}
               value={input}
               onChange={(e) => sessionId !== null && setDraft(sessionId, e.target.value)}
               maxLength={MAX_LENGTH}
@@ -458,13 +480,13 @@ export default function ChatPage() {
             />
             <button
               type="submit"
-              disabled={!input.trim() || busy}
+              disabled={!input.trim() || busy || !!limit}
               className="tap rounded-2xl olive-action px-4 text-lg font-bold"
             >
               전송
             </button>
           </div>
-          <p className="mt-2 text-right text-base tabular-nums text-ink-sub">
+          <p hidden={!!limit} className="mt-2 text-right text-base tabular-nums text-ink-sub">
             {streaming ? "답변이 끝나면 보낼 수 있어요" : `${input.length}/${MAX_LENGTH}`}
           </p>
         </form>
