@@ -81,7 +81,10 @@ export default function PrescriptionEditor({ detail, errors }: { detail: Prescri
       {detail.items.map((item) => (
         <div key={item.prescription_item_id} className="rounded-2xl bg-cream p-4 lg:col-span-2" role="group" aria-label={item.drug_name}>
           <DrugName name={item.drug_name} />
-          <p className="mt-1 text-ink-sub">{item.start_date} 시작 · {item.is_as_needed ? "필요시" : `하루 ${item.times_per_day}회`}</p>
+          <p className="mt-1 flex flex-wrap gap-x-3 text-ink-sub">
+            <span className="whitespace-nowrap">{item.start_date} 시작</span>
+            <span className="whitespace-nowrap">{item.is_as_needed ? "필요시" : `하루 ${item.times_per_day}회`}</span>
+          </p>
           <div className="mt-3 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1">
             <Field name={`dose-${item.prescription_item_id}`} drugName={item.drug_name} label="1회 용량" value={item.dose_per_time.text} maxLength={50} errors={errors} />
             <Field name={`days-${item.prescription_item_id}`} drugName={item.drug_name} label="복용 일수" type="days" value={String(item.total_days)} errors={errors} />
