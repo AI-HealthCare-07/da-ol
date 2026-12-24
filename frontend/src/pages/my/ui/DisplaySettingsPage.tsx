@@ -30,7 +30,7 @@ export default function DisplaySettingsPage() {
           <span>글자 크게 보기</span>
           <span
             aria-hidden
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${large ? "bg-olive" : "bg-olive-line"}`}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${large ? "bg-olive" : "bg-ink-sub/75"}`}
           >
             <span
               className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${large ? "translate-x-5" : ""}`}
