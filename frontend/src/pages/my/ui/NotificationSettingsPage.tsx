@@ -109,7 +109,7 @@ export default function NotificationSettingsPage() {
   };
 
   return (
-    <div ref={settings} className="space-y-6 px-4 pt-2 pb-6">
+    <div ref={settings} className="space-y-3 px-4 pt-2 pb-6">
       <h2 className="text-xl font-bold">이 기기 알림</h2>
       {state === null && <p role="status" className="py-6 text-center text-ink-sub">알림 상태를 확인하고 있어요…</p>}
       {state === "failed" && (
