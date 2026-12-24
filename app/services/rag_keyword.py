@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from collections.abc import Sequence
 from functools import lru_cache
+from typing import NamedTuple
 
 from kiwipiepy import Kiwi  # type: ignore[import-untyped]
 
@@ -20,6 +22,16 @@ WORD_TAGS = frozenset({"NNG", "NNP", "XPN", "XR", "VV", "VA", "SL"})
 BM25_K1 = 1.2
 BM25_B = 0.75
 RRF_K = 60  # RRF 기본값. 클수록 1위와 아래 순위의 점수 차이가 감소
+# `mask_text()`가 개인정보 자리에 넣는 표시. 질문 내용이 아니므로 검색 낱말에서 제외
+MASK_LABEL = re.compile(r"\[(?:이름|환자번호|면허번호|주민번호|이메일|연락처)\]")
+
+
+class ChunkWords(NamedTuple):
+    """조각 1개의 낱말 집계. BM25 점수 계산에 사용합니다."""
+
+    chunk_id: int
+    length: int
+    counts: Counter[str]
 
 
 @lru_cache(maxsize=1)
@@ -32,11 +44,15 @@ def get_kiwi() -> Kiwi:
 
 
 def split_words(text: str) -> list[str]:
-    """글에서 검색에 사용할 낱말만 순서대로 추출합니다. 영문은 소문자로 통일합니다."""
+    """글에서 검색에 사용할 낱말만 순서대로 추출합니다. 영문은 소문자로 통일합니다.
+
+    마스킹 표시(`[이름]` 등)는 뒤의 조사(`은`·`의`·`가`)의 낱말 오인 추출 방지를 위해 낱말을 나눈 뒤 표시 위치의 낱말을 제외합니다.
+    """
+    masked = {index for label in MASK_LABEL.finditer(text) for index in range(*label.span())}
     return [
         token.form.replace(" ", "").lower()
         for token in get_kiwi().tokenize(text)
-        if token.tag.split("-")[0] in WORD_TAGS
+        if token.tag.split("-")[0] in WORD_TAGS and token.start not in masked
     ]
 
 
@@ -45,18 +61,23 @@ def make_search_text(title: str, section: str | None, content: str) -> str:
     return " ".join(split_words("\n".join(part for part in (title, section, content) if part)))
 
 
-def rank_by_bm25(query_words: Sequence[str], search_texts: Sequence[tuple[int, str]], *, top_k: int) -> list[int]:
-    """`(조각 id, search_text)` 목록에서 질문 낱말과 일치하는 조각 id를 BM25 점수순으로 최대 `top_k`개 반환합니다."""
-    query = set(query_words)
-    if not query or not search_texts:
-        return []
+def count_words(search_texts: Sequence[tuple[int, str]]) -> list[ChunkWords]:
+    """`(조각 id, search_text)` 목록을 조각별 낱말 집계로 변환합니다."""
     documents = [(chunk_id, text.split()) for chunk_id, text in search_texts]
-    average_length = sum(len(words) for _, words in documents) / len(documents) or 1.0
-    counts = [(chunk_id, len(words), Counter(word for word in words if word in query)) for chunk_id, words in documents]
-    document_count = Counter(word for _, _, found in counts for word in found)
-    idf = {word: math.log(1 + (len(documents) - count + 0.5) / (count + 0.5)) for word, count in document_count.items()}
+    return [ChunkWords(chunk_id, len(words), Counter(words)) for chunk_id, words in documents]
+
+
+def rank_by_bm25(query_words: Sequence[str], chunks: Sequence[ChunkWords], *, top_k: int) -> list[int]:
+    """조각별 낱말 집계에서 질문 낱말과 일치하는 조각 id를 BM25 점수순으로 최대 `top_k`개 반환합니다."""
+    query = set(query_words)
+    if not query or not chunks:
+        return []
+    average_length = sum(chunk.length for chunk in chunks) / len(chunks) or 1.0
+    document_count = {word: sum(word in chunk.counts for chunk in chunks) for word in query}
+    idf = {word: math.log(1 + (len(chunks) - count + 0.5) / (count + 0.5)) for word, count in document_count.items()}
     scores: dict[int, float] = {}
-    for chunk_id, length, found in counts:
+    for chunk_id, length, counts in chunks:
+        found = {word: counts[word] for word in query if word in counts}
         if found:
             length_weight = BM25_K1 * (1 - BM25_B + BM25_B * length / average_length)
             scores[chunk_id] = sum(idf[word] * n * (BM25_K1 + 1) / (n + length_weight) for word, n in found.items())
