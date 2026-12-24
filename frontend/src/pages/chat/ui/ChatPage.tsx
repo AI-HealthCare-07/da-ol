@@ -32,6 +32,7 @@ export default function ChatPage() {
   const [banner, setBanner] = useState(""); // 이전 대화를 열지 못했을 때 위 안내
   const nextId = useRef(1);
   const messagesRef = useRef<HTMLDivElement>(null);
+  const followAnswer = useRef(true);
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
   const emergencyRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
@@ -47,8 +48,22 @@ export default function ChatPage() {
     if (emergencyId !== null) emergencyRef.current?.scrollIntoView({ block: "end", behavior: "instant" });
   }, [emergencyId, compactLandscape]);
 
+  // 세로 모바일에서는 문서가, PC와 가로 화면에서는 대화 영역이 스크롤됩니다.
   useEffect(() => {
-    if (!messages.length || emergencyId !== null) return;
+    if (!streaming) return;
+    const scroller = desktop || compactLandscape ? messagesRef.current : document.scrollingElement;
+    if (!scroller) return;
+    const target = scroller === document.scrollingElement ? window : scroller;
+    const trackPosition = () => {
+      const remaining = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+      followAnswer.current = remaining <= 32; // 모바일 본문 아래 여백 24px 포함
+    };
+    target.addEventListener("scroll", trackPosition);
+    return () => target.removeEventListener("scroll", trackPosition);
+  }, [streaming, desktop, compactLandscape]);
+
+  useEffect(() => {
+    if (!messages.length || emergencyId !== null || !followAnswer.current) return;
     bottomRef.current?.scrollIntoView({ behavior: streaming ? "instant" : "smooth", block: "end" });
   }, [messages, streaming, emergencyId, compactLandscape]);
 
@@ -79,6 +94,7 @@ export default function ChatPage() {
   const ask = async (question: Question) => {
     if (sessionId === null || busy) return;
     const userId = nextId.current++;
+    followAnswer.current = true;
     const answerId = nextId.current++;
     setMessages((prev) => [
       ...prev,
@@ -181,6 +197,7 @@ export default function ChatPage() {
     setOpening(true);
     try {
       const res = await getSessionMessages(id);
+      followAnswer.current = true;
       setMessages(fromHistory(res.messages, () => nextId.current++));
       setSessionId(res.session_id);
       setView("chat");
