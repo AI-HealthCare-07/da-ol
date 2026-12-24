@@ -1,15 +1,19 @@
-import { useState } from "react";
-import { isLargeText, setLargeText } from "@/shared/lib/textSize";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { getTextSizeSnapshot, setLargeText, subscribeTextSize } from "@/shared/lib/textSize";
 
 // E-4 화면 설정 (2차, REQ-NFR-009). 글자 크게 보기를 켜고 끕니다.
 // 이 기기에만 저장합니다(서버 저장 없음). 다른 기기에서는 따로 켜야 합니다.
 
 export default function DisplaySettingsPage() {
-  const [large, setLarge] = useState(isLargeText);
+  const { large, saveFailed } = useSyncExternalStore(subscribeTextSize, getTextSizeSnapshot);
+  const warning = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    if (saveFailed) warning.current?.scrollIntoView({ block: "nearest" });
+  }, [saveFailed, large]);
 
   const toggle = () => {
     setLargeText(!large);
-    setLarge(!large);
   };
 
   return (
@@ -32,9 +36,15 @@ export default function DisplaySettingsPage() {
             />
           </span>
         </button>
-        <p className="mt-2 break-keep text-ink-sub">
-          모든 화면의 글자가 커져요. <span className="whitespace-nowrap">이 기기에만 적용돼요.</span>
-        </p>
+        {saveFailed ? (
+          <p ref={warning} role="alert" className="mt-2 scroll-mt-32 scroll-mb-[calc(var(--tabs-height,0px)+0.5rem)] rounded-xl bg-whitegold-light px-3 py-2 text-pretty break-keep text-sun-ink">
+            저장하지 못해 이 탭에만 적용했어요. 다시 열면 글자 크기가 달라질 수 있어요.
+          </p>
+        ) : (
+          <p className="mt-2 break-keep text-ink-sub">
+            모든 화면의 글자가 커져요. <span className="whitespace-nowrap">이 기기에만 적용돼요.</span>
+          </p>
+        )}
       </section>
 
       <section className="rounded-2xl bg-leaf-soft p-4" aria-label="미리 보기">
