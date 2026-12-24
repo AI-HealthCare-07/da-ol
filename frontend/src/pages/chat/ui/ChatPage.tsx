@@ -72,6 +72,7 @@ export default function ChatPage() {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
+    if (error) return;
     let ignore = false;
     createSession()
       .then((session) => {
@@ -83,7 +84,7 @@ export default function ChatPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [error]);
 
   // 추천 질문을 기다리거나 다시 불러오는 동안에도 대화방은 그대로 사용합니다.
   useEffect(() => {
@@ -245,7 +246,23 @@ export default function ChatPage() {
     void ask({ content, is_recommended_question: false });
   };
 
-  if (error) return <p className="mx-4 mt-4 rounded-2xl bg-error-soft p-4 text-error">{error}</p>;
+  if (error) {
+    return (
+      <div className="mx-4 mt-4 rounded-2xl bg-error-soft p-4 text-center">
+        <p role="alert" className="break-keep text-error">{error}</p>
+        <button
+          type="button"
+          className="tap mt-3 rounded-2xl bg-white px-4 font-bold text-olive-ink shadow-card hover:bg-leaf-soft"
+          onClick={() => {
+            setView("chat");
+            setError("");
+          }}
+        >
+          다시 시도
+        </button>
+      </div>
+    );
+  }
   if (sessionId === null && view === "chat") {
     return <p className="px-4 pt-6 text-center text-ink-sub">상담을 준비하고 있어요...</p>;
   }
