@@ -16,6 +16,8 @@ export default function HealthProfilePage() {
   const routine = useRef<DailyRoutineHandle>(null);
   const form = useRef<{ isDirty: () => boolean }>(null);
   const saved = useRef(false);
+  const success = useRef<HTMLDialogElement>(null);
+  const [saveMessage, setSaveMessage] = useState("");
   const leaveDialog = useRef<HTMLDialogElement>(null);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     !saved.current && currentLocation.pathname !== nextLocation.pathname
@@ -81,16 +83,21 @@ export default function HealthProfilePage() {
         }}
         onSaved={() => {
           saved.current = true;
-          if (routineState === "failed") {
-            alert("건강 프로필만 저장했어요. 생활 일과는 그대로예요.");
-          } else {
-            alert(changedCount.current ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요` : "저장했어요");
-          }
-          void navigate(-1); // 들어온 곳(마이페이지 등)으로 돌아감. E-2 진입 경로가 여러 곳이라 고정 주소 대신 뒤로 가기
+          setSaveMessage(routineState === "failed"
+            ? "건강 프로필만 저장했어요. 생활 일과는 그대로예요."
+            : changedCount.current
+              ? `저장했어요. 복용 시각 ${changedCount.current}개가 바뀌었어요.`
+              : "건강 프로필을 저장했어요.");
+          success.current?.showModal();
         }}
       >
         {(saving) => <DailyRoutineForm ref={routine} saving={saving} onLoadState={setRoutineState} />}
       </HealthProfileForm>
+      <dialog ref={success} aria-labelledby="saved-title" onClose={() => void navigate(-1)}
+        className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white p-5 text-center text-ink shadow-card backdrop:bg-ink/40">
+        <h2 id="saved-title" className="text-xl font-bold text-balance break-keep">{saveMessage}</h2>
+        <button type="button" className="tap mt-5 w-full rounded-2xl olive-action font-bold" onClick={() => success.current?.close()}>확인</button>
+      </dialog>
       <dialog ref={leaveDialog} aria-labelledby="leave-title" onCancel={() => blocker.reset?.()}
         className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white p-5 text-ink shadow-card backdrop:bg-ink/40">
         <h2 id="leave-title" className="text-xl font-bold break-keep">저장하지 않고 나갈까요?</h2>

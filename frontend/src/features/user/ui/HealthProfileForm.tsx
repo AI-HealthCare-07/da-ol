@@ -109,7 +109,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
     },
   }));
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
-  const [partialSave, setPartialSave] = useState<{ saved: string; reason: string } | null>(null);
+  const [saveFailure, setSaveFailure] = useState<{ saved?: string; reason: string } | null>(null);
 
   const h = parseMeasure(height, 50, 250);
   const w = parseMeasure(weight, 10, 300);
@@ -183,6 +183,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
       exercise_per_week: exercise,
     };
     setSaving(true);
+    setSaveFailure(null);
     setServerErrors({});
     let savedNotice: string | undefined;
     try {
@@ -192,7 +193,6 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
         return;
       }
       savedNotice = result?.savedNotice;
-      setPartialSave(null);
       onSaved(await saveHealthProfile(body)); // PUT은 전체 교체라 화면의 모든 칸을 한 번에 보냄 (빈 칸은 null)
     } catch (e) {
       const fields = e instanceof ApiError && e.fields && Object.keys(e.fields).some(
@@ -202,11 +202,9 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
         setServerErrors(fields);
         pendingFocus.current = savedNotice ? null : "error";
       }
-      if (savedNotice) {
+      if (savedNotice || !fields) {
         const reason = fields ? "입력한 내용을 확인하고 다시 저장해 주세요." : e instanceof ApiError ? e.message : "다시 저장해 주세요.";
-        setPartialSave({ saved: savedNotice, reason });
-      } else if (!fields) {
-        alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+        setSaveFailure({ saved: savedNotice, reason });
       }
     } finally {
       setSaving(false);
@@ -404,10 +402,10 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
         {children && <div className="min-w-0">{children(saving)}</div>}
       </div>
 
-      {partialSave && (
+      {saveFailure && (
         <div ref={showSaveResult} role="alert" className="mt-4 rounded-2xl bg-whitegold-light p-4 leading-7 break-keep text-sun-ink">
-          <p className="font-bold">{partialSave.saved}</p>
-          <p className="mt-1">건강 프로필은 저장하지 못했어요. {partialSave.reason}</p>
+          {saveFailure.saved && <p className="mb-1 font-bold">{saveFailure.saved}</p>}
+          <p>건강 프로필을 저장하지 못했어요. {saveFailure.reason}</p>
           {Object.keys(errors).length > 0 && (
             <button type="button" className="tap font-bold underline" onClick={focusFirstError}>입력 오류 확인하기</button>
           )}
