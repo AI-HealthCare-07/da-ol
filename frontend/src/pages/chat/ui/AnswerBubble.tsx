@@ -27,7 +27,7 @@ export default function AnswerBubble({ alternate, ...content }: Props) {
 function AnswerContent({ message: m, emergencyRef, onRetry }: Omit<Props, "alternate">) {
   // 답변 글자가 안 오는 건 자해 응급(109)과 범위 밖뿐. 신체 응급(119)은 카드 뒤에 답변이 이어져서 기다리는 표시를 남김(명세 7-6 비고)
   const waiting = m.status === "streaming" && m.emergency?.type !== "self_harm" && !m.outOfScope;
-  const showBubble = m.text !== "" || waiting;
+  const showBubble = m.status !== "failed" && (m.text !== "" || waiting);
 
   return (
     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
@@ -71,13 +71,13 @@ function AnswerContent({ message: m, emergencyRef, onRetry }: Omit<Props, "alter
       )}
 
       {/* 답변이 다 나온 뒤에 붙는 정정 안내. 문구는 서버가 보낸 그대로 (명세 7-6 correction) */}
-      {m.correction && (
+      {showBubble && m.correction && (
         <p className="mt-2 rounded-2xl border-[1.5px] border-whitegold bg-whitegold-light p-4 leading-7 break-keep text-sun-ink" role="alert">
           {m.correction}
         </p>
       )}
 
-      {m.sources.length > 0 && (
+      {showBubble && m.sources.length > 0 && (
         <p className="mt-2 border-l-2 border-olive-line pl-2 leading-6 break-keep text-ink-sub">
           근거: {m.sources.map((s) => s.name).join(", ")}
         </p>
