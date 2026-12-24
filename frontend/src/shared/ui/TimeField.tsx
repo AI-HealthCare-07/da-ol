@@ -32,7 +32,7 @@ function Wheel({ unit, wheel, value, change }: WheelProps) {
       aria-valuenow={value}
       aria-valuetext={`${value}${unit}`}
       tabIndex={0}
-      className="flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-2xl tabular-nums [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-olive [--side-rows:2] [@media(max-height:440px)]:[--side-rows:1]"
+      className="flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-2xl tabular-nums [scrollbar-width:none] outline-0 group-data-keyboard:focus:outline-2 group-data-keyboard:focus:outline-olive [--side-rows:2] [@media(max-height:440px)]:[--side-rows:1]"
       style={{ height: `calc(${ROW}px * (1 + 2 * var(--side-rows)))`, paddingBlock: `calc(${ROW}px * var(--side-rows))` }}
       onScroll={(e) => change(selected(e.currentTarget, count))}
       onScrollEnd={(e) => {
@@ -78,7 +78,8 @@ interface Props {
   className?: string;
 }
 
-function TimeDialog({ label, value, onChange, close }: Props & { close: () => void }) {
+function TimeDialog({ label, value, onChange, close, openedByKeyboard }: Props & { close: () => void; openedByKeyboard: boolean }) {
+  const [keyboard, setKeyboard] = useState(openedByKeyboard);
   const dialog = useRef<HTMLDialogElement>(null);
   const hours = useRef<HTMLDivElement>(null);
   const minutes = useRef<HTMLDivElement>(null);
@@ -104,7 +105,10 @@ function TimeDialog({ label, value, onChange, close }: Props & { close: () => vo
     <dialog
       ref={dialog}
       aria-label={`${label} 선택`}
-      className="fixed inset-x-0 top-auto bottom-0 mx-auto max-h-dvh w-full max-w-md overscroll-contain rounded-t-3xl bg-white text-ink backdrop:bg-ink/40 sm:inset-y-0 sm:my-auto sm:rounded-3xl"
+      data-keyboard={keyboard || undefined}
+      onPointerDownCapture={() => setKeyboard(false)}
+      onKeyDownCapture={() => setKeyboard(true)}
+      className="group fixed inset-x-0 top-auto bottom-0 mx-auto max-h-dvh w-full max-w-md overscroll-contain rounded-t-3xl bg-white text-ink backdrop:bg-ink/40 sm:inset-y-0 sm:my-auto sm:rounded-3xl"
       onCancel={close}
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
@@ -130,7 +134,7 @@ function TimeDialog({ label, value, onChange, close }: Props & { close: () => vo
 }
 
 export default function TimeField({ label, value, onChange, disabled, errorId, className }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"keyboard" | "pointer" | null>(null);
   const hint = useId();
   return (
     <div className={`relative min-w-0 ${className ?? ""}`}>
@@ -156,14 +160,14 @@ export default function TimeField({ label, value, onChange, disabled, errorId, c
         aria-label={`${label} 선택`}
         aria-haspopup="dialog"
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={(e) => setOpen(e.detail === 0 ? "keyboard" : "pointer")}
       >
         <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <circle cx="12" cy="12" r="9" />
           <path d="M12 6.5V12l3.5 2" />
         </svg>
       </button>
-      {open && <TimeDialog label={label} value={value} onChange={onChange} close={() => setOpen(false)} />}
+      {open && <TimeDialog label={label} value={value} onChange={onChange} openedByKeyboard={open === "keyboard"} close={() => setOpen(null)} />}
     </div>
   );
 }
