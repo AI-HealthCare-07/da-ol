@@ -37,6 +37,16 @@ function Field({ label, name, errors, value, maxLength, type = "text" }: {
   );
 }
 
+function DrugName({ name }: { name: string }) {
+  const suffix = name.match(/^(.+?)\s*(\([^()]+\))$/);
+  return (
+    <p className="text-balance break-keep wrap-anywhere">
+      <strong>{suffix?.[1] ?? name}</strong>
+      {suffix && <span className="block text-base text-ink-sub">{suffix[2]}</span>}
+    </p>
+  );
+}
+
 export default function PrescriptionEditor({ detail, errors }: { detail: PrescriptionDetail; errors: Errors }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -58,7 +68,7 @@ export default function PrescriptionEditor({ detail, errors }: { detail: Prescri
       </div>
       {detail.items.map((item) => (
         <div key={item.prescription_item_id} className="rounded-2xl bg-cream p-4 lg:col-span-2" role="group" aria-label={item.drug_name}>
-          <p className="font-bold wrap-anywhere">{item.drug_name}</p>
+          <DrugName name={item.drug_name} />
           <p className="mt-1 text-ink-sub">{item.start_date} 시작 · {item.is_as_needed ? "필요시" : `하루 ${item.times_per_day}회`}</p>
           <div className="mt-3 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1">
             <Field name={`dose-${item.prescription_item_id}`} label="1회 용량" value={item.dose_per_time.text} maxLength={50} errors={errors} />
