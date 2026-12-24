@@ -119,7 +119,12 @@ export default function PartnerHomePage() {
             <li>약을 30분 넘게 체크하지 않으면 카카오톡으로 알려 드려요.</li>
             <li>알림 뒤에 약을 체크하면 한 번 더 알려 드려요.</li>
           </ul>
-          <button type="button" className={`${SECONDARY} mt-4`} onClick={() => setEnding({ id: l.partner_link_id, nickname: l.member_nickname })}>
+          <button
+            type="button"
+            aria-label={`${l.member_nickname}님과 연결 끊기`}
+            className={`${SECONDARY} mt-4`}
+            onClick={() => setEnding({ id: l.partner_link_id, nickname: l.member_nickname })}
+          >
             연결 끊기
           </button>
         </section>

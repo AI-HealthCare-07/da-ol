@@ -163,7 +163,7 @@ function PartnerInvite({ token }: { token: string }) {
 
   return (
     <PartnerFrame>
-      <section className={CARD}>
+      <section className={`${CARD} [overflow-wrap:anywhere]`}>
         <p className="text-xl font-bold">{nick}님이 파트너로 초대했어요</p>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-[16px] text-ink-sub">
           <li>{nick}님이 약을 30분 넘게 체크하지 않으면 카카오톡으로 알려 드려요.</li>
@@ -201,14 +201,19 @@ function PartnerInvite({ token }: { token: string }) {
                   aria-pressed={agreed[c.key]}
                   disabled={busy}
                   onClick={() => setAgreed((a) => ({ ...a, [c.key]: !a[c.key] }))}
-                  className="tap flex flex-1 items-center gap-2 text-left text-[16px]"
+                  className="tap flex min-w-0 flex-1 items-center gap-2 text-left text-[16px]"
                 >
                   <Check on={agreed[c.key]} />
-                  <span>
-                    {c.label} <span className="text-sun-ink">(필수)</span>
+                  <span className="min-w-0 break-keep [overflow-wrap:anywhere]">
+                    {c.label} <span className="whitespace-nowrap text-sun-ink">(필수)</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => setViewing(c)} className="tap text-[15px] text-ink-sub underline">
+                <button
+                  type="button"
+                  aria-label={`${c.label} 동의 내용 보기`}
+                  onClick={() => setViewing(c)}
+                  className="tap shrink-0 text-[15px] text-ink-sub underline"
+                >
                   보기
                 </button>
               </div>
