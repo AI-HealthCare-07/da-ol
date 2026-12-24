@@ -22,6 +22,7 @@ const CONDITIONS: { code: Exclude<ConditionCode, "other">; label: string }[] = [
   { code: "liver", label: "간질환" },
 ];
 const MAX_OTHERS = 5;
+const TEXT_LIMIT = 200;
 const WEEK = [0, 1, 2, 3, 4, 5, 6, 7];
 
 function WeeklyCount({ label, value, set }: {
@@ -119,7 +120,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   const errors: Record<string, string> = { ...serverErrors };
   if (h.error) errors.height_cm = h.error;
   if (w.error) errors.weight_kg = w.error;
-  if (allergies.length > 200) errors.allergies = "200자 이내로 입력해 주세요";
+  if (allergies.length > TEXT_LIMIT) errors.allergies = "200자 이내로 입력해 주세요";
   others.forEach((text, i) => {
     if (!text.trim()) errors[`other-${i}`] = "기타 질환 이름을 입력해 주세요";
   });
@@ -231,6 +232,12 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
     "aria-describedby": [visibleError(key) && `${id}-${key}`, hasCount && `${id}-${key}-count`].filter(Boolean).join(" ") || undefined,
     onBlur: () => setChecked((prev) => new Set(prev).add(key)),
   });
+  const counter = (key: string, length: number) => (
+    <span id={`${id}-${key}-count`} className="mt-1 block text-right text-base tabular-nums text-ink-sub">
+      <span aria-hidden="true">{length}/{TEXT_LIMIT}</span>
+      <span className="sr-only">최대 {TEXT_LIMIT}자 중 {length}자 입력</span>
+    </span>
+  );
   const group = (key: keyof HealthProfileInput, label: string) => ({
     ...validation(key), role: "group", "aria-label": label, tabIndex: errors[key] ? -1 : undefined,
   });
@@ -381,10 +388,10 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
               {others.map((text, i) => (
                 <div key={i} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
                   <input
-                    {...validation(`other-${i}`)}
+                    {...validation(`other-${i}`, true)}
                     className={field}
                     value={text}
-                    maxLength={200}
+                    maxLength={TEXT_LIMIT}
                     onChange={(e) => {
                       clearError("conditions");
                       const value = e.target.value;
@@ -401,24 +408,27 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
                   >
                     삭제
                   </button>
-                  {err(`other-${i}`)}
+                  {counter(`other-${i}`, text.length)}
+                  <div className="col-span-full">{err(`other-${i}`)}</div>
                 </div>
               ))}
               {err("conditions")}
             </section>
 
-            <label className="mt-6 block">
-              <span className="mb-2 block font-bold">약물·식품 알레르기</span>
+            <div className="mt-6">
+              <label htmlFor={`${id}-allergy-input`} className="mb-2 block font-bold">약물·식품 알레르기</label>
               <input
-                {...validation("allergies")}
+                id={`${id}-allergy-input`}
+                {...validation("allergies", true)}
                 className={field}
                 value={allergies}
-                maxLength={200}
+                maxLength={TEXT_LIMIT}
                 onChange={(e) => { clearError("allergies"); setAllergies(e.target.value); }}
                 placeholder="예: 페니실린, 땅콩"
               />
+              {counter("allergies", allergies.length)}
               {err("allergies")}
-            </label>
+            </div>
             {isFemale && yesNo("is_pregnant_or_nursing", "임신·수유 중인가요?", pregnant, setPregnant, "mt-6")}
           </div>
 
