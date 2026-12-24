@@ -17,7 +17,16 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
   const [view, setView] = useState<View>("처방 관리");
 
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const discard = useRef<HTMLDialogElement>(null);
+  const lastField = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const discardTitle = useId();
   const close = () => dialog.current?.close();
+  function requestClose() {
+    if (saving) return;
+    if (dirty) discard.current?.showModal();
+    else close();
+  }
   function choose(next: View) {
     setView(next);
     closeButton.current?.focus();
@@ -43,14 +52,21 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
         ref={dialog}
         aria-labelledby={title}
         className={`fixed inset-0 mx-auto mt-auto mb-0 max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-t-3xl bg-white text-ink shadow-xl backdrop:bg-black/30 sm:mb-auto sm:rounded-3xl ${view === "처방 수정" ? "lg:max-w-2xl" : ""}`}
-        onClose={() => setView("처방 관리")}
-        onCancel={(e) => { if (saving) e.preventDefault(); }}
-        onClick={(e) => { if (!saving && e.target === e.currentTarget) close(); }}
+        onFocusCapture={({ target }) => {
+          if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) lastField.current = target;
+        }}
+        onClose={() => {
+          lastField.current = null;
+          setView("처방 관리");
+          setDirty(false);
+        }}
+        onCancel={(e) => { e.preventDefault(); requestClose(); }}
+        onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}
       >
         <div className="flex max-h-[90dvh] flex-col">
           <div className="flex shrink-0 items-center justify-between px-5 pt-3">
             <h2 id={title} className="text-xl font-extrabold">{view}</h2>
-            <button ref={closeButton} type="button" className="tap size-12 rounded-full text-2xl text-ink-sub hover:bg-cream" aria-label="닫기" disabled={saving} onClick={close}>×</button>
+            <button ref={closeButton} type="button" className="tap size-12 rounded-full text-2xl text-ink-sub hover:bg-cream" aria-label="닫기" disabled={saving} onClick={requestClose}>×</button>
           </div>
           {view === "처방 관리" ? (
             <div className="overflow-y-auto px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
@@ -77,13 +93,29 @@ export default function PrescriptionActions({ prescription, hospital, date, onCh
               deleting={view === "처방 삭제"}
               saving={saving}
               setSaving={setSaving}
-              close={close}
+              close={requestClose}
+              setDirty={setDirty}
               onDone={(result) => {
                 close();
                 onChange(result);
               }}
             />
           )}
+        </div>
+      </dialog>
+      <dialog
+        ref={discard}
+        aria-labelledby={discardTitle}
+        onClose={() => {
+          if (dialog.current?.open) lastField.current?.focus({ preventScroll: true });
+        }}
+        className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white p-5 text-ink shadow-card backdrop:bg-ink/20"
+      >
+        <h2 id={discardTitle} className="text-xl font-bold">저장하지 않고 닫을까요?</h2>
+        <p className="mt-2 break-keep text-ink-sub">수정한 내용이 사라져요.</p>
+        <div className="mt-5 grid grid-cols-2 gap-2 font-bold">
+          <button type="button" className="tap rounded-2xl bg-olive text-white" onClick={() => discard.current?.close()}>계속 작성</button>
+          <button type="button" className="tap rounded-2xl bg-surface-muted" onClick={() => { discard.current?.close(); close(); }}>저장 안 함</button>
         </div>
       </dialog>
     </>

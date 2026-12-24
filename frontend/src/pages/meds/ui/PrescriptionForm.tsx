@@ -14,11 +14,12 @@ type Props = {
   deleting: boolean;
   saving: boolean;
   setSaving: (saving: boolean) => void;
+  setDirty: (dirty: boolean) => void;
   close: () => void;
   onDone: (result: Result) => void;
 };
 
-export default function PrescriptionForm({ id, deleting, saving, setSaving, close, onDone }: Props) {
+export default function PrescriptionForm({ id, deleting, saving, setSaving, setDirty, close, onDone }: Props) {
   const { me, startKakao } = useAuth();
   const [detail, setDetail] = useState<PrescriptionDetail | null>(null);
   const [retry, setRetry] = useState(0);
@@ -64,6 +65,12 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, clos
   }} />;
   if (!detail) return <LoadStatus />;
 
+  function trackChanges(event: FormEvent<HTMLFormElement>) {
+    if (!detail || deleting || saving) return;
+    const change = readChanges(detail, new FormData(event.currentTarget));
+    setDirty(Object.keys(change.body).length > 0);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || saving) return;
@@ -87,7 +94,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, clos
       }
     } catch (error) {
       if (error instanceof ApiError) {
-        if (error.status === 404) setMissing(true);
+        if (error.status === 404) { setDirty(false); setMissing(true); }
         else if (error.code === "DEMO_NOT_ALLOWED") setForbidden(true);
         else {
           if (change && error.fields) setErrors(fieldErrors(error.fields, change.body));
@@ -102,7 +109,7 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, clos
   }
 
   return (
-    <form ref={form} onSubmit={submit} className="flex min-h-0 flex-col">
+    <form ref={form} onChange={trackChanges} onSubmit={submit} className="flex min-h-0 flex-col">
       <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-5">
         {deleting ? (
           <>
