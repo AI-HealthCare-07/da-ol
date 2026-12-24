@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { Link, NavLink, Outlet, useMatches, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useMatches } from "react-router";
+import { useBack } from "@/shared/lib/useBack";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
@@ -32,7 +33,7 @@ const TABS = [
 export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const matches = useMatches();
   const handle = (matches[matches.length - 1]?.handle ?? {}) as RouteHandle;
-  const navigate = useNavigate();
+  const back = useBack();
   const { me, startKakao } = useAuth();
   const points = useHeaderPoints();
   const isHome = handle.tab === "home";
@@ -111,7 +112,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${handle.hideDesktopHeader ? "lg:hidden" : ""} ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
             {sub && !mobileTitle ? (
               <>
-                <button className="tap text-left text-xl" onClick={() => navigate(-1)} aria-label="뒤로 가기">
+                <button className="tap text-left text-xl" onClick={back} aria-label="뒤로 가기">
                   ‹
                 </button>
                 <h1 className={handle.paneTitle ? "text-lg font-bold lg:hidden" : "text-lg font-bold"}>{handle.title}</h1>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useBlocker, useNavigate } from "react-router";
+import { useBlocker } from "react-router";
+import { useBack } from "@/shared/lib/useBack";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DailyRoutineForm, type DailyRoutineHandle, HealthProfileForm } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
@@ -9,7 +10,7 @@ import { getHealthProfile, type HealthProfile } from "@/shared/api/healthProfile
 // 생활 일과 섹션(2차, REQ-USER-013)은 프로필 칸 아래에 붙고, 아래 [저장] 하나로 일과 → 프로필 순서로 저장합니다.
 
 export default function HealthProfilePage() {
-  const navigate = useNavigate();
+  const back = useBack();
   const { me } = useAuth();
   const [profile, setProfile] = useState<HealthProfile | null>(null);
   const [error, setError] = useState("");
@@ -93,7 +94,7 @@ export default function HealthProfilePage() {
       >
         {(saving) => <DailyRoutineForm ref={routine} saving={saving} onLoadState={setRoutineState} />}
       </HealthProfileForm>
-      <dialog ref={success} aria-labelledby="saved-title" onClose={() => void navigate(-1)}
+      <dialog ref={success} aria-labelledby="saved-title" onClose={back}
         className="m-auto w-[min(400px,calc(100%-2rem))] rounded-3xl bg-white p-5 text-center text-ink shadow-card backdrop:bg-ink/40">
         <h2 id="saved-title" className="text-xl font-bold text-balance break-keep">{saveMessage}</h2>
         <button type="button" className="tap mt-5 w-full rounded-2xl olive-action font-bold" onClick={() => success.current?.close()}>확인</button>
