@@ -219,8 +219,10 @@ export default function DailyRoutineForm({ ref, saving, onLoadState }: Props) {
         if (changes.length === 0) return { ok: true, changedCount: await commit(routines, []) };
         return await new Promise((resolve) => setPending({ routines, changes, resolve }));
       } catch (e) {
-        if (!showFieldErrors(e))
+        if (!showFieldErrors(e)) {
+          focusError.current = true;
           setNotice(e instanceof ApiError ? e.message : "생활 일과를 저장하지 못했어요. 다시 시도해 주세요");
+        }
         return { ok: false };
       }
     },
