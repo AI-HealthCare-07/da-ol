@@ -63,7 +63,7 @@ export default function NotificationSettingsPage() {
     };
   }, [refresh]);
 
-  const run = async (target: "on" | "off") => {
+  const run = async (target?: "on" | "off") => {
     if (changing.current) return;
     changing.current = true;
     revision.current++;
@@ -71,7 +71,8 @@ export default function NotificationSettingsPage() {
     setFailedAction(undefined);
     let failed = false;
     try {
-      await (target === "on" ? enablePush() : disablePush());
+      if (target === "on") await enablePush();
+      if (target === "off") await disablePush();
     } catch {
       failed = true;
     }
@@ -85,14 +86,15 @@ export default function NotificationSettingsPage() {
       <h2 className="text-xl font-bold">이 기기 알림</h2>
       {state === null && <p role="status" className="py-6 text-center text-ink-sub">알림 상태를 확인하고 있어요…</p>}
       {state === "failed" && (
-        <Notice title="알림 상태를 확인하지 못했어요">
-          <p>잠시 후 다시 확인해 주세요.</p>
+        <Notice title={busy ? "알림 상태를 확인하는 중이에요" : "알림 상태를 확인하지 못했어요"}>
+          <p>{busy ? "잠시만 기다려 주세요." : "잠시 후 다시 확인해 주세요."}</p>
           <button
             type="button"
-            className="tap rounded-2xl olive-action px-6 font-bold"
-            onClick={() => { setState(null); void refresh(); }}
+            className="tap min-w-[calc(6em+3rem)] rounded-2xl olive-action px-6 font-bold"
+            disabled={busy}
+            onClick={() => void run()}
           >
-            다시 확인하기
+            {busy ? "확인 중…" : "다시 확인하기"}
           </button>
         </Notice>
       )}
