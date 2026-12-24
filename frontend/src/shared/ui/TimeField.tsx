@@ -32,8 +32,8 @@ function Wheel({ unit, wheel, value, change }: WheelProps) {
       aria-valuenow={value}
       aria-valuetext={`${value}${unit}`}
       tabIndex={0}
-      className="flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-2xl tabular-nums [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-olive"
-      style={{ height: ROW * 5, paddingBlock: ROW * 2 }}
+      className="flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-2xl tabular-nums [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-olive [--side-rows:2] [@media(max-height:440px)]:[--side-rows:1]"
+      style={{ height: `calc(${ROW}px * (1 + 2 * var(--side-rows)))`, paddingBlock: `calc(${ROW}px * var(--side-rows))` }}
       onScroll={(e) => change(selected(e.currentTarget, count))}
       onScrollEnd={(e) => {
         // 끝을 넘어간 경우 관성이 멈춘 뒤 같은 숫자가 있는 가운데 묶음으로 돌아간다.
@@ -108,10 +108,10 @@ function TimeDialog({ label, value, onChange, close }: Props & { close: () => vo
       onCancel={close}
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
-      <div className="px-5 pt-6 pb-[max(20px,env(safe-area-inset-bottom))] text-center">
+      <div className="px-5 pt-6 pb-[max(20px,env(safe-area-inset-bottom))] text-center [@media(max-height:440px)]:pt-2 [@media(max-height:440px)]:pb-[max(8px,env(safe-area-inset-bottom))]">
         <h2 className="text-balance text-xl font-extrabold break-keep">{label}</h2>
         <p className="mt-1 font-medium text-olive-ink">{hour < 12 ? "오전" : "오후"} {hour % 12 || 12}시 {digits(minute)}분</p>
-        <div className="relative my-4 flex justify-center px-4">
+        <div className="relative my-4 flex justify-center px-4 [@media(max-height:440px)]:my-2">
           <div className="pointer-events-none absolute inset-x-0 top-1/2 h-12 -translate-y-1/2 rounded-2xl bg-leaf-soft" />
           <div className="relative flex w-full max-w-64 [mask-image:linear-gradient(transparent,black_38%,black_62%,transparent)]">
             <Wheel unit="시" wheel={hours} value={hour} change={setHour} />
