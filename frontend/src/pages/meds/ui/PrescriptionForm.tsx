@@ -131,15 +131,17 @@ export default function PrescriptionForm({ id, deleting, saving, setSaving, dirt
       <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-5">
         {deleting ? (
           <>
-            <div className="rounded-2xl bg-cream p-4">
+            <p className="text-lg font-bold">이 처방을 삭제할까요?</p>
+            <p className="mt-1 break-keep">
+              약과 시간표, 지난 복약 기록, 가이드도 함께 삭제돼요. <strong className="inline-block text-error">되돌릴 수 없어요.</strong>
+            </p>
+            <div className="mt-4 rounded-2xl bg-cream p-4">
               <p className="font-bold text-olive-ink wrap-anywhere">{detail.hospital_name || "병원 이름 없음"}</p>
               <p className="mt-1 text-ink-sub">{detail.prescribed_date ? `${detail.prescribed_date} 처방` : `${detail.created_at.slice(0, 10)} 등록`} · 약 {detail.items.length}개</p>
               <ul className="mt-3 space-y-1 border-t border-line pt-3">
                 {detail.items.map((item) => <li key={item.prescription_item_id} className="wrap-anywhere">{item.drug_name}</li>)}
               </ul>
             </div>
-            <p className="mt-4 text-lg font-bold">이 처방을 삭제할까요?</p>
-            <p className="mt-2 break-keep">이 처방의 약과 시간표, 지난 복약 기록, 가이드도 함께 삭제돼요. 삭제하면 되돌릴 수 없어요.</p>
           </>
         ) : (
           <fieldset disabled={saving} className="min-w-0">
