@@ -116,9 +116,10 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
   const w = parseMeasure(weight, 10, 300);
   const profile = useRef<HTMLFieldSetElement>(null);
   const pendingOther = useRef<number | null>(null);
+  const addOther = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (pendingOther.current === null) return;
-    const input = profile.current?.querySelectorAll<HTMLInputElement>("input[data-other]")[pendingOther.current];
+    const input = profile.current?.querySelectorAll<HTMLInputElement>("input[data-other]")[pendingOther.current] ?? addOther.current;
     pendingOther.current = null;
     input?.focus({ preventScroll: true });
     input?.scrollIntoView({ block: "center", behavior: "instant" });
@@ -171,6 +172,19 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
     });
   };
   const clearDialog = useRef<HTMLDialogElement>(null);
+  const removeOther = (index: number) => {
+    clearError("conditions");
+    pendingOther.current = Math.min(index, others.length - 2);
+    setChecked((prev) => {
+      const next = new Set(prev);
+      for (let i = index; i < others.length; i++) {
+        if (prev.has(`other-${i + 1}`)) next.add(`other-${i}`);
+        else next.delete(`other-${i}`);
+      }
+      return next;
+    });
+    setOthers((prev) => prev.filter((_, i) => i !== index));
+  };
   const chooseNone = () => {
     clearError("conditions");
     setNoneChecked(true);
@@ -379,26 +393,30 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
                     }}>모두 지우기</button>
                   </div>
                 </dialog>
-                {others.length < MAX_OTHERS && (
-                  <button
-                    type="button"
-                    className={chip(false)}
-                    onClick={() => {
-                      clearError("conditions");
-                      setNoneChecked(false);
+                <button
+                  ref={addOther}
+                  type="button"
+                  disabled={others.length >= MAX_OTHERS}
+                  aria-describedby={`${id}-other-limit`}
+                  className={`${chip(false)} disabled:opacity-50`}
+                  onClick={() => {
+                    clearError("conditions");
+                    setNoneChecked(false);
                     pendingOther.current = others.length;
                     setChecked((prev) => {
                       const next = new Set(prev);
                       next.delete(`other-${others.length}`);
                       return next;
                     });
-                      setOthers((o) => [...o, ""]);
-                    }}
-                  >
-                    + 기타 직접입력
-                  </button>
-                )}
+                    setOthers((o) => [...o, ""]);
+                  }}
+                >
+                  + 기타 직접입력
+                </button>
               </div>
+              <p id={`${id}-other-limit`} className="mt-2 text-base break-keep text-ink-sub">
+                기타 질환은 {MAX_OTHERS}개까지 입력할 수 있어요.
+              </p>
               {others.map((text, i) => (
                 <div key={i} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
                   <input
@@ -419,7 +437,7 @@ export default function HealthProfileForm({ ref, grouped = false, initial, isFem
                     type="button"
                     aria-label={`기타 질환 ${i + 1} 삭제`}
                     className={grouped ? "tap text-error underline" : "tap text-[15px] text-ink-sub underline"}
-                    onClick={() => { clearError("conditions"); setOthers((o) => o.filter((_, j) => j !== i)); }}
+                    onClick={() => removeOther(i)}
                   >
                     삭제
                   </button>
