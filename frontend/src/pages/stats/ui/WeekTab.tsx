@@ -144,7 +144,7 @@ export default function WeekTab({ week, last30Days }: { week: WeekStats; last30D
                       </>
                     )}
                     <span className={`absolute bottom-3 whitespace-nowrap rounded-md bg-white/90 px-1 font-bold tabular-nums ${percent === null ? "text-[#71716b]" : "text-olive-ink"}`}>
-                      {percent === null ? <><span aria-hidden="true">0%</span><span className="sr-only">복약 예정 없음</span></> : `${percent}%`}
+                      {percent === null ? <><span aria-hidden="true">-</span><span className="sr-only">복약 예정 없음</span></> : `${percent}%`}
                     </span>
                     <span className={`size-3 rounded-full border-[3px] bg-white ${percent === null ? "border-[#969690]" : "border-olive"}`} />
                   </span>
@@ -154,7 +154,7 @@ export default function WeekTab({ week, last30Days }: { week: WeekStats; last30D
           </ul>
         </div>
         {week.time_slots.some((s) => s.adherence.percent === null) && (
-          <p className="mt-4 text-right text-sm text-[#71716b]">회색 0% · 복약 예정 없음</p>
+          <p className="mt-4 text-right text-sm text-[#71716b]">- 표시 · 복약 예정 없음</p>
         )}
       </section>
     </>
