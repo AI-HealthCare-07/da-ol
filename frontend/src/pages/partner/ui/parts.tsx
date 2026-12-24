@@ -9,10 +9,16 @@ export const SECONDARY = "tap w-full rounded-2xl border-[1.5px] border-line bg-w
 export const KAKAO = "tap w-full rounded-2xl bg-[#FEE500] py-4 text-lg font-bold text-[#191919]";
 
 // 화면 틀: 하단 탭 없이 가운데 좁은 칸 (로그인 화면과 같은 폭)
-export function PartnerFrame({ children }: { children: ReactNode }) {
+export function PartnerFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-screen max-w-[480px] flex-col gap-4 px-4 py-6">
-      <h1 className="text-2xl font-bold text-leaf">다올</h1>
+      <header className="grid min-h-8 grid-cols-[1fr_auto_1fr] items-center gap-1">
+        <div className="flex items-center gap-1 justify-self-start font-brand text-[18.8px] leading-none text-olive-ink">
+          <img src="/icons/logo-mark.png" alt="" className="size-[26px]" />
+          <span className="translate-y-px">다올</span>
+        </div>
+        <h1 className="translate-y-[1.5px] text-lg font-bold whitespace-nowrap">{title}</h1>
+      </header>
       {children}
     </div>
   );

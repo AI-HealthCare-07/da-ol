@@ -100,7 +100,7 @@ function PartnerInvite({ token }: { token: string }) {
 
   if (acceptedLink !== null)
     return (
-      <PartnerFrame>
+      <PartnerFrame title="파트너 초대">
         <section className={`${CARD} break-keep [overflow-wrap:anywhere]`}>
           <p className="text-xl font-bold text-olive-ink">{acceptedLink.member_nickname}님과 연결되었어요</p>
           <p role="status" className="mt-2 text-ink-sub">
@@ -115,7 +115,7 @@ function PartnerInvite({ token }: { token: string }) {
 
   if (preview === "expired" || error?.status === 410)
     return (
-      <PartnerFrame>
+      <PartnerFrame title="파트너 초대">
         <section className={`${CARD} break-keep`} role="status">
           <p className="text-lg font-bold">이 초대 링크는 더 이상 사용할 수 없어요</p>
           <p className="mt-2 text-[16px] text-ink-sub">초대한 분께 새 링크를 보내 달라고 해 주세요.</p>
@@ -124,7 +124,7 @@ function PartnerInvite({ token }: { token: string }) {
     );
   if (preview === "failed" || preview === "retrying")
     return (
-      <PartnerFrame>
+      <PartnerFrame title="파트너 초대">
         <section className={`${CARD} break-keep`}>
           <p className="text-lg font-bold" role="status">초대를 불러오지 못했어요</p>
           <button type="button" className={`${PRIMARY} mt-4`} disabled={loading} onClick={() => setPreview("retrying")}>
@@ -133,7 +133,7 @@ function PartnerInvite({ token }: { token: string }) {
         </section>
       </PartnerFrame>
     );
-  if (!preview || status === "loading") return <PartnerFrame><p className="text-ink-sub">불러오는 중이에요…</p></PartnerFrame>;
+  if (!preview || status === "loading") return <PartnerFrame title="파트너 초대"><p className="text-ink-sub">불러오는 중이에요…</p></PartnerFrame>;
 
   const nick = preview.member_nickname;
   const returnTo = `/partner/invite/${token}`;
@@ -162,7 +162,7 @@ function PartnerInvite({ token }: { token: string }) {
   };
 
   return (
-    <PartnerFrame>
+    <PartnerFrame title="파트너 초대">
       <section className={`${CARD} [overflow-wrap:anywhere]`}>
         <p className="text-xl font-bold">{nick}님이 파트너로 초대했어요</p>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-[16px] text-ink-sub">

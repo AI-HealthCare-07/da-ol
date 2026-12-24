@@ -89,7 +89,7 @@ export default function PartnerHomePage() {
   };
 
   return (
-    <PartnerFrame>
+    <PartnerFrame title="파트너 홈">
       {justLinked && (
         <section className="rounded-2xl bg-olive-soft p-5 break-keep text-olive-ink [overflow-wrap:anywhere]" role="status">
           <p className="text-lg font-bold">{justLinked}님과 연결되었어요</p>
