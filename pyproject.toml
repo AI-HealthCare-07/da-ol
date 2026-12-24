@@ -29,6 +29,7 @@ app = [
     "boto3>=1.44.16",
     "fastapi[standard]>=0.128.0",
     "httpx>=0.28.1",
+    "kiwipiepy>=0.26.0",
     "orjson>=3.11.5",
     "pillow>=12.1.0",
     "pyjwt>=2.10.1",

@@ -3,6 +3,7 @@
 import pytest
 from tortoise.contrib.test import TestCase
 
+from app.jobs.fill_search_text import fill_search_text
 from app.models.rag import RagChunk, RagDocument
 from scripts.rag.load_rag import save_document
 
@@ -41,3 +42,20 @@ class TestSaveDocument(TestCase):
 
         assert await RagDocument.filter(source_url=URL).count() == 1
         assert sorted(await RagChunk.all().values_list("content", flat=True)) == ["가", "나"]
+
+    async def test_saves_search_text_with_title(self):
+        await save_document(row("커피는 하루 두 잔"), vectors(1))
+        words = (await RagChunk.get()).search_text.split()
+        assert {"문서", "커피", "하루"} <= set(words)
+
+    async def test_fill_search_text_only_when_empty(self):
+        await save_document(row("커피", "운동"), vectors(2))
+        await RagChunk.filter(chunk_no=1).update(search_text=None)
+        await RagChunk.filter(chunk_no=2).update(search_text="이전 값")
+
+        assert await fill_search_text() == 1
+        assert "커피" in (await RagChunk.get(chunk_no=1)).search_text
+        assert (await RagChunk.get(chunk_no=2)).search_text == "이전 값"
+
+        assert await fill_search_text(rewrite=True) == 2
+        assert "운동" in (await RagChunk.get(chunk_no=2)).search_text
