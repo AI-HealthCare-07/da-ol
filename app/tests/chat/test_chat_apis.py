@@ -13,6 +13,7 @@ from tortoise.exceptions import OperationalError
 
 from app.apis.v1.chat_routers import get_chat_llm
 from app.core import config
+from app.core.exceptions import AppError, ErrorCode
 from app.core.jwt.tokens import AccessToken
 from app.core.llm.client import LlmClient
 from app.core.llm.embedding import EmbeddingFailed
@@ -37,6 +38,7 @@ from app.models.guides import PromptVersion
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import HealthProfile, User
 from app.services import chat_service
+from app.services.chat_quota import DAILY_CHAT_LIMIT
 from app.services.chat_service import CurrentDrug, build_user_content
 from app.services.daily_routine import DEFAULT_ROUTINE, RoutineDay
 from app.services.rag_search import RagHit
@@ -197,6 +199,62 @@ class TestChatApis(TestCase):
         assert answer.message_type == ChatMessageType.EMERGENCY_PHYSICAL
         assert answer.verify_status == ChatVerifyStatus.PASSED  # 119 안내 후 LLM 답변도 검사 (명세 7-6 비고)
         assert question.counts_toward_quota is False
+
+    async def use_up_quota(self) -> None:
+        """오늘 질문 50개를 모두 쓴 상태로 만듭니다(다른 대화방)."""
+        session = await ChatSession.create(user=self.user)
+        for i in range(DAILY_CHAT_LIMIT):
+            await ChatMessage.create(session=session, role=ChatRole.USER, content=f"질문 {i}")
+
+    async def test_physical_emergency_over_limit_sends_notice_only(self):
+        # 한도 초과 후 신체 응급: 119 안내만 송출, LLM 미호출, 사용량 제외 (#261 리뷰)
+        await self.use_up_quota()
+        fake = self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("약을 한꺼번에 많이 먹었어요")).text)
+        assert [e for e, _ in events] == ["meta", "emergency", "done"]
+        assert events[1][1]["call"] == "119"
+        assert fake.calls == []
+        answer, question = await self.rows()
+        assert (answer.status, answer.message_type) == (
+            ChatMessageStatus.COMPLETED,
+            ChatMessageType.EMERGENCY_PHYSICAL,
+        )
+        assert answer.content == ""
+        assert question.counts_toward_quota is False
+        assert await chat_service.load_history(self.session.id, before_id=answer.id + 1) == []  # 빈 답변 LLM 전달 방지
+
+    async def test_profile_link_after_notice_only_answer(self):
+        # 119 안내만 보낸 답변은 답변 횟수에서 제외, 다음 첫 답변에 건강 프로필 안내 표시 (명세 7-6 비고)
+        await self.use_up_quota()
+        await self.ask("약을 한꺼번에 많이 먹었어요")
+        await ChatMessage.filter(role=ChatRole.USER).update(counts_toward_quota=False)  # 다음 날 재현
+        self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert events[-1][0] == "done"
+        assert events[-1][1]["show_profile_link"] is True
+
+    async def test_self_harm_over_limit_sends_notice(self):
+        await self.use_up_quota()
+        events = parse_sse((await self.ask("요즘 너무 힘들어서 죽고 싶어요")).text)
+        assert [e for e, _ in events] == ["meta", "emergency", "done"]
+        assert events[1][1]["call"] == "109"
+
+    async def test_emergency_after_demo_closed_sends_notice_only(self):
+        # 데모 전체 하루 AI 상한을 넘은 경우에도 119 안내 유지
+        fake = self.use_llm(stream_response(["답"]))
+        closed = AppError(status.HTTP_429_TOO_MANY_REQUESTS, ErrorCode.DEMO_CLOSED, "마감")
+        with patch("app.apis.v1.chat_routers.check_demo_llm_budget", new=AsyncMock(side_effect=closed)):
+            emergency = await self.ask("약을 한꺼번에 많이 먹었어요")
+            normal = await self.ask("가상정은 언제 먹어요?")
+        assert [e for e, _ in parse_sse(emergency.text)] == ["meta", "emergency", "done"]
+        assert fake.calls == []
+        assert normal.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+
+    async def test_out_of_scope_over_limit_is_429(self):
+        await self.use_up_quota()
+        response = await self.ask("파이썬 코드 짜 줘")
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert response.json()["code"] == "RATE_LIMITED"
 
     async def test_out_of_scope_skips_llm(self):
         fake = self.use_llm()
@@ -511,6 +569,7 @@ class TestChatApis(TestCase):
         assert response.json()["code"] == "ANSWER_IN_PROGRESS"
 
     async def test_stale_streaming_becomes_failed(self):
+        asked = await ChatMessage.create(session=self.session, role=ChatRole.USER, content="앞 질문")
         stale = await ChatMessage.create(
             session=self.session, role=ChatRole.ASSISTANT, content="", status=ChatMessageStatus.STREAMING
         )
@@ -520,6 +579,28 @@ class TestChatApis(TestCase):
         response = await self.ask("가상정은 언제 먹어요?")
         assert response.status_code == status.HTTP_200_OK
         assert (await ChatMessage.get(id=stale.id)).status == ChatMessageStatus.FAILED
+        assert (await ChatMessage.get(id=asked.id)).counts_toward_quota is False  # 실패한 앞 질문만 사용량에서 제외
+        _, question = await self.rows()
+        assert question.counts_toward_quota is True
+
+    async def test_stale_answer_in_other_session_restores_quota(self):
+        # 다른 대화방의 끊긴 답변도 한도 검사 전에 failed로 변경, 마지막 질문의 사용량 제외 (CHAT-006)
+        await self.use_up_quota()
+        asked = await ChatMessage.filter(session__user_id=self.user.id, role=ChatRole.USER).order_by("-id").first()
+        assert asked is not None
+        stale = await ChatMessage.create(
+            session_id=asked.session_id,  # type: ignore[attr-defined]
+            role=ChatRole.ASSISTANT,
+            content="",
+            status=ChatMessageStatus.STREAMING,
+        )
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=chat_service.ANSWER_LOCK_SECONDS + 1)
+        await ChatMessage.filter(id=stale.id).update(created_at=old)
+        self.use_llm(stream_response(["답"]))
+        response = await self.ask("가상정은 언제 먹어요?")
+        assert response.status_code == status.HTTP_200_OK
+        assert (await ChatMessage.get(id=stale.id)).status == ChatMessageStatus.FAILED
+        assert (await ChatMessage.get(id=asked.id)).counts_toward_quota is False
 
     async def test_empty_question_is_422(self):
         for content in ("", " \n "):  # 공백만 보낸 질문 포함(명세 7-6)

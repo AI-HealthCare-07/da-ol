@@ -3,6 +3,7 @@
 - 모든 API에 로그인·추가 정보 입력 확인(Depends(get_request_user))을 붙였습니다.
 - 7-4 추천 질문은 아직 가짜 응답입니다.
 - POST /sessions/{session_id}/messages 는 스트림을 열기 전에 하루 50회 제한(CHAT-006), 대화방(404), 답변 중(409)을 먼저 검사합니다.
+  한도를 초과해도 응급 표현이 있으면 119·109 안내만 송출합니다(LLM 미호출, 사용량 제외).
 - 질문 처리 순서는 app/services/chat_service.py에 있습니다.
 - `7-5-1` ~ `7-5-3` 이전 대화 목록·내용·지우기(2차, `CHAT-003`)는 `app/services/chat_history.py`에 있습니다.
 """
@@ -18,6 +19,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.apis.v1.examples import guide_chat_examples as examples
 from app.core import config
+from app.core.exceptions import AppError
 from app.core.llm.client import LlmClient, get_llm_client
 from app.dependencies.security import get_request_user
 from app.models.users import User
@@ -106,10 +108,23 @@ async def send_message(
     get_llm: Annotated[Callable[[], LlmClient], Depends(get_chat_llm)],
 ) -> StreamingResponse:
     """7-6 질문 전송: 일일 한도(50회)·대화방·응답 진행 여부 검증 후 답변을 SSE(text/event-stream)로 스트리밍합니다."""
-    await check_quota(user.id, limit=daily_chat_limit(user))  # 데모 회원은 10회(USER-014)
-    await check_demo_llm_budget(user, datetime.now(config.TIMEZONE))  # 데모 전체 하루 AI 상한(USER-014)
+    await chat_service.fail_stale_answers(
+        user.id
+    )  # 60초를 초과해 미완료된 답변의 질문을 한도 검사 전에 사용량에서 제외
+    notice_only = False
+    try:
+        await check_quota(user.id, limit=daily_chat_limit(user))  # 데모 회원은 10회(USER-014)
+        await check_demo_llm_budget(user, datetime.now(config.TIMEZONE))  # 데모 전체 하루 AI 상한(USER-014)
+    except AppError:
+        if not chat_service.is_emergency(user, request.content):
+            raise
+        notice_only = True  # 한도를 넘은 응급 질문: 119·109 안내만 송출(#261 리뷰)
     turn = await chat_service.start_message(
-        session_id, user, request.content, is_recommended_question=request.is_recommended_question
+        session_id,
+        user,
+        request.content,
+        is_recommended_question=request.is_recommended_question,
+        notice_only=notice_only,
     )
     events = chat_service.stream_answer(turn, user, get_llm)
     return StreamingResponse(sse_stream(events), media_type="text/event-stream")
