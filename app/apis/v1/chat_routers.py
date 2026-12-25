@@ -108,6 +108,9 @@ async def send_message(
     get_llm: Annotated[Callable[[], LlmClient], Depends(get_chat_llm)],
 ) -> StreamingResponse:
     """7-6 질문 전송: 일일 한도(50회)·대화방·응답 진행 여부 검증 후 답변을 SSE(text/event-stream)로 스트리밍합니다."""
+    await chat_service.fail_stale_answers(
+        user.id
+    )  # 60초를 초과해 미완료된 답변의 질문을 한도 검사 전에 사용량에서 제외
     notice_only = False
     try:
         await check_quota(user.id, limit=daily_chat_limit(user))  # 데모 회원은 10회(USER-014)

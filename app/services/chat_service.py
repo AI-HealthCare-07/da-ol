@@ -29,6 +29,7 @@ from typing import Any
 import anyio
 from dateutil.relativedelta import relativedelta
 from fastapi import status
+from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.expressions import Q
 from tortoise.functions import Length
 from tortoise.transactions import in_transaction
@@ -160,6 +161,27 @@ def is_emergency(user: User, content: str) -> bool:
     return detect_emergency(mask_text(content, user.name)) is not None
 
 
+async def fail_stale_answers(
+    user_id: int, *, now: datetime | None = None, conn: BaseDBAsyncClient | None = None
+) -> None:
+    """60초가 지난 `streaming` 답변(서버 재시작 등)을 모든 대화방에서 `failed`로 변경하고, 그 질문을 사용량에서 제외합니다(CHAT-006)."""
+    expired = (now or datetime.now(config.TIMEZONE)) - timedelta(seconds=ANSWER_LOCK_SECONDS)
+    messages = ChatMessage.all().using_db(conn)
+    stale = messages.filter(session__user_id=user_id, status=ChatMessageStatus.STREAMING, created_at__lte=expired)
+    for answer in await stale.order_by("id"):
+        # 아직 streaming일 때만 변경 (늦게 완료된 답변 덮어쓰기 방지)
+        updated = await messages.filter(id=answer.id, status=ChatMessageStatus.STREAMING).update(
+            status=ChatMessageStatus.FAILED
+        )
+        question = (
+            await messages.filter(session_id=answer.session_id, role=ChatRole.USER, id__lt=answer.id)  # type: ignore[attr-defined]
+            .order_by("-id")
+            .first()
+        )
+        if updated and question is not None:
+            await exclude_message_from_quota(question.id, conn=conn)
+
+
 async def start_message(
     session_id: int,
     user: User,
@@ -191,18 +213,7 @@ async def start_message(
         streaming = ChatMessage.filter(session_id=session.id, status=ChatMessageStatus.STREAMING).using_db(conn)
         if await streaming.filter(created_at__gt=current - timedelta(seconds=ANSWER_LOCK_SECONDS)).exists():
             raise AppError(status.HTTP_409_CONFLICT, ErrorCode.ANSWER_IN_PROGRESS, ANSWER_IN_PROGRESS_MESSAGE)
-        # 답변 행 잠금: 늦게 반환된 답변이 동시에 completed로 저장되는 것을 방지
-        stale_ids = [row.id for row in await streaming.select_for_update()]
-        await streaming.update(status=ChatMessageStatus.FAILED)
-        for stale_id in stale_ids:  # 답변 바로 앞의 회원 질문을 사용량에서 제외(CHAT-006)
-            stale_question = (
-                await ChatMessage.filter(session_id=session.id, role=ChatRole.USER, id__lt=stale_id)
-                .using_db(conn)
-                .order_by("-id")
-                .first()
-            )
-            if stale_question is not None:
-                await exclude_message_from_quota(stale_question.id, conn=conn)
+        await fail_stale_answers(user.id, now=current, conn=conn)
         question = await ChatMessage.create(
             session_id=session.id,
             role=ChatRole.USER,
@@ -635,13 +646,17 @@ async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
 
 async def _has_answer(turn: ChatTurn) -> bool:
     """이 대화방에 완료된 일반·신체 응급 답변이 이미 있는지(`show_profile_link`는 처음 한 번만)."""
-    return await ChatMessage.filter(
-        session_id=turn.session_id,
-        role=ChatRole.ASSISTANT,
-        status=ChatMessageStatus.COMPLETED,
-        message_type__in=HISTORY_TYPES,
-        id__lt=turn.answer_id,
-    ).exists()
+    return (
+        await ChatMessage.filter(
+            session_id=turn.session_id,
+            role=ChatRole.ASSISTANT,
+            status=ChatMessageStatus.COMPLETED,
+            message_type__in=HISTORY_TYPES,
+            id__lt=turn.answer_id,
+        )
+        .exclude(content="")  # 한도 초과로 119 안내만 보낸 답변 제외
+        .exists()
+    )
 
 
 async def _save_notice(turn: ChatTurn, message_type: ChatMessageType, text: str) -> None:

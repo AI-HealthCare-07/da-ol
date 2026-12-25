@@ -223,6 +223,16 @@ class TestChatApis(TestCase):
         assert question.counts_toward_quota is False
         assert await chat_service.load_history(self.session.id, before_id=answer.id + 1) == []  # 빈 답변 LLM 전달 방지
 
+    async def test_profile_link_after_notice_only_answer(self):
+        # 119 안내만 보낸 답변은 답변 횟수에서 제외, 다음 첫 답변에 건강 프로필 안내 표시 (명세 7-6 비고)
+        await self.use_up_quota()
+        await self.ask("약을 한꺼번에 많이 먹었어요")
+        await ChatMessage.filter(role=ChatRole.USER).update(counts_toward_quota=False)  # 다음 날 재현
+        self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("가상정은 언제 먹어요?")).text)
+        assert events[-1][0] == "done"
+        assert events[-1][1]["show_profile_link"] is True
+
     async def test_self_harm_over_limit_sends_notice(self):
         await self.use_up_quota()
         events = parse_sse((await self.ask("요즘 너무 힘들어서 죽고 싶어요")).text)
@@ -572,6 +582,25 @@ class TestChatApis(TestCase):
         assert (await ChatMessage.get(id=asked.id)).counts_toward_quota is False  # 실패한 앞 질문만 사용량에서 제외
         _, question = await self.rows()
         assert question.counts_toward_quota is True
+
+    async def test_stale_answer_in_other_session_restores_quota(self):
+        # 다른 대화방의 끊긴 답변도 한도 검사 전에 failed로 변경, 마지막 질문의 사용량 제외 (CHAT-006)
+        await self.use_up_quota()
+        asked = await ChatMessage.filter(session__user_id=self.user.id, role=ChatRole.USER).order_by("-id").first()
+        assert asked is not None
+        stale = await ChatMessage.create(
+            session_id=asked.session_id,  # type: ignore[attr-defined]
+            role=ChatRole.ASSISTANT,
+            content="",
+            status=ChatMessageStatus.STREAMING,
+        )
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=chat_service.ANSWER_LOCK_SECONDS + 1)
+        await ChatMessage.filter(id=stale.id).update(created_at=old)
+        self.use_llm(stream_response(["답"]))
+        response = await self.ask("가상정은 언제 먹어요?")
+        assert response.status_code == status.HTTP_200_OK
+        assert (await ChatMessage.get(id=stale.id)).status == ChatMessageStatus.FAILED
+        assert (await ChatMessage.get(id=asked.id)).counts_toward_quota is False
 
     async def test_empty_question_is_422(self):
         for content in ("", " \n "):  # 공백만 보낸 질문 포함(명세 7-6)
