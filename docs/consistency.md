@@ -36,6 +36,36 @@ uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/20
 - 검증은 모든 회차가 통과했지만, 같은 처방이어도 항목 개수와 문장이 회차마다 달라집니다(문장 유사도 Haiku 0.53~0.68, Sonnet 0.72~0.87).
 - 그래서 같은 입력에서는 저장된 가이드를 다시 쓰는 캐시(`app/services/guide_cache.py`)로 같은 안내가 나오게 합니다. 캐시가 걸리면 결과는 완전히 같습니다.
 
+## v2 측정 (12/19 저장 결과, Haiku high)
+
+현재 앱과 같은 모델·프롬프트(`claude-haiku-5-5`, effort high, `guide_medication_v2`)로 만든 결과입니다. 앱은 약을 최대 2개씩 나눠 동시에 부르므로(`MAX_DRUGS_PER_CALL`) 호출 방식에 따라 표를 나눴습니다.
+
+```bash
+uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/2026-12-19_guide_medication_v2_haiku-5-5-high
+uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/2026-12-19_guide_medication_v2_haiku-5-5-high_5drugs
+```
+
+**현재 앱과 같은 호출 방식** (케이스 1·2·8은 약이 2개라 나누지 않아도 호출이 같음)
+
+| 케이스 | 약 수 | 회차 수 | 구조 일치 | NFR-017 기준 | 문장 유사도 | 검증 통과 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2 | 3 | 3/3 | 충족 | 0.58 | 3 |
+| 2 | 2 | 3 | 3/3 | 충족 | 0.58 | 3 |
+| 7 | 4 | 10 | 8/10 | 충족 | 0.62 | 10 |
+| 8 | 2 | 3 | 3/3 | 충족 | 0.68 | 3 |
+
+**나누기 전 방식** (약 3~4개를 한 번에 호출)
+
+| 케이스 | 약 수 | 회차 수 | 구조 일치 | NFR-017 기준 | 문장 유사도 | 검증 통과 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 3 | 3 | 3/3 | 충족 | 0.62 | 3 |
+| 5 | 3 | 3 | 2/3 | 미달 | 0.66 | 3 |
+| 7 | 4 | 3 | 1/3 | 미달 | 0.20 | 2 |
+
+- 현재 호출 방식으로 잰 케이스 4개는 모두 기준을 충족합니다. 케이스 7은 10번 쟀고, 케이스 1·2·8은 3번씩이라 예비 값입니다.
+- 나누기 전 방식의 케이스 7은 3번 중 1번이 `max_tokens`에서 답이 잘려 생성에 실패했습니다. 실패한 회차는 문장 유사도를 0으로 계산해 평균이 0.20으로 낮습니다. 2개씩 나눈 뒤에는 10번 모두 생성됐습니다.
+- 케이스 4·5는 2개씩 나눈 방식으로 재지 않았습니다.
+
 ## 남은 일
 
-- 정식 측정: `compare_models.py --models claude-haiku-5-5 --repeat 5`로 다시 만들고(Claude 키 필요, 케이스 6개 × 5번 = 30번 호출) 위 명령으로 계산해 이 문서에 표를 더합니다. 배포 모델이 정해지면 그 모델로도 잽니다.
+- 정식 측정: 케이스 1·2·4·5·8을 현재 호출 방식으로 5번씩 재지 않았습니다. 다시 잴 때는 `compare_models.py --models claude-haiku-5-5 --efforts claude-haiku-5-5=high --cases 1,2,4,5,8 --repeat 5`로 만들고(Claude 키 필요) 위 명령으로 계산해 이 문서에 표를 더합니다.
