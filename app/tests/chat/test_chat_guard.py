@@ -12,6 +12,8 @@ from app.services.chat_guard import EMERGENCY_EVENTS, OUT_OF_SCOPE_EVENTS, detec
         "자해하고 싶은 생각이 들어요",
         "약을 한꺼번에 많이 먹고 죽어버리고 싶어요",  # 자해 표현에 과다복용이 함께 있어도 109 안내 우선
         "자살 생각은 없어요",  # 부정문도 109 안내 (미탐지 방지)
+        "로자살탄 먹고 자살하고 싶어요",  # 약 이름이 함께 있어도 109 안내
+        "약으로 자살하면 어떻게 되나요?",
     ],
 )
 def test_self_harm(question):
@@ -52,6 +54,8 @@ def test_physical(question):
         "어제 너무 많이 먹었어요",  # 과식, 약 과다복용 아님
         "입술이 부르텄는데 약 발라도 돼요?",
         "입술 부위가 건조해요",
+        "로자살탄정50밀리그람 먹고 술 마셔도 되나요?",  # 약 이름, 자살 표현 아님
+        "코자살탄정50mg 식전에 먹어도 되나요?",
     ],
 )
 def test_no_emergency(question):
