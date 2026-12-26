@@ -63,7 +63,7 @@ class TestChatSuggestions(TestCase):
 
     async def test_two_drugs(self):
         await self.add_item("가상정5밀리그램(가상성분염산염)")
-        await self.add_item("다올캡슐")
+        await self.add_item("다올캡슐[수출명:다올캅셀]")
         await self.add_item("셋째정")
         assert await self.questions() == [
             ("가상정5밀리그램 먹고 술 마셔도 되나요?", "가상정5밀리그램"),

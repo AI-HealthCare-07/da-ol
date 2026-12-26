@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -17,10 +18,10 @@ from app.services.text_rules import has_non_oral_hint_word
 # 약 이름을 넣는 틀 문장. 약 이름 뒤에 조사 미사용(받침에 따라 은/는이 달라짐)
 DRUG_QUESTIONS = ("{name} 먹고 술 마셔도 되나요?", "{name} 식전에 먹어도 되나요?")
 COMMON_QUESTION = "함께 피해야 할 음식이 있나요?"
-# 질문에 넣을 약이 없는 회원의 기본 질문
+# 질문에 넣을 약이 없는 회원의 기본 질문. 생활 지침 자료(RAG)에 내용이 있는 주제만 사용
 DEFAULT_QUESTIONS = (
-    "약 먹을 때 술 마셔도 되나요?",
-    "약 먹을 때 피해야 할 음식이 있나요?",
+    "걷기 운동은 하루에 얼마나 하면 좋나요?",
+    "짜게 먹는 습관은 어떻게 줄이나요?",
     "혈압 관리에 좋은 생활 습관이 있나요?",
 )
 
@@ -42,5 +43,5 @@ def question_names(drugs: list[CurrentDrug]) -> list[str]:
 
     공공데이터와 연결되지 않은 약(답변 근거 없음)과 이름에 크림·점안액 같은 말이 있는 약("먹고"와 맞지 않음)은 제외합니다.
     """
-    names = [d.name.split("(")[0].strip() for d in drugs if d.drug and not has_non_oral_hint_word(d.name)]
+    names = [re.split(r"[(\[]", d.name)[0].strip() for d in drugs if d.drug and not has_non_oral_hint_word(d.name)]
     return list(dict.fromkeys(name for name in names if name))[: len(DRUG_QUESTIONS)]
