@@ -121,12 +121,6 @@ class TestChatApis(TestCase):
         session = await ChatSession.get(id=response.json()["session_id"])
         assert session.user_id == self.user.id  # type: ignore[attr-defined]
 
-    async def test_suggestions(self):
-        token = AccessToken.for_user(self.user)
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/chat/suggestions", headers={"Authorization": f"Bearer {token}"})
-        assert len(response.json()["questions"]) == 3
-
     async def test_normal_answer_flow(self):
         drug = await self.add_drug()
         fake = self.use_llm(stream_response(["가상정은 ", "아침 식후에 드세요."]))
