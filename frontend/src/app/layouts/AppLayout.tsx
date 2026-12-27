@@ -112,12 +112,14 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${handle.hideDesktopHeader ? "lg:hidden" : ""} ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
             {sub && !mobileTitle ? (
               <>
-                <button className="tap text-left text-xl" onClick={back} aria-label="뒤로 가기">
-                  ‹
+                <button type="button" className="tap grid size-12 shrink-0 place-items-center rounded-full text-olive-ink hover:bg-olive-soft" onClick={back} aria-label="뒤로 가기">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-7 fill-none stroke-current stroke-2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 12H4m7-7-7 7 7 7" />
+                  </svg>
                 </button>
                 <h1 className={handle.paneTitle ? "text-lg font-bold lg:hidden" : "text-lg font-bold"}>{handle.title}</h1>
                 {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
-                <span className="w-12" />
+                <span className="w-12 shrink-0" />
               </>
             ) : (
               <>
