@@ -310,8 +310,9 @@ export default function ChatPage() {
     return <p className="px-4 pt-6 text-center text-ink-sub">상담을 준비하고 있어요...</p>;
   }
 
+  // 낮은 화면의 한도 안내 중에는 위쪽 도구를 고정하지 않아 지난 대화를 볼 자리를 남깁니다.
   const toolbar = (
-    <div className="sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0">
+    <div className={`sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0 ${limit && view === "chat" ? "[@media(max-height:600px)]:static" : ""}`}>
       <div className="flex shrink-0 items-center justify-between gap-2 font-bold text-olive-ink">
         {desktop ? null : view === "chat" ? (
           <button
@@ -479,8 +480,8 @@ export default function ChatPage() {
         >
           {limit && (
             <div className={`flex flex-1 flex-col items-center gap-2 rounded-2xl bg-whitegold-light p-3 text-center break-keep text-sun-ink ${limit.demoClosed ? "" : "landscape:flex-row"}`}>
-              <div className="flex-1 text-balance">
-                <p role="alert">{limit.message}</p>
+              <div role="alert" className="flex-1 text-balance">
+                <p>{limit.message}</p>
                 <p className="mt-1">몸이 위급하면 119, 마음이 힘들면 <span className="whitespace-nowrap">109(24시간)로</span> 전화하세요</p>
               </div>
               {/* 입력창이 숨겨져 응급 질문을 보낼 수 없으므로 전화 버튼을 바로 보여 줍니다 (REQ-CHAT-004·006) */}
