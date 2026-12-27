@@ -1,0 +1,29 @@
+/* 짧은 화면에서는 종과 상태를 한 줄에 두고 버튼 크기는 유지합니다. */
+@media (max-height: 660px) {
+  .device-notice .notice-heading {
+    flex-direction: row;
+    justify-content: center;
+    padding-block: 12px;
+  }
+  .device-notice .notice-heading > span {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+  .device-notice .notice-heading svg { width: 24px; height: 24px; }
+}
+
+/* 고정 헤더와 하단 탭 사이에 실패 안내와 버튼을 함께 표시합니다. */
+@media (max-height: 600px) {
+  .notification-recovery { gap: 12px; }
+  .notification-recovery .notice-heading { padding-block: 12px; }
+  .notification-recovery .notice-heading > span { display: none; }
+}
+
+@media (max-height: 480px) {
+  .notification-recovery { gap: 8px; }
+  .notification-recovery > button { padding-block: 8px; }
+  .notification-recovery .notice-heading,
+  .notification-recovery .notice-body { padding-block: 4px; }
+  .notification-recovery .notice-body p { margin-block: 0; padding-block: 2px; }
+}

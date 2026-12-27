@@ -182,6 +182,12 @@ uv run python -m scripts.rag.build_rag_rows --out ../data/processed/rag_rows_202
 uv run python -m scripts.rag.load_rag ../data/processed/rag_rows_20261210.jsonl
 ```
 
+이미 적재된 조각에는 키워드 검색용 낱말(`rag_chunks.search_text`)만 채웁니다. OpenAI를 호출하지 않으며, 비어 있는 조각만 채우므로 여러 번 실행해도 됩니다.
+
+```bash
+uv run python -m app.jobs.fill_search_text
+```
+
 ### 5. 서버 실행
 
 **Docker Compose로 전체 실행** (API, Worker, DB, Redis, Nginx)

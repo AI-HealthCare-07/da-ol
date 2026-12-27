@@ -19,7 +19,7 @@ from app.dtos.garden import AdherenceWindow
 from app.dtos.stat import TimeSlotStat
 from app.main import app
 from app.models.enums import DoseConditionType, IntakeStatus, MealType
-from app.models.garden import DailyFlower
+from app.models.garden import DailyFlower, FlowerType
 from app.models.intake import IntakeLog
 from app.models.prescriptions import PrescriptionItem
 from app.models.users import User
@@ -230,6 +230,24 @@ class StatsTest(TestCase):
         assert week.days[5].adherence == AdherenceWindow(percent=67, taken_count=2, scheduled_count=3)  # 12/9
 
     # ---- 한 달 ----
+    async def test_representative_flower(self):
+        for period in ("month", "year"):
+            assert getattr(await self.stats(period), period).representative_flower_code == "daisy"
+
+        async def bloom(day: int, code: str, price: int):
+            flower = await FlowerType.create(code=code, name=code, image_path="", price_points=price)
+            await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 12, day), flower_type=flower)
+
+        await bloom(1, "sunflower", 200)
+        await bloom(2, "tulip", 100)
+        assert (await self.stats("month")).month.representative_flower_code == "sunflower"
+        await bloom(11, "poinsettia", 200)
+        assert (await self.stats("month")).month.representative_flower_code == "poinsettia"
+        for day in (1, 2):
+            await DailyFlower.create(user_id=self.user.id, log_date=date(2026, 11, day))
+        assert (await self.stats("year")).year.representative_flower_code == "daisy"
+        assert (await self.stats("month")).month.representative_flower_code == "poinsettia"
+
     async def test_month(self):
         await self.create([bedtime_line("다올캡슐", **START)])
         bloomed = [date(2026, 12, d) for d in (2, 3, 5, 6, 7)]  # 12/1·4·8·9·10은 예정 있고 꽃 없음 → 빈 흙
@@ -331,8 +349,8 @@ class StatsTest(TestCase):
         await self.create([bedtime_line("다올캡슐", **START)])
         keys = {
             "week": {"start", "end", "adherence", "days", "time_slots", "most_missed_slot"},
-            "month": {"month", "adherence", "flower_count", "longest_flower_run"},
-            "year": {"year", "days", "months"},
+            "month": {"month", "adherence", "flower_count", "longest_flower_run", "representative_flower_code"},
+            "year": {"year", "days", "months", "representative_flower_code"},
         }
         for period, fields in keys.items():
             response = await self.get(f"?period={period}")

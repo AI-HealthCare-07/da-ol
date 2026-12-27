@@ -72,7 +72,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
       {/* '찾는 중…'을 입력창 안에 겹쳐 띄움. 목록 위에 줄로 끼우면 글자마다 목록이 위아래로 흔들림 */}
       <div className="relative">
         <input
-          className="tap w-full rounded-xl border-[1.5px] border-line bg-white pl-4 pr-20 text-lg outline-none focus:border-leaf"
+          className="tap w-full rounded-xl border-[1.5px] border-line bg-white pl-4 pr-20 text-lg outline-none focus:border-olive"
           value={q}
           maxLength={50}
           onChange={(e) => changeQuery(e.target.value)}
@@ -86,7 +86,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
           </span>
         )}
       </div>
-      {error && <p className="mt-2 text-[15px] text-[#c0502a]">{error}</p>}
+      {error && <p className="mt-2 text-[15px] text-error">{error}</p>}
 
       {items && items.length > 0 && (
         <ul className="mt-2 space-y-2">
@@ -122,7 +122,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
           className="tap mt-2 w-full rounded-xl px-4 py-2 text-left text-[15px] text-ink-sub"
           onClick={() => onPick({ drug_id: null, drug_name: query, ingredient_name: null })}
         >
-          찾는 약이 없나요? <span className="font-bold text-leaf underline">'{query}' 그대로 저장</span>
+          찾는 약이 없나요? <span className="font-bold text-olive underline">'{query}' 그대로 저장</span>
         </button>
       )}
 
@@ -132,7 +132,7 @@ export default function DrugSearch({ onPick }: { onPick: (drug: PickedDrug) => v
           <p className="mt-2 text-[14px] text-ink-sub">먹는 약만 등록할 수 있어요. 연고·안약·주사는 검색되지 않아요.</p>
           <button
             type="button"
-            className="tap mt-2 w-full rounded-xl border-[1.5px] border-leaf font-bold text-leaf"
+            className="tap mt-2 w-full rounded-xl border-[1.5px] border-olive font-bold text-olive"
             onClick={() => onPick({ drug_id: null, drug_name: query, ingredient_name: null })}
           >
             '{query}' 이름 그대로 저장

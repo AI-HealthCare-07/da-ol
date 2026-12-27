@@ -1,66 +1,67 @@
-import type { AdherenceWindow, DayState, StatDay, StatPeriod, StatsResponse, Weekday } from "./stats";
+import { TODAY, THIS_MONTH, TAKEN, stateOf, flowerCodeOf } from "@/shared/api/mockFlowerHistory";
+import type { AdherenceWindow, DayState, StatPeriod, StatsResponse, Weekday } from "./stats";
 
-// VITE_USE_MOCK=true일 때 쓰는 복약 통계 가짜 데이터.
-// 홈·내 화단 목업(오늘 11/20)과는 따로 둔 기록: 하루 1회(저녁) 약, 오늘 12/11, 12/1~12/10 중 12/3·12/7만 못 먹음.
-// → 일주일(12/4~12/10) 6/7, 한 달 8/10·꽃 8송이·최장 3일
-const TODAY = "2026-12-11";
-const PAST: DayState[] = ["flower", "flower", "soil", "flower", "flower", "flower", "soil", "flower", "flower", "flower"];
-const WEEKDAYS: Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-
-function rate(taken: number, scheduled: number): AdherenceWindow {
-  if (scheduled === 0) return { percent: null, taken_count: 0, scheduled_count: 0 };
-  return { percent: Math.round((taken / scheduled) * 100), taken_count: taken, scheduled_count: scheduled };
+const WEEKDAYS: Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const year = Number(TODAY.slice(0, 4));
+type Day = { date: string; state: DayState; weekday: Weekday };
+const days: Day[] = [];
+for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d.setUTCDate(d.getUTCDate() + 1)) {
+  const date = d.toISOString().slice(0, 10);
+  days.push({ date, state: stateOf(date), weekday: WEEKDAYS[d.getUTCDay()] });
 }
 
-const empty = rate(0, 0);
-
-function iso(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function rate(records: Day[], doses = 8, missed = 8 - TAKEN.soil): AdherenceWindow {
+  const scheduled = records.filter((d) => d.state !== "empty").length * doses;
+  const taken = scheduled - records.filter((d) => d.state === "soil").length * missed;
+  return { percent: scheduled ? Math.round((taken / scheduled) * 100) : null, taken_count: taken, scheduled_count: scheduled };
 }
 
-function week(): StatsResponse["week"] {
-  const days: StatDay[] = Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(2026, 11, 4 + i);
-    const taken = PAST[3 + i] === "flower" ? 1 : 0;
-    return { date: iso(date), weekday: WEEKDAYS[(date.getDay() + 6) % 7], adherence: rate(taken, 1) };
-  });
+// 모의 화단에는 튤립과 기본 꽃만 있고, 동률이면 유료인 튤립이 대표 꽃입니다.
+function summary(records: Day[]) {
+  const flowers = records.filter((d) => d.state === "flower");
+  const tulips = flowers.filter((d) => flowerCodeOf(d.date) === "tulip").length;
+  let run = 0;
+  let longest = 0;
+  for (const day of records) {
+    if (day.state === "soil") run = 0;
+    if (day.state === "flower") longest = Math.max(longest, ++run);
+  }
   return {
-    start: "2026-12-04",
-    end: "2026-12-10",
-    adherence: rate(6, 7),
-    days,
-    time_slots: [
-      { slot: "morning", adherence: empty },
-      { slot: "lunch", adherence: empty },
-      { slot: "dinner", adherence: rate(6, 7) },
-      { slot: "bedtime", adherence: empty },
-    ],
-    most_missed_slot: null, // 한 번만 놓쳐서 표시 안 함
+    representative_flower_code: tulips && tulips * 2 >= flowers.length ? "tulip" : "daisy",
+    longest_flower_run: longest,
+    flower_count: flowers.length,
   };
 }
 
-function year(): StatsResponse["year"] {
-  const days = [];
-  for (let d = new Date(2026, 0, 1); d.getFullYear() === 2026; d.setDate(d.getDate() + 1)) {
-    const inDecember = d.getMonth() === 11 ? PAST[d.getDate() - 1] : undefined;
-    days.push({ date: iso(d), state: inDecember ?? ("empty" as DayState) });
-  }
-  const months = Array.from({ length: 12 }, (_, i) => ({
-    month: `2026-${String(i + 1).padStart(2, "0")}`,
-    adherence: i === 11 ? rate(8, 10) : empty,
-  }));
-  return { year: 2026, days, months };
-}
-
 export function mockGetStats(period: StatPeriod): Promise<StatsResponse> {
+  const recent = days.filter((d) => d.date < TODAY).slice(-7);
+  const month = days.filter((d) => d.date.startsWith(THIS_MONTH));
   return Promise.resolve({
     period,
     today: TODAY,
-    week: period === "week" ? week() : null,
-    month:
-      period === "month"
-        ? { month: "2026-12", adherence: rate(8, 10), flower_count: 8, longest_flower_run: 3 }
-        : null,
-    year: period === "year" ? year() : null,
+    week: period === "week" ? {
+      start: recent[0].date,
+      end: recent[6].date,
+      adherence: rate(recent),
+      days: recent.map((day) => ({
+        date: day.date, weekday: day.weekday, adherence: rate([day]),
+      })),
+      time_slots: [
+        { slot: "morning", adherence: rate(recent, 3, 0) },
+        { slot: "lunch", adherence: rate(recent, 3, 0) },
+        { slot: "dinner", adherence: rate(recent, 2, 2) },
+        { slot: "bedtime", adherence: rate([]) },
+      ],
+      most_missed_slot: "dinner",
+    } : null,
+    month: period === "month" ? { month: THIS_MONTH, adherence: rate(month), ...summary(month) } : null,
+    year: period === "year" ? {
+      year, days,
+      representative_flower_code: summary(days).representative_flower_code,
+      months: Array.from({ length: 12 }, (_, i) => {
+        const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+        return { month, adherence: rate(days.filter((d) => d.date.startsWith(month))) };
+      }),
+    } : null,
   });
 }

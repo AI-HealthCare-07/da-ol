@@ -1,0 +1,12 @@
+@media (prefers-reduced-motion: no-preference) {
+  .scan-fairy {
+    transform-origin: 50% 93%;
+    animation: scan-inspect 3.6s ease-in-out infinite;
+  }
+}
+
+@keyframes scan-inspect {
+  0%, 100% { transform: rotate(0); }
+  30%, 40% { transform: rotate(-4deg); }
+  70%, 78% { transform: rotate(3deg); }
+}

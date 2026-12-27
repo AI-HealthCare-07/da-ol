@@ -26,7 +26,7 @@ export default function HomeGardenNav({ current, disabled = false }: Props) {
       )}
       <span aria-hidden="true" className="flex justify-center gap-2">
         {(["garden", "home"] as const).map((page) => (
-          <span key={page} className={`size-2 rounded-full ${page === current ? "bg-leaf" : "bg-line"}`} />
+          <span key={page} className={`size-2 rounded-full ${page === current ? "bg-olive" : "bg-line"}`} />
         ))}
       </span>
       {current === "garden" && (

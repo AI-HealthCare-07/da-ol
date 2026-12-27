@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { saveProfile, type ConsentType } from "@/shared/api/auth";
+import { getMe, saveProfile, type ConsentType } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
 import { USE_MOCK } from "@/shared/config/env";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ageOn, dotDate, isValidDate, todayKST } from "@/shared/lib/date";
+import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import { genderLabel } from "@/shared/lib/user";
 import { TERMS } from "@/shared/config/terms";
+import DoneCheck from "@/shared/ui/DoneCheck";
 
 // A-1-2 추가 정보 입력 + 약관 동의 (REQ-USER-002, 명세 4장 POST /users/me/profile)
 // - 이름·생년월일·성별은 나중에 바꿀 수 없어서(REQ-USER-009) 저장 전에 한 번 더 보여 줍니다.
@@ -21,7 +23,7 @@ import { TERMS } from "@/shared/config/terms";
 //   OpenAI https://developers.openai.com/api/docs/guides/your-data
 // - 연락처(2026-12-10 확인): 각 회사 개인정보 처리방침. AWS는 https://aws.amazon.com/privacy/ 의 한국 문의 주소
 const AWS_RECIPIENT = "Amazon Web Services, Inc.(미국 회사, 호주 시드니에 보관, aws-korea-privacy@amazon.com)";
-const STOP_BY_WITHDRAWAL = "가입한 뒤 멈추려면 회원 탈퇴를 해 주세요. 탈퇴 기능은 준비 중이라, 그 전에는 다올 팀에 요청해 주세요";
+const STOP_BY_WITHDRAWAL = "가입한 뒤 국외 이전을 중단하려면 마이페이지에서 [회원탈퇴]를 누르고 확인창에서 [탈퇴하기]를 선택해 주세요.";
 
 const PRIVACY_OVERSEAS_TRANSFER = [
   "국외 이전",
@@ -84,6 +86,8 @@ type Gender = "male" | "female";
 export default function ProfileSetupPage() {
   const navigate = useNavigate();
   const { applyMe, me } = useAuth();
+  const page = useRef<HTMLElement>(null);
+  const actionBar = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [birth, setBirth] = useState("");
   const [gender, setGender] = useState<Gender | null>(null);
@@ -91,7 +95,35 @@ export default function ProfileSetupPage() {
   const [viewing, setViewing] = useState<(typeof CONSENTS)[number] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const saveErrorText = useRef<HTMLParagraphElement>(null);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const focusPending = useRef(false);
+
+  const clearServerError = (key: "name" | "birth_date" | "gender" | "consents") => {
+    if (!serverErrors[key]) return;
+    setServerErrors((errors) => {
+      const next = { ...errors };
+      delete next[key];
+      return next;
+    });
+  };
+
+  useLayoutEffect(() => {
+    // 입력 중 오류가 사라질 때는 다음 항목으로 초점을 옮기지 않습니다.
+    if (!focusPending.current || !actionBar.current) return;
+    focusPending.current = false;
+    // 확인 창이 닫힌 뒤 응답의 키 순서가 아닌 화면 순서로 첫 오류를 찾습니다.
+    const first = page.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const message = page.current?.querySelector('[role="alert"]');
+    if (!first || !message) return;
+    first.focus({ preventScroll: true });
+    const top = first.getBoundingClientRect().top - 48;
+    const bottom = message.getBoundingClientRect().bottom - actionBar.current.getBoundingClientRect().top + 12;
+    if (top < 0) window.scrollBy(0, top);
+    else if (bottom > 0) window.scrollBy(0, Math.min(top, bottom));
+  }, [serverErrors]);
 
   const today = todayKST();
   const trimmed = name.trim();
@@ -105,16 +137,36 @@ export default function ProfileSetupPage() {
     else if (ageOn(birth, today) < 14) birthError = "만 14세 이상만 가입할 수 있어요";
   }
   const allAgreed = CONSENTS.every((c) => agreed[c.type]);
-  const canSubmit = trimmed.length >= 1 && !nameError && birth && !birthError && gender && allAgreed && !saving;
+  const remaining = [
+    (!trimmed || nameError) && "이름",
+    (!birth || birthError) && "생년월일",
+    !gender && "성별",
+    !allAgreed && "약관 동의",
+  ].filter(Boolean);
+  const canSubmit = remaining.length === 0 && !saving;
 
   const toggleAll = () => {
+    clearServerError("consents");
     const v = !allAgreed;
     setAgreed({ terms: v, privacy: v, sensitive_health: v });
+  };
+
+  useLayoutEffect(() => {
+    if (!saveError) return;
+    saveButton.current?.focus({ preventScroll: true });
+    saveErrorText.current?.scrollIntoView({ block: "nearest" });
+  }, [saveError]);
+
+  const closeConfirmation = () => {
+    if (saving) return;
+    setSaveError("");
+    setConfirming(false);
   };
 
   const submit = async () => {
     if (!canSubmit || !gender) return;
     setSaving(true);
+    setSaveError("");
     setServerErrors({});
     const body = {
       name: trimmed,
@@ -125,93 +177,168 @@ export default function ProfileSetupPage() {
     try {
       const saved = USE_MOCK
         ? { ...me!, name: trimmed, birth_date: birth, gender, is_profile_completed: true }
-        : await saveProfile(body);
+        : await saveProfile(body).catch(async (error: unknown) => {
+            if (!(error instanceof ApiError) || error.code !== "PROFILE_ALREADY_COMPLETED") throw error;
+            // 다른 탭에서 먼저 가입한 경우 저장된 회원 정보로 화면 진입 조건을 갱신합니다.
+            const current = await getMe();
+            if (!current.is_profile_completed) throw error;
+            return current;
+          });
       applyMe(saved);
       void navigate("/", { replace: true });
     } catch (e) {
-      setConfirming(false);
-      if (e instanceof ApiError && e.code === "PROFILE_ALREADY_COMPLETED") {
-        void navigate("/", { replace: true });
-      } else if (e instanceof ApiError && e.fields) {
+      if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) {
+        setConfirming(false);
+        focusPending.current = true;
         setServerErrors(e.fields);
       } else {
-        alert(e instanceof ApiError ? e.message : "저장하지 못했어요. 다시 시도해 주세요");
+        setSaveError(e instanceof ApiError ? e.message : "저장 여부를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
       }
     } finally {
       setSaving(false);
     }
   };
 
-  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
-  const err = (msg?: string) => (msg ? <p className="mt-2 text-[15px] text-[#c0502a]">{msg}</p> : null);
+  const field = "tap w-full min-w-0 rounded-2xl border-[1.5px] border-olive-line bg-white px-4 text-lg tabular-nums outline-none focus:border-olive aria-invalid:border-error";
+  const nameMessage = nameError || serverErrors.name;
+  const birthMessage = birthError || serverErrors.birth_date;
+  const err = (id: string, msg?: string) => (msg ? <p id={id} role="alert" className="mt-2 break-keep text-error">{msg}</p> : null);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[480px] flex-col bg-cream">
-      <div className="flex-1 px-4 pt-6 pb-32">
-        <h1 className="text-2xl font-bold">처음 오셨네요</h1>
-        <p className="mt-2 text-ink-sub">복약 안내에 필요한 정보를 알려 주세요.</p>
+    <main
+      ref={page}
+      className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-4 pt-4"
+      onFocus={(e) => {
+        if (!actionBar.current || !e.target.matches("section input, section button:focus-visible")) return;
+        // 큰 글씨와 기기 하단 여백을 포함한 실제 버튼 줄 위로 초점 테두리까지 보이게 합니다.
+        const { top, bottom } = e.target.getBoundingClientRect();
+        const limit = actionBar.current.getBoundingClientRect().top - 8;
+        if (bottom > limit) window.scrollBy(0, bottom - limit);
+        else if (top < 8) window.scrollBy(0, top - 8);
+      }}
+    >
+      <section className="rounded-3xl bg-white p-4 shadow-card">
+        <header className="-mx-4 -mt-4 mb-4 flex items-center gap-4 rounded-t-3xl bg-olive-soft p-4 max-[359px]:gap-2">
+          <img src={wavingFairy} alt="" className="w-16 shrink-0 max-[359px]:w-12" />
+          <div>
+            <h1 className="text-2xl font-extrabold text-olive-ink">처음 오셨네요</h1>
+            <p className="mt-1 text-balance break-keep text-ink-sub">복약 안내에 필요한 정보를 알려 주세요.</p>
+          </div>
+        </header>
 
-        <label className="mt-6 block">
-          <span className="mb-2 block font-bold">이름</span>
-          <input className={field} value={name} maxLength={20} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="예: 김다올" />
-          {err(nameError || serverErrors.name)}
-        </label>
+        <div>
+          <label htmlFor="profile-name" className="mb-2 block font-bold">이름</label>
+          <input
+            id="profile-name"
+            className={field}
+            aria-invalid={!!nameMessage}
+            aria-describedby={nameMessage ? "profile-name-error" : undefined}
+            value={name}
+            maxLength={20}
+            autoComplete="name"
+            onChange={(e) => {
+              setName(e.target.value);
+              clearServerError("name");
+            }}
+            placeholder="예: 김다올"
+          />
+          {err("profile-name-error", nameMessage)}
+        </div>
 
-        <label className="mt-6 block">
-          <span className="mb-2 block font-bold">생년월일</span>
-          <input className={field} type="date" min="1900-01-01" max={today} value={birth} onChange={(e) => setBirth(e.target.value)} />
-          {err(birthError || serverErrors.birth_date)}
-        </label>
+        <div className="mt-4">
+          <label htmlFor="profile-birth" className="mb-2 block font-bold">생년월일</label>
+          <input
+            id="profile-birth"
+            className={field}
+            aria-invalid={!!birthMessage}
+            aria-describedby={birthMessage ? "profile-birth-error" : undefined}
+            type="date"
+            min="1900-01-01"
+            max={today}
+            value={birth}
+            onChange={(e) => {
+              setBirth(e.target.value);
+              clearServerError("birth_date");
+            }}
+          />
+          {err("profile-birth-error", birthMessage)}
+        </div>
 
-        <fieldset className="mt-6">
+        <fieldset className="mt-4 min-w-0">
           <legend className="mb-2 font-bold">성별</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 rounded-[18px] bg-surface-muted p-1">
             {(["female", "male"] as const).map((g) => (
               <button
                 key={g}
                 type="button"
-                onClick={() => setGender(g)}
+                onClick={() => {
+                  if (gender !== g) clearServerError("gender");
+                  setGender(g);
+                }}
                 aria-pressed={gender === g}
-                className={`tap rounded-xl border-[1.5px] text-lg ${gender === g ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`}
+                aria-invalid={gender === g && !!serverErrors.gender}
+                aria-describedby={gender === g && serverErrors.gender ? "profile-gender-error" : undefined}
+                className="tap rounded-[15px] text-lg text-ink-sub aria-pressed:bg-olive aria-pressed:font-bold aria-pressed:text-white"
               >
                 {genderLabel(g)}
               </button>
             ))}
           </div>
-          {err(serverErrors.gender)}
+          {err("profile-gender-error", serverErrors.gender)}
         </fieldset>
+      </section>
+      <section className="mt-4 space-y-2 rounded-3xl bg-white p-4 shadow-card sm:space-y-[clamp(0px,20dvh-160px,8px)]">
+        <button
+          type="button"
+          aria-pressed={allAgreed}
+          aria-invalid={!!serverErrors.consents}
+          aria-describedby={serverErrors.consents ? "profile-consents-error" : undefined}
+          onClick={toggleAll}
+          className="tap flex w-full items-center gap-2 rounded-2xl bg-leaf-soft px-2 text-left text-lg font-extrabold text-olive-ink"
+        >
+          <Check on={allAgreed} /> 전체 동의
+        </button>
+        {err("profile-consents-error", serverErrors.consents)}
+        {CONSENTS.map((c) => (
+          <div key={c.type} className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={agreed[c.type]}
+              onClick={() => {
+                setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }));
+                clearServerError("consents");
+              }}
+              className="tap flex min-w-0 flex-1 items-center gap-2 pl-2 text-left text-balance break-keep"
+            >
+              <Check on={agreed[c.type]} />
+              <span>
+                {c.label.split(" ").map((word) => (
+                  <span key={word}><span className="whitespace-nowrap">{word}</span>{" "}</span>
+                ))}
+                <span className="whitespace-nowrap font-semibold text-sun-ink">(필수)</span>
+              </span>
+            </button>
+            <button type="button" aria-label={`${c.label} 보기`} onClick={() => setViewing(c)} className="tap font-bold text-olive underline underline-offset-4">
+              보기
+            </button>
+          </div>
+        ))}
+      </section>
 
-        <section className="mt-6 space-y-2 rounded-2xl bg-white p-4">
-          <button type="button" onClick={toggleAll} className="tap flex w-full items-center gap-2 text-left text-lg font-bold">
-            <Check on={allAgreed} /> 전체 동의
-          </button>
-          <div className="border-t border-line" />
-          {CONSENTS.map((c) => (
-            <div key={c.type} className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAgreed((a) => ({ ...a, [c.type]: !a[c.type] }))}
-                className="tap flex flex-1 items-center gap-2 text-left text-[16px]"
-              >
-                <Check on={agreed[c.type]} />
-                <span>
-                  {c.label} <span className="text-sun-ink">(필수)</span>
-                </span>
-              </button>
-              <button type="button" onClick={() => setViewing(c)} className="tap text-[15px] text-ink-sub underline">
-                보기
-              </button>
-            </div>
-          ))}
-          {err(serverErrors.consents)}
-        </section>
-      </div>
-
-      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div ref={actionBar} className="sticky bottom-0 -mx-4 mt-auto bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <p id="profile-remaining" role="status" className="flex flex-wrap items-center justify-center gap-x-3 text-[15px] leading-6 text-ink-sub not-empty:mb-2">
+          {remaining.length > 0 && (
+            <>
+              <strong className="text-olive-ink">남은 항목</strong>
+              <span>{remaining.join(" · ")}</span>
+            </>
+          )}
+        </p>
         <button
           onClick={() => setConfirming(true)}
           disabled={!canSubmit}
-          className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]"
+          aria-describedby={remaining.length ? "profile-remaining" : undefined}
+          className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold"
         >
           시작하기
         </button>
@@ -220,35 +347,45 @@ export default function ProfileSetupPage() {
       {viewing && (
         <Modal title={viewing.label} onClose={() => setViewing(null)}>
           {/* 약관 전문이 화면보다 길어서 본문만 스크롤 */}
-          <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-[16px] leading-7 text-ink">{viewing.body}</p>
-          <button onClick={() => setViewing(null)} className="tap mt-6 w-full rounded-xl bg-leaf py-2 font-bold text-white">
+          <p tabIndex={0} className="min-h-0 max-h-[60dvh] overflow-y-auto overscroll-contain rounded-2xl bg-cream p-4 leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive">{viewing.body}</p>
+          <button onClick={() => setViewing(null)} className="tap mt-4 w-full shrink-0 rounded-2xl bg-olive py-2 text-lg font-bold text-white">
             확인
           </button>
         </Modal>
       )}
 
       {confirming && gender && (
-        <Modal title="이대로 저장할까요?" onClose={() => setConfirming(false)}>
-          <p className="text-ink-sub">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
-          <dl className="mt-6 grid grid-cols-[80px_1fr] gap-y-2 text-lg">
-            <dt className="text-ink-sub">이름</dt>
-            <dd className="font-bold">{trimmed}</dd>
-            <dt className="text-ink-sub">생년월일</dt>
-            <dd className="font-bold">{dotDate(birth)}</dd>
-            <dt className="text-ink-sub">성별</dt>
-            <dd className="font-bold">{genderLabel(gender)}</dd>
-          </dl>
-          <div className="mt-6 grid grid-cols-2 gap-2">
-            <button onClick={() => setConfirming(false)} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+        <Modal title="이대로 저장할까요?" onClose={closeConfirmation}>
+          <div
+            tabIndex={0}
+            className="min-h-0 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+          >
+            <p className="rounded-2xl bg-whitegold-light px-4 py-2 leading-7 text-balance break-keep text-sun-ink">이름·생년월일·성별은 저장한 뒤에 바꿀 수 없어요.</p>
+            <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-lg tabular-nums [@media(max-height:340px)]:mt-6 [@media(max-height:420px)]:leading-8 [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere]">
+              <dt className="text-ink-sub">이름</dt>
+              <dd className="font-bold">{trimmed}</dd>
+              <dt className="text-ink-sub">생년월일</dt>
+              <dd className="font-bold">{dotDate(birth)}</dd>
+              <dt className="text-ink-sub">성별</dt>
+              <dd className="font-bold">{genderLabel(gender)}</dd>
+            </dl>
+            {saveError && (
+              <p ref={saveErrorText} role="alert" className="mt-4 rounded-2xl bg-error-soft px-4 py-3 leading-6 text-balance break-keep text-error [overflow-wrap:anywhere]">
+                {saveError}
+              </p>
+            )}
+          </div>
+          <div className="mt-6 grid shrink-0 grid-cols-2 gap-2 [@media(max-height:420px)]:mt-3">
+            <button onClick={closeConfirmation} disabled={saving} className="tap rounded-2xl bg-surface-muted py-2 text-lg font-bold">
               고칠래요
             </button>
-            <button onClick={submit} disabled={saving} className="tap rounded-xl bg-leaf py-2 font-bold text-white">
-              {saving ? "저장 중…" : "저장하기"}
+            <button ref={saveButton} onClick={submit} disabled={saving} className="tap rounded-2xl olive-action py-2 text-lg font-bold">
+              {saving ? "저장 중…" : saveError ? "다시 시도" : "저장하기"}
             </button>
           </div>
         </Modal>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -256,20 +393,50 @@ function Check({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-7 w-7 flex-none items-center justify-center rounded-full border-2 text-[15px] font-bold text-white ${on ? "border-leaf bg-leaf" : "border-line bg-white"}`}
+      className={`flex size-[30px] flex-none items-center justify-center rounded-full border-2 text-white ${on ? "border-olive bg-olive" : "border-olive-line bg-white"}`}
     >
-      {on ? "✓" : ""}
+      <DoneCheck checked={on} />
     </span>
   );
 }
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/30 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="mb-2 text-xl font-bold">{title}</h2>
+    <dialog
+      ref={dialog}
+      role="dialog"
+      aria-label={title}
+      className="fixed inset-0 m-0 size-full max-h-none max-w-none items-end justify-center overflow-hidden overscroll-contain bg-transparent text-ink backdrop:bg-ink/40 open:flex sm:items-center"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab") return;
+        const items = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]');
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.target === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }}
+    >
+      <div className="flex max-h-[95dvh] w-full max-w-[480px] flex-col overflow-y-auto rounded-t-3xl bg-white px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:rounded-3xl">
+        <h2 className="mb-4 text-xl font-extrabold break-keep text-olive-ink">{title}</h2>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -1,0 +1,95 @@
+/* 높이 640~800px 사이에서 로고와 간격을 함께 늘립니다. */
+.login-page {
+  --login-step: clamp(0px, 5dvh - 32px, 8px);
+  gap: calc(24px + 3 * var(--login-step));
+}
+
+.login-intro h1 {
+  font-size: max(var(--text-4xl, 36px), calc(36px + var(--login-step)));
+}
+
+.login-mark {
+  width: calc(56px + var(--login-step));
+  height: calc(56px + var(--login-step));
+}
+
+.login-illustration {
+  width: min(68vw, 32dvh, 260px);
+  margin-top: calc(16px + 2 * var(--login-step));
+}
+
+@media (height < 780px) {
+  :where(.login-page:has([role="alert"])) .login-illustration {
+    width: min(56vw, 24dvh, 208px);
+  }
+}
+
+/* 짧은 세로 화면에서는 긴 안내와 버튼에 필요한 공간을 먼저 확보합니다. */
+@media (orientation: portrait) and (max-height: 620px) {
+  .login-page:has([role="alert"]) {
+    gap: 12px;
+    padding-block: 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .login-page:has([role="alert"]) .login-illustration {
+    max-width: clamp(64px, 100dvh - 465px, 24dvh);
+  }
+}
+
+/* 낮은 가로 화면에서는 요정을 왼쪽에 두고 오른쪽에 로그인 동작을 모읍니다. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 540px) {
+  .login-page {
+    display: grid;
+    max-width: 800px;
+    grid-template-columns: 2fr 3fr;
+    align-content: center;
+    gap: 12px 24px;
+    padding: 12px max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+
+  .login-intro {
+    display: contents;
+  }
+
+  .login-intro > p {
+    margin-top: 0;
+  }
+
+  .login-illustration {
+    grid-area: 1 / 1 / span 3;
+    align-self: center;
+    margin-top: 0;
+    width: min(100%, 56dvh, 260px);
+  }
+}
+
+/* 위아래 여백을 균등하게 나누고 아래 여백에 오류 안내를 표시합니다. */
+@media (min-height: 780px) {
+  .login-page {
+    display: grid;
+    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-block: 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .login-intro {
+    grid-row: 2;
+    margin-bottom: calc(24px + 3 * var(--login-step));
+  }
+
+  .login-actions {
+    display: contents;
+  }
+
+  .login-buttons {
+    grid-row: 3;
+  }
+
+  .login-actions [role="alert"] {
+    grid-row: 4;
+    align-self: start;
+    margin: 12px 0 0;
+    padding-block: 8px;
+  }
+}

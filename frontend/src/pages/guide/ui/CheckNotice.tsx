@@ -4,8 +4,8 @@
 
 export default function CheckNotice({ original = false }: { original?: boolean }) {
   return (
-    <p className="mt-2 text-[14px] text-sun-ink first:mt-0">
-      <strong className="mr-2 rounded-full bg-whitegold-light px-2 leading-6">{original ? "원문 그대로" : "확인이 필요해요"}</strong>
+    <p className="mt-2 rounded-xl bg-whitegold-light px-4 py-2 leading-7 break-keep text-sun-ink first:mt-0">
+      <strong className="block">{original ? "원문 그대로" : "확인이 필요해요"}</strong>
       {original
         ? "쉬운 말로 정리하지 못해 식약처 원문을 그대로 보여 드려요. 궁금한 부분은 의사·약사에게 물어보세요"
         : "이 부분은 의사·약사에게 확인해 주세요"}

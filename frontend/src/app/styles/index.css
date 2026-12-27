@@ -1,17 +1,41 @@
 @import "tailwindcss";
 
-/* 팀 색 (화이트골드 · 웜옐로우 · 웜그린). 피그마 값이 정해지면 여기만 바꾸면 됩니다. */
+/* 브랜드와 요정 대사에 필요한 글자만 포함한 서체입니다. */
+@font-face {
+  font-family: "EF Jeju";
+  src: url("../../shared/assets/fonts/jeju.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ongleip Nuka";
+  src: url("../../shared/assets/fonts/nuka.woff2") format("woff2");
+  font-display: swap;
+}
+
+@custom-variant short-screen (@media (max-height: 700px));
+
+/* 홈과 상세 화면이 공유하는 웜 올리브 팔레트 */
 @theme {
+  --font-brand: "EF Jeju", sans-serif;
+  --font-fairy: "Ongleip Nuka", sans-serif;
+  --color-olive: #51662f;
+  --color-olive-ink: #4a592a;
+  --color-olive-soft: #e6e9cb;
   --color-cream: #fbf8f2;
   --color-whitegold: #f0dcbb;
   --color-whitegold-light: #fdf4e3;
   --color-sun: #f4c24d; /* 웜옐로우: 먹을 차례 */
-  --color-sun-ink: #b77e12;
-  --color-leaf: #6f9f5c; /* 웜그린: 복용 완료 */
-  --color-leaf-soft: #f1f7ec;
-  --color-ink: #2b2b2b;
-  --color-ink-sub: #6b6b6b;
+  --color-sun-ink: #865504;
+  --color-leaf-soft: #f2f4e7;
+  --color-olive-line: #cdd4af;
+  --color-olive-muted: #e3e6d4;
+  --color-ink: #332f23;
+  --color-ink-sub: #685f50;
   --color-line: #e6dccb;
+  --color-surface-muted: #efe9de;
+  --color-error: #ad4423;
+  --color-error-soft: #fbeee8;
+  --shadow-card: 0 5px 20px #493b210a;
   --font-sans: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
 }
 
@@ -20,9 +44,17 @@
   /* 스크롤바를 늘 둠. 화면 길이가 바뀔 때(홈에서 날짜를 옮길 때 등) 스크롤바가 생기고 사라지며 화면 전체가 좌우로 흔들리지 않게.
      scrollbar-gutter: stable은 일부 크롬 환경에서 문서 스크롤바 자리를 남기지 않아 쓰지 않음 */
   html { overflow-y: scroll; }
-  body { @apply bg-cream text-ink antialiased; min-width: 320px; }
+  body { @apply bg-cream text-ink antialiased; min-width: min(320px, 100%); }
+  :where(a, button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--color-olive); outline-offset: 2px; }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.7; }
+}
+
+@utility olive-action {
+  @apply bg-olive text-white;
+  &:disabled {
+    @apply bg-olive-muted text-olive-ink opacity-100;
+  }
 }
 
 /* 글자 크게 보기 (REQ-NFR-009, E-4): 글자만 1.25배(본문 16 → 20px). 여백·버튼 틀은 그대로라
@@ -66,10 +98,24 @@
 /* 앱 화면 폭 (REQ-NFR-008). AppLayout이 --app-w(본문 폭)·--app-side(왼쪽 세로 탭 폭)를 정하고,
    AppLayout 밖 화면은 기본값(모바일 480px, 세로 탭 없음)을 씁니다. */
 
+@utility split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 24px;
+}
+
+@utility sticky-summary {
+  position: sticky;
+  top: 4.5rem;
+  max-height: calc(100dvh - 5.5rem);
+  overflow-y: auto;
+}
+
 /* 화면 아래 고정 버튼 줄: 본문 폭·가운데에 맞춤 */
 @utility app-bar {
   position: fixed;
-  bottom: 0;
+  bottom: var(--tabs-height, 0px);
   left: calc(50% + var(--app-side, 0px) / 2);
   width: calc(100% - var(--app-side, 0px));
   max-width: var(--app-w, 480px);
@@ -80,4 +126,40 @@
 @utility app-fab {
   position: fixed;
   right: max(16px, calc((100% - var(--app-side, 0px) - var(--app-w, 480px)) / 2 + 16px));
+}
+
+/* 탭과 버튼은 누르는 중에도 다시 방향을 바꿀 수 있도록 전환으로 처리한다. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a).tap,
+  button[aria-pressed],
+  nav[aria-label="주요 메뉴"] a > span {
+    transition: scale 120ms ease-out, color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+
+  :where(button:enabled, a).tap:active {
+    scale: 0.98;
+  }
+
+  /* 일부 확인창은 배경에 dialog 역할이 있어 안쪽 패널에만 적용한다. */
+  [role="dialog"]:not(.fixed),
+  [role="dialog"].fixed > div {
+    animation: dialog-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .intake-check {
+    transition: stroke-dashoffset 180ms ease-out;
+  }
+
+  .flower-purchased {
+    animation: flower-lift 420ms ease-out;
+  }
+}
+
+@keyframes dialog-enter {
+  from { opacity: 0; scale: 0.96; }
+}
+
+@keyframes flower-lift {
+  0%, 100% { translate: 0 0; }
+  42% { translate: 0 -8px; }
 }

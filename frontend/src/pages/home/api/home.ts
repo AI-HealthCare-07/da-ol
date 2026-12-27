@@ -1,12 +1,7 @@
 import { api } from "@/shared/api/client";
-import { mockGetHome, mockPatchIntake } from "@/shared/api/mock";
-import type { HomeResponse, IntakePatchResponse } from "@/shared/api/types";
+import { mockPatchIntake } from "@/shared/api/mock";
+import type { IntakePatchResponse } from "@/shared/api/types";
 import { USE_MOCK } from "@/shared/config/env";
-
-export function getHome(date?: string): Promise<HomeResponse> {
-  if (USE_MOCK) return mockGetHome(date);
-  return api<HomeResponse>(`/home${date ? `?date=${date}` : ""}`);
-}
 
 // 약 하나(복용 기록 한 줄) 체크·취소 (명세 4장 PATCH /intakes/{intake_id})
 export function patchIntake(intakeId: number, status: "taken" | "pending"): Promise<IntakePatchResponse> {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getStats, type StatPeriod, type StatsResponse } from "../api/stats";
+import LoadStatus from "@/shared/ui/LoadStatus";
+import { getStats, type AdherenceWindow, type StatPeriod, type StatsResponse } from "../api/stats";
 import MonthTab from "./MonthTab";
 import WeekTab from "./WeekTab";
 import YearTab from "./YearTab";
@@ -13,6 +14,49 @@ const TABS = [
 
 export default function StatsPage() {
   const [period, setPeriod] = useState<StatPeriod>("week");
+  return (
+    <div className="px-4 pt-2 pb-6">
+      <div className="mb-4 grid grid-cols-3 rounded-[18px] bg-surface-muted p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => setPeriod(t.value)}
+            aria-pressed={period === t.value}
+            className={`tap rounded-[15px] ${
+              period === t.value ? "bg-olive font-bold text-white" : "text-ink-sub hover:bg-cream"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <PeriodStats key={period} period={period} />
+    </div>
+  );
+}
+
+export function GardenStats({ last30Days }: { last30Days?: AdherenceWindow }) {
+  return (
+    <section aria-label="복약 통계" className="flex min-w-0 flex-col gap-6">
+      <h2 className="sr-only">복약 통계</h2>
+      {TABS.map(({ value, label }) => (
+        <section key={value} aria-label={label}>
+          <PeriodStats period={value} stacked last30Days={value === "week" ? last30Days : undefined} />
+        </section>
+      ))}
+    </section>
+  );
+}
+
+interface PeriodStatsProps {
+  period: StatPeriod;
+  stacked?: boolean;
+  last30Days?: AdherenceWindow;
+}
+
+function PeriodStats({ period, stacked = false, last30Days }: PeriodStatsProps) {
   const [data, setData] = useState<StatsResponse | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0); // [다시 시도]를 누르면 바뀌어서 아래 effect가 다시 부름
@@ -28,46 +72,16 @@ export default function StatsPage() {
     };
   }, [period, retry]);
 
-  const changeTab = (next: StatPeriod) => {
-    if (next === period) return;
-    setData(null);
-    setError("");
-    setPeriod(next);
-  };
-
   const again = () => {
     setError("");
     setRetry((n) => n + 1);
   };
 
   return (
-    <div className="px-4 pt-2 pb-6">
-      <div className="mb-6 grid grid-cols-3 gap-2">
-        {TABS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            onClick={() => changeTab(t.value)}
-            aria-pressed={period === t.value}
-            className={`tap rounded-xl border-[1.5px] ${
-              period === t.value ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div className="py-6 text-center">
-          <p className="text-ink-sub">{error}</p>
-          <button type="button" onClick={again} className="tap mt-6 rounded-xl border-[1.5px] border-line bg-white px-4">
-            다시 시도
-          </button>
-        </div>
-      )}
-      {!error && !data && <p className="py-6 text-center text-ink-sub">불러오는 중...</p>}
-      {data?.week && <WeekTab week={data.week} />}
+    <div className={stacked ? "space-y-2" : "max-lg:space-y-2 lg:split-layout lg:[&>:first-child]:sticky-summary"}>
+      {error && <LoadStatus error={error} onRetry={again} />}
+      {!error && !data && <LoadStatus />}
+      {data?.week && <WeekTab week={data.week} last30Days={last30Days} />}
       {data?.month && <MonthTab month={data.month} />}
       {data?.year && <YearTab year={data.year} today={data.today} />}
     </div>

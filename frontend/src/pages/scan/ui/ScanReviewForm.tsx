@@ -1,8 +1,9 @@
+import fairyGuide from "@/shared/assets/fairy-guide.webp";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { DoseConditionPicker, DrugSearch, type PickedDrug } from "@/features/prescription";
-import { needsProfilePrompt, ProfilePrompt, type ProfileStep } from "@/features/user";
+import { needsProfilePrompt, ProfilePrompt, useProfilePrompt } from "@/features/user";
 import { ApiError } from "@/shared/api/client";
 import { DOSE_TIMING_OPTIONS, DOSE_UNITS, doseAmountError, MEAL_OPTIONS, type DoseTiming, type Meal } from "@/shared/api/prescriptions";
 import { useRoutineToday } from "@/shared/lib/useRoutineToday";
@@ -240,6 +241,7 @@ export default function ScanReviewForm({
   /** 약 한 줄 추가: 새 줄을 서버에 저장하고(명세 6장 PATCH, line_no 없이 보내면 새 줄), 응답에서 새 줄만 목록에 붙입니다
    * 화면에서 이미 고친 줄은 그대로 둡니다. 빠진 약 [이 약 추가하기]와 [+ 약 추가하기]가 같이 씁니다 */
   const addDrug = async (drugName: string, drugId: number | null, fromMissing = false): Promise<boolean> => {
+    if (adding || saving) return false;
     setAdding(true);
     setFormError("");
     try {
@@ -284,7 +286,7 @@ export default function ScanReviewForm({
   // 고른 끼니가 회원 일과에서 먹지 않는 끼니라 시각을 못 정한 회차(응답 reason meal_skipped, 12/16 회의).
   // 말없이 목록에서 빼면 헷갈려서 그 자리에 안내를 남김. 키: condition_id, 값: 고른 끼니
   const [skipped, setSkipped] = useState<Record<number, Meal | null>>({});
-  const [profileStep, setProfileStep] = useState<ProfileStep>(null); // 저장 전 건강 프로필 팝업
+  const [profileStep, setProfileStep, profileTrigger] = useProfilePrompt(); // 저장 전 건강 프로필 팝업
   const { me } = useAuth();
 
   const update = (key: number, patch: Partial<Draft>) => setDrugs((list) => list.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -296,7 +298,7 @@ export default function ScanReviewForm({
   const errors = Object.fromEntries(drugs.map((d) => [d.key, kept(d) ? validate(d) : []]));
   const firstBlocked = toSave.find((d) => errors[d.key].length > 0);
   const blockReason = toSave.length === 0 ? "저장할 약이 없어요" : firstBlocked ? `${firstBlocked.name || "이름 없는 약"}: ${errors[firstBlocked.key][0]}` : "";
-  const canSave = !saving && !blockReason;
+  const canSave = !adding && !saving && !blockReason;
 
   /** [확인 및 저장]: 건강 프로필이 없으면 먼저 묻고, 있으면 바로 저장(직접 입력과 같음) */
   const onSaveClick = async() => {
@@ -353,7 +355,7 @@ export default function ScanReviewForm({
     }
   };
 
-  const field = "tap w-full rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
+  const field = `${base} w-full`;
 
   // 이어서 고르기: 회차마다 PATCH /dose-conditions. 처방 전체에서 남은 회차가 0이 되면 홈으로
   if (toPick) {
@@ -367,7 +369,7 @@ export default function ScanReviewForm({
         {items.map((itemId) => {
           const conds = toPick.filter((c) => c.prescription_item_id === itemId);
           return (
-            <section key={itemId} className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+            <section key={itemId} className="mt-6 rounded-3xl bg-white p-4 shadow-card">
               <p className="font-bold">{conds[0].drug_name}</p>
               {conds.map((c) => (
                 <div key={c.condition_id} className="mt-2">
@@ -388,7 +390,7 @@ export default function ScanReviewForm({
           );
         })}
         {onlySkipped && (
-          <button type="button" className="tap mt-6 w-full rounded-xl bg-leaf font-bold text-white" onClick={() => void navigate("/", { replace: true })}>
+          <button type="button" className="tap mt-6 w-full rounded-xl bg-olive font-bold text-white" onClick={() => void navigate("/", { replace: true })}>
             홈으로
           </button>
         )}
@@ -397,74 +399,84 @@ export default function ScanReviewForm({
   }
 
   return (
-    <div className={`px-4 pt-2 ${picking ? "pb-[75vh]" : "pb-36"}`}>
-      <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} excluded={excludedPages} onToggleExclude={toggleExcluded} />
-      <DocTypeRow docType={scan.doc_type ?? "prescription"} onChange={onChangeDocType} />
+    <div className={`px-4 pt-2 lg:grid lg:grid-cols-[40%_minmax(0,1fr)] lg:items-start lg:gap-x-6 ${picking ? "pb-[75vh]" : "pb-36 lg:pb-0"}`}>
+      <div className="mb-4 flex items-center gap-2 rounded-3xl bg-olive-soft p-4 pl-2 lg:col-span-2 lg:pl-4">
+        <img src={fairyGuide} alt="" className="w-16 shrink-0 lg:w-14" />
+        <div className="flex-1 rounded-2xl bg-white p-4 text-balance break-keep shadow-card">
+          <p className="mb-2 text-lg font-bold text-olive-ink">원본과 비교해 주세요</p>
+          약 이름과 복용량이 맞는지 확인하고, 다른 부분은 직접 고쳐 주세요.
+        </div>
+      </div>
+      <div className="min-w-0 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-80px)] lg:overflow-y-auto">
+        <PageViewer scanId={scanId} pages={scan.pages.map((p) => p.page_no)} excluded={excludedPages} onToggleExclude={toggleExcluded} />
+        <DocTypeRow docType={scan.doc_type ?? "prescription"} onChange={onChangeDocType} />
 
-      {/* 기본 정보 */}
-      <section className="mt-6 grid gap-6">
-        <label className={scan.hospital_name.needs_check ? "-mx-2 rounded-xl bg-whitegold-light p-2" : ""}>
-          <span className="mb-2 block font-bold">병원(약국)명</span>
-          <input className={field} value={hospital} onChange={(e) => setHospital(e.target.value)} />
-          {scan.hospital_name.needs_check && <Check />}
-        </label>
-        <label className={scan.prescribed_date.needs_check ? "-mx-2 rounded-xl bg-whitegold-light p-2" : ""}>
-          <span className="mb-2 block font-bold">처방(조제)일</span>
-          <input className={field} type="date" value={prescribedDate} onChange={(e) => setPrescribedDate(e.target.value)} />
-          {scan.prescribed_date.needs_check && <Check />}
-        </label>
-      </section>
-
-      <h2 className="mt-6 text-lg font-bold">읽은 약 {toSave.length}개</h2>
-      {shownMissing.map((m) => (
-        <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id, true)} onDismiss={() => dismissMissing(m.drug_id)} />
-      ))}
-      {drugs
-        .filter((d) => !d.removed && !onExcludedPage(d, excludedPages))
-        .map((d) => (
-          <Fragment key={d.key}>
-            {twice.has(d.key) && !keepBoth.has(d.key) && (
-              <TwiceBanner onMerge={() => update(d.key, { removed: true })} onKeep={() => setKeepBoth((s) => new Set(s).add(d.key))} />
-            )}
-            {doseDiff.has(d.key) && (
-              <p className="mt-6 rounded-xl bg-whitegold-light px-4 py-4 text-[15px] font-bold text-sun-ink">
-                같은 약이 용량만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
-              </p>
-            )}
-            {timeDiff.has(d.key) && (
-              <p className="mt-6 rounded-xl bg-whitegold-light px-4 py-4 text-[15px] font-bold text-sun-ink">
-                같은 약이 복용 시각만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
-              </p>
-            )}
-            <DrugCard draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
-          </Fragment>
-        ))}
-
-      {picking ? (
-        <section ref={pickRef} className="mt-6 scroll-mt-16 rounded-2xl bg-white p-4 shadow-sm">
-          <p className="mb-2 font-bold">추가할 약을 찾아 주세요</p>
-          <DrugSearch onPick={(p) => void addPicked(p)} />
-          {adding && <p className="mt-2 text-[15px] text-ink-sub">추가하는 중…</p>}
-          <button type="button" className="tap mt-2 text-[15px] text-ink-sub underline" onClick={() => setPicking(false)}>
-            닫기
-          </button>
+        {/* 기본 정보 */}
+        <section className="mt-4 grid gap-4 rounded-3xl bg-white p-4 shadow-card">
+          <label className={scan.hospital_name.needs_check ? "-mx-2 rounded-xl bg-whitegold-light p-2 ring-1 ring-inset ring-whitegold" : ""}>
+            <span className="mb-2 block text-[17px] font-bold">병원(약국)명</span>
+            <input className={field} value={hospital} onChange={(e) => setHospital(e.target.value)} />
+            {scan.hospital_name.needs_check && <Check />}
+          </label>
+          <label className={scan.prescribed_date.needs_check ? "-mx-2 rounded-xl bg-whitegold-light p-2 ring-1 ring-inset ring-whitegold" : ""}>
+            <span className="mb-2 block text-[17px] font-bold">처방(조제)일</span>
+            <input className={field} type="date" value={prescribedDate} onChange={(e) => setPrescribedDate(e.target.value)} />
+            {scan.prescribed_date.needs_check && <Check />}
+          </label>
         </section>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setPicking(true)}
-          className="tap mt-6 w-full rounded-2xl border-[1.5px] border-dashed border-leaf bg-white font-bold text-leaf"
-        >
-          + 약 추가하기
-        </button>
-      )}
+      </div>
+      <div className="min-w-0">
+        <h2 className="mt-6 text-[22px] font-extrabold text-olive-ink lg:mt-0">읽은 약 {toSave.length}개</h2>
+        {shownMissing.map((m) => (
+          <MissingBanner key={m.drug_id} item={m} busy={adding} onAdd={() => void addDrug(m.drug_name, m.drug_id, true)} onDismiss={() => dismissMissing(m.drug_id)} />
+        ))}
+        {drugs
+          .filter((d) => !d.removed && !onExcludedPage(d, excludedPages))
+          .map((d) => (
+            <Fragment key={d.key}>
+              {twice.has(d.key) && !keepBoth.has(d.key) && (
+                <TwiceBanner onMerge={() => update(d.key, { removed: true })} onKeep={() => setKeepBoth((s) => new Set(s).add(d.key))} />
+              )}
+              {doseDiff.has(d.key) && (
+                <p className="mt-6 rounded-xl bg-whitegold-light px-4 py-4 text-base font-bold text-sun-ink">
+                  같은 약이 용량만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
+                </p>
+              )}
+              {timeDiff.has(d.key) && (
+                <p className="mt-6 rounded-xl bg-whitegold-light px-4 py-4 text-base font-bold text-sun-ink">
+                  같은 약이 복용 시각만 다르게 여러 줄 있어요. 처방전을 확인해 주세요
+                </p>
+              )}
+              <DrugCard draft={d} errors={[...errors[d.key], ...(serverErrors[d.key] ?? [])]} onChange={(p) => update(d.key, p)} />
+            </Fragment>
+          ))}
 
-      <div className="app-bar bg-cream px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        {formError && <p className="mb-2 text-center text-[15px] text-[#c0502a]">{formError}</p>}
-        {blockReason && !saving && <p className="mb-2 text-center text-[15px] text-ink-sub">{blockReason}</p>}
-        <button onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl bg-leaf py-4 text-lg font-bold text-white disabled:bg-[#cfd8c8]">
-          {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
-        </button>
+        {picking ? (
+          <section ref={pickRef} className="mt-6 scroll-mt-16 rounded-3xl bg-white p-4 shadow-card">
+            <p className="mb-2 font-bold">추가할 약을 찾아 주세요</p>
+            <DrugSearch onPick={(p) => void addPicked(p)} />
+            {adding && <p className="mt-2 text-base text-ink-sub">추가하는 중…</p>}
+            <button type="button" className="tap mt-2 text-base text-ink-sub underline" onClick={() => setPicking(false)}>
+              닫기
+            </button>
+          </section>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="tap mt-6 w-full rounded-2xl border-2 border-dashed border-olive-line bg-white py-4 text-lg font-bold text-olive-ink shadow-card hover:border-olive hover:bg-leaf-soft"
+          >
+            + 약 추가하기
+          </button>
+        )}
+
+        <div className="max-lg:[@media(min-height:420px)]:app-bar bg-cream pt-4 max-lg:[@media(min-height:420px)]:px-4 lg:sticky lg:bottom-0 pb-[max(16px,env(safe-area-inset-bottom))]">
+          {formError && <p className="mb-2 rounded-xl bg-error-soft p-2 text-center text-error">{formError}</p>}
+          {blockReason && !saving && <p className="mb-2 text-center text-base text-ink-sub">{blockReason}</p>}
+          <button ref={profileTrigger} onClick={() => void onSaveClick()} disabled={!canSave} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
+            {saving ? "저장 중…" : `확인 및 저장 (${toSave.length}개)`}
+          </button>
+        </div>
       </div>
       <ProfilePrompt step={profileStep} onStep={setProfileStep} onContinue={() => void submit()} isFemale={me?.gender === "female"} />
     </div>
@@ -489,41 +501,58 @@ const readDismissed = (scanId: number) => readNumberSet(dismissKey(scanId));
 // 문서 종류 다시 고르기(명세 6장 PATCH ②). OCR은 다시 하지 않고 정리만 다시 하며, 그동안 고친 값은 지워져서 먼저 묻습니다.
 // 묻는 창은 브라우저 기본 창 대신 건강 프로필 팝업(ProfilePrompt)과 같은 모양의 앱 안 팝업입니다(#203 리뷰)
 function DocTypeRow({ docType, onChange }: { docType: DocType; onChange: (d: DocType) => void }) {
-  const [asking, setAsking] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const label = (d: DocType) => (d === "pill_envelope" ? "약봉투" : "처방전");
   const other: DocType = docType === "pill_envelope" ? "prescription" : "pill_envelope";
+  const targetLabel = other === "prescription" ? "처방전으로" : "약봉투로";
 
   return (
-    <div className="mt-6 flex items-center justify-between gap-2 rounded-xl bg-white px-4 py-2">
-      <p className="text-[15px]">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-3xl border-t border-line bg-white px-4 py-2 shadow-card">
+      <p className="text-base">
         읽은 문서: <span className="font-bold">{label(docType)}</span>
       </p>
-      <button type="button" onClick={() => setAsking(true)} className="tap text-[15px] text-leaf underline">
-        {label(other)}(으)로 다시 읽기
+      <button
+        ref={trigger}
+        type="button"
+        onFocus={(event) => {
+          if (window.innerHeight < 420) event.currentTarget.scrollIntoView({ block: "center" });
+        }}
+        onClick={() => { dialog.current?.showModal(); cancel.current?.focus(); }}
+        className="tap text-base font-bold text-olive-ink"
+      >
+        {targetLabel} 다시 읽기
       </button>
-      {asking && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsking(false)}>
-          <div className="w-full max-w-[480px] rounded-t-3xl bg-white px-4 py-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-xl font-bold">{label(other)}(으)로 다시 읽을까요?</h2>
-            <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
-            <div className="mt-6 grid gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAsking(false);
-                  onChange(other);
-                }}
-                className="tap rounded-xl bg-leaf py-2 text-lg font-bold text-white"
-              >
-                다시 읽기
-              </button>
-              <button type="button" onClick={() => setAsking(false)} className="tap rounded-xl bg-[#efe9de] py-2 text-lg font-bold">
-                그대로 둘게요
-              </button>
-            </div>
+      <dialog
+        ref={dialog}
+        aria-labelledby="rescan-title"
+        onClose={() => {
+          if (window.innerHeight < 420) trigger.current?.scrollIntoView({ block: "center" });
+        }}
+        className="mx-auto mt-auto mb-0 max-h-dvh w-full max-w-[480px] rounded-t-3xl bg-white text-ink backdrop:bg-black/40 sm:my-auto sm:rounded-3xl"
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+      >
+        <div className="px-4 py-6">
+          <h2 id="rescan-title" className="text-xl font-bold">{targetLabel} 다시 읽을까요?</h2>
+          <p className="mt-2 text-ink-sub">지금까지 고친 내용과 추가한 약은 사라져요.</p>
+          <div className="mt-6 grid gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                dialog.current?.close();
+                onChange(other);
+              }}
+              className="tap rounded-xl bg-olive py-2 text-lg font-bold text-white"
+            >
+              다시 읽기
+            </button>
+            <button type="button" ref={cancel} onClick={() => dialog.current?.close()} className="tap rounded-xl bg-surface-muted py-2 text-lg font-bold">
+              그대로 둘게요
+            </button>
           </div>
         </div>
-      )}
+      </dialog>
     </div>
   );
 }
@@ -533,17 +562,18 @@ function MissingBanner({ item, busy, onAdd, onDismiss }: { item: PossiblyMissing
   return (
     <section className="mt-2 rounded-2xl border-[1.5px] border-sun bg-whitegold-light p-4" role="alert">
       <p className="font-bold text-sun-ink">빠진 약이 있을 수 있어요</p>
-      <p className="mt-2 rounded-lg bg-white/70 px-4 py-2 text-[15px]">
+      <p className="mt-2 rounded-lg bg-white/70 px-4 py-2 text-base">
         원문 ({item.page_no}쪽): {item.raw_text}
       </p>
-      <p className="mt-2 text-[15px]">
-        <b>{item.item_name}</b>(으)로 추가돼요
+      <p className="mt-2 text-base [overflow-wrap:anywhere]">
+        <span className="mr-2 text-ink-sub">추가할 약</span>
+        <b>{item.item_name}</b>
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button type="button" onClick={onAdd} disabled={busy} className="tap rounded-xl bg-leaf py-2 font-bold text-white disabled:bg-[#cfd8c8]">
+        <button type="button" onClick={onAdd} disabled={busy} className="tap rounded-xl olive-action py-2 font-bold">
           {busy ? "추가하는 중…" : "이 약 추가하기"}
         </button>
-        <button type="button" onClick={onDismiss} disabled={busy} className="tap rounded-xl bg-[#efe9de] py-2 font-bold">
+        <button type="button" onClick={onDismiss} disabled={busy} className="tap rounded-xl bg-surface-muted py-2 font-bold">
           괜찮아요
         </button>
       </div>
@@ -555,9 +585,9 @@ function TwiceBanner({ onMerge, onKeep }: { onMerge: () => void; onKeep: () => v
   return (
     <div className="mt-6 rounded-2xl border-[1.5px] border-sun bg-whitegold-light p-4">
       <p className="font-bold">같은 약이 두 번 읽혔어요. 하나로 합칠까요?</p>
-      <p className="mt-2 text-[14px] text-ink-sub">아래 약이 위에 있는 약과 이름·용량·횟수·일수·복용 시각이 모두 같아요</p>
+      <p className="mt-2 text-base text-ink-sub">아래 약이 위에 있는 약과 이름·용량·횟수·일수·복용 시각이 모두 같아요</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button type="button" onClick={onMerge} className="tap rounded-xl bg-leaf font-bold text-white">
+        <button type="button" onClick={onMerge} className="tap rounded-xl bg-olive font-bold text-white">
           하나로 합치기
         </button>
         <button type="button" onClick={onKeep} className="tap rounded-xl border-[1.5px] border-line bg-white">
@@ -569,7 +599,7 @@ function TwiceBanner({ onMerge, onKeep }: { onMerge: () => void; onKeep: () => v
 }
 
 function Check({ text = "확인이 필요해요" }: { text?: string }) {
-  return <p className="mt-2 text-[14px] font-bold text-sun-ink">{text}</p>;
+  return <p className="mt-2 text-base font-bold text-sun-ink">{text}</p>;
 }
 
 /** 원본 페이지. 인증 헤더가 필요해서 blob URL로 띄우고, 바뀌거나 나가면 URL을 풀어 줍니다 */
@@ -586,10 +616,11 @@ function PageViewer({
 }) {
   const [open, setOpen] = useState(true);
   const [index, setIndex] = useState(0);
+  const [retry, setRetry] = useState(0);
   // 불러온 결과를 어느 쪽(pageKey) 것인지와 묶어 둠. 쪽을 넘기면 키가 달라져 effect에서 비우지 않아도 "불러오는 중"이 보임
   const [loaded, setLoaded] = useState<{ pageKey: string; src: string | null; failed: boolean } | null>(null);
   const pageNo = pages[index];
-  const pageKey = `${scanId}:${pageNo}`;
+  const pageKey = `${scanId}:${pageNo}:${retry}`;
   const src = loaded?.pageKey === pageKey ? loaded.src : null;
   const failed = loaded?.pageKey === pageKey && loaded.failed;
   const isExcluded = excluded.has(pageNo);
@@ -600,17 +631,21 @@ function PageViewer({
     let url: string | null = null;
     fetchPageImage(scanId, pageNo, ctrl.signal)
       .then((u) => {
+        if (ctrl.signal.aborted) {
+          URL.revokeObjectURL(u);
+          return;
+        }
         url = u;
-        setLoaded({ pageKey: `${scanId}:${pageNo}`, src: u, failed: false });
+        setLoaded({ pageKey, src: u, failed: false });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setLoaded({ pageKey: `${scanId}:${pageNo}`, src: null, failed: true });
+        if (!ctrl.signal.aborted) setLoaded({ pageKey, src: null, failed: true });
       });
     return () => {
       ctrl.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [scanId, pageNo, open]);
+  }, [scanId, pageNo, pageKey, open]);
 
   // 접으면 effect 정리에서 이미지 URL이 풀려서, 다시 펼칠 때 "불러오는 중"부터 보이게 결과도 비움
   const toggleOpen = () => {
@@ -619,27 +654,43 @@ function PageViewer({
   };
 
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm">
-      <button type="button" className="tap flex w-full items-center justify-between font-bold" onClick={toggleOpen} aria-expanded={open}>
+    <section className="rounded-t-3xl bg-white px-4 py-2">
+      <button type="button" className="tap flex w-full items-center justify-between text-lg font-bold text-olive-ink" onClick={toggleOpen} aria-expanded={open}>
         <span>올린 원본 {pages.length > 1 && `(${index + 1}/${pages.length})`}</span>
-        <span className="text-ink-sub">{open ? "접기 ▲" : "펼치기 ▼"}</span>
+        <span className="text-base text-olive-ink">{open ? "접기 ▲" : "펼치기 ▼"}</span>
       </button>
       {open && (
         <div className="mt-2">
-          <div className="relative flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-[#f3efe7]">
-            {src ? <img src={src} alt={`${pageNo}쪽 원본`} className={`max-h-[50vh] w-full object-contain ${isExcluded ? "opacity-40" : ""}`} /> : <p className="text-ink-sub">{failed ? "이미지를 불러올 수 없어요" : "불러오는 중…"}</p>}
-            {isExcluded && <p className="absolute left-2 top-2 rounded-lg bg-ink px-4 leading-7 text-[15px] font-bold text-white">제외한 페이지</p>}
+          <div className="relative flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-surface-muted">
+            {src ? (
+              <img
+                src={src}
+                alt={`${pageNo}쪽 원본`}
+                className={`max-h-[50vh] w-full object-contain ${isExcluded ? "opacity-40" : ""}`}
+                onError={() => setLoaded({ pageKey, src: null, failed: true })}
+              />
+            ) : failed ? (
+              <div className={`flex flex-col items-center gap-3 px-2 pb-4 ${isExcluded ? "pt-12" : "pt-4"}`}>
+                <p role="alert" className="text-center break-keep text-ink-sub">이미지를 불러올 수 없어요</p>
+                <button type="button" className="tap rounded-xl bg-white px-4 font-bold text-olive-ink shadow-card hover:bg-leaf-soft" onClick={() => setRetry((n) => n + 1)}>
+                  다시 불러오기
+                </button>
+              </div>
+            ) : (
+              <p role="status" className="text-ink-sub">불러오는 중…</p>
+            )}
+            {isExcluded && <p className="absolute left-2 top-2 rounded-lg bg-ink px-4 leading-7 text-base font-bold text-white">제외한 페이지</p>}
           </div>
           {pages.length > 1 && (
             <div className="mt-2 flex items-center justify-between gap-2">
-              <button type="button" className="tap text-left disabled:opacity-30" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+              <button type="button" className="tap text-left font-bold text-olive disabled:opacity-40" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
                 ‹ 이전
               </button>
               {/* 2차 '이 페이지 제외'(REQ-OCR-001): 영수증·다른 처방전이 섞인 쪽의 약 줄을 한 번에 뺍니다. 1쪽짜리 문서엔 두지 않음 */}
-              <button type="button" className="tap px-4 text-[15px] text-ink-sub underline" onClick={() => onToggleExclude(pageNo)}>
+              <button type="button" className="tap rounded-xl bg-cream px-2 text-ink-sub underline underline-offset-4" onClick={() => onToggleExclude(pageNo)}>
                 {isExcluded ? "되돌리기" : "이 페이지 제외"}
               </button>
-              <button type="button" className="tap text-right disabled:opacity-30" disabled={index === pages.length - 1} onClick={() => setIndex((i) => i + 1)}>
+              <button type="button" className="tap text-right font-bold text-olive disabled:opacity-40" disabled={index === pages.length - 1} onClick={() => setIndex((i) => i + 1)}>
                 다음 ›
               </button>
             </div>
@@ -650,8 +701,8 @@ function PageViewer({
   );
 }
 
-const base = "tap rounded-xl border-[1.5px] border-line bg-white px-4 text-lg outline-none focus:border-leaf";
-const chip = (on: boolean) => `tap rounded-xl border-[1.5px] px-4 ${on ? "border-leaf bg-leaf-soft font-bold text-leaf" : "border-line bg-white"}`;
+const base = "tap min-w-0 rounded-xl border-[1.5px] border-olive-line bg-white px-2 text-lg tabular-nums focus:border-olive";
+const chip = (on: boolean) => `tap rounded-xl border-[1.5px] px-1 font-semibold ${on ? "border-olive bg-olive text-white" : "border-olive-line bg-white hover:bg-leaf-soft"}`;
 
 // 입력 최소화(REQ-NFR-016): 자주 쓰는 값은 버튼으로 고르고, 드문 값만 [직접 입력]으로 받습니다
 // 28·56·84일: 만성질환 4주 단위 처방이 많아서 함께 둠
@@ -701,7 +752,7 @@ function PresetPicker({
   };
   return (
     <div role="group" aria-label={ariaLabel}>
-      <div className="flex flex-wrap gap-2">
+      <div className={`grid gap-2 ${unit === "일" ? "grid-cols-5 max-[351px]:grid-cols-4" : "grid-cols-4 sm:grid-cols-[repeat(4,1fr)_1.5fr]"}`}>
         {options.map((o) => (
           <button
             key={o.value}
@@ -716,7 +767,7 @@ function PresetPicker({
             {o.label}
           </button>
         ))}
-        <button type="button" className={`${chip(open)} py-2`} aria-pressed={open} onClick={openCustom}>
+        <button type="button" className={`${chip(open)} col-span-full py-2 ${unit === "분" ? "sm:col-span-1" : ""}`} aria-pressed={open} onClick={openCustom}>
           직접 입력
         </button>
       </div>
@@ -743,24 +794,27 @@ function PresetPicker({
 
 function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string[]; onChange: (p: Partial<Draft>) => void }) {
   const s = d.src;
-  const yellow = (on: boolean) => (on ? "rounded-xl bg-whitegold-light p-2 -mx-2" : "");
+  const yellow = (on: boolean) => (on ? "rounded-xl bg-whitegold-light p-2 ring-1 ring-inset ring-whitegold -mx-2" : "");
   const setDose = (i: number, patch: Partial<ScanDose>) => onChange({ doses: d.doses.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   if (nonOral(d)) {
     return (
-      <section className="mt-6 rounded-2xl bg-[#efefef] p-4 text-ink-sub">
+      <section className="mt-6 rounded-2xl bg-surface-muted p-4 text-ink-sub">
         <p className="font-bold">{d.name}</p>
-        {s.raw_text && <p className="mt-2 text-[14px]">원문: {s.raw_text}</p>}
-        <p className="mt-2 text-[15px]">먹는 약이 아니라 등록되지 않아요</p>
+        {s.raw_text && <p className="mt-2 text-base">원문: {s.raw_text}</p>}
+        <p className="mt-2 text-base">먹는 약이 아니라 등록되지 않아요</p>
       </section>
     );
   }
 
   return (
-    <section className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+    <section className="mt-4 rounded-3xl bg-white p-4 shadow-card">
+      <h3 className="-mx-4 -mt-4 mb-4 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-olive-ink [overflow-wrap:anywhere]">
+        {d.name.trim() || "약 이름을 확인해 주세요"}
+      </h3>
       {/* 원문 줄 */}
       {s.raw_text && (
-        <p className="rounded-lg bg-[#f6f3ed] px-4 py-2 text-[14px] text-ink-sub">
+        <p className="rounded-xl bg-cream px-4 py-2 text-base text-ink-sub [overflow-wrap:anywhere]">
           원문{s.page_no ? ` (${s.page_no}쪽)` : ""}: {s.raw_text}
         </p>
       )}
@@ -769,26 +823,26 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
       <div className={`mt-2 ${yellow(s.drug_name.needs_check)}`}>
         <div className="flex items-center justify-between">
           <span className="font-bold">약 이름</span>
-          <button type="button" onClick={() => onChange({ removed: true })} className="tap text-[15px] text-ink-sub underline">
+          <button type="button" onClick={() => onChange({ removed: true })} className="tap rounded-xl bg-error-soft px-4 font-bold text-error">
             삭제
           </button>
         </div>
         <input className={`${base} mt-2 w-full`} value={d.name} onChange={(e) => onChange({ name: e.target.value })} aria-label="약 이름" />
         {s.drug_name.needs_check && <Check />}
       </div>
-      {s.is_oral === null && <p className="mt-2 text-[15px] font-bold text-sun-ink">먹는 약이 맞나요? 아니면 삭제해 주세요</p>}
+      {s.is_oral === null && <p className="mt-2 text-base font-bold text-sun-ink">먹는 약이 맞나요? 아니면 삭제해 주세요</p>}
       {s.match.status === "candidates" && (
         <div className="mt-2 rounded-xl border-[1.5px] border-sun bg-whitegold-light p-4">
           <p className="font-bold">비슷한 약이 있어요. 맞는 약을 골라 주세요</p>
           <div className="mt-2 grid gap-2">
             {s.match.candidates.map((c) => (
-              <button key={c.drug_id} type="button" className={`${chip(d.drugId === c.drug_id)} py-2 text-left`} aria-pressed={d.drugId === c.drug_id} onClick={() => onChange({ drugId: d.drugId === c.drug_id ? null : c.drug_id })}>
+              <button key={c.drug_id} type="button" className={`${chip(d.drugId === c.drug_id)} p-2 text-left [overflow-wrap:anywhere]`} aria-pressed={d.drugId === c.drug_id} onClick={() => onChange({ drugId: d.drugId === c.drug_id ? null : c.drug_id })}>
                 {c.item_name}
-                {c.company && <span className="text-[14px] font-normal text-ink-sub"> · {c.company}</span>}
+                {c.company && <span className="text-base font-normal"> · {c.company}</span>}
               </button>
             ))}
           </div>
-          {d.drugId === null && <p className="mt-2 text-[14px] text-ink-sub">고르지 않으면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>}
+          {d.drugId === null && <p className="mt-2 text-base text-ink-sub">고르지 않으면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>}
         </div>
       )}
       {s.match.status === "none" && <UnmatchedSearch draft={d} onChange={onChange} />}
@@ -796,17 +850,17 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
       {/* 1회 용량: 추가한 줄은 숫자 + 단위 버튼(직접 입력과 같음), OCR 줄은 읽은 글자 그대로 고치기 */}
       {d.added ? (
         <div className={`mt-6 ${yellow(d.doseToCheck)}`}>
-          <span className="mb-2 block font-bold">1회 용량</span>
-          <div className="flex flex-wrap items-center gap-2">
+          <span className="mb-2 block text-[17px] font-bold">1회 용량</span>
+          <div className="grid gap-2 sm:grid-cols-[6rem_1fr]">
             <input
               id={`dose-${d.key}`}
-              className={`${base} w-20 flex-none text-center`}
+              className={`${base} w-full text-center`}
               inputMode="decimal"
               value={d.amount}
               onChange={(e) => onChange({ amount: e.target.value.trim(), doseToCheck: false })}
               aria-label="1회 용량"
             />
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-5 gap-2 max-[351px]:grid-cols-3">
               {DOSE_UNITS.map((u) => (
                 <button key={u} type="button" className={chip(d.unit === u)} aria-pressed={d.unit === u} onClick={() => onChange({ unit: u, doseToCheck: false })}>
                   {u}
@@ -818,18 +872,18 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
         </div>
       ) : (
         <div className={`mt-6 ${yellow(s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text)}`}>
-          <span className="mb-2 block font-bold">1회 용량</span>
+          <span className="mb-2 block text-[17px] font-bold">1회 용량</span>
           <input id={`dose-${d.key}`} className={`${base} w-full`} value={d.doseText} onChange={(e) => onChange({ doseText: e.target.value })} placeholder="예: 1정, 0.5정, 5mL" aria-label="1회 용량" />
           {s.dose_per_time.needs_check && d.doseText === s.dose_per_time.text && <Check text={s.dose_per_time.parsed ? "확인이 필요해요" : "용량을 확인해 주세요"} />}
         </div>
       )}
 
       {/* 필요시 */}
-      <label className="tap mt-6 flex items-center justify-between">
+      <label className="tap mt-6 flex items-center justify-between gap-2 rounded-2xl bg-cream p-4 has-checked:bg-olive-soft">
         <span className="font-bold">필요할 때만 먹는 약이에요</span>
         <input
           type="checkbox"
-          className="h-6 w-6 accent-[var(--color-leaf)]"
+          className="size-6 shrink-0 accent-olive"
           checked={d.asNeeded}
           onChange={(e) => onChange({ asNeeded: e.target.checked, doses: e.target.checked ? [] : resizeDoses(s.dosage.doses, d.times) })}
         />
@@ -837,7 +891,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
 
       {/* 1일 횟수 */}
       <div className={`mt-6 ${yellow(s.times_per_day.needs_check && d.times === s.times_per_day.value)}`}>
-        <span className="mb-2 block font-bold">{d.asNeeded ? "하루 최대 횟수" : "1일 복용 횟수"}</span>
+        <span className="mb-2 block text-[17px] font-bold">{d.asNeeded ? "하루 최대 횟수" : "1일 복용 횟수"}</span>
         <div className="grid grid-cols-4 gap-2">
           {[1, 2, 3, 4].map((n) => (
             <button key={n} type="button" className={chip(d.times === n)} aria-pressed={d.times === n} onClick={() => onChange({ times: n, doses: d.asNeeded ? [] : resizeDoses(d.doses, n) })}>
@@ -851,19 +905,28 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
       {/* 복용 조건: 원문 문구 옆에 바뀐 조건 */}
       {!d.asNeeded && d.doses.length > 0 && (
         <div className={`mt-6 ${yellow(s.dosage.needs_confirm && d.doses === s.dosage.doses)}`}>
-          <span className="mb-2 block font-bold">
+          <span className="mb-2 block text-[17px] font-bold">
             복용 조건
-            {s.instruction_text && <span className="ml-2 text-[15px] font-normal text-ink-sub">원문 '{s.instruction_text}'</span>}
+            {s.instruction_text && <span className="ml-2 text-base font-normal text-ink-sub">원문 '{s.instruction_text}'</span>}
           </span>
           {s.dosage.needs_confirm && d.doses === s.dosage.doses && <Check text="복용 조건을 확인해 주세요" />}
           {d.doses.map((dose, i) => (
-            <div key={i} className="mt-2 rounded-xl border border-line bg-white p-4">
-              <p className="mb-2 text-[15px] text-ink-sub">
+            <div key={i} className="mt-2 rounded-2xl bg-cream p-4">
+              <p className="mb-2 font-bold text-olive-ink">
                 {i + 1}회차
                 {dose.timing === null && " · 식전·식후·취침 전을 골라 주세요"}
                 {dose.timing !== null && dose.timing !== "bedtime" && dose.meal === null && " · 끼니를 골라 주세요"}
               </p>
-              <div className="flex flex-wrap gap-2">
+              {dose.timing !== "bedtime" && (
+                <div className="mb-2 grid grid-cols-3 gap-2">
+                  {MEAL_OPTIONS.map((m) => (
+                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="grid grid-cols-3 gap-2">
                 {DOSE_TIMING_OPTIONS.map((t) => (
                   <button
                     key={t.value}
@@ -876,15 +939,6 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
                   </button>
                 ))}
               </div>
-              {dose.timing !== "bedtime" && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {MEAL_OPTIONS.map((m) => (
-                    <button key={m.value} type="button" className={chip(dose.meal === m.value)} aria-pressed={dose.meal === m.value} onClick={() => setDose(i, { meal: m.value })}>
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              )}
               {dose.timing !== "bedtime" && (
                 <div className="mt-2">
                   {/* 저장될 값을 그대로 보여 줌: 비면 30분으로 저장(offsetToSend). 손대지 않은 확인 필요 줄은 비운 채로 */}
@@ -907,11 +961,11 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
 
       {/* 기간 */}
       <label className="mt-6 block">
-        <span className="mb-2 block font-bold">복용 시작일</span>
+        <span className="mb-2 block text-[17px] font-bold">복용 시작일</span>
         <input className={`${base} w-full`} type="date" value={d.startDate} onChange={(e) => onChange({ startDate: e.target.value })} />
       </label>
       <div className={`mt-6 ${yellow(s.total_days.needs_check && d.days === String(s.total_days.value ?? ""))}`}>
-        <span className="mb-2 block font-bold">총 복용 일수</span>
+        <span className="mb-2 block text-[17px] font-bold">총 복용 일수</span>
         <PresetPicker
           options={DAY_PRESETS}
           value={/^\d+$/.test(d.days) ? Number(d.days) : null}
@@ -924,7 +978,7 @@ function DrugCard({ draft: d, errors, onChange }: { draft: Draft; errors: string
       </div>
 
       {errors.length > 0 && (
-        <ul className="mt-2 rounded-xl bg-[#fbeee8] p-4 text-[15px] text-[#c0502a]">
+        <ul className="mt-2 rounded-xl bg-error-soft p-4 text-base text-error">
           {errors.map((m, i) => (
             <li key={i}>{m}</li>
           ))}
@@ -941,10 +995,10 @@ function UnmatchedSearch({ draft: d, onChange }: { draft: Draft; onChange: (p: P
   if (d.drugId !== null) {
     return (
       <div className="mt-2 flex items-center justify-between rounded-xl bg-leaf-soft px-4 py-2">
-        <p className="text-[15px] text-leaf">검색한 약으로 연결했어요</p>
+        <p className="text-base text-olive">검색한 약으로 연결했어요</p>
         <button
           type="button"
-          className="tap text-[15px] text-ink-sub underline"
+          className="tap text-base text-ink-sub underline"
           onClick={() => {
             onChange({ drugId: null, name: d.src.drug_name.value });
             setOpen(true);
@@ -958,7 +1012,7 @@ function UnmatchedSearch({ draft: d, onChange }: { draft: Draft; onChange: (p: P
 
   return (
     <div className="mt-2 rounded-xl border-[1.5px] border-sun bg-whitegold-light p-4">
-      <p className="text-[15px] font-bold text-sun-ink">등록되지 않은 약품이에요</p>
+      <p className="text-base font-bold text-sun-ink">등록되지 않은 약품이에요</p>
       {open ? (
         <div className="mt-2">
           <DrugSearch
@@ -967,20 +1021,20 @@ function UnmatchedSearch({ draft: d, onChange }: { draft: Draft; onChange: (p: P
               setOpen(false);
             }}
           />
-          <button type="button" className="tap mt-2 text-[15px] text-ink-sub underline" onClick={() => setOpen(false)}>
+          <button type="button" className="tap mt-2 text-base text-ink-sub underline" onClick={() => setOpen(false)}>
             닫기
           </button>
         </div>
       ) : (
         <button
           type="button"
-          className="tap mt-2 w-full rounded-xl border-[1.5px] border-leaf bg-white font-bold text-leaf"
+          className="tap mt-2 w-full rounded-xl border-[1.5px] border-olive bg-white font-bold text-olive"
           onClick={() => setOpen(true)}
         >
           약 이름으로 찾아서 고르기
         </button>
       )}
-      <p className="mt-2 text-[14px] text-ink-sub">찾지 못하면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>
+      <p className="mt-2 text-base text-ink-sub">찾지 못하면 이름만 저장되고, 이 약은 안내 정보가 없어요</p>
     </div>
   );
 }

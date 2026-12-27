@@ -481,7 +481,7 @@ Table rag_chunks [headercolor: #3B82F6] {
   content text [not null, note: '원문 조각 글. 문단을 이어 붙여 약 500자 단위로 자르고, 800자가 넘는 문단은 문장 끝에서 나눔. 겹침(overlap) 없음. [ … ]·< … >·【 … 】·붙임 줄은 section으로 빼고(. ! ?로 끝나는 문장은 본문), section이 바뀌면 새 조각 (12/14 #262 리뷰 결정, scripts/rag/build_rag_rows.py)']
   embedding vector(1536) [not null, note: "content의 임베딩. pgvector 확장의 vector 타입. Tortoise에는 vector 칸이 없어서 모델은 사용자 정의 필드(LocalTimeField처럼 SQL_TYPE='vector(1536)')로 두고, 검색은 SQL로 `ORDER BY embedding <=> 질문벡터 LIMIT 5` (코사인 거리)"]
   embedding_model varchar(50) [not null, default: 'text-embedding-3-small', note: '임베딩 모델 이름. 모델을 바꾸면 같은 문서를 다시 임베딩해야 해서 기록 (11/23 결정: text-embedding-3-small, 1536차원). 차원이 다른 모델로 바꾸면 embedding 칸 타입(vector(1536))도 바꿔야 하니 먼저 차원을 확인']
-  search_text text [note: "[2차] 키워드 검색(Kiwi 형태소 + BM25)용 글. 1차는 임베딩 상위 5개(GUIDE-003)라 NULL. 하이브리드 검색을 넣을 때 채움"]
+  search_text text [note: "[2차] 키워드 검색(Kiwi 형태소 + BM25)용 글. 문서 제목·section·content의 낱말을 공백으로 연결(GUIDE-003). 적재할 때 저장하고, 이미 있는 조각은 app/jobs/fill_search_text.py로 채움. NULL이면 임베딩 검색만"]
   created_at timestamptz [not null, default: `now()`]
 
   indexes {

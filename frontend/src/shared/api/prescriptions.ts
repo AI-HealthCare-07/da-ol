@@ -127,9 +127,8 @@ export interface PrescriptionListResponse {
 
 export type PrescriptionTab = "active" | "ended";
 
-// tab은 "active"·"ended"만 와서 encodeURIComponent가 필요 없음. page·size는 1차에 기본값(1, 20)
-export const getPrescriptions = (tab: PrescriptionTab) =>
-  api<PrescriptionListResponse>(`/prescriptions?tab=${tab}`);
+export const getPrescriptions = (tab: PrescriptionTab, page = 1) =>
+  api<PrescriptionListResponse>(`/prescriptions?tab=${tab}&page=${page}&size=20`);
 
 
 // 확인 필요 이유 (명세 5-0·4-10). meal_skipped는 조건은 다 알지만 회원 일과에서 그 끼니를 먹지 않아 시각이 없음(2차)
@@ -172,6 +171,8 @@ export interface DrugInfo {
 // 이어받는 순서: PrescriptionListItem(약 카드) → PrescriptionItemBase(+ 기간·회차) → PrescriptionItemDetail(+ 처방 정보·공공데이터)
 // 서버도 같은 방식(PrescriptionItemDetail → PrescriptionItemDetailResponse)으로 만들어서 칸이 같습니다.
 export interface PrescriptionItemBase extends PrescriptionListItem {
+  total_days: number;
+  times_per_day: number | null;
   drug_name_raw: string; // 처방전·입력에 적힌 이름 그대로 (drug_name은 공공데이터 이름일 수 있음)
   dose_per_time: { text: string }; // 화면은 text("1정")만 씀. 서버는 min·max·unit도 보내지만 1차 화면에서 안 씀
   start_date: string;
@@ -212,6 +213,25 @@ export const getPrescriptionItem = (prescriptionItemId: number) =>
 // 처방 하나 (getPrescriptions는 목록). 다른 회원의 처방이면 404
 export const getPrescription = (prescriptionId: number) =>
   api<PrescriptionDetail>(`/prescriptions/${prescriptionId}`);
+
+// 4-11 처방 관리. 생략한 칸은 유지하고 null은 값을 지웁니다.
+export interface PrescriptionPatch {
+  hospital_name?: string | null;
+  prescribed_date?: string | null;
+  memo?: string | null;
+  items?: {
+    prescription_item_id: number;
+    dose_per_time?: { text: string };
+    total_days?: number;
+  }[];
+}
+
+export const updatePrescription = (id: number, body: PrescriptionPatch) =>
+  api<PrescriptionDetail>(`/prescriptions/${id}`, { method: "PATCH", body });
+
+export const deletePrescription = (id: number) =>
+  api<void>(`/prescriptions/${id}`, { method: "DELETE" });
+
 // ---- 6장 PATCH /dose-conditions/{condition_id} (복용 조건 고르기) ----
 // B-2 이어서 고르기, A-2 홈 끼니 고르기, C-2 약 상세가 같이 씀. 보낸 칸만 바꾸는 부분 수정
 export interface DoseConditionUpdate {

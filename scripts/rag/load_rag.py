@@ -2,6 +2,7 @@
 
 - build_rag_rows.py로 만든 파일을 읽습니다.
 - 조각마다 OpenAI 임베딩(text-embedding-3-small)을 만듭니다. 레포 맨 위 .env의 `OPENAI_API_KEY`가 필요합니다.
+- 키워드 검색용 낱말(`search_text`)도 함께 저장합니다(GUIDE-003).
 - 같은 `source_url` 문서가 이미 있으면 지우고 다시 넣습니다(조각은 CASCADE로 함께 삭제). 그래서 다시 실행해도 됩니다.
 - 파일에 없는 문서는 삭제하지 않습니다. `rag_sources.csv`에서 자료를 제외하거나 등급을 변경한 뒤에는 `TRUNCATE rag_documents RESTART IDENTITY CASCADE;` 후 다시 적재합니다.
 - docker의 db가 켜져 있어야 합니다.
@@ -26,6 +27,7 @@ from app.core.db.databases import TORTOISE_ORM
 from app.core.llm.embedding import embed_texts
 from app.models.enums import RagSourceType
 from app.models.rag import RagChunk, RagDocument
+from app.services.rag_keyword import make_search_text
 
 
 async def save_document(row: dict, vectors: list[list[float]]) -> None:
@@ -47,6 +49,7 @@ async def save_document(row: dict, vectors: list[list[float]]) -> None:
                     content=chunk["content"],
                     embedding=vector,
                     embedding_model=config.EMBEDDING_MODEL,
+                    search_text=make_search_text(row["title"], chunk["section"], chunk["content"]),
                 )
                 for chunk, vector in zip(row["chunks"], vectors, strict=True)
             ]
