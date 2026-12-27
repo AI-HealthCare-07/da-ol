@@ -602,6 +602,27 @@ class TestChatApis(TestCase):
         assert (await ChatMessage.get(id=stale.id)).status == ChatMessageStatus.FAILED
         assert (await ChatMessage.get(id=asked.id)).counts_toward_quota is False
 
+    async def test_start_message_fails_only_own_stale_answers(self):
+        # start_message() 단독 호출에도 본인의 끊긴 질문만 사용량에서 제외, 다른 회원의 답변은 유지 (CHAT-006, #374 리뷰)
+        other = await User.create(kakao_id="chat-2", nickname="다른회원")
+        other_session = await ChatSession.create(user=other)
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=chat_service.ANSWER_LOCK_SECONDS + 1)
+        rows = []
+        for session in (self.session, other_session):
+            asked = await ChatMessage.create(session=session, role=ChatRole.USER, content="앞 질문")
+            stale = await ChatMessage.create(
+                session=session, role=ChatRole.ASSISTANT, content="", status=ChatMessageStatus.STREAMING
+            )
+            await ChatMessage.filter(id=stale.id).update(created_at=old)
+            rows.append((asked, stale))
+        await chat_service.start_message(self.session.id, self.user, "새 질문", is_recommended_question=False)
+        for asked, stale in rows:
+            await asked.refresh_from_db()
+            await stale.refresh_from_db()
+        (my_question, my_answer), (other_question, other_answer) = rows
+        assert (my_question.counts_toward_quota, my_answer.status) == (False, ChatMessageStatus.FAILED)
+        assert (other_question.counts_toward_quota, other_answer.status) == (True, ChatMessageStatus.STREAMING)
+
     async def test_empty_question_is_422(self):
         for content in ("", " \n "):  # 공백만 보낸 질문 포함(명세 7-6)
             response = await self.ask(content)
