@@ -118,6 +118,7 @@ LLM 클라이언트는 앱 전체에 하나(`get_llm_client()`)이고, 호출 �
 | 2026-12-15 | `guide_medication_v2` (`verify_rules_v5`) | Sonnet low | 16 / 2 / 0 | `docs/guide_model_runs/2026-12-15_guide_medication_v2_haiku-5-5-low_sonnet-5-5-low.md` |
 | 2026-12-19 | `guide_medication_v2` (`verify_rules_v5`) | Haiku high | 17 / 0 / 1 | `docs/guide_model_runs/2026-12-19_guide_medication_v2_haiku-5-5-high_5drugs.md` |
 | 2026-12-19 | `guide_medication_v2` (`verify_rules_v5`), 2개씩 나눔, case 7만 10번 | Haiku high | 10 / 0 / 0 | `docs/guide_model_runs/2026-12-19_guide_medication_v2_haiku-5-5-high.md` |
+| 2026-12-27 | `guide_medication_v2` (`verify_rules_v8`), 2개씩 나눔, case 1·2·4·5·8을 5번씩 | Haiku high | 19 / 6 / 0 | `docs/guide_model_runs/2026-12-27_guide_medication_v2_haiku-5-5-high.md` |
 
 12/09 재검증은 12/08 저장 문장을 `--replay`로 v3 규칙(#211 v2 + #213)에 다시 넣은 결과이며 Claude는 다시 부르지 않았습니다. 사유별로 중단·변경 권유는 Haiku 40·Sonnet 0, 처방에 없는 약 이름은 Haiku 28·Sonnet 4로 v2(#211)와 같습니다.
 
@@ -136,7 +137,7 @@ LLM 클라이언트는 앱 전체에 하나(`get_llm_client()`)이고, 호출 �
 - `verify_rules_v4` 미탐지: 원문의 "복용을 즉각 중지"를 "복용을 멈추지 말고"로 반대로 쓴 문장이 통과합니다. Haiku low의 통과 2회(case 8)가 모두 이 경우입니다. "~한 분은 드시지 마세요"·"복용하지 마세요"·"드시기를 멈추고"와 "감기약"·"진정제"도 검출하지 않습니다.
 - `verify_rules_v4` 오탐: "그만 먹은 뒤에도"와 "끊은 뒤 다른 혈압약을 드셔야 할 때는"을 중단 권유로 판정합니다. "그만 먹은 뒤에도" 오탐을 제외하면 Sonnet medium의 통과는 12회입니다.
 - `verify_rules_v5` 미탐지: "많이 먹거나 오래 계속 먹지 마세요"처럼 복용 양·기간을 제한하는 문장이 통과합니다. v2 Sonnet low의 통과 1회(case 4)와 Haiku high의 통과 2회(case 4)가 이 경우입니다. "꼭 필요한 경우가 아니면 드시지 마세요"처럼 앞에 '약'이 없는 금기 단정도 통과합니다(Haiku high, case 7).
-- 약을 2개씩 나눈 방식은 case 7(약 4개)만 쟀습니다. 약이 5개 이상인 처방은 재지 않았습니다.
+- 약이 5개 이상인 처방은 재지 않았습니다.
 
 ## 7. 재실행 방법
 
