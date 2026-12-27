@@ -41,7 +41,12 @@ async def get_suggestions(user_id: int) -> dict[str, Any]:
 def question_names(drugs: list[CurrentDrug]) -> list[str]:
     """추천 질문에 넣을 약 이름을 최대 2개 반환합니다. 괄호 속 성분명은 제외하고, 같은 이름은 한 번만 사용합니다.
 
-    공공데이터와 연결되지 않은 약(답변 근거 없음)과 이름에 크림·점안액 같은 말이 있는 약("먹고"와 맞지 않음)은 제외합니다.
+    공공데이터와 연결되지 않은 약(답변 근거 없음)과 먹는 약인지 분명하지 않은 약("먹고"와 맞지 않음)은 제외합니다.
+    먹는 약 기준은 가이드의 "드세요" 기준과 같습니다(`is_oral`이 True이고 이름에 크림·점안액 같은 말이 없음).
     """
-    names = [re.split(r"[(\[]", d.name)[0].strip() for d in drugs if d.drug and not has_non_oral_hint_word(d.name)]
+    names = [
+        re.split(r"[(\[]", d.name)[0].strip()
+        for d in drugs
+        if d.drug and d.drug.is_oral is True and not has_non_oral_hint_word(d.name)
+    ]
     return list(dict.fromkeys(name for name in names if name))[: len(DRUG_QUESTIONS)]

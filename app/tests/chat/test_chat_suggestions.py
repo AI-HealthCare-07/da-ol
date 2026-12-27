@@ -38,13 +38,20 @@ class TestChatSuggestions(TestCase):
         )
 
     async def add_item(
-        self, name: str, *, linked: bool = True, start_offset: int = 0, total_days: int = 30, user: User | None = None
+        self,
+        name: str,
+        *,
+        linked: bool = True,
+        is_oral: bool | None = True,
+        start_offset: int = 0,
+        total_days: int = 30,
+        user: User | None = None,
     ) -> None:
         """약 1개를 처방 1건으로 저장합니다. linked=False면 공공데이터와 연결되지 않은 약입니다."""
         drug = None
         if linked:
             drug = await Drug.create(
-                item_seq=str(200000001 + await Drug.all().count()), item_name=name, item_name_norm=name,
+                item_seq=str(200000001 + await Drug.all().count()), item_name=name, item_name_norm=name, is_oral=is_oral,
                 data_fetched_at=date(2026, 12, 1), data_source=DrugDataSource.EASY_DRUG,
             )  # fmt: skip
         prescription = await Prescription.create(user=user or self.user, source=PrescriptionSource.MANUAL)
@@ -84,7 +91,8 @@ class TestChatSuggestions(TestCase):
     async def test_excluded_drugs_return_default(self):
         await self.add_item("끝난정", start_offset=-30, total_days=30)  # 종료일 어제
         await self.add_item("미연결정", linked=False)
-        await self.add_item("가상점안액")
+        await self.add_item("가상점안액")  # is_oral이 True여도 이름으로 제외
+        await self.add_item("가상질정", is_oral=None)  # 먹는 약인지 분명하지 않음 (#375 리뷰)
         await self.add_item("남의정", user=await self.create_user("suggestion-2"))
         assert await self.questions() == [(text, None) for text in DEFAULT_QUESTIONS]
 
