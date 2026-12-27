@@ -102,7 +102,7 @@ SSE(`text/event-stream`)로 내려줍니다. 이벤트 이름과 `data`는 백�
 | 순서 | event | 보내는 쪽 | 언제 | data |
 | --- | --- | --- | --- | --- |
 | 0 | `meta` | API | 질문을 저장한 직후 | `{"user_message_id": 811, "masked_content": "..."}` |
-| 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이면 바로 `done` |
+| 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical" 또는 "self_harm", "call": "119" 또는 "109", "text": "..."}`. `self_harm`이거나 한도를 넘은 `physical`이면 바로 `done` |
 | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "..."}` → 바로 `done` |
 | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
 | 3 | `correction` | AI | 답변 검사에 걸렸을 때, 답변을 저장한 뒤 (2차, VERI-007) | `{"types": ["forbidden"], "text": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."}`. 통과·검사 오류면 보내지 않음 |
@@ -3092,7 +3092,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | 순서 | event | 보내는 쪽 | 언제 | data |
   | --- | --- | --- | --- | --- |
   | 0 | `meta` | API | 질문을 저장한 직후 | `{"user_message_id": 811, "masked_content": "…"}`. 화면은 방금 보낸 질문을 이 값으로 바꿔 보여 줍니다 |
-  | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이면 답변 없이 바로 `done` |
+  | 1 | `emergency` | AI | 응급 표현이 있을 때, LLM보다 먼저 | `{"type": "physical", "call": "119", "text": "…"}` 또는 `{"type": "self_harm", "call": "109", "text": "…"}`. `self_harm`이거나 한도를 넘은 `physical`이면 답변 없이 바로 `done` |
   | 1' | `out_of_scope` | AI | 답할 수 없는 질문 | `{"type": "diagnosis" / "prescription_change" / "unrelated", "text": "…"}` → 바로 `done` |
   | 2 | `delta` | AI | 답변 글자 조각(여러 번) | `{"text": "지금 드시는"}` |
   | 3 | `correction` | AI | 답변 검사에 걸렸을 때, 답변을 저장한 뒤 (2차, VERI-007) | `{"types": ["forbidden"], "text": "이 답변에는 처방과 다른 내용이 있을 수 있어요. 약을 바꾸거나 끊기 전에 의사·약사와 상의하세요."}`. 통과·검사 오류면 보내지 않음 |
@@ -3135,7 +3135,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 신체 응급(`physical`)은 빨간 카드로 119 안내를 먼저 보여 주고 이어서 답변합니다. 자해·자살(`self_harm`)은 109 안내만 보여 주고 일반 답변을 하지 않습니다(CHAT-004). 하루 한도(`RATE_LIMITED`)나 데모 전체 상한(`DEMO_CLOSED`)을 넘은 뒤에도 응급 표현이 있는 질문은 429로 막지 않고 `meta` → `emergency` → `done`만 보냅니다(2차). 이때는 신체 응급도 답변을 이어 가지 않으며, LLM을 부르지 않고 하루 사용량에서 차감하지 않습니다(#261 리뷰).
   - 범위 밖 안내는 LLM을 쓰지 않는 고정 문구입니다. '진료 준비에 추가' 버튼은 2차(MED-015)에 붙입니다.
   - 회원이 중간에 연결을 끊으면 API가 AI 생성을 닫고, AI는 LLM 호출도 함께 멈춥니다(비용).
-  - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
+  - 정정 안내(2차, VERI-007): `check_full()` 결과로 `verify_status`를 정합니다. 통과는 `passed`, 걸림은 `corrected`, 검사 오류(`check_result` NULL)는 `not_needed`입니다. 질문 행과 자해·자살(109) 안내 행, 범위 밖 안내 행도 `not_needed`입니다. 신체 응급(119)은 안내 뒤 이어지는 LLM 답변을 검사합니다. 한도를 넘어 안내만 보낸 신체 응급 행은 `not_needed`입니다. `corrected`이면 고정 문구를 `correction_note`에 저장하고 `correction` 이벤트로 보냅니다. 문구는 LLM을 쓰지 않고 걸린 종류와 관계없이 하나입니다. 대화 이력(CHAT-003)은 `correction_note`를 그대로 보여 줍니다. 스트리밍 중 금지 표현 실시간 거르기와 용량 숫자 검사는 3차입니다(12/17).
   - ERD 저장 값: `physical` → `message_type: emergency_physical`, `self_harm` → `emergency_self_harm`, `out_of_scope` → `out_of_scope`, `error` → `status: failed`. 응급 종류는 ① 답변 행을 만들 때 저장합니다(답변이 `failed`가 되어도 7-5-2 안내 카드 유지).
   - 하루 50개 제한(`RATE_LIMITED`)과 차감 규칙은 2차(CHAT-006)입니다. 데모 회원은 하루 10개이고 차감 규칙은 같습니다(USER-014, 4장 `POST /auth/demo`).
 
@@ -4237,5 +4237,5 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-23 | 유정 | 7-1 `how_to_take`에 `unconfirmed_dose_nos` 추가: 끼니나 복용법을 모르는 회차 번호, D-2에서 일부 회차만 모를 때도 확인 안내(#359 리뷰) |
 | 2026-12-24 | 유정 | 7-6 ④ 비고: 생활 지침 검색 실패·2초 초과 시 약 근거만으로 답변(12/15 회의 결정) |
 | 2026-12-24 | 유정 | 7-6 ④ 생활 지침 검색을 하이브리드(임베딩 + 키워드)로 변경, 한쪽 검색 실패·1.5초 초과 시 다른 쪽 결과만 사용 (REQ-GUIDE-003, 12/18 멘토링, #372 리뷰) |
-| 2026-12-24 | 유정 | 7-6 비고: 하루 한도·데모 전체 상한을 넘은 응급 질문에는 119·109 안내만 보냄(LLM 미호출, 차감 안 함), 60초가 지나 `failed`가 된 질문도 차감 안 함(한도 검사 전에 모든 대화방에서 처리). 7-5-2 비고: 안내만 보낸 답변은 `content`가 빈 값 (REQ-CHAT-004·006, #261·#373 리뷰) |
+| 2026-12-24 | 유정 | 1-3·7-6 `emergency` 행과 7-6 비고: 하루 한도·데모 전체 상한을 넘은 응급 질문에는 119·109 안내만 보냄(LLM 미호출, 차감 안 함), 60초가 지나 `failed`가 된 질문도 차감 안 함(한도 검사 전에 모든 대화방에서 처리). 7-5-2 비고: 안내만 보낸 답변은 `content`가 빈 값 (REQ-CHAT-004·006, #261·#373 리뷰) |
 | 2026-12-24 | 설아 | 7-2-1 가이드 다시 만들기 버튼 표시 위치에 완성된 생활습관 탭 추가(와이어프레임 D-2, #361 리뷰). 요청·응답과 횟수 제한은 동일 |
