@@ -1,0 +1,344 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 4,
+  "run": 3,
+  "content": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_name": "코대원포르테시럽",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d1-c1",
+            "text": "이 약이나 이 약의 성분에 알레르기 반응을 보인 적이 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요. 12세 미만 어린이, 수유 중인 분, 녹내장이나 전립선비대 등 소변이 잘 안 나오는 병이 있는 분도 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 14256,
+                "name": "의약품 제품 허가정보: 코대원포르테시럽"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-c2",
+            "text": "이 약을 드시면 졸음이 올 수 있으니 자동차 운전이나 기계 조작은 피해 주세요. 술을 드시면 졸음이 더 심해질 수 있어요.",
+            "sources": [
+              {
+                "drug_id": 14256,
+                "name": "의약품 제품 허가정보: 코대원포르테시럽"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-c3",
+            "text": "다른 약을 드시고 있으면 의사·약사에게 알려 주세요. 많이 드시거나 오래 드시지 않도록 주의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 14256,
+                "name": "의약품 제품 허가정보: 코대원포르테시럽"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d1-s1",
+            "symptom": "숨이 차거나 입술이 파래지거나 가슴이 답답하고 혈압이 떨어지는 증상",
+            "what_to_do": "이런 증상이 나타나면 바로 의사·약사와 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 14256,
+                "name": "의약품 제품 허가정보: 코대원포르테시럽"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-s2",
+            "symptom": "발진, 두드러기, 가려움 등 피부 알레르기 증상",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 14256,
+                "name": "의약품 제품 허가정보: 코대원포르테시럽"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d1-s3",
+            "symptom": "졸음, 어지럼",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요. 졸릴 때는 운전이나 위험한 일은 피해 주세요.",
+            "sources": [
+              {
+                "drug_id": 14256,
+                "name": "의약품 제품 허가정보: 코대원포르테시럽"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": []
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_name": "펠루비정(펠루비프로펜)",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d2-c1",
+            "text": "소화성궤양이 있거나 이 약 성분에 과민증이 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c2",
+            "text": "하루 세 잔 이상 술을 정기적으로 드시는 분은 이 약을 드시기 전에 의사·약사와 꼭 상의해 주세요. 속이나 장에서 피가 날 수 있어요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-c3",
+            "text": "심혈관계 질환이 있거나 그 위험 인자가 있는 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요. 가슴 통증 같은 심장·혈관 증상이 생기면 바로 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d2-s1",
+            "symptom": "소화불량, 속쓰림, 복통, 구역·구토",
+            "what_to_do": "증상이 계속되거나 심하면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-s2",
+            "symptom": "부종(붓기), 얼굴 부종",
+            "what_to_do": "몸이 붓거나 얼굴이 붓는 증상이 있으면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-s3",
+            "symptom": "피부 발진, 두드러기",
+            "what_to_do": "이런 증상이 나타나면 바로 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d2-h1",
+            "text": "위장 궤양이나 출혈이 의심되는 증상이 있으면 즉시 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d2-h2",
+            "text": "간 기능 이상이 의심되는 증상이나 발진 같은 전신 증상이 나타나면 의사·약사에게 바로 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 9039,
+                "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)"
+              }
+            ],
+            "check": null
+          }
+        ]
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_name": "무코스타정(레바미피드)",
+        "has_public_data": true,
+        "cautions": [
+          {
+            "item_id": "d3-c1",
+            "text": "이 약 성분에 과민반응이 있었던 분은 이 약을 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d3-c2",
+            "text": "임신 중이거나 임신했을 가능성이 있는 분은 치료상 유익성이 위험성보다 크다고 판단될 때만 쓰이니 의사·약사와 꼭 상의해 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d3-c3",
+            "text": "수유 중인 분은 이 약을 드시기 전에 의사·약사와 꼭 상의해 주세요. 모유로 넘어갈 수 있어 수유는 피해야 해요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "side_effects": [
+          {
+            "item_id": "d3-s1",
+            "symptom": "쇼크, 아나필락시스 모양 증상",
+            "what_to_do": "이런 증상이 있으면 바로 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d3-s2",
+            "symptom": "피부 발진, 두드러기, 가려움",
+            "what_to_do": "이런 증상이 나타나면 바로 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d3-s3",
+            "symptom": "속쓰림, 복통, 설사, 변비, 구역, 구토 등 소화기 증상",
+            "what_to_do": "증상이 계속되면 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          }
+        ],
+        "see_doctor_if": [
+          {
+            "item_id": "d3-h1",
+            "text": "쇼크나 아나필락시스 모양 증상이 나타나면 바로 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          },
+          {
+            "item_id": "d3-h2",
+            "text": "황달이 나타나거나 발열과 발진이 함께 나타나면 바로 의사·약사에게 알려 주세요.",
+            "sources": [
+              {
+                "drug_id": 1371,
+                "name": "의약품 제품 허가정보: 무코스타정(레바미피드)"
+              }
+            ],
+            "check": null
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 14256,
+        "name": "의약품 제품 허가정보: 코대원포르테시럽",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 9039,
+        "name": "의약품 제품 허가정보: 펠루비정(펠루비프로펜)",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 1371,
+        "name": "의약품 제품 허가정보: 무코스타정(레바미피드)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "status": "대체",
+  "input_tokens": 13858,
+  "output_tokens": 8854,
+  "latency_ms": 24199,
+  "cost": 0.0058128,
+  "effort": "high",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 14256,
+        "drug_name": "코대원포르테시럽",
+        "drug_name_raw": "코대원포르테시럽",
+        "ingredient_name": "염화암모늄, dl-메틸에페드린염산염, 클로르페니라민말레산염, 디히드로코데인타르타르산염, DL-메틸에페드린염산염",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 9039,
+        "drug_name": "펠루비정(펠루비프로펜)",
+        "drug_name_raw": "펠루비정",
+        "ingredient_name": "펠루비프로펜",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_id": 1371,
+        "drug_name": "무코스타정(레바미피드)",
+        "drug_name_raw": "무코스타정",
+        "ingredient_name": "레바미피드",
+        "has_public_data": true
+      }
+    ]
+  }
+}
