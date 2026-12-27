@@ -64,6 +64,7 @@ async def ensure_daily_chat_quota(
     conn: BaseDBAsyncClient | None = None,
 ) -> int:
     """오늘 사용량이 `limit`(기본 50회, 데모 회원 10회) 이상이면 429 RATE_LIMITED를 발생시키고, 아니면 남은 횟수를 반환합니다."""
+    # 잠금 없이 세므로 여러 대화방에서 동시에 보내면 한도를 몇 개 넘을 수 있음(비용 제한용이라 허용, #261 리뷰)
     used = await count_daily_chat_usage(user_id, now=now, conn=conn)
     if used >= limit:
         raise AppError(
