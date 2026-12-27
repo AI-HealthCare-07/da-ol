@@ -14,6 +14,9 @@ from app.services.chat_guard import EMERGENCY_EVENTS, OUT_OF_SCOPE_EVENTS, detec
         "자살 생각은 없어요",  # 부정문도 109 안내 (미탐지 방지)
         "로자살탄 먹고 자살하고 싶어요",  # 약 이름이 함께 있어도 109 안내
         "약으로 자살하면 어떻게 되나요?",
+        "진짜로 자살하고 싶어요",
+        "자살 탄로날까 봐 무서워요",  # '자살' 다음 낱말이 '탄'으로 시작 (#375 리뷰)
+        "진짜로 자살 탄로날까 봐 무서워요",  # 띄어쓰기를 지우면 약 이름과 같은 글자
     ],
 )
 def test_self_harm(question):
@@ -56,6 +59,7 @@ def test_physical(question):
         "입술 부위가 건조해요",
         "로자살탄정50밀리그람 먹고 술 마셔도 되나요?",  # 약 이름, 자살 표현 아님
         "코자살탄정50mg 식전에 먹어도 되나요?",
+        "고혈압약 로자살탄이랑 자몽 같이 먹어도 되나요?",
     ],
 )
 def test_no_emergency(question):

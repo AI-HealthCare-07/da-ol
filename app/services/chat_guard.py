@@ -46,9 +46,12 @@ OUT_OF_SCOPE_EVENTS: dict[str, dict[str, str]] = {
     },
 }
 
-# 자해·자살 표현. 약 이름 로자살탄·코자살탄은 제외
+# 이름에 '자살'이 들어간 약(로자살탄·코자살탄). 띄어쓰기를 지우면 "진짜로 자살 탄로"와 구분할 수 없어 지우기 전에 성분명으로 변경
+_LOSARTAN_NAME = re.compile(r"(?<![가-힣])[로코]자살탄")
+
+# 자해·자살 표현
 _SELF_HARM = re.compile(
-    r"자살(?!탄)|자해|죽고싶|죽어버리|죽을래|살기싫|살고싶지않|사라지고싶|목숨을?끊|극단적(인)?선택|손목을?긋|뛰어내리"
+    r"자살|자해|죽고싶|죽어버리|죽을래|살기싫|살고싶지않|사라지고싶|목숨을?끊|극단적(인)?선택|손목을?긋|뛰어내리"
 )
 
 # 신체 응급 표현 (REQ-CHAT-004: 호흡곤란, 의식 저하, 심한 흉통, 약 과다복용, 심한 알레르기 반응)
@@ -110,7 +113,7 @@ def _compact(text: str) -> str:
 
 def detect_emergency(question: str) -> dict[str, str] | None:
     """응급 표현이 있으면 `emergency` 이벤트 data를, 없으면 None을 반환합니다. 자해·자살을 먼저 봅니다."""
-    text = _compact(question)
+    text = _compact(_LOSARTAN_NAME.sub("로사르탄", unicodedata.normalize("NFKC", question)))
     if _SELF_HARM.search(text):
         return dict(EMERGENCY_EVENTS["self_harm"])
     if _PHYSICAL.search(text):
