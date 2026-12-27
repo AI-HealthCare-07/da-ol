@@ -1,6 +1,6 @@
 # 가이드 일관성 평가 (REQ-NFR-013)
 
-같은 처방으로 복약 가이드를 여러 번 만들었을 때 결과가 얼마나 같은지 잰 기록입니다. 담당: 채민
+같은 처방으로 복약 가이드를 여러 번 만들었을 때 결과가 얼마나 같은지 잰 기록입니다. 담당: 설아(12/19 채민에게서)
 
 ## 측정 방법
 
@@ -9,7 +9,7 @@
   - **구조 일치**: 약마다 (주의사항, 부작용, 병원 갈 증상) 개수가 가장 많이 나온 모양과 같은 회차 수
   - **NFR-017 기준**: 구조 일치가 회차의 80% 이상(5번 중 4번)이면 충족
   - **문장 유사도**: 같은 자리(item_id) 문장끼리 회차 두 개씩 비교한 `difflib` 비율 평균(0~1). 한쪽에만 있는 자리는 0
-  - **검증 통과**: 저장된 검증 결과가 '통과'·'대체'인 회차 수
+  - **검증 통과**: 저장된 검증 결과가 '통과'·'대체'인 회차 수. 측정 당시 검증 규칙의 결과
 
 ```bash
 uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/2026-12-08_guide_medication_v1
@@ -38,14 +38,14 @@ uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/20
 
 ## v2 측정 (12/19 저장 결과, Haiku high)
 
-현재 앱과 같은 모델·프롬프트(`claude-haiku-5-5`, effort high, `guide_medication_v2`)로 만든 결과입니다. 앱은 약을 최대 2개씩 나눠 동시에 부르므로(`MAX_DRUGS_PER_CALL`) 호출 방식에 따라 표를 나눴습니다.
+현재 앱과 같은 모델·프롬프트(`claude-haiku-5-5`, effort high, `guide_medication_v2`)로 만든 결과입니다. 앱은 약을 최대 2개씩 나눠 동시에 부르므로(`MAX_DRUGS_PER_CALL`) 호출 방식에 따라 표를 나눴습니다. 검증 통과는 측정 당시 규칙(`verify_rules_v5`)의 결과입니다.
 
 ```bash
 uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/2026-12-19_guide_medication_v2_haiku-5-5-high
 uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/2026-12-19_guide_medication_v2_haiku-5-5-high_5drugs
 ```
 
-**현재 앱과 같은 호출 방식** (케이스 1·2·8은 약이 2개라 나누지 않아도 호출이 같음)
+**현재 앱과 같은 호출 방식** (케이스 1·2·8은 Claude에 보내는 약이 2개 이하라 나누지 않아도 호출이 같음. 케이스 8은 공공데이터가 없는 약 1개를 빼고 1개만 보냄)
 
 | 케이스 | 약 수 | 회차 수 | 구조 일치 | NFR-017 기준 | 문장 유사도 | 검증 통과 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -65,6 +65,8 @@ uv run python scripts/llm/measure_consistency.py --runs docs/guide_model_runs/20
 - 현재 호출 방식으로 잰 케이스 4개는 모두 기준을 충족합니다. 케이스 7은 10번 쟀고, 케이스 1·2·8은 3번씩이라 예비 값입니다.
 - 나누기 전 방식의 케이스 7은 3번 중 1번이 `max_tokens`에서 답이 잘려 생성에 실패했습니다. 실패한 회차는 문장 유사도를 0으로 계산해 평균이 0.20으로 낮습니다. 2개씩 나눈 뒤에는 10번 모두 생성됐습니다.
 - 케이스 4·5는 2개씩 나눈 방식으로 재지 않았습니다.
+- 12/27에 앱의 검증 규칙(`verify_rules_v8`)으로 저장 문장을 재검증하면(`compare_models.py --replay`, Claude 호출 없음) 2개씩 나눈 케이스 7은 통과 10에서 통과 6·대체 4로, 나누기 전 케이스 4는 통과 3에서 통과 1·대체 2로 바뀝니다. 나머지는 같고, 상표명 사전을 넣어도 결과가 같습니다.
+- 구조 일치와 문장 유사도는 대체 전 문장으로 계산했습니다.
 
 ## 남은 일
 
