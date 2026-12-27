@@ -9,8 +9,8 @@ import type {
 } from "./chat";
 
 // VITE_USE_MOCK=true일 때 쓰는 챗봇 가짜 응답. 약 이름은 모두 가상입니다.
-// 문장은 백엔드 가짜 API 예시(app/apis/v1/examples/guide_chat_examples.py)에서 옮겼고, 정정 안내 문구는 명세 7-6과 같습니다.
-// 이벤트 순서와 간격(0.3초)은 가짜 라우터(app/apis/v1/chat_routers.py)를 따릅니다.
+// 추천 질문은 명세 7-4 응답 예시, 정정 안내 문구는 명세 7-6과 같습니다. 나머지 문장은 화면 확인용 가상 예시입니다.
+// 이벤트 순서는 명세 7-6을 따르고, 간격(0.3초)은 답변이 이어서 나오는 모습을 보려고 정한 값입니다.
 //
 // 질문에 아래 낱말이 있으면 그 상황의 카드를 볼 수 있어요(없으면 일반 답변).
 // - "가슴" 또는 "119" → 신체 응급(119) 카드 뒤에 답변
@@ -27,7 +27,7 @@ type MiddleEvent = Exclude<ChatEvent, { event: "meta" } | { event: "done" }>;
 const SUGGESTIONS: SuggestionResponse = {
   questions: [
     { text: "가상정 먹고 술 마셔도 되나요?", drug_name: "가상정" },
-    { text: "가상캡슐은 식전에 먹어도 되나요?", drug_name: "가상캡슐" },
+    { text: "가상캡슐 식전에 먹어도 되나요?", drug_name: "가상캡슐" },
     { text: "함께 피해야 할 음식이 있나요?", drug_name: null },
   ],
 };
