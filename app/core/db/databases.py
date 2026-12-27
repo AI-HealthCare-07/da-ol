@@ -18,6 +18,7 @@ TORTOISE_APP_MODELS = [
     "app.models.feedbacks",
     "app.models.llm_logs",
     "app.models.visit_questions",
+    "app.models.notifications",
 ]
 
 TORTOISE_ORM = {

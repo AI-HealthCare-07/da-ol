@@ -54,8 +54,9 @@ from app.services.medication_guide import (
 
 logger = logging.getLogger(__name__)
 
-# 7-1 비고 30초 규칙. '만드는 중'인데 updated_at에서 이만큼 지나면 실패로 봅니다(7-1 조회·홈이 같이 씀)
-GUIDE_TIMEOUT = timedelta(seconds=30)
+# 7-1 비고 5분 규칙. '만드는 중'인데 updated_at에서 이만큼 지나면 실패로 봅니다(7-1 조회·홈이 같이 씀)
+# 회원을 기다리게 하는 기준이 아니라 워커가 멈춘 것을 알아내는 안전장치라 길게 둠. LLM 오류는 기다리지 않고 바로 failed (5주차 멘토링)
+GUIDE_TIMEOUT = timedelta(minutes=5)
 IN_PROGRESS_STATUSES = (GuideStatus.GENERATING, GuideStatus.VERIFYING)
 
 
@@ -78,7 +79,7 @@ class WrittenGuide:
 
 
 def is_guide_timed_out(status: GuideStatus, updated_at: datetime, now: datetime | None = None) -> bool:
-    """만드는 중(generating·verifying)인데 updated_at에서 30초가 넘게 지났으면 True. 판단만 하고 상태는 failed로 변경되지 않습니다."""
+    """만드는 중(generating·verifying)인데 updated_at에서 5분이 넘게 지났으면 True. 판단만 하고 상태는 failed로 변경되지 않습니다."""
     now = now or datetime.now(config.TIMEZONE)
     return status in IN_PROGRESS_STATUSES and now - updated_at > GUIDE_TIMEOUT
 
@@ -131,7 +132,7 @@ async def _prompt_version_id(prompt: PromptRef) -> int | None:
 
 async def _change_status(guide_id: int, before: GuideStatus, after: GuideStatus, **values: Any) -> bool:
     """before 상태인 행만 after로 바꿉니다. 바뀐 행이 없으면 False(행이 없거나 이미 다른 상태)."""
-    # updated_at 직접 입력 (update()는 자동으로 채우지 않음, 7-1 30초 규칙·7-2 재시도가 이 값 확인)
+    # updated_at 직접 입력 (update()는 자동으로 채우지 않음, 7-1 5분 규칙·7-2 재시도가 이 값 확인)
     updated = await Guide.filter(id=guide_id, status=before).update(
         status=after, updated_at=datetime.now(config.TIMEZONE), **values
     )
@@ -330,7 +331,7 @@ async def run_guide_generation(
 
     - 복약 가이드: 확정 처방 → LLM 설명 생성 → `build_content()` → `verifying` → `verify_guide()` 검증 →
     `completed` 또는 `completed_with_replacements` 순서로 처리합니다(명세 7-7 처리 순서 2~6).
-    LLM 오류·응답 형식 오류·처방 미존재·30초 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
+    LLM 오류·응답 형식 오류·처방 미존재·5분 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
     - 생활습관 가이드: 확정 처방·건강 프로필 → 카드 선별 → LLM 설명 생성 후 같은 순서로 처리합니다. 고른 줄이 없으면 LLM 없이 `items: []`로 완성합니다.
     - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 유형별 작성기를 사용합니다.
     - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)를 만들면 False로 부릅니다. 생활습관 가이드는 캐시를 쓰지 않습니다.

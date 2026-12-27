@@ -48,12 +48,26 @@ from app.models.enums import (
 from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.models.users import User
-from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, dose_datetime, is_weekend, routine_day
+from app.services.daily_routine import (
+    DEFAULT_ROUTINE,
+    Routine,
+    RoutineDay,
+    Routines,
+    dose_datetime,
+    is_weekend,
+    routine_day,
+)
 from app.services.daily_routine_service import load_routines
 from app.services.demo_limits import check_demo_llm_budget, check_demo_manual_limit
 from app.services.guide_service import start_guide_generation
 from app.services.intake_service import judge_flower
-from app.services.prescription_query import MAX_TOTAL_DAYS, dose_schedule_status, format_condition_label
+from app.services.prescription_query import (
+    MAX_TOTAL_DAYS,
+    dose_reason,
+    dose_schedule_status,
+    format_condition_label,
+    schedule_for,
+)
 from app.services.text_rules import has_sure_non_oral_word
 from app.services.visit_question_service import add_auto_question, resolve_questions_for_item
 
@@ -388,7 +402,7 @@ async def create_prescription(
     if logs:
         await IntakeLog.bulk_create(logs, using_db=conn)
         if any(log.log_date == today for log in logs):
-            await judge_flower(conn, user_id, today)
+            await judge_flower(conn, user_id, today, today=today)
 
     # 7. OCR이면 문서 확정. 확정 뒤에는 확인 화면용 값이 필요 없으므로 비웁니다.
     #    공용 함수라 이 함수 혼자서도 안전하게, 내 문서이고 ocr_done일 때만 바꿉니다(조건부 UPDATE).
@@ -725,7 +739,7 @@ async def recalculate_schedule(
         )
 
     # 2. 시간표 갱신: 회원 일과로 weekday 행, 주말 일과가 있으면 weekend 행도(명세 4-10 '시간표 행')
-    use_times, skipped = await _update_schedule_rows(conn, timed, routines)
+    use_times, skipped = await update_schedule_rows(conn, timed, routines)
     times = use_times[DayType.WEEKDAY]
 
     # 3·4. 지금 이후 pending 지우고, 약 전체가 ok면 다시 만들기
@@ -740,7 +754,7 @@ async def recalculate_schedule(
     )
 
     # 5. 오늘 꽃 다시 판정 (명세 4장 [내부] recalculate_schedule())
-    await judge_flower(conn, user_id, today)
+    await judge_flower(conn, user_id, today, today=today)
 
     return ScheduleRecalculated(
         prescription_item_id=item.id,
@@ -761,6 +775,33 @@ def _newly_skipped(
         (day_type, condition_id) in skipped and calculate_schedule([before], routine)[0].reason != "meal_skipped"
         for day_type, routine in _day_routines(routines)
     )
+
+
+def row_use_time(row: DoseSchedule | None) -> time | None:
+    """'쓰는 시각' = adjusted_time ?? calculated_time. 확인 필요 행·행 없음은 None(명세 4-10)."""
+    if row is None or row.status != ScheduleStatus.OK or row.calculated_time is None:
+        return None
+    return row.adjusted_time or row.calculated_time
+
+
+def routine_of_type(routines: Routines, day_type: DayType) -> Routine:
+    if day_type == DayType.WEEKEND and routines.weekend is not None:
+        return routines.weekend
+    return routines.weekday or DEFAULT_ROUTINE
+
+
+def schedule_use_times(
+    timed: list[DoseCondition], routines: Routines
+) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
+    """rebuild_future_logs() 입력: 일과 종류별 '쓰는 시각'과 끼니를 먹지 않는 회차(meal_skipped, 그 회차만 기록 없음)."""
+    day_types = [DayType.WEEKDAY] + ([DayType.WEEKEND] if routines.weekend is not None else [])
+    use_times: dict[DayType, dict[int, time | None]] = {}
+    skipped: set[tuple[DayType, int]] = set()
+    for day_type in day_types:
+        today = RoutineDay(day_type, routine_of_type(routines, day_type))
+        use_times[day_type] = {c.id: row_use_time(schedule_for(c, day_type)) for c in timed}
+        skipped |= {(day_type, c.id) for c in timed if dose_reason(c, today) == "meal_skipped"}
+    return use_times, frozenset(skipped)
 
 
 def condition_doses(timed: list[DoseCondition]) -> list[DoseIn]:
@@ -934,7 +975,7 @@ def _raise_if_adjusted_overlap(timed: list[DoseCondition], computed: dict[DayTyp
             seen.add(at)
 
 
-async def _update_schedule_rows(
+async def update_schedule_rows(
     conn: BaseDBAsyncClient, timed: list[DoseCondition], routines: Routines
 ) -> tuple[dict[DayType, dict[int, time | None]], frozenset[tuple[DayType, int]]]:
     """회차마다 일과 종류별 dose_schedules 행을 다시 계산하고, 일과 종류별 '쓰는 시각'을 돌려줍니다.

@@ -213,14 +213,29 @@ class TestLlmClient(TestCase):
         assert any("model" in line for line in logs.output)
 
     async def test_model_follows_prompt(self):
-        """모델을 지정하지 않은 클라이언트는 프롬프트별 모델로 호출합니다(복약 가이드 v2만 Sonnet, 12/16 회의 안건 1)."""
+        """모델을 지정하지 않은 클라이언트는 프롬프트별 모델로 호출합니다(복약 가이드 v2만 따로 정함, #313)."""
         fake = FakeAnthropic([text_response("{}"), text_response("{}")])
         c = LlmClient(fake, model=None, max_concurrency=4)
-        await self.call(c)
-        await self.call(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
-        expected = [config.LLM_MODEL, config.LLM_GUIDE_MEDICATION_MODEL]
+        with patch.object(config, "LLM_GUIDE_MEDICATION_MODEL", "guide-model"):
+            await self.call(c)
+            await self.call(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
+        expected = [config.LLM_MODEL, "guide-model"]
         assert [req["model"] for req in fake.calls] == expected
         assert [log.model for log in await LlmCallLog.all().order_by("id")] == expected
+
+    async def test_timeout_is_sent_only_when_given(self):
+        """호출별 제한을 넘기면 그 값으로, 아니면 클라이언트 기본값(LLM_TIMEOUT_SEC)으로 호출합니다."""
+        c, fake = self.client([text_response("{}"), text_response("{}")])
+        await self.call(c)
+        await self.call(c, timeout=60.0)
+        assert "timeout" not in fake.calls[0]
+        assert fake.calls[1]["timeout"] == 60.0
+
+    def test_default_models_are_haiku(self):
+        """기본 모델은 모두 Haiku입니다(복약 가이드는 effort high, 12/19 결정)."""
+        fields = type(config).model_fields
+        assert fields["LLM_MODEL"].default == MODEL
+        assert fields["LLM_GUIDE_MEDICATION_MODEL"].default == MODEL
 
     async def collect(self, c: LlmClient, **kw) -> list[str]:
         args = dict(
@@ -245,9 +260,10 @@ class TestLlmClient(TestCase):
         """스트림도 프롬프트별 모델로 호출하고 기록합니다(#313 리뷰)."""
         fake = FakeAnthropic([stream_response(["답"]), stream_response(["답"])])
         c = LlmClient(fake, model=None, max_concurrency=4)
-        await self.collect(c)
-        await self.collect(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
-        expected = [config.LLM_MODEL, config.LLM_GUIDE_MEDICATION_MODEL]
+        with patch.object(config, "LLM_GUIDE_MEDICATION_MODEL", "guide-model"):
+            await self.collect(c)
+            await self.collect(c, purpose=LlmPurpose.GUIDE, prompt=GUIDE_MEDICATION_V2)
+        expected = [config.LLM_MODEL, "guide-model"]
         assert [req["model"] for req in fake.calls] == expected
         assert [log.model for log in await LlmCallLog.all().order_by("id")] == expected
 

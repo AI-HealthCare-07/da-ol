@@ -8,6 +8,7 @@
   - VERI-003 1차: has_public_data가 처방과 같은지, 공공데이터 없는 약에 설명 문장이 있는지, 출처 drug_id가 처방 약인지
   - VERI-004 ⓐⓑⓒⓓ (ⓑ 상표명은 drug_names 사전, NFR-014): LLM이 쓴 cautions·side_effects·see_doctor_if 문장만. easy_text(코드 틀)는 검사하지 않습니다
 - kind="lifestyle" (#64): VERI-004만. LLM이 쓴 text·my_situation만 검사하고 source_text(공공데이터 원문)는 건너뜁니다.
+  - 그 카드 source_text에 있는 약 이름은 ⓑ에서 허용 (#314 리뷰)
   - 금기 카드(is_contraindication)는 "의사·약사에게 알려 주세요" 안내가 있어야 함 (11/27 회의 안건 7)
   - 신장·간 주제 카드의 my_situation은 user_conditions에 그 질환이 있을 때만 (ⓒ)
 
@@ -158,6 +159,9 @@ def _check_lifestyle(guide: Mapping[str, Any], rules: _Rules) -> list[dict[str, 
             raise _GuideShapeError("text", item=item)
 
         found = rules.check_fields(item, LIFESTYLE_FIELDS)
+        # 그 카드 source_text(공공데이터 원문)에 있는 약 이름은 ⓑ 허용 (#314 리뷰)
+        source = [line for line in item.get("source_text") or () if isinstance(line, str)]
+        found = [(t, d) for t, d in found if not (t == "unknown_drug" and any(d in line for line in source))]
         has_advice = any(t == "forbidden" and d not in (CONDITION_ASSERTION, DOSE_NUMBER) for t, d in found)
         if item.get("is_contraindication") and not has_advice and not has_ask_professional(item["text"]):
             found.append(("forbidden", NO_ASK_PROFESSIONAL))

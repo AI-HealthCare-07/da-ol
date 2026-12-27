@@ -65,7 +65,7 @@ async def _check_owner(prescription_id: int, user_id: int) -> None:
 
 
 async def _load_guides(prescription_id: int) -> dict[GuideType, Guide]:
-    """처방별 가이드 행을 유형별로 조회합니다. 30초를 초과해 멈춘 생성 중 행은 즉시 `failed`로 갱신합니다(7-1 비고 ②)."""
+    """처방별 가이드 행을 유형별로 조회합니다. 5분을 초과해 멈춘 생성 중 행은 즉시 `failed`로 갱신합니다(7-1 비고 ②)."""
     guides: dict[GuideType, Guide] = {}
     for guide in await Guide.filter(prescription_id=prescription_id):
         if is_guide_timed_out(guide.status, guide.updated_at):
@@ -87,6 +87,12 @@ def _how_to_take(drug: ConfirmedDrug) -> dict[str, Any]:
         "as_needed": drug["is_as_needed"],  # 화면의 필요시 약 구분용 (12/09 회의 안건 5)
         # 필요시 약과 needs_check 회차는 시각이 없어 제외 (7-1 비고)
         "dose_times": [dose["dose_time"] for dose in drug["doses"] if dose["dose_time"]],
+        # 오늘 일과에서 먹지 않는 끼니의 회차(meal_skipped). 화면의 약사·의사 확인 안내용 (7-1 비고, #334 리뷰)
+        "skipped_meals": [dose["meal"] for dose in drug["doses"] if dose["reason"] == "meal_skipped"],
+        # 위 두 칸에 없는 회차의 번호(meal_unknown·timing_unknown). 시각이 빠진 회차의 안내 누락 방지 (7-1 비고, #359 리뷰)
+        "unconfirmed_dose_nos": [
+            dose["dose_no"] for dose in drug["doses"] if not dose["dose_time"] and dose["reason"] != "meal_skipped"
+        ],
         "easy_text": build_easy_text(drug),
     }
 
@@ -156,7 +162,7 @@ async def get_prescription_guides(prescription_id: int, *, user_id: int) -> dict
 async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: BackgroundTasks) -> dict[str, Any]:
     """7-2 실패한 가이드만 재생성합니다. 재생성할 가이드가 없으면 GuideNotFailedError를 발생시킵니다.
 
-    상태를 generating으로 변경할 때 updated_at도 현재 시각으로 갱신되어 30초를 새로 계산합니다(_change_status).
+    상태를 generating으로 변경할 때 updated_at도 현재 시각으로 갱신되어 5분을 새로 계산합니다(_change_status).
     가이드 행이 없으면 새로 생성합니다. 생성 작업은 응답을 반환한 뒤 시작됩니다(7-7).
     """
     await _check_owner(prescription_id, user_id)
@@ -192,7 +198,7 @@ async def regenerate_guides(prescription_id: int, *, user_id: int, background_ta
     - 생활습관은 만드는 중만 아니면 함께 다시 만들고, 행이 없으면 새로 만듭니다.
     """
     await _check_owner(prescription_id, user_id)
-    await _load_guides(prescription_id)  # 30초 넘게 멈춘 생성 중 행을 먼저 failed로 (7-1과 같음)
+    await _load_guides(prescription_id)  # 5분 넘게 멈춘 생성 중 행을 먼저 failed로 (7-1과 같음)
     today = kst_today()
     now = datetime.now(config.TIMEZONE)
     # 지금 건강 프로필 기준으로 다시 만듦 → 7-1 배너(used_default_profile)도 같이 바뀜 (#275 리뷰)

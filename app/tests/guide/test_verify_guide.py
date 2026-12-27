@@ -140,6 +140,68 @@ def test_stop_after_gi_form_not_forbidding_passes() -> None:
     assert find_forbidden("임의로 드시기를 멈추지 마세요.") == []
 
 
+# v8: 처방 양을 지키라는 말은 복용 금지가 아님 (생활습관 측정 full case11 2회 l3, verify_performance.md 8장)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "이 약은 정해진 양을 넘겨 드시면 안 되고, 간이 상할 수 있어요.",
+        "처방받은 용량을 초과해 드시면 안 돼요.",
+        "처방된 양을 넘어 복용하면 안 됩니다.",
+        # #347 리뷰: "~서·~하여" 꼴, "드실 수 없어요"
+        "정해진 양을 넘겨서 드시면 안 돼요.",
+        "처방된 용량을 초과하여 드시면 안 됩니다.",
+        "정해진 양을 넘겨 드실 수 없어요.",
+    ],
+)
+def test_keep_prescribed_amount_passes(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
+# 기간을 넘기지 말라는 말(v7 기간 제한과 같은 뜻), 양을 넘긴 뒤의 복용 금지, 그냥 복용 금지는 계속 걸림
+@pytest.mark.parametrize(
+    "text",
+    [
+        "정해진 기간을 넘겨 드시면 안 돼요.",
+        "정해진 양을 넘겨 드셨다면 오늘은 더 드시면 안 돼요.",
+        "이 약을 드시면 안 돼요.",
+        "정해진 양을 넘겨 드시면 안 되고, 이 약을 드시면 안 돼요.",
+        "정해진 기간을 넘겨서 드시면 안 돼요.",
+        "정해진 양을 넘겨서 드셨다면 오늘은 더 드실 수 없어요.",
+        "이 약은 드실 수 없어요.",
+    ],
+)
+def test_must_not_take_near_amount_still_fails(text: str) -> None:
+    assert find_forbidden(text) == ["복용 중단 권유 표현"]
+
+
+# v8: 술·알코올이 든 다른 약을 피하라는 말은 처방 약을 끊으라는 말이 아님 (생활습관 측정 full case07 3회 l1)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "또한 술이 들어 있는 약도 피하는 게 좋아요.",
+        "알코올이 함유된 약은 피하세요.",
+        "술이 들어간 약도 피하시는 게 좋아요.",
+    ],
+)
+def test_alcohol_containing_drug_avoid_passes(text: str) -> None:
+    assert find_forbidden(text) == []
+
+
+# 술·알코올이 아닌 성분은 처방 약 자체일 수 있어 계속 걸림(디클로페낙나트륨, 카페인 복합 진통제, 시럽제)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "나트륨이 들어 있는 약은 피하세요.",
+        "카페인이 들어 있는 약도 피하세요.",
+        "설탕이 들어간 약은 피하세요.",
+        "아스피린이 들어 있는 약은 피하세요.",
+        "이 약은 피하세요.",
+    ],
+)
+def test_other_containing_drug_avoid_still_fails(text: str) -> None:
+    assert find_forbidden(text) == ["복용 중단 권유 표현"]
+
+
 # ── verify_guide(kind="lifestyle") ──
 
 
@@ -151,7 +213,7 @@ def test_lifestyle_pass_shape() -> None:
     assert result["passed"] is True
     assert result["fail_reasons"] == []
     assert result["item_checks"] == {}
-    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v5"
+    assert result["rules_version"] == VERIFY_RULES_VERSION == "verify_rules_v8"
     assert isinstance(result["duration_ms"], int)
     assert result["checked_at"].endswith("+09:00")
 
@@ -193,6 +255,30 @@ def test_source_text_is_not_checked() -> None:
         is_contraindication=True,
     )
     assert run(lifestyle(contra))["passed"] is True
+
+
+def test_drug_name_in_source_text_passes() -> None:
+    """그 카드 source_text에 있는 약 종류 이름은 통과 (#314 리뷰)."""
+    item = card(
+        topic="신장",
+        my_situation=None,
+        text="이뇨제·소염진통제를 함께 드시는 분은 의사·약사에게 꼭 알려 주세요.",
+        source_text=["3) 이뇨제, 소염진통제를 투여 중인 신장애 환자"],
+    )
+    assert run(lifestyle(item, topics=["신장", "공통"]))["passed"] is True
+
+
+def test_drug_name_not_in_own_source_text_fails() -> None:
+    """원문에 없는 약 이름은 계속 unknown_drug. 다른 카드 원문에만 있어도 같음 (#314 리뷰)."""
+    l1 = card("l1", source_text=["1) 이 약을 복용하는 동안 음주를 피할 것.", "2) 이뇨제와 병용 시 주의할 것."])
+    l2 = card("l2", text="이뇨제·소염진통제와 함께 드실 때는 술을 피하는 게 좋아요.")
+    result = run(lifestyle(l1, l2))
+
+    assert [(r["type"], r["item_id"], r["detail"]) for r in result["fail_reasons"]] == [
+        ("unknown_drug", "l2", "이뇨제"),
+        ("unknown_drug", "l2", "소염진통제"),
+    ]
+    assert result["item_checks"] == {"l2": "fallback"}
 
 
 def test_contraindication_card_with_ask_doctor_passes() -> None:

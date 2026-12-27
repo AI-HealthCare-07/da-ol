@@ -1,4 +1,5 @@
 import { api } from "@/shared/api/client";
+import type { Meal } from "@/shared/api/prescriptions";
 import { USE_MOCK } from "@/shared/config/env";
 import { mockGetGuides, mockGetPrescriptionGuides, mockRegenerateGuides, mockRetryGuides } from "./mock";
 
@@ -23,6 +24,8 @@ export interface HowToTake {
   total_days: number | null;
   as_needed: boolean; // 필요시 약이면 true. times_per_day는 하루 최대 횟수 (명세 7-1, 12/09 회의 안건 5)
   dose_times: string[]; // 필요시 약·확인 필요 회차는 빈 목록
+  skipped_meals: Meal[]; // 오늘 일과에서 먹지 않는 끼니의 회차(meal_skipped). 없으면 빈 목록 (명세 7-1)
+  unconfirmed_dose_nos: number[]; // 끼니나 복용법을 몰라 시각이 없는 회차 번호. 없으면 빈 목록 (명세 7-1)
   easy_text: string;
 }
 
@@ -138,10 +141,10 @@ export function isDone(status: GuideStatus): boolean {
   return status === "completed" || status === "completed_with_replacements" || status === "failed";
 }
 
-// 7-3. size는 서버 최대값(100, guide_routers.py le=100)으로 불러 목록이 잘리지 않게 합니다.
-export function getGuides(): Promise<GuideListResponse> {
-  if (USE_MOCK) return mockGetGuides();
-  return api<GuideListResponse>("/guides?page=1&size=100");
+// 7-3. 한 번에 최대 100건을 조회한다.
+export function getGuides(page = 1): Promise<GuideListResponse> {
+  if (USE_MOCK) return mockGetGuides(page);
+  return api<GuideListResponse>(`/guides?page=${page}&size=100`);
 }
 
 // 7-1

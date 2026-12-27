@@ -31,12 +31,16 @@
 //         → document_pages.text_source [2차] 추가 ('이 페이지 제외'는 DB 변경 없음)
 //       + 12/14: 알약 확인(EXT-001, 3차) → drug_pill_features [3차] 추가, llm_purpose·prompt_kind 에 pill_identify [3차]
 //       + 12/15: 데모 계정으로 둘러보기(USER-014, 2차) → signup_type 에 demo [2차], llm_call_logs.is_demo [2차] (12/14 회의록 안건 14, 12/15 팀장 결정)
+//       + 12/19: 웹 푸시(NOTI-002) 3차 → 2차 → push_subscriptions·notification_channel.web_push [2차], notifications 중복 방지 unique 에 channel 추가.
+//         파트너 알림(NOTI-006)은 회원 토큰 '친구에게 보내기'로 → partner_links.partner_kakao_uuid [2차] (12/19 카카오톡 직접 시험·팀장 결정)
+//       + 12/21: 포인트·꽃 상점(MED-022·023) 구현 전 정리 → point_logs.log_date 추가, daily_flower_id 는 꽃이 지워져도 남게 set null,
+//         reason 에 demo_grant, user_items (user_id, flower_type_id) unique (설아)
 // dbdiagram.io 에 그대로 붙여넣어 사용 / DB: PostgreSQL 가정
 //
 // 헤더 색상 = 구현 단계 (결정 사항 5-1)
 //   파랑  #3B82F6 : 1차 (데모데이 시연 흐름에 꼭 필요)
 //   주황  #F97316 : 2차 (1차 동작 후 붙이는 기능)
-//   회색  #9CA3AF : 3차 (선택 구현: 웹 푸시·알림 센터, 쉼표, 투여 주기)
+//   회색  #9CA3AF : 3차 (선택 구현: 재알림·알림 센터, 쉼표, 투여 주기)
 //   1차 테이블 안에 2차 기능용 컬럼이 있으면 note 에 [2차] 로 표시
 //
 // 공통 규칙
@@ -68,7 +72,7 @@ Enum consent_type {
   terms
   privacy
   sensitive_health [note: '민감정보(건강정보) 별도 동의']
-  kakao_message [note: "[2차] 카카오톡 메시지 전송(talk_message) 선택 동의. 1차 로그인 때는 받지 않고, 2차 '카카오톡 알림 켜기'에서 추가 동의로 받음 (NOTI-005, 11/22)"]
+  kakao_message [note: "[2차] 카카오톡 메시지 전송(talk_message) 선택 동의. 1차 로그인 때는 받지 않고, 2차 '카카오톡 알림 켜기'에서 추가 동의로 받음 (NOTI-005, 11/22). 파트너 초대(NOTI-006) 때 talk_message·friends를 함께 받아도 true (12/22)"]
   partner_share [note: '[2차] 회원: 파트너에게 미복용 알림 보내기 동의 (NOTI-006)']
   partner_receive [note: '[2차] 파트너: 미복용 알림 받기 동의 (NOTI-006)']
 }
@@ -187,7 +191,7 @@ Enum guide_status {
   verifying [note: "'내용 확인 중'"]
   completed [note: '검증 통과']
   completed_with_replacements [note: '일부 항목을 기본 정보로 대체 (VERI-005)']
-  failed [note: "생성·검증 실패 또는 30초 초과 → 기본 약 정보 + [다시 시도] (GUIDE-007)"]
+  failed [note: "생성·검증 실패 또는 5분 초과 → 기본 약 정보 + [다시 시도] (GUIDE-007)"]
 }
 
 Enum attempt_type {
@@ -259,15 +263,15 @@ Enum notification_type {
 }
 
 Enum notification_channel {
-  kakao [note: "[2차] 카카오톡 '나에게 보내기' (받는 사람 본인의 카카오 토큰으로 발송)"]
-  web_push [note: '[3차] 웹 푸시']
+  kakao [note: "[2차] 카카오톡. 본인 기록은 '나에게 보내기'(NOTI-005), 파트너 알림은 회원 토큰의 '친구에게 보내기'(NOTI-006, 12/19)"]
+  web_push [note: '[2차] 웹 푸시 (NOTI-002, 12/19 3차→2차)']
   in_app [note: '[3차] 알림 센터에만 표시 (웹 푸시 권한 거부 등)']
 }
 
 Enum partner_status {
   invited [note: '초대 링크 발급, 파트너 수락 전 (24시간 뒤 만료)']
   active [note: '연결됨 - 미복용 알림 발송']
-  paused [note: "파트너 카카오 토큰 갱신 실패 → '파트너 알림이 잠시 꺼졌어요'"]
+  paused [note: "회원 카카오 토큰 갱신 실패·동의 철회 → '파트너 알림이 잠시 꺼졌어요' (12/19 회원 토큰 '친구에게 보내기'로 바꿈)"]
   ended [note: '회원 또는 파트너가 연결 끊음 / 초대 만료']
 }
 
@@ -296,7 +300,7 @@ Table users [headercolor: #3B82F6] {
   signup_type signup_type [not null, default: 'general', note: "[2차] partner = 파트너 간단 가입. 이름·생년월일·성별 없이 카카오 닉네임만 사용. 약 등록 등 회원 기능에 들어가면 추가 정보 입력으로 이동하고, 완료하면 general 로 변경 (11/20 결정) / [2차] demo = 데모 계정으로 둘러보기 회원 (USER-014, 12/15). 추가 정보는 체험용 값으로 채워 is_profile_completed = true, 만든 지 24시간 뒤 cleanup 이 삭제 (kakao_id = demo_template 원본 회원은 제외)"]
   profile_image_url varchar(500) [note: '[2차] JPG/PNG 5MB 이하']
   status user_status [not null, default: 'active']
-  kakao_access_token text [note: '[2차] 카카오 액세스 토큰 (6시간). 암호화. 카카오톡 알림 발송용 (NOTI-005)']
+  kakao_access_token text [note: '[2차] 카카오 액세스 토큰 (6시간). 암호화. 카카오톡 발송용 (NOTI-005 나에게 보내기, NOTI-006 친구에게 보내기)']
   kakao_access_expires_at timestamptz [note: '[2차] 발송 전 만료 확인']
   kakao_refresh_token text [note: '[2차] 카카오 리프레시 토큰 (2달). 암호화. 만료 전 갱신, 갱신 실패 시 다음 로그인 때 새로 저장']
   kakao_refresh_expires_at timestamptz [note: "[2차] 지나면 알림 설정에 '카카오톡 다시 연결하기' 표시"]
@@ -304,7 +308,7 @@ Table users [headercolor: #3B82F6] {
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  Note: 'USER-002 카카오 회원가입·로그인, USER-008~011. 비밀번호·로그인 잠금 컬럼 없음 (카카오만 제공, 11/19). 파트너(NOTI-006)도 카카오 로그인한 회원 행으로 저장하고 signup_type = partner 로 구분 (간단 절차: 이용약관·개인정보·카카오톡 메시지·파트너 알림 받기 동의만, 11/20 결정). 카카오 토큰은 회원당 1개라 별도 테이블 없이 컬럼으로 둠'
+  Note: 'USER-002 카카오 회원가입·로그인, USER-008~011. 비밀번호·로그인 잠금 컬럼 없음 (카카오만 제공, 11/19). 파트너(NOTI-006)도 카카오 로그인한 회원 행으로 저장하고 signup_type = partner 로 구분 (간단 절차: 이용약관·개인정보·카카오톡 친구 목록 제공·파트너 알림 받기 동의만, 11/20 결정, 12/19 카카오톡 메시지 → 친구 목록). 카카오 토큰은 회원당 1개라 별도 테이블 없이 컬럼으로 둠'
 }
 
 Table user_consents [headercolor: #3B82F6] {
@@ -334,7 +338,7 @@ Table user_settings [headercolor: #F97316] {
   user_id bigint [pk, ref: - users.id]
   large_text boolean [not null, default: false, note: "[2차] '글자 크게 보기' 본문 20px (NFR-009)"]
   kakao_notify_enabled boolean [not null, default: false, note: "[2차] 카카오톡 복약 알림 ON/OFF. kakao_message 동의가 있어야 true 가능 (NOTI-005)"]
-  web_push_enabled boolean [not null, default: false, note: '[3차] 웹 푸시 ON/OFF (NOTI-002)']
+  web_push_enabled boolean [not null, default: false, note: '[3차] 웹 푸시 전체 ON/OFF (NOTI-001). 2차는 기기별 push_subscriptions 행이 있으면 켜진 것']
   lead_minutes int [not null, default: 0, note: '[3차] 0 = 정각, 10 = 10분 전 (NOTI-001)']
   reminder_interval_minutes int [note: '[3차] 웹 푸시 미복용 재알림 간격 (팀 합의)']
   remind_prescription_end boolean [not null, default: true, note: '[3차] NOTI-003']
@@ -519,7 +523,7 @@ Table rag_chunks [headercolor: #3B82F6] {
   content text [not null, note: '원문 조각 글. 문단을 이어 붙여 약 500자 단위로 자르고, 800자가 넘는 문단은 문장 끝에서 나눔. 겹침(overlap) 없음. [ … ]·< … >·【 … 】·붙임 줄은 section으로 빼고(. ! ?로 끝나는 문장은 본문), section이 바뀌면 새 조각 (12/14 #262 리뷰 결정, scripts/rag/build_rag_rows.py)']
   embedding vector(1536) [not null, note: "content의 임베딩. pgvector 확장의 vector 타입. Tortoise에는 vector 칸이 없어서 모델은 사용자 정의 필드(LocalTimeField처럼 SQL_TYPE='vector(1536)')로 두고, 검색은 SQL로 `ORDER BY embedding <=> 질문벡터 LIMIT 5` (코사인 거리)"]
   embedding_model varchar(50) [not null, default: 'text-embedding-3-small', note: '임베딩 모델 이름. 모델을 바꾸면 같은 문서를 다시 임베딩해야 해서 기록 (11/23 결정: text-embedding-3-small, 1536차원). 차원이 다른 모델로 바꾸면 embedding 칸 타입(vector(1536))도 바꿔야 하니 먼저 차원을 확인']
-  search_text text [note: "[2차] 키워드 검색(Kiwi 형태소 + BM25)용 글. 1차는 임베딩 상위 5개(GUIDE-003)라 NULL. 하이브리드 검색을 넣을 때 채움"]
+  search_text text [note: "[2차] 키워드 검색(Kiwi 형태소 + BM25)용 글. 문서 제목·section·content의 낱말을 공백으로 연결(GUIDE-003). 적재할 때 저장하고, 이미 있는 조각은 app/jobs/fill_search_text.py로 채움. NULL이면 임베딩 검색만"]
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
@@ -656,7 +660,7 @@ Table prompt_versions [headercolor: #3B82F6] {
   kind prompt_kind [not null]
   version varchar(20) [not null]
   content text [not null, note: '시스템 프롬프트 + 출력 항목 템플릿 (1차부터 고정, 6-6)']
-  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 복약 가이드는 Sonnet, 나머지는 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
+  model varchar(50) [not null, note: '이 프롬프트의 호출 모델. 지금은 모두 Haiku (ARCHITECTURE D7). 호출별 실제 모델은 llm_call_logs.model']
   temperature decimal(3,2) [not null, default: 0.1, note: '안 쓰는 칸. LLM 호출에 temperature를 보내지 않음 (ARCHITECTURE D7)']
   created_at timestamptz [not null, default: `now()`]
 
@@ -803,10 +807,11 @@ Table garden_profiles [headercolor: #F97316] {
 Table point_logs [headercolor: #F97316] {
   id bigint [pk, increment]
   user_id bigint [not null, ref: > users.id]
-  reason varchar(20) [not null, note: 'flower_complete / streak_bonus / shop_purchase / flower_cancel']
+  reason varchar(20) [not null, note: 'flower_complete / flower_cancel / streak_bonus / shop_purchase / demo_grant (데모 회원 시작 포인트, USER-014)']
   amount int [not null, note: '+ 적립 / - 사용·취소']
-  balance_after int [not null]
-  daily_flower_id bigint [ref: >? daily_flowers.id]
+  balance_after int [not null, note: '이 줄 뒤 잔액. 꽃이 지면 받은 만큼 빼므로 0보다 작을 수 있음 (12/21 설아)']
+  log_date date [not null, note: '내역에 보일 날짜. 꽃은 그 꽃의 log_date, 구매·지급은 그때의 routine_today() (12/21 설아)']
+  daily_flower_id bigint [note: '관계는 아래 Ref(delete: set null). 꽃이 져서 행이 지워져도 내역은 남음']
   user_item_id bigint [ref: >? user_items.id]
   created_at timestamptz [not null, default: `now()`]
 
@@ -815,6 +820,7 @@ Table point_logs [headercolor: #F97316] {
   }
   Note: 'MED-022 포인트 적립·사용 내역 (2차). 현금성 교환 없음 (NFR-018)'
 }
+Ref: point_logs.daily_flower_id > daily_flowers.id [delete: set null]
 
 Table user_items [headercolor: #F97316] {
   id bigint [pk, increment]
@@ -823,11 +829,15 @@ Table user_items [headercolor: #F97316] {
   purchased_at timestamptz [not null, default: `now()`]
   placed_month char(7) [note: "특별 상품을 둔 화단 달 ('2026-12'). 일반 씨앗은 NULL"]
   slot_index int [note: '꾸미기 공간 위치 (날짜 칸은 덮지 않음, MED-019)']
+
+  indexes {
+    (user_id, flower_type_id) [unique, note: '같은 상품은 한 번만 삼 (12/21 설아)']
+  }
   Note: 'MED-023 상점에서 산 씨앗·특별 상품 (2차)'
 }
 
 // ---------------------------------------------------------------------
-// 8. 알림 (카카오톡·파트너 2차 / 웹 푸시·알림 센터 3차)
+// 8. 알림 (웹 푸시·카카오톡·파트너 2차 / 재알림·알림 센터 3차)
 //    알림 설정 값은 user_settings, 카카오 토큰은 users 컬럼
 // ---------------------------------------------------------------------
 Table partner_links [headercolor: #F97316] {
@@ -837,7 +847,9 @@ Table partner_links [headercolor: #F97316] {
   status partner_status [not null, default: 'invited']
   invite_token char(32) [unique, note: '초대 링크용 무작위 값. 수락·만료 후 NULL']
   invite_expires_at timestamptz [note: '발급 + 24시간 (11/20 결정)']
-  wait_minutes int [not null, default: 30, note: '미체크 후 파트너 알림까지 대기 시간 (1차 구현은 30 고정)']
+  partner_kakao_uuid varchar(100) [note: "[2차] 파트너의 카카오 친구 uuid. 초대 수락 때 회원 토큰으로 친구 목록을 불러 파트너 카카오 회원번호와 맞는 친구의 uuid를 저장. '친구에게 보내기' 받는 사람 (12/19)"]
+  wait_minutes int [not null, default: 30, note: '미체크 후 파트너 알림까지 대기 시간 (30 고정으로 시작)']
+  paused_reason varchar(30) [note: "[2차] status = paused 인 까닭: token_expired(회원 카카오 토큰 갱신 실패) / consent_withdrawn(동의 철회). 알림 설정 탭 '파트너 알림이 잠시 꺼졌어요' (12/22)"]
   accepted_at timestamptz
   ended_at timestamptz
   ended_by bigint [ref: >? users.id, note: '연결을 끊은 사람 (회원 또는 파트너)']
@@ -847,17 +859,17 @@ Table partner_links [headercolor: #F97316] {
     user_id [note: 'status in (invited, active, paused) 인 행은 회원당 1개 = 파트너 1명 (부분 unique 인덱스로 구현)']
     partner_user_id
   }
-  Note: "NOTI-006 파트너 미복용 알림. 발송은 파트너 본인 토큰의 '나에게 보내기'. 동의는 user_consents(partner_share / partner_receive)"
+  Note: "[2차] NOTI-006 파트너 미복용 알림 (12/9 3차→2차). 발송은 회원 토큰의 '친구에게 보내기'로 partner_kakao_uuid 에게 (12/19). 동의는 user_consents(partner_share / partner_receive)"
 }
 
-Table push_subscriptions [headercolor: #9CA3AF] {
+Table push_subscriptions [headercolor: #F97316] {
   id bigint [pk, increment]
   user_id bigint [not null, ref: > users.id]
-  endpoint varchar(500) [not null, unique]
+  endpoint varchar(500) [not null, unique, note: '브라우저가 준 푸시 주소. 같은 기기에서 다른 회원이 켜면 그 회원으로 바꿈']
   p256dh varchar(200) [not null]
   auth varchar(100) [not null]
   created_at timestamptz [not null, default: `now()`]
-  Note: 'NOTI-002 웹 푸시 구독 (브라우저별). 권한 거부면 행 없음 → 알림 센터에만'
+  Note: '[2차] NOTI-002 웹 푸시 구독 (기기·브라우저마다 1행, 12/19 3차→2차). 행이 있으면 그 기기 알림이 켜진 것. 권한 거부면 행 없음 → 알림 설정 탭에 안내(알림 센터는 3차). 발송 때 404·410이면 행 삭제'
 }
 
 Table notifications [headercolor: #F97316] {
@@ -879,7 +891,7 @@ Table notifications [headercolor: #F97316] {
 
   indexes {
     (user_id, created_at)
-    (user_id, subject_user_id, type, log_date, scheduled_time) [unique, note: '같은 회차 같은 종류 중복 발송 방지 (스케줄러가 여러 번 돌아도 한 번만). 파트너가 여러 회원을 챙겨도 구분됨']
+    (user_id, subject_user_id, type, channel, log_date, scheduled_time) [unique, note: '같은 회차 같은 종류 같은 채널 중복 발송 방지 (스케줄러가 여러 번 돌아도 한 번만). 파트너가 여러 회원을 챙겨도 구분됨. 12/19 channel 추가: 같은 회차를 웹 푸시와 카카오톡으로 각각 보냄']
   }
   Note: "발송 이력 겸 알림 센터. 2차: 카카오톡 발송 기록·중복 방지 + 파트너 알림 판단 기준(본인 dose 발송 후 wait_minutes 경과 & 미체크). 3차: 알림 센터 화면(최근 30일, 읽지 않은 개수 = read_at IS NULL, NOTI-004)"
 }

@@ -136,6 +136,15 @@ class FeedbackApiTest(TestCase):
         assert "1234567" not in saved and "[주민번호]" in saved
         assert response.json()["reason_text"] == saved
 
+    async def test_reason_text_masks_user_name(self):
+        # 회원 이름은 이름표가 없어도 가림 (#299 후속)
+        await User.filter(id=self.user.id).update(name="홍길동")
+        response = await self.call(
+            "PUT", self.chat_url(), {"rating": "not_helpful", "reason": "etc", "reason_text": "홍길동인데 답이 짧아요"}
+        )
+
+        assert response.json()["reason_text"] == "[이름]인데 답이 짧아요"
+
     async def test_other_users_guide_is_404(self):
         for method, body in (("GET", None), ("PUT", {"rating": "helpful"})):
             response = await self.call(method, self.guide_url(), body, user=self.other)

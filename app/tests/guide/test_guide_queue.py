@@ -32,7 +32,7 @@ async def test_enqueue_guide_passes_use_cache(fake_queue: FakeQueue) -> None:
 
 @pytest.mark.asyncio
 async def test_enqueue_failure_is_logged_not_raised(caplog: pytest.LogCaptureFixture) -> None:
-    """Redis가 꺼져 있어도 API 응답(202)은 그대로. 가이드는 30초 뒤 실패로 보이고 회원이 다시 시도합니다(7-2)."""
+    """Redis가 꺼져 있어도 API 응답(202)은 그대로. 가이드는 5분 뒤 실패로 보이고 회원이 다시 시도합니다(7-2)."""
     with (
         patch.object(queue, "get_queue", new=AsyncMock(side_effect=ConnectionError("redis down at 10.0.0.1"))),
         caplog.at_level(logging.WARNING, logger="app.core.queue"),

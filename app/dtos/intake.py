@@ -21,6 +21,8 @@ class IntakeItem(BaseModel):
     condition_label: str  # format_condition_label(): "아침 식후 30분"
     status: Literal["pending", "taken", "missed"]
     taken_at: datetime | None
+    schedule_id: int | None  # (2차) 그날 일과 종류의 시간표 행. 홈 [시각 수정]이 PATCH /dose-schedules에 씀
+    is_adjusted: bool  # (2차) 그 행에 직접 바꾼 시각이 있으면 true
 
 
 class IntakeSlot(BaseModel):

@@ -24,6 +24,10 @@ export class ApiError extends Error {
 
 const BASE = "/api/v1";
 
+export function isSessionExpired(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && error.code === "REFRESH_TOKEN_EXPIRED";
+}
+
 let accessToken: string | null = null;
 export const getAccessToken = () => accessToken;
 export const setAccessToken = (token: string | null) => {
@@ -89,10 +93,12 @@ async function request(path: string, opts: RequestOptions = {}, retried = false)
   if (res.status === 401 && auth && !retried) {
     try {
       await refreshAccessToken();
-    } catch {
-      setAccessToken(null);
-      onSessionExpired();
-      throw new ApiError(401, { code: "REFRESH_TOKEN_EXPIRED", message: "로그인이 만료되었습니다" });
+    } catch (error) {
+      if (isSessionExpired(error)) {
+        setAccessToken(null);
+        onSessionExpired();
+      }
+      throw error;
     }
     return request(path, opts, true);
   }

@@ -14,7 +14,7 @@ class UserStatus(StrEnum):
 
 class SignupType(StrEnum):
     GENERAL = "general"
-    PARTNER = "partner"  # [3차] 초대 링크로 들어온 파트너 간단 가입
+    PARTNER = "partner"  # [2차] 초대 링크로 들어온 파트너 간단 가입 (NOTI-006)
     DEMO = "demo"  # [2차] 데모 계정으로 둘러보기(USER-014). 24시간 뒤 삭제, 원본 회원은 kakao_id = demo_template
 
 
@@ -23,8 +23,8 @@ class ConsentType(StrEnum):
     PRIVACY = "privacy"
     SENSITIVE_HEALTH = "sensitive_health"  # 민감정보(건강정보) 별도 동의
     KAKAO_MESSAGE = "kakao_message"  # [2차] 카카오톡 메시지 선택 동의. 1차 로그인 때는 받지 않음
-    PARTNER_SHARE = "partner_share"  # [3차]
-    PARTNER_RECEIVE = "partner_receive"  # [3차]
+    PARTNER_SHARE = "partner_share"  # [2차] 회원: 파트너에게 미복용 알림 보내기 (NOTI-006)
+    PARTNER_RECEIVE = "partner_receive"  # [2차] 파트너: 미복용 알림 받기 (NOTI-006)
 
 
 class Gender(StrEnum):
@@ -173,7 +173,7 @@ class GuideStatus(StrEnum):
     VERIFYING = "verifying"  # '내용 확인 중'
     COMPLETED = "completed"  # 검증 통과
     COMPLETED_WITH_REPLACEMENTS = "completed_with_replacements"  # 일부 항목을 기본 정보로 대체 (VERI-005)
-    FAILED = "failed"  # 생성·검증 실패 또는 30초 초과 → 기본 약 정보 + [다시 시도]
+    FAILED = "failed"  # 생성·검증 실패 또는 5분 초과 → 기본 약 정보 + [다시 시도]
 
 
 class AttemptType(StrEnum):
@@ -259,3 +259,33 @@ class QuestionReason(StrEnum):
 class QuestionTarget(StrEnum):
     HOSPITAL = "hospital"  # 병원에 물어볼 것
     PHARMACY = "pharmacy"  # 약국에 물어볼 것
+
+
+# ---- [2차] 알림 (NOTI-002·005·006, 명세 7-G) ----
+class NotificationType(StrEnum):
+    DOSE = "dose"  # 본인 복약 알림. 웹 푸시(NOTI-002)·카카오톡 기록(NOTI-005)
+    PARTNER_MISSED = "partner_missed"  # 30분 뒤에도 미체크 → 파트너 (NOTI-006)
+    PARTNER_CHECKED = "partner_checked"  # 파트너 알림 뒤 회원이 체크 → 파트너 (NOTI-006)
+
+
+class NotificationChannel(StrEnum):
+    KAKAO = "kakao"  # 본인 기록 '나에게 보내기'(NOTI-005), 파트너 알림 회원 토큰 '친구에게 보내기'(NOTI-006)
+    WEB_PUSH = "web_push"  # 웹 푸시 (NOTI-002)
+
+
+class PartnerStatus(StrEnum):
+    """[2차] 파트너 연결 상태 (ERD partner_status, NOTI-006)"""
+
+    INVITED = "invited"  # 초대 링크 발급, 파트너 수락 전 (24시간 뒤 만료)
+    ACTIVE = "active"  # 연결됨, 미복용 알림 발송
+    PAUSED = "paused"  # 회원 카카오 토큰 갱신 실패·동의 철회 → '파트너 알림이 잠시 꺼졌어요'
+    ENDED = "ended"  # 회원 또는 파트너가 끊음 / 새 초대로 옛 초대가 끝남
+
+
+# ---- [2차] 포인트·꽃 상점 (MED-022·023, 명세 7-H) ----
+class PointReason(StrEnum):
+    FLOWER_COMPLETE = "flower_complete"  # 오늘 꽃이 핌 +5
+    FLOWER_CANCEL = "flower_cancel"  # 받은 꽃이 짐, 받은 만큼 −
+    STREAK_BONUS = "streak_bonus"  # 연속 기록 7일·30일 (MED-018 뒤)
+    SHOP_PURCHASE = "shop_purchase"  # 상점 구매 −가격
+    DEMO_GRANT = "demo_grant"  # 둘러보기 시작 포인트 (USER-014)

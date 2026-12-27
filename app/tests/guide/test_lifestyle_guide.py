@@ -114,7 +114,7 @@ def test_apply_llm_text_and_content():
     }
     apply_llm_text(cards, json.dumps(llm, ensure_ascii=False))
     content = build_content(cards, TOPICS)
-    assert content["rules_version"] == "lifestyle_rules_v1"
+    assert content["rules_version"] == "lifestyle_rules_v2"
     # 모든 회원 공통 출력 항목은 my_situation을 None 처리(LLM 기재 실수 방지)
     assert content["items"][2]["my_situation"] is None
     assert not any(k.startswith("_") for k in content["items"][0])

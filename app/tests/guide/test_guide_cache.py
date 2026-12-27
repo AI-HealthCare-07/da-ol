@@ -98,6 +98,13 @@ def test_hash_changes_with_prompt_model_and_order():
     assert guide_input_hash([a], prompt=GUIDE_MEDICATION_V1, model="m1") != guide_input_hash([a], prompt=v2, model="m1")
 
 
+def test_hash_changes_with_effort():
+    # 같은 모델·프롬프트로 effort low일 때 만든 가이드를 다시 쓰지 않음
+    before = hash_of([drug()])
+    with patch("app.services.guide_cache.MEDICATION_EFFORT", "low"):
+        assert hash_of([drug()]) != before
+
+
 def test_reuse_content_remaps_item_ids():
     out = reuse_content(content_for([1, 2]), [drug(501), drug(502, drug_id=11)])
     assert [d["prescription_item_id"] for d in out["drugs"]] == [501, 502]

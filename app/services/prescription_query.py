@@ -7,8 +7,10 @@
 """
 
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta
-from typing import Literal, NamedTuple
+from datetime import date, datetime, time, timedelta
+from typing import Any, Literal, NamedTuple
+
+from tortoise.functions import Count
 
 from app.core import config
 from app.dtos.prescription import (
@@ -16,6 +18,7 @@ from app.dtos.prescription import (
     ConfirmedDrug,
     ConfirmedPrescription,
     DoseDetail,
+    DoseScheduleRow,
     DrugInfo,
     GuideStatusPair,
     PrescriptionBrief,
@@ -32,10 +35,12 @@ from app.models.enums import (
     DrugDataSource,
     GuideStatus,
     GuideType,
+    IntakeStatus,
     MealType,
     ScheduleStatus,
 )
 from app.models.guides import Guide
+from app.models.intake import IntakeLog
 from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, PrescriptionItem
 from app.services.daily_routine import DEFAULT_DAY, RoutineDay, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines, uses_default_routine
@@ -341,6 +346,7 @@ def build_item_detail(item: PrescriptionItem, today: date, routine: RoutineDay =
         DoseDetail(
             **dose,
             condition_label=format_condition_label(c.condition_type, c.meal, c.offset_minutes, c.interval_hours),
+            **_schedule_fields(c, routine.day_type),
         )
         for c, dose in zip(conditions, drug["doses"], strict=False)
     ]
@@ -366,6 +372,55 @@ def build_item_detail(item: PrescriptionItem, today: date, routine: RoutineDay =
         drowsiness_label=drowsiness_label(find_drowsiness_lines(item.drug.precautions if item.drug else None)),
         doses=doses,
     )
+
+
+def _schedule_fields(condition: DoseCondition, day_type: DayType) -> dict[str, Any]:
+    """시각 수정에 쓰는 회차 칸 (명세 5장, REQ-MED-010). condition.schedules를 미리 읽어 두세요.
+
+    schedule_id·is_adjusted는 dose_time과 같은 schedule_for() 행(오늘 쓰는 행)이고,
+    schedules는 평일·주말 행 전부라 C-2가 오늘과 다른 쪽 시각도 고칠 수 있습니다(#341 리뷰 질문 1).
+    """
+    schedule = schedule_for(condition, day_type)
+    rows = sorted(condition.schedules, key=lambda s: list(DayType).index(s.day_type))
+    return {
+        "schedule_id": schedule.id if schedule else None,
+        "is_adjusted": bool(schedule and schedule.adjusted_time),
+        "schedules": [
+            DoseScheduleRow(
+                schedule_id=s.id,
+                day_type=s.day_type.value,
+                dose_time=_hhmm(s.adjusted_time or s.calculated_time) if s.status == ScheduleStatus.OK else None,
+                is_adjusted=s.adjusted_time is not None,
+            )
+            for s in rows
+        ],
+    }
+
+
+def _hhmm(t: time | None) -> str | None:
+    return t.strftime("%H:%M") if t else None
+
+
+async def count_missed_doses(items: Iterable[PrescriptionItemDetail], today: date) -> dict[int, int]:
+    """끝난 약(종료일 < 오늘)마다 체크하지 않은 복용 기록(pending·missed) 수 (명세 5장 missed_doses, 12/7 결정).
+
+    안 끝난 약·필요시 약은 세지 않습니다(결과에 없음 = 0). 여러 약을 한 번의 집계 쿼리로 셉니다.
+    지난 pending은 GET /intakes를 불러야 missed로 바뀌어서 둘 다 셉니다.
+    """
+    ended = [i.prescription_item_id for i in items if i.end_date < today and not i.is_as_needed]
+    if not ended:
+        return {}
+    rows = (
+        await IntakeLog.filter(
+            prescription_item_id__in=ended,
+            is_as_needed=False,
+            status__in=[IntakeStatus.PENDING, IntakeStatus.MISSED],
+        )
+        .group_by("prescription_item_id")
+        .annotate(n=Count("id"))
+        .values("prescription_item_id", "n")
+    )
+    return {r["prescription_item_id"]: r["n"] for r in rows}
 
 
 async def _today_routine(user_id: int, today: date | None) -> tuple[date, RoutineDay]:
@@ -394,7 +449,7 @@ def is_active_prescription(items: list[PrescriptionItemDetail], today: date) -> 
 def shown_guide_status(status: GuideStatus, updated_at: datetime) -> str:
     """화면에 내려줄 가이드 상태 (7-1과 같은 값).
 
-    만드는 중(generating·verifying)인데 30초가 넘게 안 바뀌었으면 failed로 내려줍니다(서버 재시작 등으로 멈춘 경우).
+    만드는 중(generating·verifying)인데 5분이 넘게 안 바뀌었으면 failed로 내려줍니다(서버 재시작 등으로 멈춘 경우).
     DB 값을 failed로 바꾸는 건 7-1 조회가 하고, 여기서는 내려주는 값만 바꿉니다.
     """
     return GuideStatus.FAILED.value if is_guide_timed_out(status, updated_at) else status.value
@@ -426,6 +481,9 @@ async def get_prescription_detail(
 
     today, routine = await _today_routine(user_id, today)
     items = [build_item_detail(i, today, routine) for i in sorted(prescription.items, key=lambda i: i.id)]
+    missed = await count_missed_doses(items, today)
+    for i in items:
+        i.missed_doses = missed.get(i.prescription_item_id, 0)
     created_at = prescription.created_at.astimezone(config.TIMEZONE)
     start_date, end_date = prescription_period(items, created_at.date())
 
@@ -476,7 +534,9 @@ async def get_prescription_item_detail(
     if item is None or item.prescription.user_id != user_id:  # type: ignore[attr-defined]
         raise PrescriptionItemNotFoundError(prescription_item_id)
 
-    detail = build_item_detail(item, *await _today_routine(user_id, today))
+    today, routine = await _today_routine(user_id, today)
+    detail = build_item_detail(item, today, routine)
+    detail.missed_doses = (await count_missed_doses([detail], today)).get(detail.prescription_item_id, 0)
     prescription = item.prescription
     drug = item.drug
     precautions, side_effects = (
@@ -530,11 +590,17 @@ async def list_prescriptions(
     guides = await Guide.filter(user_id=user_id, guide_type=GuideType.MEDICATION)
     medication_status = {g.prescription_id: shown_guide_status(g.status, g.updated_at) for g in guides}  # type: ignore[attr-defined]
 
-    summaries: list[PrescriptionSummary] = []
+    shown: list[tuple[Prescription, list[PrescriptionItemDetail]]] = []
     for prescription in prescriptions:
         items = [build_item_detail(i, today, routine) for i in sorted(prescription.items, key=lambda i: i.id)]
-        if is_active_prescription(items, today) != (tab == "active"):
-            continue
+        if is_active_prescription(items, today) == (tab == "active"):
+            shown.append((prescription, items))
+    missed = await count_missed_doses((i for _, items in shown for i in items), today)
+
+    summaries: list[PrescriptionSummary] = []
+    for prescription, items in shown:
+        for i in items:
+            i.missed_doses = missed.get(i.prescription_item_id, 0)
         created_at = prescription.created_at.astimezone(config.TIMEZONE)
         start_date, end_date = prescription_period(items, created_at.date())
         summaries.append(

@@ -24,17 +24,22 @@ from app.core.llm.prompts import GUIDE_MEDICATION_V2
 from app.models.enums import DrugDataSource, LlmPurpose
 from app.services.lifestyle_rules import SECTION_TITLE
 
-MEDICATION_MAX_TOKENS = 4096
+# 복약 가이드는 Haiku를 effort high로 부름. low는 검사 통과 4/18, high는 17/18 (12/15·12/19 측정, guide_medication_v2)
+MEDICATION_EFFORT = "high"
+# 생각 토큰까지 포함한 상한. 약 2개에 8,000토큰 안팎을 써서 4,096이면 답이 잘림 (12/19 측정)
+MEDICATION_MAX_TOKENS = 16000
+# 호출 한 번의 제한(초). 약 2개에 최대 37.5초가 걸려 기본값(LLM_TIMEOUT_SEC 25초)으로는 모자람 (12/19 측정)
+MEDICATION_CALL_TIMEOUT_SEC = 60.0
 
-# LLM 호출 한 번에 넣는 약 수. 넘으면 나눠서 동시에 부름. 약 8개를 한 번에 부르면 19.8~23.9초·최대 4,015토큰으로
-# 호출 제한(LLM_TIMEOUT_SEC 25초, 4,096토큰)에 거의 닿음 (12/18 측정, guide_medication_v2 Sonnet low 3번)
-MAX_DRUGS_PER_CALL = 5
+# LLM 호출 한 번에 넣는 약 수. 넘으면 나눠서 동시에 부름. Haiku high는 약 4개를 한 번에 부르면 52.7~66.6초이고
+# 3번 중 1번은 max_tokens 16,000에서 답이 잘림. 2개는 22.1~34.9초로 잘리지 않음 (12/19 측정, guide_medication_v2)
+MAX_DRUGS_PER_CALL = 2
 
 # 복약 가이드 프롬프트. 작성기(MedicationWriter)와 캐시 키(guide_service, NFR-013)가 함께 참조하므로 버전은 여기서만 올림
 MEDICATION_PROMPT = GUIDE_MEDICATION_V2
 
 # 약 1개당 LLM 입력 원문 최대 길이 지정. 허가정보 주의사항이 중앙값 약 3,500자, 최대 5만 자에 달해 앞부분만 사용.
-# 30초 이내 생성·검증 완료를 위한 조치 (7-1 비고).
+# 제한 시간(GUIDE_TIMEOUT) 이내 생성·검증 완료를 위한 조치 (7-1 비고).
 MAX_SOURCE_CHARS = 3000
 
 # 칸별 최대 항목 수 (프롬프트 기준 적용). 초과 출력 시 앞에서부터 제한된 개수만 반영.
@@ -208,7 +213,7 @@ def has_llm_target(drugs: list[MedicationDrug]) -> bool:
 
 
 def split_for_calls(drugs: list[MedicationDrug]) -> list[list[MedicationDrug]]:
-    """LLM 호출 한 번에 약이 MAX_DRUGS_PER_CALL개를 넘지 않게, 개수가 비슷한 묶음으로 나눕니다(8개면 4개·4개).
+    """LLM 호출 한 번에 약이 MAX_DRUGS_PER_CALL개를 넘지 않게, 개수가 비슷한 묶음으로 나눕니다(5개면 1개·2개·2개).
 
     묶음마다 약 목록 길이는 그대로 두고 다른 묶음의 약만 LLM에 보내지 않게 표시합니다. 그래서 약 번호(d1, d2…)가 바뀌지 않습니다.
     """
@@ -345,11 +350,19 @@ def apply_fallbacks(
 
 
 class MedicationWriter:
-    def __init__(self, client: LlmClient, *, effort: str = "low", max_tokens: int = MEDICATION_MAX_TOKENS):
-        """effort·max_tokens는 모델 비교 스크립트(이슈 #72)에서만 변경합니다. 앱은 기본값을 사용합니다."""
+    def __init__(
+        self,
+        client: LlmClient,
+        *,
+        effort: str = MEDICATION_EFFORT,
+        max_tokens: int = MEDICATION_MAX_TOKENS,
+        timeout: float = MEDICATION_CALL_TIMEOUT_SEC,
+    ):
+        """effort·max_tokens·timeout은 모델 비교 스크립트(이슈 #72)에서만 변경합니다. 앱은 기본값을 사용합니다."""
         self._client = client
         self._effort = effort
         self._max_tokens = max_tokens
+        self._timeout = timeout
 
     async def write(self, drugs: list[MedicationDrug], *, user_id: int | None) -> str | None:
         """공공데이터가 있는 약이 없으면 LLM을 부르지 않고 None을 돌려줍니다.
@@ -379,4 +392,5 @@ class MedicationWriter:
             max_tokens=self._max_tokens,
             json_schema=medication_schema(),
             effort=self._effort,
+            timeout=self._timeout,
         )

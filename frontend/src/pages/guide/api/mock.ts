@@ -72,6 +72,8 @@ const tablet = (time: string, meal: string) => ({
   total_days: 30,
   as_needed: false,
   dose_times: [time],
+  skipped_meals: [],
+  unconfirmed_dose_nos: [],
   easy_text: `하루 한 번, ${meal} 식사 후 30분에 1정씩 드세요.`,
 });
 
@@ -96,7 +98,13 @@ const GUIDE_COMPLETED: GuideResponse = {
           prescription_item_id: 501,
           drug_name: "가상정1",
           has_public_data: true,
-          how_to_take: tablet("08:30", "아침"),
+          // 점심을 먹지 않는 일과: 점심 회차는 시각 없이 끼니 안내 (test_how_to_take_skipped_meals)
+          how_to_take: {
+            ...tablet("08:30", "아침"),
+            times_per_day: 2,
+            skipped_meals: ["lunch"],
+            easy_text: "하루 두 번, 아침과 점심 식사 후 30분에 1정씩 드세요.",
+          },
           cautions: textItems(
             1,
             "c",
@@ -126,7 +134,13 @@ const GUIDE_COMPLETED: GuideResponse = {
           prescription_item_id: 502,
           drug_name: "가상정2",
           has_public_data: true,
-          how_to_take: tablet("19:00", "저녁"),
+          // 1회차만 끼니를 고른 약: 2회차는 번호로 확인 안내 (test_how_to_take_unconfirmed_dose_nos)
+          how_to_take: {
+            ...tablet("19:00", "저녁"),
+            times_per_day: 2,
+            unconfirmed_dose_nos: [2],
+            easy_text: "하루 두 번, 식사 후 30분에 1정씩 드세요.",
+          },
           cautions: textItems(
             2,
             "c",
@@ -161,6 +175,8 @@ const GUIDE_COMPLETED: GuideResponse = {
             total_days: 7,
             as_needed: false,
             dose_times: [],
+            skipped_meals: [],
+            unconfirmed_dose_nos: [1, 2],
             easy_text: "하루 두 번, 적당량을 바르세요. 바르는 시간은 의사·약사에게 확인해 주세요.",
           },
           cautions: [],
@@ -178,6 +194,8 @@ const GUIDE_COMPLETED: GuideResponse = {
             total_days: 5,
             as_needed: true,
             dose_times: [],
+            skipped_meals: [],
+            unconfirmed_dose_nos: [],
             easy_text: "필요할 때 1정씩 드세요.",
           },
           cautions: [],
@@ -196,7 +214,7 @@ const GUIDE_COMPLETED: GuideResponse = {
     status: "completed_with_replacements", // l2·l3은 검증에서 빠짐 (test_verify_guide.py)
     created_at: "2026-11-20T09:01:10+09:00",
     content: {
-      rules_version: "lifestyle_rules_v1",
+      rules_version: "lifestyle_rules_v2",
       topics: ["음주", "65세 이상", "공통"], // l2·l3이 빠져도 l5가 남아 65세 이상 주제가 보임
       items: [
         {
@@ -317,14 +335,18 @@ const GUIDE_LIST: GuideListResponse = {
   total: 3,
 };
 
-export function mockGetGuides(): Promise<GuideListResponse> {
-  return Promise.resolve(structuredClone(GUIDE_LIST));
+export function mockGetGuides(page = 1): Promise<GuideListResponse> {
+  const { items, size, total } = GUIDE_LIST;
+  const rows = structuredClone(items.slice((page - 1) * size, page * size));
+  for (const row of rows) {
+    if (mockRegenPending.has(row.prescription_id)) row.status = GUIDE_IN_PROGRESS.medication.status;
+  }
+  return Promise.resolve({ page, size, total, items: rows });
 }
 
 // D-1 가짜 목록과 맞춥니다: 만드는 중·실패 번호만 따로, 나머지는 완성
 export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
-  // 다시 만들기 직후 한 번은 만드는 중을 보여 줍니다(진행 화면 확인용)
-  if (mockRegenPending.delete(id)) return Promise.resolve({ ...structuredClone(GUIDE_IN_PROGRESS), prescription_id: id });
+  if (mockRegenPending.has(id)) return Promise.resolve({ ...structuredClone(GUIDE_IN_PROGRESS), prescription_id: id });
   const guide = [GUIDE_IN_PROGRESS, GUIDE_FAILED].find((g) => g.prescription_id === id) ?? GUIDE_COMPLETED;
   const body = { ...structuredClone(guide), prescription_id: id };
   if ("regen_left" in body.medication) body.medication.regen_left = mockRegenLeft.get(id) ?? 3;
@@ -335,13 +357,19 @@ export function mockGetPrescriptionGuides(id: number): Promise<GuideResponse> {
 const mockRegenLeft = new Map<number, number>();
 const mockRegenPending = new Set<number>();
 
+// 상세에서 바로 목록으로 돌아가도 다음 조회 주기까지 같은 진행 상태를 보여 준다.
+function startMockGeneration(id: number) {
+  mockRegenPending.add(id);
+  window.setTimeout(() => mockRegenPending.delete(id), 2000);
+}
+
 export function mockRegenerateGuides(id: number): Promise<GuideRetryResponse> {
   const left = mockRegenLeft.get(id) ?? 3;
   if (left === 0) {
     return Promise.reject(new ApiError(429, { code: "RATE_LIMITED", message: "오늘은 더 이상 다시 만들 수 없어요" }));
   }
   mockRegenLeft.set(id, left - 1);
-  mockRegenPending.add(id);
+  startMockGeneration(id);
   return Promise.resolve({
     prescription_id: id,
     medication: { guide_id: 9001, status: "generating" },
@@ -349,11 +377,12 @@ export function mockRegenerateGuides(id: number): Promise<GuideRetryResponse> {
   });
 }
 
-// 백엔드 GUIDE_RETRY
+// 실패 예시는 두 탭 모두 실패했으므로 재시도 직후 두 탭의 진행 상태를 보여 준다.
 export function mockRetryGuides(id: number): Promise<GuideRetryResponse> {
+  startMockGeneration(id);
   return Promise.resolve({
     prescription_id: id,
     medication: { guide_id: 9001, status: "generating" },
-    lifestyle: { guide_id: 9002, status: "completed" },
+    lifestyle: { guide_id: 9002, status: "generating" },
   });
 }

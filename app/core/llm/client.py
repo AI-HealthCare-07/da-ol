@@ -62,7 +62,9 @@ class LlmClient:
         max_tokens: int,
         json_schema: dict | None = None,
         effort: str = "low",
+        timeout: float | None = None,
     ) -> str:
+        """timeout: 시도 한 번당 제한(초). 없으면 클라이언트 기본값(LLM_TIMEOUT_SEC). effort를 올려 오래 걸리는 호출만 넘깁니다."""
         try:
             prompt_version_id = await get_prompt_version_id(prompt)
         except PromptNotRegistered:
@@ -76,6 +78,7 @@ class LlmClient:
         output_config: dict[str, Any] = {"effort": effort}
         if json_schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": json_schema}
+        options: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
 
         response = None
         success = False
@@ -90,6 +93,7 @@ class LlmClient:
                         system=load_prompt_text(prompt),
                         messages=[{"role": "user", "content": user_content}],
                         output_config=output_config,
+                        **options,
                     )
                 except anthropic.APIError as e:
                     raise LlmCallFailed("api", _api_error_detail(e)) from None

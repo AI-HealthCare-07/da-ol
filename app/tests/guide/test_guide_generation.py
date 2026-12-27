@@ -225,7 +225,7 @@ class MedicationGenerationTest(TestCase):
         assert guide.status == GuideStatus.FAILED
 
     async def test_timeout_marks_failed(self):
-        # 30초(GUIDE_TIMEOUT) 안에 가이드 생성 미완료 시 failed 처리 (테스트에서는 0.1초 적용)
+        # 5분(GUIDE_TIMEOUT) 안에 가이드 생성 미완료 시 failed 처리 (테스트에서는 0.1초 적용)
         with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
             await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT, delay=1))
 
@@ -538,7 +538,7 @@ class MedicationGenerationTest(TestCase):
         assert guide.content is None
 
     async def test_drug_names_called_once(self):
-        # 상표명 사전 조회 `30초` 제한 안에서 `1회`만 실행 (try 밖 중복 호출 방지, #243 리뷰)
+        # 상표명 사전 조회 `5분` 제한 안에서 `1회`만 실행 (try 밖 중복 호출 방지, #243 리뷰)
         mock = AsyncMock(return_value=frozenset())
         with patch("app.services.guide_service.load_drug_names", mock):
             await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))

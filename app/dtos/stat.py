@@ -38,6 +38,7 @@ class WeekStats(BaseModel):
 
 
 class MonthStats(BaseModel):
+    representative_flower_code: str
     month: str  # "2026-12"
     adherence: AdherenceWindow  # 1일 ~ 어제
     flower_count: int  # 오늘 핀 꽃 포함
@@ -50,6 +51,7 @@ class MonthAdherence(BaseModel):
 
 
 class YearStats(BaseModel):
+    representative_flower_code: str
     year: int
     days: list[GardenDay]  # 올해 1/1 ~ 12/31, 잔디 그래프
     months: list[MonthAdherence]  # 12개

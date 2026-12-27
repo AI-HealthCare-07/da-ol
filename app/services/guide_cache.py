@@ -15,7 +15,7 @@ from typing import Any
 from app.core.llm.prompts import PromptRef
 from app.models.enums import GuideStatus, GuideType
 from app.models.guides import Guide
-from app.services.medication_guide import MEDICATION_CONTENT_VERSION, MedicationDrug
+from app.services.medication_guide import MEDICATION_CONTENT_VERSION, MEDICATION_EFFORT, MedicationDrug
 
 # 대체(completed_with_replacements)는 그 처방의 검증으로 문장이 바뀌거나 빠져 있어서 다시 쓰지 않음
 REUSABLE_STATUSES = (GuideStatus.COMPLETED,)
@@ -40,6 +40,7 @@ def guide_input_hash(drugs: list[MedicationDrug], *, prompt: PromptRef, model: s
         "kind": prompt.kind.value,
         "version": prompt.version,
         "model": model,
+        "effort": MEDICATION_EFFORT,
         "content_version": MEDICATION_CONTENT_VERSION,
         "drugs": [_drug_key(d) for d in drugs],
     }

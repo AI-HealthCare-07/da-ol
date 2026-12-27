@@ -58,7 +58,7 @@ class JudgeFlowerTest(TestCase):
 
     async def judge(self, target_date: date = TODAY) -> FlowerJudged:
         async with in_transaction() as conn:
-            return await judge_flower(conn, self.user.id, target_date)
+            return await judge_flower(conn, self.user.id, target_date, today=TODAY)
 
     async def test_no_logs_keeps_no_flower(self) -> None:
         """대상 기록(is_as_needed=False)이 0건인 날은 꽃이 피지 않고 기존 행이 있으면 삭제한다."""

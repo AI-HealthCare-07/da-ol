@@ -38,7 +38,7 @@ async def create_visit_question(
 ) -> VisitQuestionItemResponse:
     """질문 직접 추가 또는 가이드·챗봇 '진료 준비에 추가' 버튼 저장 (REQ-MED-015)."""
     try:
-        return await visit_question_service.create_question(None, user.id, request)
+        return await visit_question_service.create_question(None, user.id, request, user.name)
     except VisitQuestionNotFoundError:
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE) from None
     except VisitQuestionRuleError as exc:
@@ -58,7 +58,7 @@ async def update_visit_question(
 ) -> VisitQuestionItemResponse:
     """병원/약국 이동, '물어봤어요' 체크, 답변 메모, 직접 작성 질문 수정 (REQ-MED-015)."""
     try:
-        return await visit_question_service.update_question(None, user.id, question_id, request)
+        return await visit_question_service.update_question(None, user.id, question_id, request, user.name)
     except VisitQuestionNotFoundError:
         raise AppError(status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE) from None
     except VisitQuestionRuleError as exc:

@@ -21,13 +21,14 @@ npm run dev                  # http://localhost:5173
 [Feature-Sliced Design](https://feature-sliced.design/) v2.1의 Pages First 방식을 따릅니다. 처음부터 잘게 나누지 않고, 화면(`pages`) 안에 두었다가 여러 화면에서 쓰게 되면 그때 아래 층으로 꺼냅니다.
 
 ```text
+public/                   # 그대로 배포되는 파일: manifest.json, 앱 아이콘, sw.js(서비스 워커), offline.html
 src/
 ├── main.tsx
 ├── app/                  # 앱 전체에 걸리는 것
 │   ├── router.tsx        # 화면 주소 (화면 번호는 와이어프레임 기준)
 │   ├── guards.tsx        # 화면 접근 규칙 (로그인·추가 정보 입력 여부)
 │   ├── providers/        # 로그인 상태(AuthProvider)
-│   ├── layouts/          # 헤더, 하단 탭, 챗봇 버튼
+│   ├── layouts/          # 헤더, 하단 탭(데스크톱은 왼쪽 세로 탭), 챗봇 버튼
 │   └── styles/           # 전역 CSS
 ├── pages/                # 화면 하나 = 슬라이스 하나
 │   ├── home/             # A-2 홈 (회전 약통 3D 포함)
@@ -69,4 +70,4 @@ src/
 - 이미지는 `frontend/Dockerfile`(빌드 → nginx)로 만들고, `scripts/deployment.sh`에서 `2) frontend`를 고르면 빌드·푸시·배포까지 합니다.
   - 버전은 따로 묻지 않고, 배포하는 사람 Mac의 `envs/.prod.env`에 있는 `WEB_VERSION`을 씁니다. 배포할 때마다 이 파일이 서버 `.env`를 덮어쓰므로 서버에서 직접 고치지 않습니다.
   - `WEB_VERSION`을 처음 넣거나 올린 뒤의 배포는 꼭 `2`(또는 `1 2`)를 같이 고릅니다. 그 태그의 이미지가 Docker Hub에 없으면 서버의 `docker compose up -d`가 이미지를 못 받아 멈추고, fastapi 마이그레이션도 돌지 않습니다.
-- 빌드할 때 넣는 환경 변수(Vite는 빌드 시점에 값이 들어감): `VITE_KAKAO_CLIENT_ID`, `VITE_KAKAO_REDIRECT_URI`(`https://daol.site/auth/kakao/callback`), `VITE_USE_MOCK=false`
+- 빌드할 때 넣는 환경 변수(Vite는 빌드 시점에 값이 들어감): `VITE_KAKAO_CLIENT_ID`, `VITE_KAKAO_REDIRECT_URI`(`https://daol.site/auth/kakao/callback`), `VITE_VAPID_PUBLIC_KEY`(웹 푸시 공개키), `VITE_USE_MOCK=false`

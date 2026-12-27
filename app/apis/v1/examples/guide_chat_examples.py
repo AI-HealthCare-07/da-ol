@@ -31,6 +31,8 @@ GUIDE_COMPLETED = {
                         "total_days": 30,
                         "as_needed": False,
                         "dose_times": ["08:30", "19:00"],
+                        "skipped_meals": [],
+                        "unconfirmed_dose_nos": [],
                         "easy_text": "하루 두 번, 아침과 저녁 식사 후 30분에 1캡슐씩 드세요.",
                     },
                     "cautions": [
@@ -68,7 +70,7 @@ GUIDE_COMPLETED = {
         "status": "completed",
         "created_at": "2026-11-20T09:01:10+09:00",
         "content": {
-            "rules_version": "lifestyle_rules_v1",
+            "rules_version": "lifestyle_rules_v2",
             "topics": ["음주", "신장", "공통"],
             "items": [
                 {

@@ -140,9 +140,9 @@ class GuideRegenerateTest(TestCase):
             run.assert_not_awaited()
 
     async def test_stuck_generating_becomes_failed_then_409(self):
-        """30초 넘게 멈춘 생성 중 가이드는 먼저 failed가 된 뒤 409입니다(7-1 시간 초과 처리)."""
+        """5분 넘게 멈춘 생성 중 가이드는 먼저 failed가 된 뒤 409입니다(7-1 시간 초과 처리)."""
         medication = await self.make_guide(GuideType.MEDICATION, GuideStatus.GENERATING)
-        old = datetime.now(config.TIMEZONE) - timedelta(seconds=31)
+        old = datetime.now(config.TIMEZONE) - timedelta(seconds=301)
         await Guide.filter(id=medication.id).update(updated_at=old)
 
         response, _ = await self.regenerate()

@@ -80,7 +80,7 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
    ```
    마지막 로그에 `demo template ready`가 나오면 성공입니다. 약을 못 찾았거나 가이드가 실패하면 README의 "데모 원본 회원 만들기"를 봅니다. 이 단계를 안 하면 로그인 화면의 [로그인 없이 둘러보기]가 "지금은 둘러보기를 쓸 수 없어요"(503)가 됩니다.
-   둘러보기를 열려면 서버 `.env`에 `DEMO_ENABLED=true`를 넣고 fastapi를 다시 띄웁니다. 끄려면 `false`로 바꾸면 `POST /auth/demo`가 404가 됩니다.
+   둘러보기를 열려면 맥의 `envs/.prod.env`에 `DEMO_ENABLED=true`(소문자)를 넣고, 3장대로 `APP_VERSION`·`WEB_VERSION`을 올린 뒤 `./scripts/deployment.sh`로 **백엔드와 프론트를 같이**(`1 2`) 배포합니다. 백엔드는 이 값으로 `POST /auth/demo`를 열고, 프론트는 빌드할 때 같은 값(`VITE_DEMO_ENABLED`)을 받아 로그인 화면에 [로그인 없이 둘러보기]를 보여 줍니다. 서버 `.env`만 바꾸면 버튼이 나오지 않습니다(12/23 배포, 프론트 v1.0.3에서 겪음). 끄려면 `false`로 바꿔 똑같이 배포하면 `POST /auth/demo`가 404가 되고 버튼도 사라집니다.
 
 > `scripts/certbot.sh`는 템플릿에서 온 스크립트입니다. 두 파일을 받는 주소가 바뀌어서 지금은 그대로 쓰면 실패하니, 위 순서를 따르세요.
 
@@ -90,6 +90,7 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
 
 1. 최신 `dev`(또는 배포할 커밋)를 받습니다.
 2. **버전 올리기**: `envs/.prod.env`의 `APP_VERSION`(백엔드)·`WEB_VERSION`(프론트)을 새 값으로 바꿉니다(예: `v1.0.1` → `v1.0.2`).
+   - 새로 생긴 값이 `.prod.env`에 있는지도 봅니다(`envs/example.prod.env`와 키 이름 비교). `KAKAO_ADMIN_KEY`가 없으면 회원탈퇴가 502가 되고(12/23에 겪음), `FRONTEND_BASE_URL`이 없으면 파트너 초대 링크가 `http://localhost:5173`으로 만들어집니다.
 3. `./scripts/deployment.sh` 실행
    - 빌드할 이미지: `1`(fastapi, cleanup·worker 포함), `2`(프론트·nginx), 둘 다면 `1 2`
    - FastAPI 버전을 물으면 **2번에서 넣은 `APP_VERSION`과 같은 값**을 입력합니다.
@@ -99,6 +100,22 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    ```bash
    docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template --reset
    ```
+
+**데모데이 한도 풀기 (12/29, REQ-USER-014)**: 이미지를 새로 만들지 않고 서버에서 값만 바꿉니다.
+
+```bash
+cd ~/project
+grep -q '^DEMO_LIMITS_OFF=' .env \
+  && sed -i 's/^DEMO_LIMITS_OFF=.*/DEMO_LIMITS_OFF=true/' .env \
+  || echo 'DEMO_LIMITS_OFF=true' >> .env
+docker compose up -d --force-recreate fastapi worker cleanup
+docker compose exec -T nginx nginx -s reload          # fastapi 주소를 다시 읽음. 빠지면 502가 날 수 있음
+docker compose exec fastapi printenv DEMO_LIMITS_OFF  # true가 나오면 정상
+```
+
+- 맥의 `envs/.prod.env`도 같은 날 `true`로 바꿉니다. 안 그러면 다음 배포 때 서버 `.env`를 덮어써 다시 꺼지고, 미리 바꾸면 그 전 배포에서 먼저 풀립니다.
+- `restart`로는 새 값이 들어가지 않습니다. 같은 와이파이에서 데모 로그인을 6번 넘게 해도 429가 안 뜨면 풀린 것입니다.
+- 행사 뒤에는 EC2를 내리므로 되돌리지 않습니다. 그대로 켜 둘 때는 ARCHITECTURE D12 "다시 볼 때"를 봅니다.
 
 > ⚠️ **버전을 꼭 같이 바꾸세요.** 스크립트에 입력한 FastAPI 버전은 이미지 태그로만 쓰이고, 서버는 `.prod.env`의 `APP_VERSION` 태그로 이미지를 받습니다. `.prod.env`를 안 바꾸면 새 이미지를 올려도 서버는 예전 버전으로 뜹니다. 프론트는 스크립트가 `WEB_VERSION`을 그대로 써서 묻지 않습니다.
 
@@ -110,7 +127,7 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
 
 ```bash
 cd ~/project
-sed -i 's/^APP_VERSION=.*/APP_VERSION=v1.0.1/' .env && docker compose pull fastapi worker cleanup && docker compose up -d
+sed -i 's/^APP_VERSION=.*/APP_VERSION=v1.0.1/' .env && docker compose pull fastapi worker cleanup && docker compose up -d && docker compose exec -T nginx nginx -s reload
 ```
 
 - 프론트는 `WEB_VERSION`과 `nginx`로 같은 방법을 씁니다.
@@ -144,16 +161,48 @@ docker compose exec -T fastapi uv run --no-sync aerich heads
 # 4) 프롬프트가 등록됐는지 (비어 있으면 처방 인식·가이드가 실패함)
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select kind, version, model, created_at from prompt_versions order by id;"'
 
+# 5) 챗봇 생활 지침 조각 (total이 1 이상이고 empty가 0이면 정상, empty는 키워드 검색용 낱말이 없는 조각 수)
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select count(*) as total, count(*) filter (where search_text is null) as empty from rag_chunks;"'
+
 # 6) 둘러보기 원본 회원과 가이드 (4줄이 모두 completed·completed_with_replacements면 정상, 행이 없으면 2장 6단계)
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select g.guide_type, g.status from guides g join users u on u.id = g.user_id where u.kakao_id = '\''demo_template'\'' order by g.id;"'
 
 # 7) 최근 에러 로그 (아무것도 안 나오면 정상)
 docker compose logs --since 72h fastapi worker cleanup 2>&1 | grep -iE "error|traceback|exception" | tail -30
 docker compose logs --tail 30 worker redis nginx certbot
+
+# 8) S3 연결 (세 줄 모두 "S3 OK"면 정상, EC2 IAM 역할로 붙음)
+for c in fastapi worker cleanup; do
+  echo "== $c"
+  docker compose exec -T $c uv run --no-sync python -c "
+import os, boto3
+s3 = boto3.client('s3', region_name=os.environ['AWS_REGION'])
+s3.head_bucket(Bucket=os.environ['AWS_S3_BUCKET'])
+print('S3 OK')
+"
+done
+
+# 9) 밖으로 열린 포트 (80·443은 0.0.0.0·[::], 8000은 127.0.0.1만 나오고 5432·6379는 안 나오면 정상)
+sudo ss -tlnp | grep -E ':(80|443|8000|5432|6379) '
+
+# 10) .env 권한 (-rw------- ubuntu ubuntu면 정상, 아니면 chmod 600 ~/project/.env)
+ls -l ~/project/.env
+
+# 11) 도커 로그 크기 제한 (7개 모두 map[max-file:3 max-size:10m]이면 정상, map[]이면 제한 없음)
+docker compose ps -q | xargs docker inspect --format '{{.Name}} {{.HostConfig.LogConfig}}'
 ```
 
 - `started`는 UTC라 한국 시간은 9시간을 더합니다.
+- 5)에서 `empty`가 0이 아니면 아래 명령으로 채웁니다(GUIDE-003). 채우지 않아도 에러 없이 임베딩 검색만 동작하므로 이 확인으로만 알 수 있습니다. OpenAI를 호출하지 않고 빈 조각만 채우며, 챗봇에는 최대 1분 뒤 반영됩니다. `total`이 0이면 근거 자료 적재부터 필요합니다(README의 "RAG 근거 자료").
+  ```bash
+  docker compose exec -T fastapi uv run --no-sync python -m app.jobs.fill_search_text
+  ```
+- 8)에서 `NoCredentialsError`가 나면 EC2에 IAM 역할이 붙어 있는지, 메타데이터 옵션의 IMDSv2 홉 제한이 2인지 봅니다(ARCHITECTURE D4). `403`이면 역할에 `s3:ListBucket` 권한이 없는 것입니다.
+- 9)는 서버 안에서 본 것이고, 밖에서 보려면 AWS 콘솔 → 인스턴스 → 보안 탭의 인바운드 규칙이 22(팀원 IP)·80·443뿐인지 봅니다(1-1).
+- 10)은 12/21 점검 때 644(다른 계정도 읽기 가능)여서 600으로 바꿨습니다. 이미 있는 파일에 `scp`로 덮어쓰면 권한이 유지됩니다.
+- 11)의 제한은 compose의 `x-logging`으로 겁니다(12/21 점검 때 제한이 없어서 추가). 적용하는 배포에서는 설정이 바뀌어 컨테이너가 모두 다시 만들어지고 예전 로그도 같이 지워지니, 남길 로그가 있으면 배포 전에 저장해 둡니다.
 - 2)에서 `worker`의 `restart`만 높으면 redis부터 봅니다. worker는 Redis에 못 붙으면 계속 재시작합니다(`docker compose logs --tail 30 redis worker`).
+- 서버 메모리가 5분 평균 70%를 넘으면 메일이 옵니다(CloudWatch 알람, ARCHITECTURE D11). 메일을 받으면 `free -h`와 `docker stats --no-stream`으로 어느 컨테이너가 쓰는지 봅니다.
 - 화면 확인: `https://daol.site`에서 카카오 로그인 → 홈이 뜨는지, `https://daol.site/api/docs`가 열리는지 봅니다. 로그아웃한 뒤 [로그인 없이 둘러보기] → 홈에 처방 2건(화원대학내과·구지속편한내과)이 보이는지도 봅니다.
 
 ## 6. 하지 말 것

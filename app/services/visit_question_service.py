@@ -1,6 +1,7 @@
 """진료 준비 질문 목록 서비스 (명세 7-E, REQ-MED-015). 담당: 재경
 
 - question_text, answer_memo는 저장 시 mask_text() -> encrypt_text(), 조회 시 decrypt_text() 처리합니다(NFR-004).
+  회원이 쓴 글은 회원 이름(User.name)도 이름표 없이 가립니다(2차). 자동 추가 문구는 회원 이름이 들어가지 않아 넘기지 않습니다.
 - 자동 추가(source = auto)는 LLM을 호출하지 않고 상황별 고정 문구만 사용합니다.
 - 같은 이유(reason)·같은 약(prescription_item_id)의 자동 질문이 이미 있으면 중복 추가하지 않고, 해결됨 상태면 다시 엽니다.
 - 원인이 해소되면 삭제하지 않고 resolved_at을 기록해 '해결됨'으로 표시합니다.
@@ -66,9 +67,9 @@ class VisitQuestionRuleError(ValueError):
         self.message = message
 
 
-def _encrypt_sensitive_text(text: str) -> str:
+def _encrypt_sensitive_text(text: str, user_name: str | None = None) -> str:
     """개인정보를 가린 뒤 AES-256으로 암호화합니다(NFR-004)."""
-    return encrypt_text(mask_text(text))
+    return encrypt_text(mask_text(text, user_name))
 
 
 def _decrypt_optional_text(cipher: str | None) -> str | None:
@@ -243,6 +244,7 @@ async def create_question(
     conn: BaseDBAsyncClient | None,
     user_id: int,
     req: VisitQuestionCreateRequest,
+    user_name: str | None = None,
 ) -> VisitQuestionItemResponse:
     """질문 직접 추가(manual) 또는 '진료 준비에 추가' 버튼(button) 저장."""
     reason, target = _resolve_reason_and_target(req)
@@ -271,25 +273,27 @@ async def create_question(
         chat_message_id=chat_message_id,
         source=req.source,
         reason=reason,
-        question_text=_encrypt_sensitive_text(req.question_text),
+        question_text=_encrypt_sensitive_text(req.question_text, user_name),
         target=target,
     )
     await question.fetch_related("prescription", "prescription_item")
     return _to_item_response(question)
 
 
-def _apply_content_updates(question: VisitQuestion, req: VisitQuestionUpdateRequest, fields_set: set[str]) -> list[str]:
+def _apply_content_updates(
+    question: VisitQuestion, req: VisitQuestionUpdateRequest, fields_set: set[str], user_name: str | None
+) -> list[str]:
     update_fields: list[str] = []
     if "question_text" in fields_set:
         if req.question_text is None:
             raise VisitQuestionRuleError("question_text", "질문 내용을 입력해 주세요")
         if question.source != QuestionSource.MANUAL:
             raise VisitQuestionRuleError("question_text", "직접 작성한 질문만 내용을 수정할 수 있어요")
-        question.question_text = _encrypt_sensitive_text(req.question_text)
+        question.question_text = _encrypt_sensitive_text(req.question_text, user_name)
         update_fields.append("question_text")
 
     if "answer_memo" in fields_set:
-        question.answer_memo = _encrypt_sensitive_text(req.answer_memo) if req.answer_memo else None
+        question.answer_memo = _encrypt_sensitive_text(req.answer_memo, user_name) if req.answer_memo else None
         update_fields.append("answer_memo")
 
     return update_fields
@@ -317,6 +321,7 @@ async def update_question(
     user_id: int,
     question_id: int,
     req: VisitQuestionUpdateRequest,
+    user_name: str | None = None,
 ) -> VisitQuestionItemResponse:
     """병원/약국 이동, '물어봤어요' 체크, 답변 메모, 직접 작성 질문 수정."""
     question = (
@@ -329,7 +334,8 @@ async def update_question(
         raise VisitQuestionNotFoundError("질문을 찾을 수 없어요")
 
     fields_set = req.model_fields_set
-    update_fields = _apply_content_updates(question, req, fields_set) + _apply_status_updates(question, req, fields_set)
+    update_fields = _apply_content_updates(question, req, fields_set, user_name)
+    update_fields += _apply_status_updates(question, req, fields_set)
     if update_fields:
         await question.save(using_db=conn, update_fields=update_fields)
 

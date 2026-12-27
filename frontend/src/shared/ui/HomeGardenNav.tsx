@@ -10,12 +10,12 @@ interface Props {
 export default function HomeGardenNav({ current, disabled = false }: Props) {
   const link = "tap flex items-center text-base text-ink-sub";
   return (
-    <nav aria-label="홈과 내 화단 넘기기" className="mx-4 grid grid-cols-3 items-center">
+    <nav aria-label="홈과 내 화단 넘기기" className="mx-4 grid grid-cols-3 items-center lg:hidden">
       {current === "home" ? (
         <Link
           to="/garden"
           aria-disabled={disabled}
-          tabIndex={disabled ? -1 : undefined}
+          tabIndex={disabled ? -1 : undefined} // 저장 중에는 키보드 탭 이동으로도 못 가게
           onClick={(e) => disabled && e.preventDefault()}
           className={`${link} ${disabled ? "opacity-40" : ""}`}
         >
@@ -26,7 +26,7 @@ export default function HomeGardenNav({ current, disabled = false }: Props) {
       )}
       <span aria-hidden="true" className="flex justify-center gap-2">
         {(["garden", "home"] as const).map((page) => (
-          <span key={page} className={`size-2 rounded-full ${page === current ? "bg-leaf" : "bg-line"}`} />
+          <span key={page} className={`size-2 rounded-full ${page === current ? "bg-olive" : "bg-line"}`} />
         ))}
       </span>
       {current === "garden" && (

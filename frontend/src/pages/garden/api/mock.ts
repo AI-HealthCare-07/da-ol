@@ -1,33 +1,15 @@
-import type { AdherenceWindow, DayState, GardenResponse } from "./garden";
+import { ApiError } from "@/shared/api/client";
+import { TODAY, THIS_MONTH, TAKEN, JOINED_MONTH, stateOf, flowerCodeOf } from "@/shared/api/mockFlowerHistory";
+import { mockGetPoints } from "@/shared/api/mock";
+import type { AdherenceWindow, GardenResponse } from "./garden";
 
 // VITE_USE_MOCK=true일 때 쓰는 내 화단 가짜 데이터. 날짜 칸을 누르면 홈 목업으로 가므로 오늘(11/20)과 11/14~11/19 기록을
 // 홈 목업(shared/api/mock.ts)과 같게 둡니다: 11/14·11/15 예정 없음, 11/16·11/18 다 못 먹음, 11/17·11/19 꽃.
 // 화단 앨범(MED-020): 가입한 달은 2026-09로 두고, 그 밖의 날은 날짜마다 정해진 무늬로 꽃·빈 흙을 채웁니다.
-const TODAY = "2026-11-20";
-const THIS_MONTH = TODAY.slice(0, 7);
-const SAME_AS_HOME: Record<string, DayState> = {
-  "2026-11-14": "empty",
-  "2026-11-15": "empty",
-  "2026-11-16": "soil",
-  "2026-11-17": "flower",
-  "2026-11-18": "soil",
-  "2026-11-19": "flower",
-};
-const TAKEN: Record<DayState, number> = { flower: 8, soil: 6, empty: 0 }; // 하루 8번 중 먹은 횟수
-const JOINED_MONTH = "2026-09";
-const JOINED_DAY = 15; // 가입한 날 앞은 예정이 없어 빈 칸
-
 function shift(month: string, n: number): string {
   const [y, m] = month.split("-").map(Number);
   const index = y * 12 + (m - 1) + n;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
-}
-
-function stateOf(date: string): DayState {
-  if (date >= TODAY) return "empty";
-  const [, month, day] = date.split("-").map(Number);
-  if (date.startsWith(JOINED_MONTH) && day < JOINED_DAY) return "empty";
-  return SAME_AS_HOME[date] ?? ((day * 7 + month) % 5 === 0 ? "soil" : "flower");
 }
 
 function adherence(days: number): AdherenceWindow {
@@ -38,15 +20,18 @@ function adherence(days: number): AdherenceWindow {
   return { percent: Math.round((taken / scheduled) * 100), taken_count: taken, scheduled_count: scheduled };
 }
 
-export function mockGetGarden(month: string = THIS_MONTH): Promise<GardenResponse> {
-  // 범위 밖 달은 가장 가까운 달로 맞춤(실제 서버는 422)
-  const view = month < JOINED_MONTH ? JOINED_MONTH : month > THIS_MONTH ? THIS_MONTH : month;
+export async function mockGetGarden(month: string = THIS_MONTH): Promise<GardenResponse> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < JOINED_MONTH || month > THIS_MONTH) {
+    throw new ApiError(422, { code: "INVALID_MONTH", message: "조회할 수 없는 달이에요." });
+  }
+  const view = month;
   const [y, m] = view.split("-").map(Number);
   const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
     const date = `${view}-${String(i + 1).padStart(2, "0")}`;
-    return { date, state: stateOf(date) };
+    const state = stateOf(date);
+    return { date, state, flower_code: state === "flower" ? flowerCodeOf(date) : null };
   });
-  return Promise.resolve({
+  return {
     month: view,
     today: TODAY,
     prev_month: view > JOINED_MONTH ? shift(view, -1) : null,
@@ -54,5 +39,6 @@ export function mockGetGarden(month: string = THIS_MONTH): Promise<GardenRespons
     streak: 1, // 11/18을 다 못 먹어서 11/19부터 1일
     days,
     adherence: { last_7_days: adherence(7), last_30_days: adherence(30) },
-  });
+    point_balance: (await mockGetPoints()).point_balance,
+  };
 }

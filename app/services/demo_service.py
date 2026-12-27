@@ -93,7 +93,12 @@ async def count_demo_login(ip: str, now: datetime) -> int:
 
 
 async def check_demo_ip_limit(ip: str, now: datetime) -> None:
-    """IP 한도를 넘으면 429 `RATE_LIMITED`, Redis에 닿지 못하면 503 `DEMO_UNAVAILABLE`입니다."""
+    """IP 한도를 넘으면 429 `RATE_LIMITED`, Redis에 닿지 못하면 503 `DEMO_UNAVAILABLE`입니다.
+
+    데모데이 스위치(`DEMO_LIMITS_OFF`)가 켜져 있으면 세지도 막지도 않습니다(행사장 와이파이는 IP 하나를 함께 씀).
+    """
+    if config.DEMO_LIMITS_OFF:
+        return
     try:
         count = await count_demo_login(ip, now)
     except (RedisError, OSError) as e:
@@ -215,7 +220,7 @@ async def copy_demo_prescriptions(conn: BaseDBAsyncClient, user_id: int, now: da
         await IntakeLog.bulk_create(logs, using_db=conn)
         await User.filter(id=user_id).using_db(conn).select_for_update().get()  # judge_flower는 회원 행을 잠근 뒤(4장)
         for days_ago in range(DEMO_PAST_DAYS, -1, -1):
-            await judge_flower(conn, user_id, today - timedelta(days=days_ago))
+            await judge_flower(conn, user_id, today - timedelta(days=days_ago), today=today)
     await _copy_guides(conn, user_id, prescription_ids, item_ids)
     return item_ids
 

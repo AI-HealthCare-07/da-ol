@@ -111,6 +111,8 @@ class RoutineChange(BaseModel):
     after_status: Literal["ok", "needs_check"]
     reason: Literal["meal_unknown", "meal_skipped", "timing_unknown"] | None
     adjusted_time: str | None  # 저장 뒤에도 남는 직접 조정 시각(use_calculated로 고르지 않으면)
+    # 새 계산을 고르면 PUT use_calculated에 넣을 id. 평일 행 조정값을 따르는 weekend 회차(새 행·지워질 행)는 평일 행 id
+    use_calculated_id: int | None
 
 
 class DailyRoutinesPreviewResponse(BaseModel):

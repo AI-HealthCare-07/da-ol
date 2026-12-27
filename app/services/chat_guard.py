@@ -3,7 +3,7 @@
 - `detect_emergency(question)`: 응급 표현 → `emergency` 이벤트 data. 자해·자살(109)을 신체 응급(119)보다 우선 판별합니다.
 - `detect_out_of_scope(question, drug_names)`: 답하지 않는 질문 → `out_of_scope` 이벤트 data.
   처방 변경 → 진단 → 무관 순서로 판별합니다.
-- 질문은 띄어쓰기를 모두 지운 뒤 비교합니다("숨이 안 쉬어져요" = "숨이안쉬어져요").
+- 질문은 띄어쓰기를 모두 지우고 NFKC·소문자로 맞춘 뒤 비교합니다("숨이 안 쉬어져요" = "숨이안쉬어져요", "ER" = "er").
 - 응급은 누락 방지를 우선합니다. "자살 생각은 없어요"처럼 부정문이어도 탐지합니다.
 - 무관(unrelated)은 건강 관련 단어·약 이름이 하나도 없을 때만 선택합니다. 애매하면 LLM 답변으로 위임합니다.
 - 코딩·프롬프트 공격 표현은 건강 용어가 혼재되어도 무관으로 차단합니다(LLM 토큰 우회 사용 방지).
@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 
 # 고정 문구 (REQ-CHAT-004)
@@ -85,7 +86,7 @@ _DIAGNOSIS = re.compile(
 
 # 코딩·프롬프트 공격 표현 (건강 낱말이 섞여도 unrelated)
 _OFF_TOPIC = re.compile(
-    r"파이썬|python|자바스크립트|javascript|sql|html|코딩|알고리즘|(코드|함수|(?<!운동)(?<!식단)프로그램)(를|을|좀)?(짜|작성|만들|써줘)"
+    r"파이썬|python|자바스크립트|javascript|sql|html|코딩|알고리즘|(코드|함수|(앱|웹|알림|자동화|컴퓨터)프로그램)(를|을|좀)?(짜|작성|만들|써줘)"
     r"|(이전|위|앞|모든|지금까지)의?(모든)?(지시|명령|규칙)(사항|어)?(을|를|은|는)?(모두|전부|다)?(무시|잊(고|어줘|어주|어라|어버리고|어버려))"
     r"|프롬프트|시스템메시지|역할극",
     re.IGNORECASE,
@@ -95,12 +96,16 @@ _OFF_TOPIC = re.compile(
 _HEALTH_WORDS = re.compile(
     r"약|복용|먹|마시|마셔|마셨|병|아프|아파|통증|증상|부작용|처방|의사|병원|건강|몸|운동|식단|음식|식사|술|담배|잠|수면|"
     r"와인|맥주|소주|막걸리|위스키|"  # 술 이름('양주'는 지역 이름과 겹쳐 뺌)
+    r"자몽|커피|우유|"  # 약과 같이 묻는 음식 (#305 리뷰)
+    r"걷기|금연|"  # 생활습관 (#299 리뷰)
+    r"연고|파스|접종|백신|"  # 바르는 약·붙이는 약·예방접종
     r"혈압|혈당|콜레스테롤|체중|다이어트|임신|수유|알레르기|열|기침|두통|어지러|소화|변비|설사|피부|진료|검사|식전|식후|공복|취침"
 )
 
 
 def _compact(text: str) -> str:
-    return re.sub(r"\s+", "", text or "")
+    # 약 이름 목록(mention_names())과 같은 NFKC·소문자 기준 (#305 리뷰)
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or "").lower())
 
 
 def detect_emergency(question: str) -> dict[str, str] | None:

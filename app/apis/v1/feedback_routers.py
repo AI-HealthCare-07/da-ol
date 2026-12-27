@@ -44,7 +44,7 @@ async def put_guide_feedback(
 ) -> FeedbackResponse:
     """이 가이드에 '도움됨 / 아쉬움' 남기기. 이미 있으면 덮어씁니다."""
     try:
-        return await feedback_service.put_guide_feedback(user.id, guide_id, request)
+        return await feedback_service.put_guide_feedback(user.id, guide_id, request, user.name)
     except FeedbackTargetNotFoundError:
         raise not_found(GUIDE_NOT_FOUND) from None
     except FeedbackNotAllowedError:
@@ -66,7 +66,7 @@ async def put_chat_feedback(
 ) -> FeedbackResponse:
     """이 챗봇 답변에 '도움됨 / 아쉬움' 남기기. 이미 있으면 덮어씁니다."""
     try:
-        return await feedback_service.put_chat_feedback(user.id, message_id, request)
+        return await feedback_service.put_chat_feedback(user.id, message_id, request, user.name)
     except FeedbackTargetNotFoundError:
         raise not_found(ANSWER_NOT_FOUND) from None
     except FeedbackNotAllowedError:

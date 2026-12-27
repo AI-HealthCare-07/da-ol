@@ -41,6 +41,12 @@ class GeneratingGuide(BaseModel):
     hospital_name: str | None
 
 
+class HomeFlower(Flower):
+    """홈의 그날 꽃. 4장 Flower에 꽃 종류를 더함 (명세 5장 2차, MED-023)."""
+
+    flower_code: str | None  # 핀 꽃의 flower_types.code. 안 피었거나 기본 꽃이면 None
+
+
 class HomeResponse(BaseModel):
     date: dt.date
     is_today: bool
@@ -49,9 +55,10 @@ class HomeResponse(BaseModel):
     has_active_prescription: bool  # false면 빈 상태("처방전을 찍어 약을 등록해 보세요")
     week: list[WeekDay]  # 선택한 날짜와 상관없이 오늘이 든 주의 일요일 ~ 토요일
     day_summary: DaySummary
-    flower: Flower
+    flower: HomeFlower
+    point_balance: int  # 지금 포인트 (홈 헤더, 명세 7-H). 음수일 수 있음
     next_dose: NextDose | None  # 오늘만. 지금 이후이고 done이 아닌 첫 칸
     slots: list[HomeSlot]
     as_needed_items: list[AsNeededItem]
     schedule_check_items: list[ScheduleCheckItem]  # 오늘만
-    generating_guides: list[GeneratingGuide]  # 가이드 만드는 중인 처방(30초 넘게 멈춘 것은 뺌)
+    generating_guides: list[GeneratingGuide]  # 가이드 만드는 중인 처방(5분 넘게 멈춘 것은 뺌)

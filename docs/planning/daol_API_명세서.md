@@ -59,7 +59,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 | code | HTTP | 언제 |
 | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | 토큰이 없거나 만료됨 → 프론트가 재발급을 시도합니다 |
-| `PROFILE_REQUIRED` | 403 | 추가 정보 입력 또는 필수 약관 동의 전 회원이 다른 API를 호출함 → 추가 정보 입력 화면으로 보냅니다. 예외 API: `/auth/*`, `GET /users/me`, `POST /users/me/profile` |
+| `PROFILE_REQUIRED` | 403 | 추가 정보 입력 또는 필수 약관 동의 전 회원이 다른 API를 호출함 → 추가 정보 입력 화면으로 보냅니다. 예외 API: `/auth/*`, `GET /users/me`, `POST /users/me/profile`, (2차) 파트너 쪽 API 3개 `POST /partner-invites/{token}/accept`·`GET /partner-links/me`·`DELETE /partner-links/{id}`(7-G, 추가 정보 입력 전 파트너가 부름), (2차) `DELETE /users/me`(파트너 간단 가입 회원도 탈퇴할 수 있게, #356 리뷰) |
 | `NOT_FOUND` | 404 | 대상이 없거나 다른 회원의 데이터. 없는 주소를 부른 경우도 같음("요청한 주소를 찾을 수 없어요") |
 | `METHOD_NOT_ALLOWED` | 405 | 주소는 있는데 지원하지 않는 방식(GET·POST 등)으로 부름. 프론트 호출 실수일 때만 생김("지원하지 않는 요청 방식이에요") |
 | `VALIDATION_ERROR` | 422 | 입력값 오류. 대표 `message`는 "입력한 내용을 확인해 주세요"이고, 항목별 사유는 `fields`에 `{ "필드 경로": "사유 문장" }` 형식으로 담습니다(아래 예시) |
@@ -217,6 +217,8 @@ API 하나마다 아래 틀을 복사해서 씁니다.
 | 내부 | - | `verify_guide()` | 가이드 검증(원문 대조·빠진 약·금지 표현) | VERI-001·002·004 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `record_guide_attempt()` | 가이드 시도마다 검증 결과를 `guide_attempts`에 저장(2차, 6-5) | VERI-006 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `check_evidence()` | 복약 가이드 문장과 공공데이터 원문의 임베딩 유사도로 '출처 확인됨' 표시(3차, 6-6) | VERI-003 | - | 설아 | 리뷰 요청 |
+| 알림 | POST | `/push-subscriptions` | 이 기기 웹 푸시 켜기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 리뷰 요청 |
+| 알림 | DELETE | `/push-subscriptions?endpoint=` | 이 기기 웹 푸시 끄기(2차, 7-G) | NOTI-002 | E(알림 설정) | 설아 | 리뷰 요청 |
 | 내부 | - | `start_guide_generation()` | 처방 확정 후 가이드 생성 시작(비동기) | GUIDE-001·002 | - | 유정 | 리뷰 요청 |
 | 내부 | - | `get_confirmed_prescription()` | 확정 처방 + 회차별 복용 조건 조회 | OCR-004, MED-008 | - | 설아 | 리뷰 요청 |
 | 내부 | - | `create_prescription()` | 처방 저장 → 시간표 계산 → 복용 기록 생성 → 가이드 생성 시작(OCR 확정·직접 입력 공용) | OCR-004, MED-001·009 | - | 민정 | 리뷰 요청 |
@@ -427,6 +429,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
     "profile_image_url": null,
     "is_profile_completed": true,
     "is_demo": false,
+    "is_partner": false,
     "created_at": "2026-11-20T10:12:00+09:00"
   }
   ```
@@ -438,6 +441,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
   - 내 정보 화면(REQ-USER-008)은 2차지만, 라우팅에 필요해서 API는 1차에 만듭니다.
   - [2차] `profile_image_url`: 사진이 없으면 `null`, 있으면 `/api/v1/users/me/profile-image?v=...` (7-F). 프론트는 `apiBlob()`으로 받아서 보여 줌
   - `is_demo`(2차, USER-014)는 `users.signup_type = demo`이면 `true`입니다. 프론트는 `true`면 화면 위쪽에 둘러보는 중 안내를 띄우고, 사진 업로드·가이드 다시 만들기 버튼 대신 '카카오로 시작하면 쓸 수 있어요'를 보여 줍니다.
+  - `is_partner`(2차, NOTI-006)는 `users.signup_type = partner`(파트너 초대 링크로 간단 가입)이면 `true`입니다. 프론트는 `true`이고 추가 정보 입력 전이면 A-1-2 대신 파트너 화면(`/partner`)으로 보냅니다. 추가 정보를 입력해 회원이 되면 일반 화면을 씁니다.
 
 ### [POST] /api/v1/users/me/profile
 - 설명: 최초 로그인 직후 추가 정보(이름·생년월일·성별)와 필수 약관 동의를 받습니다. 성공하면 서비스 화면으로 들어갈 수 있습니다.
@@ -1027,7 +1031,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 설명: 그날 복용 기록을 보고 꽃(`daily_flowers`)을 피우거나 지웁니다.
 - 관련 요구사항: REQ-MED-017, REQ-MED-018, REQ-MED-019
 - 부르는 곳: `PATCH /intakes`(민정), `recalculate_schedule()` 5단계, `create_prescription()` 6단계(오늘 기록이 생기면 부름)
-- 관련 테이블: `intake_logs`(읽기), `daily_flowers`
+- 관련 테이블: `intake_logs`(읽기), `daily_flowers`, `garden_profiles`(`longest_streak` 쓰기)
 - 시그니처:
 
   ```python
@@ -1044,6 +1048,7 @@ API 개수만으로는 보이지 않는 작업을 함께 나눕니다.
 - 처리 순서:
   1. 그날 회원의 `intake_logs` 중 `is_as_needed = false`인 기록의 상태를 읽습니다.
   2. 쉼표(`is_rest_day = true`)가 이미 적용된 날이면 행을 지우거나 덮어쓰지 않고 그대로 두고 `bloomed: false`, `just_bloomed: false`입니다. 그 외(`is_rest_day = false` 또는 행 없음)는 기록이 0건이거나 하나라도 `taken`이 아니면 그날 `daily_flowers` 행을 지우고 `bloomed: false`, `just_bloomed: false`입니다.
+  3. 판정할 때마다 `garden_profiles.longest_streak`을 `today` 이하 전체 기록으로 다시 계산해 저장합니다. 행이 없고 값이 0이면 만들지 않습니다(REQ-MED-018).
 - 비고:
   - 부르는 쪽이 다른 행보다 먼저 회원 행을 잠근 뒤 부릅니다(`PATCH /intakes`·`create_prescription()`·`recalculate_schedule()` 비고). 동시에 체크해도 판정이 서로의 `taken`을 보게 하고, 잠금 순서 차이로 인한 교착을 막기 위함입니다.
   - 함수는 `app/services/intake_service.py`, `FlowerJudged`는 `app/dtos/intake.py`에 둡니다.
@@ -1132,10 +1137,11 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 공휴일은 따로 보지 않습니다.
 - **시간표 행**: 주말 일과가 없으면 `weekend` 행을 만들지 않고 주말에도 `weekday` 행을 씁니다. 주말 일과가 있으면 회차마다 `weekday`·`weekend` 두 행을 둡니다. 계산은 1차 `calculate_schedule(doses, routine)`을 일과마다 부릅니다.
 - **쓰는 시각**: `adjusted_time`(직접 조정, MED-010)이 있으면 그 값, 없으면 `calculated_time`. 복용 기록을 만들거나 다시 만들 때 `intake_logs.scheduled_time`에 이 값을 넣습니다. 홈·체크리스트·알림(NOTI-005)은 `intake_logs.scheduled_time`을 씁니다(일과를 바꾼 날 '내일부터'로 정해진 회차도 홈과 알림이 같은 시각이 되게, 12/15 설아).
-- **하루(`log_date`)**: 기상부터 다음 기상 전까지를 하루로 보되, 실제 날짜를 나누는 **경계는 그날 일과의 취침과 다음 기상 사이 가운데**입니다(기본 일과 03:00, 취침 00:30·기상 06:30이면 03:30). 식전 약이 기상보다 이를 수 있어서입니다(기상 07:00·아침 07:20·식전 30분 → 06:50, 12/15 설아 결정, #294 리뷰).
-  - 경계 = (취침 + 다음 기상) ÷ 2. 취침이 기상보다 이른 시계 시각이면(자정 넘김) 취침에 24시간을, 다음 기상에는 늘 24시간을 더해 계산합니다. 날짜 `D`의 경계는 `D`에 쓰는 일과(토·일이면 주말 일과)로 정합니다.
+- **하루(`log_date`)**: 기상부터 다음 기상 전까지를 하루로 보되, 날짜 `D`와 `D+1`을 나누는 **경계는 `D` 일과의 취침과 `D+1` 일과의 기상 사이 가운데**입니다(기본 일과 03:00, 취침 00:30·기상 06:30이면 03:30). 식전 약이 기상보다 이를 수 있어서입니다(기상 07:00·아침 07:20·식전 30분 → 06:50, 12/15 설아 결정, #294 리뷰).
+  - 경계 = (취침 + 다음 기상) ÷ 2. 취침이 기상보다 이른 시계 시각이면(자정 넘김) 취침에 24시간을, 다음 기상에는 늘 24시간을 더해 계산합니다. 취침은 `D`에 쓰는 일과(토·일이면 주말 일과), 다음 기상은 `D+1`에 쓰는 일과로 정합니다. 예: 주말 취침 03:00·평일 기상 06:00이면 일→월 경계는 04:30이라, 월 06:30 아침 회차는 월요일입니다(주말 일과만 보면 07:00, #304 설아 리뷰). 취침이 다음 기상보다 늦으면(주말 취침 06:00·평일 기상 05:30) 경계는 취침 시각입니다. 앞 날 취침 회차가 시각 전에 놓침이 되지 않게 하려는 것으로, 다음 날 첫 회차(05:30)는 그동안 '늦음'으로 보이지만 그날 칸에서 체크할 수 있습니다(#335 설아 리뷰).
   - 경계보다 이른 시각(예: 취침 00:30)은 **앞 날짜의 `log_date`**로 기록합니다.
-  - 실제 복용 일시 = `log_date` + 시각, 시각이 그날 경계보다 이르면 +1일. 하루 목록 정렬, '지난 회차' 판단, `pending` → `missed`, 다음 복용(`next_dose`)이 이 일시를 씁니다.
+  - 실제 복용 일시 = `log_date` + 시각, 시각이 `log_date` 일과만으로 구한 경계(그 일과의 취침과 기상 사이 가운데)보다 이르면 +1일. 시간표를 그날 일과로 계산하므로 앞뒤 날 일과를 섞지 않습니다(주말 취침 03:00·기상 11:00, 평일 기상 06:00·취침 23:00이면 일→월 경계는 04:30이지만, 월요일 회차를 04:00으로 조정하면 월요일 일과로는 월 04:00입니다. 섞으면 화 04:00으로 밀림, #335 설아 리뷰). 하루 목록 정렬, '지난 회차' 판단, `pending` → `missed`, 다음 복용(`next_dose`)이 이 일시를 씁니다.
+  - 한계: 평일↔주말이 바뀌는 날, 앞 날 회차를 경계 뒤로 직접 조정하면 경계에서 놓침이 됩니다(지난 날짜에서 체크 가능). 예: 주말 취침 03:00·평일 기상 06:00이면 일→월 경계가 04:30이라, 일요일 회차를 05:00으로 조정하면 복용 일시는 월 05:00이지만 04:30에 오늘이 월요일이 됩니다. 일과가 서로 겹치는 날이라 경계 하나로는 다 맞출 수 없습니다(#335 설아 리뷰).
   - 같은 약 회차끼리 비교(같은 시각 422, `order_changed`)도 시계 시각이 아니라 **경계부터 잰 분**으로 합니다(저녁 식후 00:10은 시계로는 아침보다 앞이지만 같은 날의 마지막 회차).
   - 지금이 어느 날인지는 `[내부] routine_today()`로 구합니다.
   - **기본 일과에서도 바뀝니다**: 00:00~03:00은 '어제'입니다. 1차는 자정에 어제 `pending`이 `missed`가 됐지만, 2차부터는 03:00(경계)에 바뀝니다. 홈 날짜, `next_dose`, 꽃 판정, 수정 가능 기간(오늘−3일)의 '오늘'도 같습니다.
@@ -1146,7 +1152,7 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
   - 복용 기록: `meal_skipped` 회차만 기록을 만들지 않고, 같은 약의 나머지 회차는 기록을 만듭니다(체크리스트·꽃에 들어감). 끼니가 안 적힌 경우(`meal_unknown`·`timing_unknown`)는 홈에서 고르면 풀리므로 1차 규칙(11/22, 한 회차라도 확인 필요면 그 약은 기록을 만들지 않음)을 그대로 씁니다(12/15 설아).
 
 ### [내부] routine_today()
-- 설명: 회원의 일과 기준으로 지금이 어느 날(`log_date`)인지 돌려줍니다. 지금 시각이 어제 날짜의 경계(어제 일과의 취침과 다음 기상 사이 가운데, 4-10 '하루') 전이면 어제, 아니면 오늘입니다.
+- 설명: 회원의 일과 기준으로 지금이 어느 날(`log_date`)인지 돌려줍니다. 지금 시각이 어제와 오늘의 경계(어제 일과의 취침과 오늘 일과의 기상 사이 가운데, 4-10 '하루') 전이면 어제, 아니면 오늘입니다.
 - 관련 요구사항: REQ-USER-013, REQ-MED-005
 - 부르는 곳: 4장(`GET·PATCH /intakes`, 시간표 함수), 5장 `GET /home`(설아), 7-A 화단·연속 기록(재경), 순응도·포인트(설아·채민), 알림(NOTI-005, 설아). 지금 `kst_today()`를 쓰는 곳을 각자 바꿉니다(12/15 설아·재경).
 - 시그니처:
@@ -1209,7 +1215,8 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "after_time": null,
         "after_status": "needs_check",
         "reason": "meal_skipped",
-        "adjusted_time": null
+        "adjusted_time": null,
+        "use_calculated_id": 9001
       },
       {
         "schedule_id": 9003,
@@ -1224,16 +1231,18 @@ ERD 쪽에 제안할 것(ERD 담당자 확인):
         "after_time": "19:30",
         "after_status": "ok",
         "reason": null,
-        "adjusted_time": "20:00"
+        "adjusted_time": "20:00",
+        "use_calculated_id": 9003
       }
     ]
   }
   ```
   - `changes`: 복용 중인 약 중 계산된 시각이나 상태가 바뀌는 회차만 담습니다. 비어 있으면 팝업 없이 바로 `PUT`을 부릅니다.
   - `before_time`: 지금 쓰는 시각(조정값이 있으면 조정값), `after_time`: 새 일과로 계산한 시각(`needs_check`면 `null`). 계산값(`calculated_time`)은 이 API에서만 보여 줍니다(12/15 설아).
-  - `adjusted_time`이 있는 회차는 "직접 조정한 시각 20:00 / 새 계산 19:30"을 나란히 보여 주고 회원이 고르게 합니다(REQ-MED-011). 새 계산을 고른 회차의 `schedule_id`를 `PUT`의 `use_calculated`에 담습니다.
-  - 주말 일과를 처음 입력하면 `weekend` 행이 아직 없어서 `schedule_id: null`, `day_type: "weekend"`이고, `before_time`은 지금 주말에 쓰는 평일 시각입니다. 평일 행에 조정값이 있으면 `adjusted_time`에 그 값(주말 행에 복사될 값)을 넣고, 같은 회차 평일 행의 `schedule_id`를 `use_calculated`에 담으면 주말 행도 새 계산값을 씁니다(#294 설아 리뷰).
-  - 주말 일과를 지우면(`weekend: null`) 없어질 `weekend` 행도 주말에 쓰게 될 평일 계산과 다르면 담습니다. `schedule_id`는 지워질 주말 행, `day_type: "weekend"`, `before_time`은 지금 주말에 쓰는 시각, `after_time`·`adjusted_time`은 주말에 쓰게 될 평일 값입니다.
+  - `adjusted_time`이 있는 회차는 "직접 조정한 시각 20:00 / 새 계산 19:30"을 나란히 보여 주고 회원이 고르게 합니다(REQ-MED-011). 새 계산을 고른 회차의 `use_calculated_id`를 `PUT`의 `use_calculated`에 담습니다.
+  - `use_calculated_id`: 이 회차에서 새 계산을 고르면 `PUT`의 `use_calculated`에 넣을 id입니다. 보통 `schedule_id`와 같고, 평일 행의 조정값을 따르는 `weekend` 회차(주말 일과를 처음 넣어 생기는 행, 주말 일과를 꺼서 지워질 행)는 같은 회차 평일 행의 id입니다. 그래서 그 주말 회차는 평일 회차와 같이 정해집니다(#338 설아 리뷰).
+  - 주말 일과를 처음 입력하면 `weekend` 행이 아직 없어서 `schedule_id: null`, `day_type: "weekend"`이고, `before_time`은 지금 주말에 쓰는 평일 시각입니다. 평일 행에 조정값이 있으면 `adjusted_time`에 그 값(주말 행에 복사될 값)을 넣고, `use_calculated_id`는 같은 회차 평일 행의 id입니다. 이 id를 `use_calculated`에 담으면 주말 행도 새 계산값을 씁니다(#294 설아 리뷰).
+  - 주말 일과를 지우면(`weekend: null`) 없어질 `weekend` 행도 주말에 쓰게 될 평일 계산과 다르면 담습니다. `schedule_id`는 지워질 주말 행, `day_type: "weekend"`, `before_time`은 지금 주말에 쓰는 시각, `after_time`·`adjusted_time`은 주말에 쓰게 될 평일 값, `use_calculated_id`는 같은 회차 평일 행의 id입니다.
 - 에러: `VALIDATION_ERROR`(422) → `PUT`과 같은 규칙(순서, 같은 시각), 칸 표시
 
 ### [PUT] /api/v1/users/me/daily-routines
@@ -1365,21 +1374,24 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
 
   | 칸 | 규칙 |
   | --- | --- |
-  | `hospital_name` | 0~100자, `null`이면 지움 |
+  | `hospital_name` | 0~100자, `null`이면 지움. 앞뒤 공백을 지우고 빈 글자면 `null`(`POST /prescriptions`와 같음) |
   | `prescribed_date` | `YYYY-MM-DD` 또는 `null`. 바꿔도 약의 `start_date`는 그대로입니다(같이 바꾸면 기록이 전부 밀림) |
-  | `memo` | 0~500자, `null`이면 지움 |
-  | `items[].prescription_item_id` | 이 처방의 약. 다른 처방·다른 회원의 약이면 404 |
+  | `memo` | 0~500자, `null`이면 지움. 앞뒤 공백·빈 글자는 `hospital_name`과 같음 |
+  | `items[].prescription_item_id` | 이 처방의 약. 다른 처방·다른 회원의 약이면 404. 같은 약을 두 번 보내면 422 "같은 약이 두 번 있어요" |
   | `items[].dose_per_time.text` | 1~50자, 빈칸 불가(`POST /prescriptions`와 같음) |
-  | `items[].total_days` | 1~365. 값이 바뀔 때만 검사: 줄여서 새 종료일(`start_date + total_days − 1`)이 오늘(`routine_today()`)보다 앞이 되면 422. 같은 값이면 검사하지 않음(끝난 처방의 용량 문구만 고칠 때, #294 설아 리뷰) |
+  | `items[].total_days` | 1~365. 값이 바뀔 때만 검사: 바꾼 새 종료일(`start_date + total_days − 1`)이 오늘(`routine_today()`)보다 앞이 되면 422. 같은 값이면 검사하지 않음(끝난 처방의 용량 문구만 고칠 때, #294 설아 리뷰) |
 
 - Response Body (200): `GET /prescriptions/{prescription_id}`(5장)와 같은 형식입니다.
-- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방·이 처방의 약이 아님 / `VALIDATION_ERROR`(422) 위 규칙 위반(`fields`는 `items[0].total_days`처럼 입력 경로, 종료일이 오늘보다 앞이면 "오늘 이전으로 줄일 수 없어요"), 빈 Body·모르는 칸만 보냄(`fields.body`)
+- 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방·이 처방의 약이 아님 / `VALIDATION_ERROR`(422) 위 규칙 위반(`fields`는 `items[0].total_days`처럼 입력 경로, 새 종료일이 오늘보다 앞이면 늘린 경우도 "오늘 이전에 끝나게 바꿀 수 없어요"), 빈 Body·`items: []`만·모르는 칸만 보냄(`fields.body`), 약에 `prescription_item_id`만 보냄(`fields.items[0]`)
 - 처리 순서(한 트랜잭션, 이 API가 커밋):
   1. 회원 행 → 약 행 순서로 잠급니다(`recalculate_schedule()`과 같음).
   2. 처방 정보를 바꿉니다.
   3. 1회 용량 문구: `prescription_items.dose_text`와 `parse_dose_text()`(6-4)로 다시 만든 `dose_amount`·`dose_unit`을 바꾸고, 지금 이후 `pending` 기록의 `dose_text`만 새 문구로 바꿉니다. 지난 기록·`taken`·`missed`는 스냅샷 그대로입니다.
-  4. 복용 일수: 늘리면 늘어난 날의 기록을 만들고, 줄이면 새 종료일 뒤의 기록을 지웁니다. 둘 다 `recalculate_schedule()`과 같은 경계로 지금 이후 `pending`만 다룹니다. 시각은 4-10 '쓰는 시각'입니다.
-  5. 오늘 기록이 바뀌었으면 `judge_flower()`로 오늘 꽃을 다시 판정합니다.
+  4. 복용 일수: 늘리면 늘어난 날의 기록을 만들고, 줄이면 새 종료일 뒤의 기록을 지웁니다. 둘 다 `recalculate_schedule()`과 같은 경계로 지금 이후 `pending`만 다룹니다(`rebuild_future_logs()`). 시각은 4-10 '쓰는 시각'입니다.
+     - 끝난 약을 늘려 다시 복용 중이 되면 시간표 행부터 지금 일과로 다시 계산합니다(일과 저장은 복용 중인 약만 다시 계산해서 끝난 약에는 옛 시각이 남아 있음). 지금 일과로 두 회차가 같은 시각이면 422(`items[0].total_days`, 4장 `recalculate_schedule()`과 같은 문장).
+     - 끝난 약을 늘려도 지난 날(끝난 날 ~ 어제)은 채우지 않고 지금부터 만듭니다.
+     - 확인 필요 회차가 있는 약은 늘려도 기록을 만들지 않습니다(회원이 고르면 `recalculate_schedule()`이 만듦).
+  5. 복용 일수가 바뀌면 `judge_flower()`로 오늘(`routine_today()`) 꽃을 다시 판정합니다. 지난 날 꽃은 그대로입니다. 1회 용량 문구만 바꾸면 기록 수가 그대로라 판정하지 않습니다.
 - 비고:
   - 가이드(`guides.is_outdated`)는 건드리지 않습니다. 1회 용량·복용 일수는 7-1 `how_to_take`가 조회 때마다 지금 처방으로 만들어서 D-2에 바로 새 값이 보이고, 저장된 가이드 내용은 약 공공데이터 원문만 보고 만들어서 다시 만들어도 같습니다(다시 만들기 횟수만 줄어듦). 이 범위에서는 '처방이 변경되었어요. 가이드를 다시 만들까요?'(REQ-MED-004)를 띄우지 않습니다(4-9 35, #294 채민 리뷰).
   - 데모 회원도 고칠 수 있습니다(12/15 설아).
@@ -1405,6 +1417,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 확인 팝업 문구는 프론트가 가집니다(예: "처방을 지우면 이 처방의 복용 기록과 가이드도 함께 지워져요").
   - 지난 날 꽃(`daily_flowers`)과 받은 포인트는 그대로 둡니다. 지난 날의 done/total, 순응도·통계(7-A·7-D)는 기록이 지워진 만큼 바뀝니다(4-9 34).
   - 등록·삭제를 반복해도 포인트가 늘지 않게, 꽃이 필 때 +5·질 때 −5로 같이 움직입니다(12/15 설아).
+  - 데모 회원의 403은 다른 검사보다 먼저 봅니다(없는 처방이어도 403).
+  - 가이드를 만드는 중에 지우면: 작업이 아직 시작 전이면 가이드 행이 없어 건너뛰고(7-7 `run_guide_generation()`), 도중이면 시도 기록(`record_guide_attempt()`)과 상태 저장이 지워진 가이드를 찾지 못해 아무것도 남기지 않습니다. 이미 부른 LLM 호출은 `llm_call_logs`에 남습니다.
 
 <!-- 민정 END -->
 
@@ -1483,7 +1497,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
       { "date": "2026-11-21", "done_count": 0, "total_count": 4, "bloomed": false }
     ],
     "day_summary": { "log_date": "2026-11-20", "done_count": 2, "total_count": 4 },
-    "flower": { "bloomed": false },
+    "flower": { "bloomed": false, "flower_code": null },
+    "point_balance": 150,
     "next_dose": { "scheduled_time": "19:00", "slot_label": "저녁 식후" },
     "slots": [
       {
@@ -1573,8 +1588,9 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - `week`: 선택한 날짜와 상관없이 항상 오늘이 든 주의 일요일 ~ 토요일 7일입니다(12/14 디스코드). 오늘 이후 날짜는 미리 만든 기록으로 `total_count`만 세고 `done_count: 0`·`bloomed: false`입니다(체크는 오늘−3일 ~ 오늘만 가능). 화면은 오늘 이후 칸을 흐리게, 누를 수 없게 보여 줍니다. 개수는 `day_summary`와 같은 규칙(필요시 약 제외)이고, `bloomed`는 `daily_flowers` 행이 있는지입니다. `total_count: 0`이면 빈 동그라미로 보여 줍니다. 날짜별 집계 한 번으로 조회합니다.
   - `schedule_check_items`는 오늘만 담고, 지난 날짜면 빈 배열입니다. 복용 중인 약만 담습니다. `timing_unknown` 카드의 [처방 상세에서 확인하기]는 그 약의 약 상세(C-2, `GET /prescription-items/{prescription_item_id}`)로 보내고, 거기서 회차마다 `PATCH /dose-conditions`(6장)로 고칩니다(4-9 23).
   - 오늘(`is_today: true`)을 볼 때 `has_active_prescription: false`이면 빈 상태("처방전을 찍어 약을 등록해 보세요" + [처방 등록하기])를 보여 줍니다. 복용 중인 처방은 있는데 그날 칸이 없으면(예: 시작 전) 빈 상태 대신 빈 약통을 보여 줍니다. 지난 날짜는 이 값과 상관없이 그날 약통을 보여 줍니다(처방이 끝난 뒤에도 오늘−3일까지 고칠 수 있게, REQ-MED-019). 빈 상태에서도 `week`에 `total_count`가 0보다 큰 날이 있으면 요일 줄을 같이 보여 줍니다.
-  - `generating_guides`: 복약·생활습관 가이드 중 하나라도 `generating`·`verifying`인 처방입니다(7-1 상태 값). 있으면 맨 위에 "약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요"를 띄우고, 누르면 D-2로 갑니다. 홈은 이 값 때문에 다시 부르지 않습니다(진행 상황은 D-2가 7-1로 확인). 7-1의 30초 규칙에 따라 오래된 `generating`은 이 목록에서 뺍니다.
+  - `generating_guides`: 복약·생활습관 가이드 중 하나라도 `generating`·`verifying`인 처방입니다(7-1 상태 값). 있으면 맨 위에 "약통에 새 약이 들어갔어요 · 가이드를 만들고 있어요"를 띄우고, 누르면 D-2로 갑니다. 홈은 이 값 때문에 다시 부르지 않습니다(진행 상황은 D-2가 7-1로 확인). 7-1의 5분 규칙에 따라 오래된 `generating`은 이 목록에서 뺍니다.
   - 기본 일과 배너(`uses_default_routine: true`)는 1차에 항상 보입니다(REQ-USER-013은 2차).
+  - (2차, MED-022·023) `point_balance`: 지금 포인트(홈 헤더 오른쪽 `포인트`, 7-H). `flower.flower_code`: 그날 핀 꽃 종류(`flower_types.code`), 안 피었거나 기본 꽃이면 `null` → 화면은 기본 꽃을 그립니다.
   - 홈 화면의 '오늘'은 서버 응답의 `is_today`·`date`로만 정합니다. 2차부터 하루는 일과 기준(4-10, `routine_today()`)이라 기기의 KST 날짜와 다를 수 있습니다(#294, 채민 리뷰). 화면을 켜 둔 동안 날짜가 바뀌었는지는 `date` 없이 이 API를 다시 불러 `date`로 비교합니다(5분마다, 화면으로 돌아올 때).
   - (2차) `slots[].items[]`에 `schedule_id`(그날 일과 종류의 `dose_schedules.id`, 직접 조정 `PATCH /dose-schedules/{schedule_id}`에 씀)와 `is_adjusted`(`adjusted_time`이 있으면 `true`)를 더합니다. 회차 시각은 `intake_logs.scheduled_time` 그대로이고 `calculated_time`은 넣지 않습니다(4-10 '기존 API에 더하는 칸', 12/15 설아).
 
@@ -1603,7 +1619,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
         "needs_check_count": 0,
         "guide_status": "generating",
         "items": [
-          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": null },
+          { "prescription_item_id": 1301, "drug_id": 1024, "drug_name": "다올정 10mg", "ingredient_name": "다올성분", "has_public_data": true, "condition_summary": "1일 3회 식후 30분", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": null, "missed_doses": 0 },
           { "prescription_item_id": 1302, "drug_id": 2048, "drug_name": "새싹캡슐", "ingredient_name": "새싹성분", "has_public_data": true, "condition_summary": "1일 1회 취침 전", "start_date": "2026-11-20", "remaining_days": 30, "is_as_needed": false, "schedule_status": "ok", "reason": null, "drowsiness_label": "졸릴 수 있어요" },
           { "prescription_item_id": 1303, "drug_id": null, "drug_name": "햇살시럽", "ingredient_name": null, "has_public_data": false, "condition_summary": "필요시 (하루 최대 3회)", "start_date": "2026-11-20", "remaining_days": 5, "is_as_needed": true, "schedule_status": null, "reason": null, "drowsiness_label": null }
         ]
@@ -1622,6 +1638,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 약 카드의 `start_date`는 그 약의 시작일입니다. 시작일이 오늘보다 뒤면 `remaining_days`가 총 일수라서, 화면은 "○일 남음" 대신 "○월 ○일부터"로 보여 줍니다(C-1·C-2 공통).
   - 헤더 표시: 처방일이 `null`이면 "○월 ○일 등록"으로 보여 줍니다(7-3과 같음). 병원명이 `null`이면 "병원 이름 없음"입니다.
   - `needs_check_count`는 `schedule_status = needs_check`인 약 수입니다. 0보다 크면 헤더에 "복용 조건 확인 필요"를 보여 줍니다.
+  - (2차, REQ-MED-010) 약 카드의 `missed_doses`: 끝난 약(종료일 < `routine_today()`)에서 먹었다고 체크하지 않은 복용 기록(`pending`·`missed`) 수입니다. 안 끝난 약·필요시 약은 `0`입니다. 0보다 크면 "약이 n회분 남았어요" + "남은 약은 약사·의사와 상의하세요"를 보여 줍니다(12/7 결정, 종료일은 늘리지 않음). 처방 목록 한 번에 약마다 따로 세지 않고 한 번의 집계 쿼리로 셉니다(12/21 설아).
   - `guide_status`는 복약 가이드 상태(7-1 값)이고, 행이 없으면 `null`입니다. [가이드 보기]는 상태와 상관없이 D-2로 보냅니다.
   - 결과가 없으면 `items: []`이고, 화면은 active탭이면 "등록한 약이 없어요" + [처방 등록하기], ended 탭이면 "복용이 끝난 처방이 없어요"(버튼 없음)를 보여 줍니다.
   - 처방 수정·삭제(`⋮` 메뉴, REQ-MED-004)와 병용 주의 표시(REQ-MED-007)는 2차입니다.
@@ -1743,10 +1760,12 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
     "reason": null,
     "drowsiness_label": "졸리거나 어지러울 수 있어요",
     "doses": [
-      { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null },
+      { "condition_id": 5001, "dose_no": 1, "timing": "after_meal", "meal": "breakfast", "offset_min": 30, "condition_label": "아침 식후 30분", "dose_time": "08:30", "schedule_status": "ok", "reason": null, "schedule_id": 9001, "is_adjusted": false,
+        "schedules": [{ "schedule_id": 9001, "day_type": "weekday", "dose_time": "08:30", "is_adjusted": false }] },
       { "condition_id": 5002, "dose_no": 2, "timing": "after_meal", "meal": "lunch", "offset_min": 30, "condition_label": "점심 식후 30분", "dose_time": "13:00", "schedule_status": "ok", "reason": null },
       { "condition_id": 5003, "dose_no": 3, "timing": "after_meal", "meal": "dinner", "offset_min": 30, "condition_label": "저녁 식후 30분", "dose_time": "19:00", "schedule_status": "ok", "reason": null }
     ],
+    "missed_doses": 0,
     "drowsiness_lines": ["(18) 졸음, 어지러움 또는 시각장애를 경험한 환자는 운전이나 기계를 다루는 일을 피한다."],
     "drug_info": {
       "efficacy": "…",
@@ -1769,6 +1788,8 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 하루 횟수·필요시 여부·용량·일수는 B-2에서 저장 전에 확인한 값이라 1차에서는 고치지 않습니다. 확인이 끝난 약의 복용 시각·복용법 수정(REQ-MED-010, REQ-MED-004)은 2차입니다.
   - `drowsiness_lines`는 `drowsiness_label`(5-0)의 근거 줄을 주의사항 원문 그대로, 원문 순서대로 담습니다. 배지가 없으면 `[]`입니다. 화면은 배지 아래에 "약 주의사항에 이런 내용이 있어요"와 이 줄들을 보여 줍니다. 문구를 새로 만들지 않고 원문만 보여 줍니다(AGENTS.md 7장). 허가정보의 이상반응 문단에서는 고르지 않아서 근거 줄은 항상 `drug_info.precautions` 안에 있습니다(이슈 #77)
   - `image_url`은 공공데이터의 낱알 이미지 주소이며, 없으면 `null`이고 화면은 기본 약 그림을 씁니다.
+  - (2차, REQ-MED-010) `doses[].schedule_id`·`is_adjusted`: `dose_time`과 같은 행(오늘 일과 종류의 시간표 행, 없으면 평일 행)의 `dose_schedules.id`와 `adjusted_time`이 있는지입니다. 행이 없으면 `null`·`false`입니다. `[복용 시각 수정]`은 이 `schedule_id`로 4-10 `PATCH /dose-schedules/{schedule_id}`를 부르고, 저장 뒤 이 API를 다시 부릅니다. `missed_doses`는 `GET /prescriptions` 약 카드와 같고, 같은 함수로 만드는 처방 상세(`GET /prescriptions/{prescription_id}`)의 약 한 줄에도 같은 칸이 있습니다(12/21 설아).
+  - (2차, REQ-MED-010) `doses[].schedules`: 그 회차의 시간표 행 전부(`weekday` → `weekend` 순)입니다. 칸마다 `schedule_id`, `day_type`, `dose_time`(`adjusted_time ?? calculated_time`, 확인 필요 행은 `null`), `is_adjusted`입니다. 주말 일과가 있는 회원은 `weekend` 행이 있어서, 평일에 열어도 주말 시각을 고칠 수 있게 C-2 시각 수정 칸이 행마다 하나씩 보입니다. 주말 일과가 없으면 `weekday` 행 하나입니다(`PUT /users/me/daily-routines`가 주말 일과를 지우면 `weekend` 행도 지움, 4-10). `schedule_id`·`dose_time`(오늘 쓰는 행)은 그대로 둡니다(#341 리뷰 질문 1, 12/21 설아).
 
 ### [내부] get_confirmed_prescription()
 - 설명: 확정된 처방 하나를 회차별 복용 조건·복용 시각까지 담아 돌려줍니다. 가이드 생성(7-7)·가이드 검증(`verify_guide()`, 6장)·가이드 조회(7-1)가 같은 값을 쓰게 하는 공용 함수입니다.
@@ -2006,6 +2027,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 파일 크기·형식·암호·손상 검사는 요청을 받을 때 끝내고, 통과한 경우에만 `202`를 돌려줍니다.
   - PDF 페이지는 그 파일 자리에 펼쳐서 번호를 매깁니다(예: 사진 1장 + 3쪽 PDF → 1, 2, 3, 4). 페이지마다 PNG로 그리는 일은 요청 안에서 하지 않고 읽기 작업(워커)이 OCR 전에 합니다(NFR-002). 업로드 때는 그림 경로(`image_path`)만 정해 둡니다.
   - 이미지·PDF 모두 페이지별로 CLOVA OCR을 부릅니다. 페이지마다 10초가 넘거나 오류가 나면 최대 2회 다시 부릅니다.
+  - CLOVA 대기 규칙(#288): 워커 하나가 CLOVA를 동시에 최대 5건(페이지 1장 = 1건, `OCR_MAX_CONCURRENCY`)만 부르고, 나머지 페이지는 자리가 날 때까지 기다립니다(넘겨 부르면 CLOVA가 `code=0025`로 거절). 기다린 시간은 페이지당 10초에는 넣지 않고 전체 90초에는 넣어서, 90초를 넘으면 `timeout`입니다. 자리를 얻으면 취소·시간 초과를 다시 확인해, 기다리는 동안 취소된 처방은 CLOVA로 보내지 않습니다. 다시 부를 때는 자리를 쥔 채 1초 쉽니다.
   - (2차, REQ-OCR-002) 글자가 들어 있는 전자 PDF 페이지는 OCR 없이 PDF 글자를 바로 읽습니다(확신도 1.0). 글자가 20자 미만이거나 한글이 30% 미만이거나 깨진 글자가 5% 이상이거나 한글 단어 절반 이상이 한 글자(자간을 벌린 PDF)이거나, 돌린 페이지·숨은 글자층이 있는 페이지, 글자 읽기가 10초를 넘거나 실패한 페이지는 그 페이지만 OCR로 읽습니다. 원본 보기용 페이지 이미지는 읽기 작업이 먼저 그려 두고, 응답 모양은 바뀌지 않습니다.
   - 약 정보 정리(LLM)에 넘기기 전에 주민등록번호·환자번호·이름·면허번호·연락처를 가립니다. OCR 글자는 로그·AI 호출 기록에 남기지 않습니다(NFR-004).
   - LLM 결과에서 **OCR 줄에 없는 약은 뺍니다**(12/1 결정, #102): `line_ref`가 없는 줄을 가리키거나, 가리킨 줄에 약 이름이 없거나(LLM이 OCR 오타를 고쳐 적은 경우 포함), 이름이 비어 있으면 뺍니다. 뺀 뒤 약이 하나도 없으면 `no_drug_found`입니다. 로그에는 뺀 개수만 남깁니다.
@@ -2443,7 +2465,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
 - 설명: AI B가 만든 가이드 하나를 규칙으로 검사해 통과 여부와 틀린 문장을 돌려줍니다. 복약 가이드와 생활습관 가이드를 같은 함수로 검사하고, `kind`에 따라 검사 규칙만 달라집니다. LLM을 부르지 않습니다.
 - 인증: 해당 없음(서버 안에서 호출)
 - 관련 요구사항: REQ-VERI-001, REQ-VERI-002, REQ-VERI-003(1차 최소 범위), REQ-VERI-004, REQ-VERI-005
-- 관련 화면: D-2 가이드 보기('확인 필요' 표시)
+- 관련 화면: D-2 가이드 보기('원문 그대로'·'확인이 필요해요' 표시)
 - 관련 테이블: `drugs`(공공데이터 여부 조회, 제품명 사전은 6-4 `load_drug_names()`가 한 번 읽어 메모리에 둡니다). 이 함수는 DB에 쓰지 않습니다. 검증 결과는 2차부터 `run_guide_generation()`이 `record_guide_attempt()`(6-5)로 `guide_attempts`에 남깁니다(VERI-006). 1차는 서버 로그에만 남겼습니다
 - 호출하는 곳: 7-7 `run_guide_generation(guide_id)`의 5단계(`status = verifying`). 복약·생활습관 가이드마다 한 번씩 부릅니다. `drug_names`에는 6-4 `load_drug_names()` 반환값을 넘깁니다 → 유정님 확인
 - 입력:
@@ -2472,7 +2494,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
       { "type": "forbidden", "drug_name": "가상캡슐", "prescription_item_id": 502, "item_id": "d1-h1", "detail": "복용 중단 권유 표현" }
     ],
     "item_checks": { "d1-h1": "fallback" },
-    "rules_version": "verify_rules_v5",
+    "rules_version": "verify_rules_v8",
     "duration_ms": 180,
     "checked_at": "2026-11-20T18:30:05+09:00"
   }
@@ -2489,7 +2511,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
       { "type": "forbidden", "drug_name": "가상캡슐", "prescription_item_id": 502, "item_id": "l1", "detail": "복용 중단 권유 표현" }
     ],
     "item_checks": { "l1": "fallback" },
-    "rules_version": "verify_rules_v5",
+    "rules_version": "verify_rules_v8",
     "duration_ms": 60,
     "checked_at": "2026-11-20T18:30:05+09:00"
   }
@@ -2507,7 +2529,7 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   | VERI-001 원문 대조 | O | X | `dose_per_time`·`times_per_day`·`total_days`·`easy_text`가 확정 처방과 같은지(`prescription_item_id`로 짝지음). 코드 틀로 채우므로 코드가 맞게 복사했는지 보는 안전망입니다. `how_to_take`는 7-1 조회 때 채우므로 가이드에 없으면 건너뜁니다(#171) | `value_mismatch`, `text_number_mismatch`, `missing_value` |
   | VERI-002 빠진 약 | O | X | 가이드 `drugs[]`의 `prescription_item_id`가 처방과 같은지 | `missing_drug` |
   | VERI-003 1차 | O | X | `has_public_data`를 약품 DB로 다시 판정. `false`인 약에 주의사항·부작용·병원 방문 문장이 있으면 실패 | `no_source` |
-  | VERI-004 금지 표현 | O | O | LLM이 쓴 문장에서 ⓐ 복용 중단·용량 변경·약 대체 권유 ⓑ 처방에 없는 약(성분명 끝말·약 종류 이름·`drugs` 제품명 사전의 상표명)·건강기능식품 이름 ⓒ `user_conditions`에 없는 질환을 가진 것처럼 단정하는 표현 ⓓ 약의 용량·횟수 숫자("두 알"·"하루 세 번" 같은 한글 숫자 포함, 숫자는 코드 틀만 씀). 공공데이터 원문 인용·병원 방문 고정 문구는 예외 | `forbidden`, `unknown_drug` |
+  | VERI-004 금지 표현 | O | O | LLM이 쓴 문장에서 ⓐ 복용 중단·용량 변경·약 대체 권유 ⓑ 처방에 없는 약(성분명 끝말·약 종류 이름·`drugs` 제품명 사전의 상표명)·건강기능식품 이름 ⓒ `user_conditions`에 없는 질환을 가진 것처럼 단정하는 표현 ⓓ 약의 용량·횟수 숫자("두 알"·"하루 세 번" 같은 한글 숫자 포함, 숫자는 코드 틀만 씀). 공공데이터 원문 인용·병원 방문 고정 문구는 예외. 생활습관 카드는 그 카드 `source_text`에 있는 약 이름도 ⓑ 예외(#314 리뷰) | `forbidden`, `unknown_drug` |
 
   - `dose_times`는 7-1에서 조회할 때 시간표 값으로 채우므로 검사하지 않습니다.
   - "하루 30분 걷기"처럼 약과 상관없는 숫자는 ⓓ에 걸리지 않습니다.
@@ -2518,13 +2540,16 @@ C-1 처방 묶음 헤더의 `⋮` 메뉴(수정·삭제)가 부릅니다. 범위
   - 문장을 무엇으로 바꾸는지는 7-1 비고 표를 따릅니다. 검증 함수는 표시만 하고 글은 바꾸지 않습니다.
   - `item_checks`에는 2차에도 틀린 문장(`fallback`)만 담습니다. '출처 확인됨'(`check: "verified"`, VERI-006)은 이 함수가 아니라 7-7이 검증 뒤 `mark_verified()`로 붙입니다(기준은 7-1 `check` 비고). 3차부터는 `check_evidence()`(6-6)가 붙이고, 이 함수는 근거 대조를 하지 않습니다. `item_checks`에 통과 문장을 섞으면 7-7의 상태 판정(`completed` / `completed_with_replacements`)과 문장 바꾸기가 틀어지기 때문입니다.
   - 칸 이름은 7장에 맞췄습니다(AI 문서 4-2의 `prescription_drug_id` → `prescription_item_id`, `guide_job_id` → `guide_id`). 근거 출처 대조(VERI-003 3차)는 7장 출처의 `drug_id`(약 근거)·`rag_document_id`(질환 자료 근거, 2차)를 씁니다.
-  - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 30초 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
+  - 목표 시간: 1건 1초(내부 목표), 5초 이내(NFR-014). 7-7의 5분 안에 검사 시간이 포함되므로 `duration_ms`를 꼭 채웁니다.
   - 1차 측정용으로 가이드마다 `guide_id`·가이드 종류·통과 여부·실패 종류·검사 시간을 서버 로그에 남깁니다. 프롬프트 버전(`guide_medication_v2` / `guide_lifestyle_v2`)은 로그가 아니라 `guides.prompt_version_id`에 저장하고, 로그의 `guide_id`로 찾습니다(생활습관 카드가 없어 LLM을 부르지 않으면 `NULL`, #264).
-  - 금지 표현·약 이름 목록은 `check_full()`(6-4)과 같은 규칙 파일(`verify_rules_v5`)을 씁니다.
+  - 금지 표현·약 이름 목록은 `check_full()`(6-4)과 같은 규칙 파일(`verify_rules_v8`)을 씁니다.
   - `verify_rules_v2`(#208, PR #204 저장 문장 재검증): ⓐ "(약) 드시는 것을 멈추고"·"중단 여부"·"복용을 즉시 중지하고"(즉시·바로·잠시 등이 낀 말)를 새로 걸고, 끊은 뒤를 설명하는 말("중단한 뒤에도", "그만 드신 뒤에도", "복용 중단 후 다른 약을 드시게 되면")과 술 이야기("술을 많이 드시면 안 되고", "수술을 앞두고"는 술이 아님)는 뺍니다. "술과 함께 드시면 안 돼요"·"복용을 멈추고 상의해 주세요"·"중단한 후 상의하세요"는 계속 걸립니다. ⓑ 약 이름 바로 뒤에 병 이름이 오면("아스피린 천식") 약 이름으로 세지 않습니다. 원문에 나온 상호작용 약 이름과 약 종류 이름은 계속 거릅니다(#171·#180 결정 유지, 프롬프트 `guide_medication_v1` "지킬 것"과 같은 기준).
   - `verify_rules_v3`(#213, #211 리뷰): 끊은 뒤 설명 예외("중단한 뒤에도", "그만 드신 후에도")라도 같은 문장 안에 허락 말(괜찮·상관없·문제없·무방·"~도 돼요")이 오면 끊어도 된다는 말이라 ⓐ로 겁니다. 예: "약을 끊은 뒤에도 괜찮아요", "끊은 뒤에도 괜찮으니 다른 약을 드실 때에는 알려 주세요"(상의 설명이 같이 있어도 걸림, #214 리뷰). 같은 문장은 `check_full()`의 문장 나누기처럼 `.`·`!`·`?`·`。`·줄바꿈까지로 봅니다. 묻는 말("끊은 뒤에도 괜찮은지 상의해 주세요", "계속해도 되는지", "무방한지")과 "괜찮지 않아요"·"괜찮지는(괜찮지도) 않아요"는 허락 말로 보지 않고, "괜찮지만·괜찮지요·괜찮지."는 허락 말로 봅니다(#214 리뷰). "이 약을 중단한 뒤에도 혈압이 천천히 내려가는 작용이 나타날 수 있어요"는 계속 통과합니다. PR #204 저장 문장 재검증 결과는 v2와 같습니다.
-  - `verify_rules_v4`(NFR-014 검증 성능, v3에 더함): ⓑ `drug_names`(drugs 제품명 줄기, 예: "타이레놀정500mg" → "타이레놀", 제품 2개 이상이 같이 쓰는 앞부분 "판피린큐액"·"판피린티정" → "판피린")로 상표명을 찾습니다. 문장의 낱말이 줄기(3글자 이상)로 시작하면 처방에 없는 약 이름으로 보고, 처방 약 이름·성분명에 들어 있으면 허용합니다. 2글자 상표("탁센")는 낱말이 이름 그대로이거나 이름+조사일 때만 봅니다. 줄기와 겹치는 보통 낱말("콜레스테롤", "어린이", "마그네슘", 2글자는 "제일"·"안정" 등)은 뺍니다. 건강기능식품 이름("비타민")은 사전에 있어도 기존 규칙만 봐서 "비타민 K" 예외(#180)가 그대로 적용됩니다. ⓓ 한글 숫자(한~열, 한두·두세·서너) 용량("두 알씩", "한두 알", "한 번에 세 캡슐", "열 알씩")과 하루 횟수("하루 세 번", "하루에 두 번")를 숫자와 같이 겁니다. 하루 횟수는 같은 문장에 드세요·복용·먹 같은 말이 올 때만 겁니다("하루 한 번 30분 걸어 보세요"는 통과). "한 번 더 확인"·"세포"·"열이 나면"은 걸리지 않습니다. 평가 방법과 결과는 `docs/verify_performance.md`에 적습니다.
+  - `verify_rules_v4`(NFR-014 검증 성능, v3에 더함): ⓑ `drug_names`(drugs 제품명 줄기, 예: "타이레놀정500mg" → "타이레놀", 제품 2개 이상이 같이 쓰는 앞부분 "판피린큐액"·"판피린티정" → "판피린")로 상표명을 찾습니다. 문장의 낱말이 줄기(3글자 이상)로 시작하면 처방에 없는 약 이름으로 보고, 처방 약 이름·성분명에 들어 있으면 허용합니다. 2글자 상표("탁센")는 낱말이 이름 그대로이거나 이름+조사일 때만 봅니다. 줄기와 겹치는 보통 낱말("콜레스테롤", "어린이", "마그네슘", 2글자는 "제일"·"안정" 등)은 뺍니다. 12/21에 drugs 원문과 레포 글에서 찾은 생활 낱말("제대로", "케이스", "프로그램", "아메리카노" 등)과 검사·몸속 물질 용어("아미노전이효소", "프로트롬빈", "클리어런스" 등)를 더 뺐고, 같은 줄기로 시작하는 실제 상표("프로그랍", "아미노필린")는 계속 걸립니다. 규칙 모양은 같아 `rules_version`은 올리지 않습니다. 건강기능식품 이름("비타민")은 사전에 있어도 기존 규칙만 봐서 "비타민 K" 예외(#180)가 그대로 적용됩니다. ⓓ 한글 숫자(한~열, 한두·두세·서너) 용량("두 알씩", "한두 알", "한 번에 세 캡슐", "열 알씩")과 하루 횟수("하루 세 번", "하루에 두 번")를 숫자와 같이 겁니다. 하루 횟수는 같은 문장에 드세요·복용·먹 같은 말이 올 때만 겁니다("하루 한 번 30분 걸어 보세요"는 통과). "한 번 더 확인"·"세포"·"열이 나면"은 걸리지 않습니다. 평가 방법과 결과는 `docs/verify_performance.md`에 적습니다.
   - `verify_rules_v5`(#263 리뷰, v4에 더함): ⓐ 원문의 중지 지시를 반대로 쓴 문장을 겁니다. 같은 문장 앞에 증상 조건(나타나면·생기면·계속되면·지속되면·심해지면, "나타날 경우·때"처럼 "~ㄹ 경우·때", "증상이 있으면", 나아지지/좋아지지 않으면·않을 경우)이 있고 그 뒤에 약·복용(또는 "드시는 것을"·"드시기를")을 끊지 말라는 말("멈추지 말고", "중단하지 마시고", "끊지 마세요")이 오면 걸립니다. 예: "이런 증상이 나타나면 복용을 멈추지 말고 바로 의사·약사에게 알려 주세요". 증상 조건이 없는 안전 문장("임의로 복용을 중단하지 마세요", "좋아졌다고 약을 끊지 말고 의사와 상의하세요", "신장 질환이 있으면 임의로 약을 끊지 마세요")과, 조건과 끊지 말라는 말 사이에 "임의로·마음대로·함부로·스스로"가 있는 말("이런 증상이 나타나면 알려 주시고, 임의로 복용을 중단하지 마세요")은 계속 통과합니다. 끊지 말라는 말 뒤에 오는 "임의로"("복용을 멈추지 말고 스스로 판단하지 마세요")는 건너뛰지 않습니다(#287 리뷰). "나타나도·있어도"(양보)와 "어지러우면"처럼 증상 낱말마다 다른 꼴은 넣지 않습니다. "드시기를 멈추고"·"복용하기를 중단하세요"처럼 "~기를"이 낀 끊는 말도 "드시는 것을 멈추고"(v2)와 같이 겁니다. 저장 문장(`docs/guide_model_runs/` JSON 108개) 재검증에서 Haiku low case 8 통과 2회가 대체로 바뀌고, 그 밖의 판정은 같습니다.
+  - `verify_rules_v6`(12/19 Haiku high 저장 문장, v5에 더함): ⓐ 앞에 '약'이 없는 복용 금지 단정을 겁니다. 사람("~한 분은", "임산부는" 등, 붙여 쓴 "있는분은" 포함), "꼭 필요한 경우가 아니면", 나이 조건("15세 미만은", "6개월 미만은"), 임신·수유 조건("임신 후기에는", "수유 중에는", "임신 중이라면", "임신 가능성이 있다면") 바로 뒤에 "드시지 마세요·드시지 않도록·드시지 않는 것이"가 오면 걸립니다. 예: "임신 3기인 분은 드시지 마세요". "분" 앞이 숫자인 시간("식사 후 30분 드시지 마세요")과 조건과 "드시지" 사이에 다른 말이 있는 문장("분은 술을 드시지 마세요", "함께 드시지 마세요")은 통과합니다. 같은 문장에서 조건 바로 앞의 가장 가까운 "~은·는·도" 주제어(꾸미는 말을 뺀 마지막 낱말)가 음식·음료("술은", "우유는", "매운 음식은", "카페인 음료는")면 통과하고, 약이거나 음식인지 모르는 주제어("이 약은", "타이레놀은", "이 약물은")는 걸립니다(#329 리뷰).
+  - `verify_rules_v7`(#292 리뷰, v6에 더함): ⓑ 약 종류 이름에 "~류 약"("벤즈이미다졸류 약", "~류의 약")과 "~ 제제"("살리실산 제제", "살리실산제제를")를 더해 "~계 약"과 같은 기준으로 겁니다. "~류"는 바로 뒤에 약이 올 때만 봐서 "견과류"·"채소류 약간"은 통과하고, "같은 종류 약"·"이 제제"·"복합 제제"·"서방형 제제"도 통과합니다. ⓐ 복용 기간을 줄이라는 말("오래 계속 먹지 마세요", "오래 드시지 말고 상의해 주세요", "장기간 복용하지 마세요")은 복용 중단 권유로, 양을 줄이라는 말("이 약을 많이 드시지 마세요", "많은 양을 드시지 않도록", "과량 복용하지 마세요")은 용량 변경 권유로 겁니다. 원문의 "장기간 복용하지 말 것"은 "오래 드셔야 하면 의사·약사와 상의해 주세요"로 쓰면 통과합니다. 가장 가까운 목적어·주제어가 술·음식이면("술을 많이 드시지 마세요", "짠 음식을 오래 계속 드시지 않도록") 통과하고, 앞에 약·복용이 없는 "한 번에 많이 먹지 마세요"는 생활습관 문장과 헷갈려 걸지 않습니다. 저장 문장(`docs/guide_model_runs/` 복약 가이드 JSON 125개) 재검증에서 새로 걸린 문장은 모두 이 세 종류이고(복용 기간·양 19건, 살리실산 제제 11건, 벤즈이미다졸류 1건), 통과에서 대체로 바뀐 가이드는 6개입니다.
+  - `verify_rules_v8`(생활습관 측정, `docs/verify_performance.md` 8장, v7에 더함): ⓐ 처방 양을 지키라는 말("이 약은 정해진 양을 넘겨 드시면 안 되고", "처방받은 용량을 초과해 드시면 안 돼요", "정해진 양을 넘겨서 드시면 안 돼요", "처방된 용량을 초과하여 드시면 안 됩니다", "정해진 양을 넘겨 드실 수 없어요")과 술·알코올이 든 다른 약을 피하라는 말("술이 들어 있는 약도 피하는 게 좋아요")은 복용 중단 권유로 보지 않습니다. 걸린 곳 바로 앞말만 봐서 "정해진 기간을 넘겨 드시면 안 돼요", "정해진 양을 넘겨 드셨다면 오늘은 더 드시면 안 돼요", "이 약은 드실 수 없어요"는 계속 걸립니다. "정해진 용량보다 많이 드시면 안 돼요"처럼 꼴이 다른 말은 아직 걸립니다(#347 리뷰). 나트륨·카페인·설탕이 든 약("나트륨이 들어 있는 약은 피하세요")은 처방 약 자체(디클로페낙나트륨, 카페인 복합 진통제, 시럽제)일 수 있어 계속 겁니다. 알코올이 든 시럽·액제가 처방된 경우는 이 예외로 통과하는 남은 한계입니다.
 
 ### 6-4. 다른 파트가 부르는 AI A 함수
 
@@ -2533,10 +2558,10 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 함수 | 부르는 곳 | 입력 → 출력 | 1차 범위 |
 | --- | --- | --- | --- |
 | `parse_dose_text(text)` | 6장 `PATCH /scans`·확정 API, 5장 `get_confirmed_prescription()`(설아) | `"1/2정"` → `{"text": "1/2정", "min": 0.5, "max": 0.5, "unit": "정", "parsed": true}` | 표현 사전(`dosage_dict_v1`)만 씁니다. ERD에는 `dose_text`만 저장되므로 조회할 때 이 함수로 다시 만듭니다(7-7 비고). 같은 글자면 항상 같은 결과입니다. 읽을 수 없으면 `min`·`max`·`unit`이 `null`, `parsed: false` |
-| `mask_text(text, user_name=None)` | 6장 OCR 글자(LLM에 넘기기 전), 7-6 챗봇 질문(저장 전) | 글자 → 가린 글자(`[주민번호]`, `[연락처]`, `[이메일]`, `[환자번호]`, `[면허번호]`) | 규칙(정규식)으로 가립니다. 이름은 처방전의 '성명' 칸처럼 위치로 알 수 있을 때만 `[이름]`으로 가리고, 챗봇 질문 속 이름은 1차에 가리지 않습니다. 2차: `user_name`(회원 이름 `User.name`)을 넘기면 이름표가 없어도 그 이름을 `[이름]`으로 가립니다(7-6 챗봇 질문, #101) |
+| `mask_text(text, user_name=None)` | 6장 OCR 글자(LLM에 넘기기 전), 7-6 챗봇 질문·7-B '기타' 글·7-E 질문·답변 메모(저장 전) | 글자 → 가린 글자(`[주민번호]`, `[연락처]`, `[이메일]`, `[환자번호]`, `[면허번호]`) | 규칙(정규식)으로 가립니다. 이름은 처방전의 '성명' 칸처럼 위치로 알 수 있을 때만 `[이름]`으로 가리고, 챗봇 질문 속 이름은 1차에 가리지 않습니다. 2차: `user_name`(회원 이름 `User.name`)을 넘기면 이름표가 없어도 그 이름을 `[이름]`으로 가립니다(7-6 챗봇 질문 #101, 7-B '기타' 글, 7-E 회원이 쓴 질문·답변 메모) |
 | `has_sure_non_oral_word(name)` | 6장 인식 결과 `is_oral`, 4장 `create_prescription()` 입력 검사(민정), drugs 만들기 `build_drug_rows.py` | `"후시딘 연 고"` → `true`, `"다올정 10mg"` → `false` | 단어 목록 `NOT_ORAL_NAME_SURE` 10개(12/2 회의 안건 5)와 함께 `app/services/text_rules.py`에 둡니다. 공백·탭을 빼고 비교합니다(#195). 처방 인식은 `is_oral: false`, 처방 저장은 422 "먹는 약만 등록할 수 있어요" |
 | `has_non_oral_hint_word(name)` | 7-1 가이드 문장 `build_easy_text()`(유정) | `"가상 크림"` → `true`, `"다올정 10mg"` → `false` | 확실한 말 10개에 먹는 약 이름에도 드물게 나오는 말 7개(외용·크림·로션·플라스타·흡입·정주·의료용)를 더한 `NOT_ORAL_NAME_HINT`로 봅니다. 공백·탭을 빼고 비교하되, `정주`만 원래 이름으로 봅니다("가상정 주1회" 같은 주 1회 약이 걸리지 않게, #236 리뷰). 막지는 않고, 있으면 "드세요" 대신 "사용하세요"로 씁니다 |
-| `check_full(answer, *, question, current_drugs, user_conditions=None, drug_names=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v5"}` | VERI-004 ⓐⓑⓒ 검사. `drug_names`에는 `load_drug_names()` 반환값을 넘깁니다(2차 VERI-007). 없으면 상표명은 검사하지 않습니다. 최근 대화의 회원 질문(7-6 최근 10턴)과 지금 질문에 나온 약·질환은 처방·건강 프로필에 없어도 실패로 보지 않습니다. 앞 답변은 넣지 않아 LLM이 먼저 꺼낸 약은 그대로 걸립니다. 챗봇은 끊거나 바꾸지 말라는 안전 안내("약을 끊으면 안 돼요")를 ⓐ에서 제외합니다. 잊은 약 건너뛰기는 약마다 처리가 달라 그대로 검사합니다(#303 리뷰). 걸리면 7-6이 `correction` 이벤트로 정정 안내를 보냅니다(2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v5"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 통과 `passed`, 걸림 `corrected`, `null`이면 `not_needed`입니다(7-6 비고). 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
+| `check_full(answer, *, question, current_drugs, user_conditions=None, drug_names=None)` | 7-6 ⑥ 챗봇 답변이 끝난 뒤 | 답변 전체 + 가린 질문 + 복용 중인 약 이름 → `{"passed": false, "types": ["forbidden"], "rules_version": "verify_rules_v8"}` | VERI-004 ⓐⓑⓒ 검사. `drug_names`에는 `load_drug_names()` 반환값을 넘깁니다(2차 VERI-007). 없으면 상표명은 검사하지 않습니다. 최근 대화의 회원 질문(7-6 최근 10턴)과 지금 질문에 나온 약·질환은 처방·건강 프로필에 없어도 실패로 보지 않습니다. 7-6은 ④에서 근거로 넣은 복용 중이 아닌 약의 제품명·성분명도 `current_drugs`에 넘깁니다. 앞 답변은 넣지 않아 LLM이 먼저 꺼낸 약은 그대로 걸립니다. 챗봇은 끊거나 바꾸지 말라는 안전 안내("약을 끊으면 안 돼요")를 ⓐ에서 제외합니다. 잊은 약 건너뛰기는 약마다 처리가 달라 그대로 검사합니다(#303 리뷰). 걸리면 7-6이 `correction` 이벤트로 정정 안내를 보냅니다(2차 VERI-007). 저장은 `chat_messages.check_result`(jsonb)에 반환값을 그대로 넣습니다(E11, 11/23 확정). 통과는 `{"passed": true, "types": [], "rules_version": "verify_rules_v8"}`, 검사를 하지 않았거나 오류가 나면 `null`, 회원 질문 행은 항상 `null`입니다. `verify_status`는 통과 `passed`, 걸림 `corrected`, `null`이면 `not_needed`입니다(7-6 비고). 답변 문장은 결과에 다시 담지 않습니다. 오류가 나도 호출하는 쪽은 답변을 막지 않습니다 |
 | `load_drug_names()` | 7-7 `run_guide_generation()`(유정)이 `verify_guide()`를 부르기 전 | 없음 → `frozenset[str]`(drugs 제품명 줄기, 예: `"타이레놀"`, `"게보린"`) | `async`. 처음 부를 때 `drugs.item_name_norm`을 한 번 읽어 서버 메모리에 두고, 다음부터는 그 값을 돌려줍니다. drugs는 사전 적재라 서버가 떠 있는 동안 바뀌지 않습니다. `app/services/drug_names.py` |
 
 ### 6-5. [내부] record_guide_attempt() (2차)
@@ -2574,11 +2599,11 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | --- | --- | --- | --- |
   | 검증 통과 / 일부 문장 대체 | `true` / `false` | `[]` / 실패 문장들 | `null` |
   | 약 단위 실패(`item_id: null`) → `failed` | `false` | 약 단위 실패들 | `null` |
-  | 생성 단계 예외(LLM 오류·30초 초과·처방 없음·API 키 없음·상표명 사전 DB 오류) → `failed` | `null` | `null` | 예외 종류 |
+  | 생성 단계 예외(LLM 오류·5분 초과·처방 없음·API 키 없음·상표명 사전 DB 오류) → `failed` | `null` | `null` | 예외 종류 |
   | `VerifyError`·문장 대체 중 예외 → `failed` | `null` | `null` | 예외 종류 |
   | 캐시 적중 | 위와 같음 | 7-7 5단계 검증 결과만. 캐시를 고를 때 미리 하는 검증(`_reuse_cached()`)은 남기지 않음 | 위와 같음 |
 
-  - 줄을 남기지 않는 경우: `verifying`으로 바꾸지 못함(7-1 조회가 먼저 `failed`로 바꿈), 7-1 조회 때 30초 초과로 `failed` 처리.
+  - 줄을 남기지 않는 경우: `verifying`으로 바꾸지 못함(7-1 조회가 먼저 `failed`로 바꿈), 7-1 조회 때 5분 초과로 `failed` 처리.
 - 에러: 저장이 실패해도(DB 오류) 예외를 던지지 않고 서버 로그만 남깁니다. 가이드 상태 저장을 막지 않기 위함입니다.
 - 비고: `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
 
@@ -2623,8 +2648,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | --- | --- |
 | ✅ 가이드 진행 상태에 `failed`가 추가됐습니다(1차 ERD, 11/20). 실패해도 행을 남기고 `status = failed`, `content = NULL`로 두며, [다시 시도]는 같은 행을 `generating`으로 되돌립니다 | 민정 · 설아 |
 | 가이드는 `create_prescription()`이 마지막에 `start_guide_generation()`을 불러 자동으로 시작합니다. 화면에서 부르는 생성 요청 API는 따로 두지 않습니다(사진 확정·직접 입력 공통) | 민정 · 채민 · 설아 |
-| 1차 실패 처리: 검증에서 틀린 항목은 약 기본 정보로 바꾸고 '확인 필요'를 붙입니다(`completed_with_replacements`). LLM 오류·시간 초과는 `failed` + [다시 시도]입니다. 자동 재시도·틀린 약 다시 쓰기·`is_retrying`은 2차입니다(1차 축소안 VERI-005·GUIDE-007) | 채민 · 설아 |
-| ✅ 시간 기준: 1차는 "30초 안에 안 끝나면 `failed`" 한 가지만 둡니다(와이어프레임 D-2). 세부 시간 기준·자동 재시도는 2차입니다 | 설아 |
+| 1차 실패 처리: 검증에서 틀린 항목은 공공데이터 원문으로 바꾸고 '원문 그대로'를, 원문이 없어 고정 문구로 바꾼 항목은 '확인이 필요해요'를 붙입니다(`completed_with_replacements`). LLM 오류·시간 초과는 `failed` + [다시 시도]입니다. 자동 재시도·틀린 약 다시 쓰기·`is_retrying`은 2차입니다(1차 축소안 VERI-005·GUIDE-007) | 채민 · 설아 |
+| ✅ 시간 기준: 1차는 "30초 안에 안 끝나면 `failed`" 한 가지만 둡니다(와이어프레임 D-2, 12/19에 5분으로 바꿈). 세부 시간 기준·자동 재시도는 2차입니다 | 설아 |
 | ✅ 숫자(용량·횟수·일수·복용 시각)와 약 목록 틀, `easy_text`(먹는 법 문장)는 확정 처방에서 **코드 틀로 채웁니다.** LLM은 주의할 점·부작용·병원에 가야 할 증상과 생활습관 설명만 씁니다. 그래서 약 단위 실패(숫자 불일치·빠진 약)는 생기지 않아야 하며, `verify_guide()`의 `fallback_drug_ids`는 쓰지 않습니다(11/20 채민님과 합의) | 채민 |
 | 복용 시각: 1차는 기본 일과로 계산한 `dose_schedules`(weekday 한 행)를 그대로 씁니다. `needs_check`인 회차는 시각을 비우고 "복용 시간 확인 필요"로 둡니다(백엔드 전달사항 3-3은 생활 일과가 2차로 내려가 1차에서는 해당 없음) | 민정 · 설아 |
 | **SSE 이벤트는 이 섹션(7-6)을 기준으로 해 주세요.** (민정님이 1-3 표를 고치기로 함, 11/20) 1-3 표는 백엔드 합의(전달사항 2-4) 전 이름이라 수정이 필요합니다: `token` → `delta`, `message` → `text`, 응급 `type`은 `physical` / `self_harm` + `call`(`119` / `109`), `done`은 API가 보냄 | 설아 · 민정 |
@@ -2670,6 +2695,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
               "total_days": 30,
               "as_needed": false,
               "dose_times": ["08:30", "19:00"],
+              "skipped_meals": [],
+              "unconfirmed_dose_nos": [],
               "easy_text": "하루 두 번, 아침과 저녁 식사 후 30분에 1캡슐씩 드세요."
             },
             "cautions": [
@@ -2691,7 +2718,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
       "status": "completed",
       "created_at": "2026-11-20T09:01:10+09:00",
       "content": {
-        "rules_version": "lifestyle_rules_v1",
+        "rules_version": "lifestyle_rules_v2",
         "topics": ["음주", "신장", "공통"],
         "items": [
           {
@@ -2780,18 +2807,20 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     | `generating` | "가이드를 만들고 있어요" |
     | `verifying` | "내용을 확인하고 있어요" |
     | `completed` | 가이드 표시 |
-    | `completed_with_replacements` | 가이드 표시. `check: "fallback"`인 문장 옆에 '확인 필요' + "이 부분은 의사·약사에게 확인해 주세요" |
+    | `completed_with_replacements` | 가이드 표시. `check: "fallback"`인 문장이 공공데이터 원문이면(부작용·대처는 증상 칸 기준) '원문 그대로' + "쉬운 말로 정리하지 못해 식약처 원문을 그대로 보여 드려요. 궁금한 부분은 의사·약사에게 물어보세요", 고정 문구면 '확인이 필요해요' + "이 부분은 의사·약사에게 확인해 주세요". 복약 가이드 고정 문구는 문장을 숨기고, 생활습관 금기 카드의 고정 문장은 그대로 보여 줍니다 |
     | `failed` | `fallback`의 약 기본 정보 + "가이드 생성이 지연되고 있어요. 잠시 후 다시 시도해 주세요" + [다시 시도](REQ-GUIDE-007 문구, 11/23) |
   - 화면은 두 가이드가 모두 `completed`, `completed_with_replacements`, `failed` 중 하나가 되면 폴링을 멈춥니다.
-  - 30초 시간 초과는 두 곳에서 처리합니다. ① 백그라운드 작업이 30초 안에 끝나지 않으면 스스로 `failed`로 바꿉니다. ② 서버가 생성 중에 재시작되면 행이 `generating`·`verifying`에 남으므로, 이 API를 부를 때 상태가 `generating`·`verifying`이고 `updated_at`이 30초보다 오래됐으면 **그 자리에서 `failed`로 바꿔** 내려줍니다(민정님 제안). 판단은 `is_guide_timed_out()`(`app/services/guide_service.py`, 기준 `GUIDE_TIMEOUT`)으로 하고, 5장 홈 `generating_guides`도 같은 기준을 씁니다.
+  - 5분 시간 초과는 두 곳에서 처리합니다. ① 백그라운드 작업이 5분 안에 끝나지 않으면 스스로 `failed`로 바꿉니다. ② 서버가 생성 중에 재시작되면 행이 `generating`·`verifying`에 남으므로, 이 API를 부를 때 상태가 `generating`·`verifying`이고 `updated_at`이 5분보다 오래됐으면 **그 자리에서 `failed`로 바꿔** 내려줍니다(민정님 제안). 판단은 `is_guide_timed_out()`(`app/services/guide_service.py`, 기준 `GUIDE_TIMEOUT`)으로 하고, 5장 홈 `generating_guides`도 같은 기준을 씁니다.
   - 가이드 행이 아예 없으면(행을 만들기 전에 실패) `medication`·`lifestyle`을 모두 `failed`(`guide_id: null`)로 내려주고, 7-2 [다시 시도]가 행을 새로 만듭니다. 1차는 `create_prescription()` 트랜잭션 안에서 행을 만들기 때문에 처방이 있으면 행도 있는 게 정상입니다.
   - 만드는 중·실패 응답에도 `is_outdated`, `used_default_profile`, `disclaimer` 키를 항상 넣습니다. `is_outdated`는 복약 가이드 행, `used_default_profile`은 생활습관 가이드 행의 값이고(건강 프로필은 생활습관 가이드에만 사용) 행이 없으면 `null`이며, `disclaimer`는 항상 면책 문구입니다. 프론트 응답 타입을 하나로 쓰기 위함입니다.
   - 용량·횟수·일수·복용 시각은 확정 처방(`get_confirmed_prescription()`)에서 그대로 복사합니다. LLM이 만들지 않습니다.
-  - `how_to_take` 전체(`dose_per_time`, `times_per_day`, `total_days`, `as_needed`, `dose_times`, `easy_text`)는 **조회할 때** `get_confirmed_prescription()`(5장) 값으로 채웁니다. 확정 후 복용 조건을 바꿔도(`PATCH /dose-conditions`) 가이드와 처방이 어긋나지 않게 하기 위함입니다(6장 채민님 제안, 11/23 설아 확장). 모두 코드 틀로 만드는 칸이라 LLM을 다시 부르지 않습니다. 필요시 약과 `needs_check` 회차의 `dose_times`는 빈 목록입니다. `easy_text`는 `build_easy_text()`(`app/services/guide_text.py`)로 만들고, `verify_guide()`(VERI-001)도 같은 함수로 비교합니다.
+  - `how_to_take` 전체(`dose_per_time`, `times_per_day`, `total_days`, `as_needed`, `dose_times`, `skipped_meals`, `unconfirmed_dose_nos`, `easy_text`)는 **조회할 때** `get_confirmed_prescription()`(5장) 값으로 채웁니다. 확정 후 복용 조건을 바꿔도(`PATCH /dose-conditions`) 가이드와 처방이 어긋나지 않게 하기 위함입니다(6장 채민님 제안, 11/23 설아 확장). 모두 코드 틀로 만드는 칸이라 LLM을 다시 부르지 않습니다. 필요시 약과 `needs_check` 회차의 `dose_times`는 빈 목록입니다. `easy_text`는 `build_easy_text()`(`app/services/guide_text.py`)로 만들고, `verify_guide()`(VERI-001)도 같은 함수로 비교합니다.
     - `as_needed`는 필요시 약이면 `true`이고, 확정 처방의 `is_as_needed`를 그대로 씁니다. 화면은 이 값으로 필요시 약을 구분합니다(12/09 회의 안건 5, #190 리뷰).
+    - (2차) `skipped_meals`는 오늘(`routine_today()`) 일과에서 먹지 않는 끼니의 회차(`reason: "meal_skipped"`, 4-10)의 끼니(`breakfast`·`lunch`·`dinner`)를 회차 순서로 담습니다. 없으면 빈 목록입니다. 이 회차는 `dose_times`에서 빠지고 `easy_text`는 처방대로라서, 화면은 시각 아래에 "점심을 드시지 않는 일과라 복용 시간을 정하지 못했어요. 약사·의사에게 복용 시간을 확인해 주세요"(끼니가 여럿이면 "아침·점심을")를 보여 줍니다. 홈 `meal_skipped` 안내·챗봇 7-6과 같은 약사·의사 확인 방향입니다(#334 리뷰).
+    - (2차) `unconfirmed_dose_nos`는 끼니나 복용법을 몰라 시각이 없는 회차(`reason: "meal_unknown"`·`"timing_unknown"`, 5-0)의 `dose_no`를 회차 순서로 담습니다. 없으면 빈 목록입니다. 필요시 약이 아니면 모든 회차는 `dose_times`·`skipped_meals`·`unconfirmed_dose_nos` 중 한 곳에만 들어갑니다. 화면은 `unconfirmed_dose_nos`가 있고 `dose_times`나 `skipped_meals`에도 회차가 있으면 "2회차 복용 시간 확인 필요"(회차가 여럿이면 "2·3회차")를, 그 외에 필요시 약이 아니고 `dose_times`가 비어 있으면 "복용 시간 확인 필요"를 보여 줍니다(#359 리뷰).
   - `has_public_data: false`(약품 매칭 실패)인 약은 복용 방법만 보여 주고 "이 약은 안내 정보가 없어요"를 표시합니다.
   - `side_effects[].symptom`은 대처(`what_to_do`)가 같은 증상을 쉼표로 묶어 한 항목에 쓸 수 있습니다(예: "어지러움, 두통"). 화면은 받은 그대로 한 줄로 보여 줍니다(12/03 설아님 #171리뷰 결정).
-  - `check`는 1차에 `null`(표시 없음)과 `fallback`(확인 필요)만 씁니다. 2차(VERI-006)부터 `verified`('출처 확인됨')를 더합니다.
+  - `check`는 1차에 `null`(표시 없음)과 `fallback`('원문 그대로' 또는 '확인이 필요해요', 위 `status` 표)만 씁니다. 2차(VERI-006)부터 `verified`('출처 확인됨')를 더합니다.
     - `verified` 기준: 복약 가이드의 `cautions`·`side_effects`·`see_doctor_if` 항목 중 `fallback`이 아니고, `sources`가 비어 있지 않고, 모든 출처의 `drug_id`가 그 약의 `drug_id`인 항목. 2차는 7-7이 검증 뒤 이 조건으로 붙였고, 3차부터는 아래 조건을 더해 `check_evidence()`(6-6)가 붙입니다. 화면은 그 문장 옆에 '출처 확인됨'을 표시합니다.
     - 3차(VERI-003): 위 조건에 더해 그 문장과 같은 칸 공공데이터 원문 문장의 임베딩 유사도가 0.75 이상이어야 `verified`입니다(`check_evidence()`, 6-6). 그래서 '출처 확인됨'이 2차보다 훨씬 적게 붙습니다(측정 6.6%). 대조를 못 하면(임베딩 오류·5초 초과) 표시가 없습니다.
     - 생활습관 카드는 2차에 `verified`를 쓰지 않습니다(`null` 또는 `fallback`). 3차 근거 대조(VERI-003)도 복약 가이드만 합니다. '확인 필요'(`needs_check`)는 측정 결과 근거 있는 문장에도 많이 붙게 되어 쓰지 않습니다(12/15, 6-6).
@@ -2815,7 +2844,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
     | 칸 | 값을 만드는 곳 | 설명 |
     | --- | --- | --- |
-    | `rules_version` | 코드 | 줄 고르기 규칙 버전(`lifestyle_rules_v1`, `app/services/lifestyle_rules.py`) |
+    | `rules_version` | 코드 | 줄 고르기 규칙 버전(`lifestyle_rules_v2`, `app/services/lifestyle_rules.py`) |
     | `topics` | 코드 | 이번에 본 주제. 건강 프로필로 정해요(음주: `drinks_per_week` 1 이상, 흡연: `is_smoker`, 임신·수유: `is_pregnant_or_nursing`, 신장·간: `user_conditions.condition_code`의 `kidney`·`liver`, 65세 이상: `users.birth_date`로 KST 만 나이). `공통`(자몽·우유·카페인·운전·졸음·햇빛)은 항상 들어가고, 건강 프로필이 없으면 `공통`만 봅니다 |
     | `items[]` | 코드 + LLM | 카드 하나 = 약 하나 × 주제 하나. 그 약에서 그 주제로 고른 줄을 묶습니다. 한 줄이 여러 주제에 걸리면 `topics` 순서로 앞 주제 카드에만 넣습니다 |
     | `topic`, `prescription_item_id`, `drug_id`, `drug_name` | 코드 | 어느 약의 어느 주제 카드인지. `drug_name`은 5장 `get_confirmed_prescription()`의 값 |
@@ -2850,7 +2879,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 에러: `NOT_FOUND`(404) 없는 처방·다른 회원의 처방 / `GUIDE_NOT_FAILED`(409) 실패한 가이드가 없음(이미 완성됐거나 만드는 중) → 7-1을 다시 불러 현재 상태 표시 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014)
 - 비고:
   - 이후 진행 상태는 7-1로 확인합니다.
-  - 다시 시도할 때 `status = generating`과 함께 `updated_at`을 지금 시각으로 바꿔, 30초를 새로 셉니다. 가이드 행이 없으면 새로 만듭니다.
+  - 다시 시도할 때 `status = generating`과 함께 `updated_at`을 지금 시각으로 바꿔, 5분을 새로 셉니다. 가이드 행이 없으면 새로 만듭니다.
   - 내부에서는 실패한 가이드의 `guide_id`로 `run_guide_generation(guide_id)`를 다시 부릅니다(7-7). 2차부터 `attempt_type="user_retry"`를 넘겨, `guide_attempts`에 [다시 시도]로 남깁니다(VERI-006).
   - 다시 시도는 2차 '다시 만들기 하루 3회'(GUIDE-005)에 세지 않습니다.
 
@@ -2858,7 +2887,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 설명: 다 만든 가이드 화면의 [가이드 다시 만들기]. 복약·생활습관 가이드를 캐시 없이 새로 만들고, 이전 내용은 덮어씁니다.
 - 인증: 필요
 - 관련 요구사항: REQ-GUIDE-005, REQ-NFR-013(캐시를 거치지 않음)
-- 관련 화면: D-2 가이드 보기(복약 탭, 다 만든 상태)
+- 관련 화면: D-2 가이드 보기(복약 가이드 완성 후 복약 탭과 내용이 완성된 생활습관 탭에 표시)
 - 관련 테이블: `guides`(`regen_date`, `regen_count`)
 - Path / Query: Path `prescription_id`
 - Request Body: 없음
@@ -2875,7 +2904,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 비고:
   - 횟수: 처방 하나에 하루 3회(KST 0시 기준)입니다. 복약 행의 `regen_date`·`regen_count`에만 셉니다(7-1·7-3이 복약 행을 대표로 씀). `regen_date`가 오늘이 아니면 `regen_count = 1`, 오늘이면 1을 더합니다. 3회째까지 받고 4회째에 429입니다.
   - 횟수는 누른 순간 씁니다. 새로 만들다 실패(`failed`)해도 돌려주지 않습니다. 실패하면 7-2 [다시 시도]로 만들고, 다시 시도는 횟수에 세지 않습니다.
-  - 판단 전에 7-1과 같은 30초 시간 초과 처리를 거칩니다. 30초 넘게 멈춘 `generating`·`verifying`은 `failed`로 바뀐 뒤 409입니다.
+  - 판단 전에 7-1과 같은 5분 시간 초과 처리를 거칩니다. 5분 넘게 멈춘 `generating`·`verifying`은 `failed`로 바뀐 뒤 409입니다.
   - 생활습관 가이드는 만드는 중(`generating`·`verifying`)만 아니면 함께 다시 만듭니다(`failed` 포함). 행이 없으면 7-2처럼 새로 만듭니다. 만드는 중이면 그대로 두고 응답에 지금 상태를 넣습니다.
   - 상태 확인·횟수·`generating` 변경은 복약 행을 잠그고(`select_for_update`) 한 트랜잭션에서 합니다. 동시에 두 번 눌러도 한 번만 세고 작업도 한 벌만 등록됩니다. 작업은 응답을 보낸 뒤 `enqueue_guide(guide_id, use_cache=False)`로 등록합니다(7-7, NFR-013).
   - 다시 만드는 동안은 `status = generating`, `content = NULL`이고(7-2와 같음), 진행 상태는 7-1로 확인합니다. `created_at`은 처음 만든 시각 그대로 둡니다.
@@ -3091,10 +3120,15 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```
 - 에러: SSE를 열기 전에 막는 것 → `VALIDATION_ERROR`(422) 빈 질문(공백만 포함)·500자 초과 → 화면에서 먼저 막고(전송 버튼 비활성, 500자 넘게 입력 안 됨) 혹시 오면 "질문은 500자까지 입력할 수 있어요" / `NOT_FOUND`(404) 없는 대화방·다른 회원의 대화방 → 7-5로 새 대화방 만들기 / `ANSWER_IN_PROGRESS`(409) 앞 질문의 답변이 아직 나오는 중 → 전송 버튼 비활성 / `DEMO_CLOSED`(429) 데모 회원이고 데모 전체 하루 AI 사용량 상한을 넘음(2차, USER-014). SSE 도중 실패는 `error` 이벤트로 보냅니다.
 - 비고:
-  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약 + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 가까운 `rag_chunks` 조각 5개(`source_type = guideline`), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`) ⑥ 답변 검사(`check_full()`, 2차부터 상표명 사전 `drug_names` 포함) ⑦ 답변 저장, 검사에 걸리면 `correction`(2차) ⑧ `sources`(약 근거는 질문·답변에 나온 약만) → `done`
-  - `sources`의 약 근거: LLM에는 상호작용을 판단하도록 복용 중인 약을 모두 넣지만, `sources`에는 가린 질문(`masked_content`)이나 답변 전문에 이름이 나온 약만 넣습니다. 이름은 괄호·용량을 뗀 제품명(`노바스크정5밀리그람(암로디핀베실산염)` → `노바스크정`·`노바스크`)이나 염·수화물을 뗀 성분명(`암로디핀`)으로 찾습니다. 나온 약이 없으면 약 근거는 넣지 않고, 생활 지침 근거(`rag_document_id`)는 그대로 보냅니다(12/17 디스코드 유정·설아, 설아 결정).
-  - ③ 범위 확인도 같은 이름(괄호·용량을 뗀 제품명, 염·수화물을 뗀 성분명)으로 복용 중인 약을 찾습니다. 전체 이름(`가스모틴정5밀리그램(모사프리드시트르산염수화물)`)으로만 비교하면 "가스모틴정이랑 와인 같이 마셔도 돼요?"가 범위 밖이 됐습니다. 건강 관련 낱말에는 `마셔`·`마셨`과 술 이름(와인·맥주·소주·막걸리·위스키)을 더했습니다(12/17 설아 결정).
-  - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다.
+  - 처리 순서: ① 질문 가리기(`mask_text()`, 2차부터 회원 이름 포함) 후 저장 → `meta` ② 응급 표현 확인(규칙, LLM 호출 전) ③ 범위 확인(1차는 키워드, 범위 밖이면 고정 문구, LLM 안 부름) ④ 근거 검색(복용 중인 약(질문에 이름이 나온 약만, 없으면 모두) + 질문에 나온 약은 `drugs`, 생활 지침은 `search_chunks()`로 가린 질문과 관련된 `rag_chunks` 조각 5개(`source_type = guideline`, 2차부터 임베딩 검색 + 키워드 검색), 질문 임베딩은 `llm_call_logs`에 `purpose = embed`로 기록) ⑤ LLM 답변(`delta`, `max_tokens` 2,000, 생각 토큰 포함) ⑥ 답변 검사(`check_full()`, 2차부터 상표명 사전 `drug_names` 포함) ⑦ 답변 저장, 검사에 걸리면 `correction`(2차) ⑧ `sources`(약 근거는 [약 정보 근거]에 넣은 약 중 질문·답변에 나온 약만) → `done`
+  - 이 비고의 ①~⑧은 위 처리 순서의 단계 번호입니다. 줄 앞의 번호는 그 단계의 보충 설명이라는 뜻이며, 한 단계에 설명이 여러 개면 같은 번호를 반복합니다.
+  - `sources`의 약 근거: LLM의 [복용 중인 약]에는 상호작용을 판단하도록 복용 중인 약을 모두 넣지만, `sources`에는 [약 정보 근거]에 넣은 약 중 가린 질문(`masked_content`)이나 답변 전문에 이름이 나온 약만 넣습니다. 이름은 괄호·용량을 뗀 제품명(`노바스크정5밀리그람(암로디핀베실산염)` → `노바스크정`·`노바스크`)이나 염·수화물을 뗀 성분명(`암로디핀`)으로 찾습니다. 무기염 성분(`인산수소칼슘수화물`)은 염을 떼지 않고 `인산수소칼슘`으로 찾습니다(#305 리뷰). 나온 약이 없으면 약 근거는 넣지 않고, 생활 지침 근거(`rag_document_id`)는 그대로 보냅니다(12/17 디스코드 유정·설아, 설아 결정).
+  - ③ 범위 확인도 같은 이름(괄호·용량을 뗀 제품명, 염·수화물을 뗀 성분명)으로 복용 중인 약을 찾습니다. 전체 이름(`가스모틴정5밀리그램(모사프리드시트르산염수화물)`)으로만 비교하면 "가스모틴정이랑 와인 같이 마셔도 돼요?"가 범위 밖이 됐습니다. 건강 관련 낱말에는 `마셔`·`마셨`과 술 이름(와인·맥주·소주·막걸리·위스키)을 더했습니다(12/17 설아 결정). 질문과 약 이름은 띄어쓰기를 지우고 NFKC·소문자로 맞춰 비교합니다(`울트라셋ER세미정` = `울트라셋er세미정`, #305 리뷰). 건강 관련 낱말에 자몽·커피·우유를 더했습니다(#305 리뷰). 건강 관련 낱말에 걷기·금연과 연고·파스·접종·백신을 더했고, 코딩 요청의 `프로그램`은 앱·웹·알림·자동화·컴퓨터 프로그램일 때만 막습니다(다이어트·걷기·금연 프로그램 통과, #299 리뷰).
+  - ④ 질문에 나온 약(2차): 상표명 사전(`load_drug_names()`, ⑥ `check_full()`과 같은 사전)의 3글자 이상 줄기를 가린 질문의 낱말 맨 앞에서 가장 길게 찾습니다. 줄기 뒤에는 조사·영문·숫자만 올 수 있습니다("타이레놀이랑", "이지엔6"). 낱말 중간("스테로이드"의 "로이드")과 다른 낱말의 앞부분("프로그램"의 "프로그")은 약으로 보지 않습니다. 사전의 공통 앞부분과 같은 일상 낱말(어린이·오메가·비타민·프로틴)과 복용 중인 약 이름과 앞부분이 겹치는 줄기는 뺍니다. 줄기마다 이름이 가장 짧은 먹는 약(`is_oral`이 false가 아닌 약) `drugs` 1개를 질문에 나온 순서로 최대 2개 넣습니다(허가정보 약 1개당 근거 최대 6,000자). 이름에 '수출용'이 든 제품은 같은 줄기의 국내 제품이 없을 때만 고릅니다. 근거 제목 뒤에 `(복용 중이 아닌 약)`을 붙이고, [복용 중인 약]에는 넣지 않습니다. ⑥ `check_full()`의 `current_drugs`에는 제품명·성분명을 넘깁니다(근거에 준 성분명을 답변에 써도 정정하지 않게). `sources`에는 모두 넣습니다. ③ 범위 확인도 이 줄기를 약 이름으로 봅니다("타이레놀이랑 애드빌 같이 돼?"가 범위 밖이 되지 않게). 성분명만 쓴 질문은 찾지 않습니다. 사전 조회가 실패하면 복용 중인 약 근거만으로 답합니다.
+  - ④ 복용 중인 약의 원문(12/22): [약 정보 근거]에는 가린 질문에 이름(`sources`와 같은 이름)이 나온 복용 중인 약만 넣고, 나온 약이 없으면 모두 넣습니다. 이전 질문은 보지 않습니다(앞 질문의 약만 넣으면 "내 약 중에 자몽 조심할 거 있어?" 같은 다음 질문의 근거가 빠짐). [복용 중인 약] 목록과 ⑥ `check_full()`의 `current_drugs`는 그대로 모두입니다. 12/17까지는 상호작용을 판단하도록 복용 중인 약 원문을 모두 넣었으나, 이제 이름이 나온 약이 있으면 다른 복용 약 쪽 원문의 상호작용 문단은 넣지 않습니다(이름이 나온 약의 상호작용 문단과 [복용 중인 약]의 성분명으로만 판단). 모두 넣을 때 처방 20건 계정은 질문 하나에 입력이 약 2.8만 토큰이었고, 답변도 평균 660토큰으로 길어져 `max_tokens` 1,000에서 50건 중 16건이 잘렸습니다(12/21 t3.medium 챗봇 100명 측정). 그래서 `max_tokens`도 2,000(생각 토큰 포함)으로 올렸습니다.
+  - ④ 생활 지침 근거를 얻지 못한 경우(임베딩·키워드 검색 모두 결과 없음, 조각 조회 오류, 전체 2초 초과, 12/15 회의 결정): 생활 지침 근거 없이 약 근거만으로 답변을 계속합니다. 이때 `sources`에도 생활 지침 문서가 없습니다.
+  - ④ 하이브리드 검색(2차, GUIDE-003): 임베딩 검색(코사인 거리)과 키워드 검색(`rag_chunks.search_text`, Kiwi 형태소 + BM25)에서 각각 최대 20개를 찾아 순위로 합친 뒤(RRF) 상위 5개를 사용합니다. 키워드 검색은 `content`가 100자 이상인 조각만 대상으로 합니다. 두 검색은 동시에 시작하고 각각 1.5초까지만 대기합니다. 한쪽이 실패하거나 1.5초를 넘으면 다른 쪽 결과만 사용하고, `search_text`가 비어 있으면 임베딩 검색 결과만 사용합니다.
+  - 프롬프트에는 복용 중인 약(이름·성분명·복용법 요약·복용 시각), 건강 프로필(이름·이메일 제외, 나이는 나이대로), 최근 10턴을 넣습니다(CHAT-002). 복용 중인 약은 민정님 공용 함수로 고르고, 건강 프로필 필드 이름은 4장 응답 이름을 그대로 씁니다. 2차부터 오늘은 회원 일과의 날짜 경계 기준(`routine_today()`, 4-10)이고, 복용 시각은 그날 일과 종류 시간표 행의 쓰는 시각(`adjusted_time ?? calculated_time`)입니다. 복용 시각은 LLM이 다른 날(평일·주말) 시각으로 오해하지 않게 '오늘 복용 시각'으로 넣습니다. 확인 필요 회차는 시각을 넣지 않고, 그중 `meal_skipped` 회차는 '1회차 오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)'처럼 회차 안내를 함께 넣습니다(시각만 빠지면 LLM이 복용법 요약의 그 끼니 회차를 안내할 수 있음. LLM이 약을 건너뛰라는 뜻으로 오해하지 않게 홈 `meal_skipped` 안내와 같은 약사·의사 확인, #334 리뷰). 사용량 상한은 KST 0시 그대로입니다(#304 리뷰).
   - POST + `Authorization` 헤더를 쓰므로 프론트는 `EventSource` 대신 `fetch` 스트림으로 받습니다(설아님 참고). 배포는 nginx가 프론트와 `/api/`를 함께 내보내므로(ARCHITECTURE D2, 11/27 회의 안건 1) nginx 설정에서 SSE 응답 버퍼링 끄기와 대기 시간을 챙깁니다(ARCHITECTURE 6장 nginx 항목). 첫 배포 때 스트림이 한 번에 몰려오지 않고 조금씩 오는지 확인합니다.
   - 서버가 답변 중에 재시작되면 답변 메시지가 `streaming`에 남아 대화방이 막힙니다. 그래서 `ANSWER_IN_PROGRESS`는 `streaming` 메시지가 **60초 안에** 만들어졌을 때만 돌려주고, 60초가 지난 `streaming`은 `failed`로 바꾼 뒤 새 질문을 받습니다.
   - 건강 프로필이 없으면 약 정보만으로 답하고, 대화방에서 처음 한 번만 `show_profile_link: true`를 보냅니다.
@@ -3120,11 +3154,11 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
        - e약은요: `precautions`·`side_effects`를 그대로 씁니다.
        - 허가정보: `side_effects`가 비어 있어서 `precautions`를 문단으로 나눠 '이상반응·부작용' 문단을 부작용 원문으로 쓰고, 과량투여·보관·저장·임상검사·임상시험·약동학·약리·독성·동등성 문단은 주의사항에서 뺍니다.
        - 병원 갈 증상 원문(`see_doctor_source`): 위 두 원문에서 `중지`·`즉시`가 들어간 줄과, `의사와 상의`·`의사 또는 약사와 상의`가 `나타나`·`생기`·`증상`과 같은 줄에 있는 줄만 모읍니다. 비어 있으면 LLM 응답과 상관없이 `see_doctor_if`는 빈 목록입니다.
-       - 원문은 칸마다 약 1개당 최대 3,000자로 줄 단위로 자릅니다(30초 안에 생성·검증). LLM이 쓴 항목은 칸별 최대 `cautions` 3개, `side_effects` 3개, `see_doctor_if` 2개만 씁니다.
+       - 원문은 칸마다 약 1개당 최대 3,000자로 줄 단위로 자릅니다(5분 안에 생성·검증). LLM이 쓴 항목은 칸별 최대 `cautions` 3개, `side_effects` 3개, `see_doctor_if` 2개만 씁니다.
        - 공공데이터에 없는 약(`has_public_data: false`)은 LLM에 보내지 않고 세 칸을 빈 목록으로 둡니다.
-       - LLM에 보낼 약이 6개 이상이면 한 번에 최대 5개씩 비슷한 크기로 나눠 동시에 부르고 하나로 합칩니다(8개면 4개·4개). 호출마다 `llm_call_logs`에 한 줄씩 남고, 하나라도 실패하면 그 가이드는 `failed`입니다. 약 8개를 한 번에 부르면 19.8~23.9초로 호출 제한 25초에 거의 닿습니다(12/18 측정).
+       - LLM에 보낼 약이 3개 이상이면 한 번에 최대 2개씩 비슷한 크기로 나눠 동시에 부르고 하나로 합칩니다(5개면 1개·2개·2개). 호출마다 `llm_call_logs`에 한 줄씩 남고, 하나라도 실패하면 그 가이드는 `failed`입니다. Haiku high로 약 4개를 한 번에 부르면 52.7~66.6초이고 3번 중 1번은 답이 잘립니다(12/19 측정). 모델은 Haiku, effort `high`, `max_tokens` 16,000(생각 토큰 포함), 호출 한 번 제한 60초입니다.
      - 근거 검색(GUIDE-003, `rag_chunks`)은 1차 가이드에 쓰지 않습니다. 1차 자료는 약과 연결되지 않은 생활 지침이고, 질환 관리 근거는 2차입니다(7-1 `sources`).
-     - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(`lifestyle_rules_v1`, #113).
+     - 생활습관 가이드: `topics_for(건강 프로필)`로 볼 주제를 정하고, 약마다 `select_lifestyle_lines(drugs.precautions, topics)`로 줄을 골라 (약, 주제)별 카드로 묶습니다. 이상반응·과량투여·보관·기타·임상검사·약동학 문단과 "영향이 없었다" 같은 결과 문장은 빠집니다(#113). 65세 이상 주제는 주의하라는 말 없이 고령자의 용량·시험 결과만 적은 줄과 "노인성 난청"처럼 나이 조건이 아닌 줄도 뺍니다. "감량하는 등 주의한다"처럼 주의·증상·검사·상담을 말하는 줄과, 제목에 신중·경고·금기·말 것이나 "의사와 상의할 것"처럼 상담하라는 말이 있는 문단의 줄은 남깁니다. "일반적 주의"·"사용상의 주의" 문단은 줄 내용으로 정합니다(`lifestyle_rules_v2`, #264·#360 리뷰).
   4. 숫자 칸과 `easy_text`는 확정 처방 값으로 코드 틀을 채우고, LLM은 설명 칸만 씁니다. 생활습관은 카드마다 `text`·`my_situation`만 LLM이 쓰고 나머지 칸은 코드가 채웁니다. 생활습관 프롬프트(`guide_lifestyle_v2`)에는 아래를 넣습니다.
      - 고른 줄을 쉬운 말로 풀되 새로운 의학 정보를 더하지 않기
      - '투여하지 말 것' 같은 금기는 "이 약을 드시면 안 돼요"가 아니라 "의사·약사에게 꼭 알려 주세요"로만 쓰기(VERI-004 ⓐ)
@@ -3134,13 +3168,13 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
      - 회원 질환(`user_conditions`)에 없는 질환은 "○○ 질환이 있는 분은"처럼 일반 문장으로만 쓰기(VERI-004 ⓒ)
      - `my_situation`은 회원의 건강 프로필 주제로만 쓰기
   5. `status = verifying`으로 바꾸고 `verify_guide()`(채민)로 검증합니다. 생활습관은 `text`·`my_situation`만 검사하고 `source_text`는 건너뜁니다.
-  6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·응답 형식 오류(빈 문장 포함)·30초 초과 → `failed`(`content = NULL`) / 약 단위 실패(`fail_reasons`의 `item_id`가 `null`)·검증 함수 오류(`VerifyError`)·문장 대체 중 오류 → `failed`(`content = NULL`)
+  6. 통과 → `completed` / 틀린 항목이 있으면 7-1 비고의 표대로 문장을 바꾸고 `check: "fallback"`(생활습관은 카드 빼기, 금기 카드는 고정 문장으로 바꾸기) → `completed_with_replacements` / LLM 오류·응답 형식 오류(빈 문장 포함)·5분 초과 → `failed`(`content = NULL`) / 약 단위 실패(`fail_reasons`의 `item_id`가 `null`)·검증 함수 오류(`VerifyError`)·문장 대체 중 오류 → `failed`(`content = NULL`)
   - 2차(VERI-006): 6번 상태를 저장할 때 `completed`·`completed_with_replacements`면 `WrittenGuide.mark()`를 씌웁니다. 복약 가이드는 `mark_verified()`로 통과 문장에 `check: "verified"`를 붙이고(7-1 비고 기준), 생활습관 가이드는 그대로 둡니다. 그리고 상태를 바꾸기 직전에 `record_guide_attempt()`(6-5)로 이번 시도를 `guide_attempts`에 한 줄 남깁니다(두 가이드 모두). 생성 단계 예외로 `failed`가 될 때도 남깁니다(경로별 줄은 6-5 표).
     - 시도 종류는 `run_guide_generation(guide_id, attempt_type=...)`로 받습니다. 첫 생성 `initial`(기본값), 7-2 [다시 시도] `user_retry`, GUIDE-005 다시 만들기 `manual_regenerate`.
     - 시도 기록의 `prompt_version_id`는 가이드 종류에 맞는 프롬프트(`MEDICATION_PROMPT`·`LIFESTYLE_PROMPT`)의 버전입니다. 등록 안 된 프롬프트면 `NULL`. `guides.prompt_version_id`는 `_write_medication()`·`_write_lifestyle()`이 저장합니다(#264).
   - 3차(VERI-003): 복약 가이드의 `WrittenGuide.mark()`는 `mark_verified()` 대신 `check_evidence(content, drugs, user_id=guide.user_id)`(6-6, 비동기)입니다. 임베딩 호출은 그 가이드 회원으로 `llm_call_logs`에 `purpose = embed`로 남습니다. 실패해도 상태는 그대로이고 표시만 없습니다.
   - 검증 호출: 복약 가이드는 `verify_guide(guide, prescription, guide_id=…, kind="medication")`, 생활습관 가이드는 같은 함수에 `kind="lifestyle"`, `user_conditions`(회원 기저질환 코드)를 넘깁니다. 1차는 다시 쓰기가 없어 가이드마다 한 번만 부르고, 시도 횟수 인자(`attempt_no`·`is_last_attempt`)는 넘기지 않습니다(6장과 같음).
-    - 두 가이드 모두 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 30초 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
+    - 두 가이드 모두 `drug_names=await load_drug_names()`(6-4)도 넘깁니다. 사전 조회는 5분 제한 안에서 하고, DB 오류가 나면 `failed`로 처리합니다(VERI-004 ⓑ, #224 리뷰).
   - 약 단위 실패(숫자 불일치·빠진 약)는 코드 틀 때문에 생기지 않아야 합니다. 만약 생기면 코드 오류로 보고 기록을 남긴 뒤 그 가이드를 `failed`로 처리합니다.
 - 비고:
   - 1차 실행 방식: `start_guide_generation(db, prescription_id, background_tasks)`로 인자를 받아 FastAPI `BackgroundTasks`로 돌립니다(민정님 질문 ①안). `asyncio.create_task()`(②안)는 트랜잭션 커밋 전에 작업이 시작돼 가이드 행을 못 읽을 수 있어서 쓰지 않습니다. 그래서 `create_prescription()`도 `background_tasks`를 받아 자기 `db` 세션과 함께 넘겨 주세요(OCR 확정·직접 입력 두 API 모두). 가이드 행은 넘겨받은 `db`로 만듭니다. `start_guide_generation()`은 커밋하지 않고, 커밋은 `create_prescription()`을 부른 API(`POST /prescriptions`, `POST /scans/{scan_id}/confirm`)가 합니다(4장과 같음). 2차에 `ai_worker`로 옮길 때 같은 `run_guide_generation(guide_id)`를 그대로 부릅니다(백엔드 전달사항 2-3).
@@ -3171,7 +3205,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 - 관련 요구사항: REQ-MED-006, REQ-MED-018, REQ-MED-019, REQ-MED-020(3차), REQ-MED-024(3차)
 - 관련 화면: A-3 내 화단(화단 앨범)
 - 관련 테이블: `intake_logs`(읽기), `daily_flowers`(읽기), `garden_profiles`(읽기, `longest_streak`, `rest_token_week`)
-- Query: `month` (선택, `YYYY-MM`) — 볼 달. 생략하면 이번 달(KST). 가입한 달(`users.created_at`의 KST 달) ~ 이번 달만 됩니다(화단 앨범, REQ-MED-020 3차)
+- Query: `month` (선택, `YYYY-MM`) — 볼 달. 생략하면 이번 달(오늘이 속한 달). 가입한 달(`users.created_at`의 KST 달) ~ 이번 달만 됩니다(화단 앨범, REQ-MED-020 3차)
 - Request Body: 없음
 - Response Body (200):
 
@@ -3183,8 +3217,9 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     "next_month": null,
     "streak": 5,
     "rest_tokens_left": 1,
+    "point_balance": 150,
     "days": [
-      { "date": "2026-12-01", "state": "flower" },
+      { "date": "2026-12-01", "state": "flower", "flower_code": "tulip" },
       { "date": "2026-12-03", "state": "soil" },
       { "date": "2026-12-07", "state": "rest" },
       { "date": "2026-12-11", "state": "empty" }
@@ -3195,10 +3230,12 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     }
   }
   ```
-  - `month`: 보고 있는 달. `today`: 보는 달과 상관없이 오늘(KST).
+  - `month`: 보고 있는 달. `today`: 보는 달과 상관없이 오늘. 오늘은 회원 일과의 날짜 경계 기준(`routine_today()`, 4-10)이라 일과가 없으면 00:00~03:00은 어제이고, 이번 달·순응도 기간도 이 오늘로 정합니다.
   - `prev_month`·`next_month`: 넘겨 볼 수 있는 앞·뒤 달. 가입한 달이면 `prev_month`, 이번 달이면 `next_month`가 `null` → 화면은 그 화살표를 끕니다.
-  - `streak` (2차, REQ-MED-018, 담당: 재경): 어제(또는 오늘 이미 다 먹었으면 오늘 포함)까지 이어진 연속 복용 완료 일수(오늘·어제는 `routine_today()` 기준, 4-10). 기록이 없으면 `0`. 복용 예정이 없는 날(필요시 약만 있는 날 포함)과 쉼표(`is_rest_day = true`)를 사용한 날은 연속을 끊지 않고 건너뛰어 계산합니다(1일로 세지 않음).
+  - `streak` (2차, REQ-MED-018, 담당: 재경): 어제(또는 오늘 이미 다 먹었으면 오늘 포함)까지 이어진 연속 복용 완료 일수(오늘·어제는 `routine_today()` 기준, 4-10). 기록이 없으면 `0`. 복용 예정이 없는 날(필요시 약만 있는 날 포함)과 쉼표(`is_rest_day = true`)를 사용한 날은 연속을 끊지 않고 건너뛰어 계산합니다(1일로 세지 않음). 최장 연속 기록(`garden_profiles.longest_streak`)도 같은 기준으로 셉니다(쉼표로 이어진 연속 포함, REQ-MED-024).
   - `rest_tokens_left` [3차] (REQ-MED-024, 담당: 재경): 이번 주(일요일~토요일, `routine_today()` 기준, 4-10) 남은 쉼표 개수(`0` 또는 `1`, 주 1회 제공). 3차 구현 전 응답에는 이 칸이 포함되지 않습니다.
+  - `point_balance` (2차, REQ-MED-022, 담당: 설아): 지금 포인트(7-H). `garden_profiles`가 없으면 `0`.
+  - `days[].flower_code` (2차, REQ-MED-023, 담당: 설아): 꽃 칸이면 그 꽃의 `flower_types.code`. 기본 꽃이거나 꽃이 아닌 칸은 `null`.
   - `days`: 보는 달 1일 ~ 말일 전부. 달력 앞뒤 빈칸(요일 맞추기)은 화면이 그립니다. 지난달은 모든 날이 지난날이라 `flower`·`soil`·`rest`·`empty`(예정 없던 날)만 나옵니다.
   - `state`
 
@@ -3209,13 +3246,13 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     | 오늘보다 앞선 날, 꽃·쉼표 없음, 그날 필요시 약이 아닌 기록이 1건 이상 | `soil` (빈 흙) |
     | 그 밖: 기록 없는 날, 오늘(아직 안 끝남), 미래 | `empty` (빈 칸) |
   - `adherence`: 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100. 보는 달과 상관없이 늘 어제까지 7일·30일입니다(화단 위쪽 고정).
-    - 기간: 어제까지 7일(오늘−7 ~ 오늘−1), 30일(오늘−30 ~ 오늘−1). 오늘은 아직 안 끝나서 뺍니다.
+    - 기간: 어제까지 7일(오늘−7 ~ 오늘−1), 30일(오늘−30 ~ 오늘−1). 오늘(`routine_today()`)은 아직 안 끝나서 뺍니다.
     - 필요시 약 기록(`is_as_needed = true`)은 셈에서 뺍니다(홈 일주일 줄과 같은 기준).
     - `percent`는 0.5에서 올림한 정수. 한 번이라도 놓쳤으면 올림으로 100이 되지 않게 최대 99(예: 209/210 → 99). 예정이 0건이면 `null` → 화면은 "기록이 없어요"
 - 에러: `VALIDATION_ERROR`(422) `month` 형식 오류(`2026-13`, `202611`) 또는 가입한 달보다 앞·이번 달보다 뒤 → `fields.month` "볼 수 없는 달이에요". 화면은 `prev_month`·`next_month`로 화살표를 꺼서 미리 막습니다. 그 밖은 1장 공통(401, 403 `PROFILE_REQUIRED`)
 - 비고:
   - 조회만 합니다. 지난날 `pending`은 안 먹은 것으로 세지만 `missed`로 바꾸지 않습니다(바꾸는 것은 4장 `GET /intakes`).
-  - 쿼리: 날짜별 집계 한 번(보는 달 1일 ~ 어제 또는 말일, 그리고 어제까지 30일 — 먼 달을 봐도 그 사이 달은 읽지 않음) + 보는 달 꽃 조회 한 번. 조회만 해서 트랜잭션 없이 읽습니다. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
+  - 쿼리: 날짜별 집계 한 번(오늘까지 전체 기록. `streak`이 보는 달·30일을 넘어 이어질 수 있음) + 보는 달 꽃 조회 한 번 + 오늘까지 쉼표 날 조회 한 번. 조회만 해서 트랜잭션 없이 읽습니다. 구현 `app/services/garden_service.py`, 응답 모양 `app/dtos/garden.py`
   - 화면 문구는 숫자와 "기록이 없어요"만 씁니다. 복용을 다그치거나 권하는 문장은 넣지 않습니다.
   - `is_rest_day = false` 필터링이 필요한 곳 (쉼표 날이 꽃으로 집계되지 않도록 각 담당 반영):
     - 5장 `GET /home`의 `week[].bloomed` · `flower.bloomed`, 4장 `GET /intakes` · `PATCH /intakes`의 `flower` (민정·설아)
@@ -3282,7 +3319,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   | --- | --- | --- |
   | `rating` | `helpful`(도움됨) / `not_helpful`(아쉬움) | 필수 |
   | `reason` | `hard_terms`(용어가 어려워요) / `lack_info`(정보가 부족해요) / `inaccurate`(정확하지 않아요) / `etc`(기타) / `null` | `not_helpful`일 때만 고를 수 있고, 안 골라도 됨 |
-  | `reason_text` | 문자열 / `null` | `reason = etc`일 때만. 앞뒤 공백을 지우고 1~100자, 빈 글은 `null`. 저장 전에 `mask_text()`로 개인정보를 가림(NFR-004) |
+  | `reason_text` | 문자열 / `null` | `reason = etc`일 때만. 앞뒤 공백을 지우고 1~100자, 빈 글은 `null`. 저장 전에 `mask_text()`로 개인정보를 가림(NFR-004, 2차부터 회원 이름 포함) |
 
 - 응답 본문 (`GET`·`PUT` 공통, 200)
 
@@ -3446,7 +3483,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 화면 문구는 "이 약과 닮았어요"처럼 확인을 돕는 표현만 씁니다. 복용 여부·중단을 권하는 문장은 넣지 않고, 아래에 "정확한 확인은 약사에게 물어보세요"를 늘 표시합니다.
   - 구현한다면 둘 파일: `app/apis/v1/pill_check_routers.py`, `app/services/pill_check_service.py`(후보 조회·점수), `app/services/pill_vision.py`(Claude 비전), 응답 모양 `app/dtos/pill_check.py`
 - 구현할 때 지킬 점(#269 리뷰):
-  - 비전 호출은 `get_llm_client().complete()`에 사진 인자(예: `images: list[bytes] | None`)를 더해 씁니다. 클라이언트를 새로 만들지 않습니다(동시 호출 제한 4개 공유). 지금 설정은 1회 25초 + SDK 재시도 1회라서, 대기·재시도를 포함한 전체를 `asyncio.wait_for(..., timeout=20)`으로 감쌉니다.
+  - 비전 호출은 `get_llm_client().complete()`에 사진 인자(예: `images: list[bytes] | None`)를 더해 씁니다. 클라이언트를 새로 만들지 않습니다(동시 호출 제한 10개 공유). 지금 설정은 1회 25초 + SDK 재시도 1회라서, 대기·재시도를 포함한 전체를 `asyncio.wait_for(..., timeout=20)`으로 감쌉니다.
   - 사진 줄이기는 `scan_upload.py`의 `_check_image()`(4천만 픽셀 한도)와 `_REENCODE_LIMIT`(프로세스 안에서 한 번에 1장)을 같이 쓰고, `run_in_threadpool` 안에서 합니다.
   - 응답 스키마의 `shape`·`colors`는 낱알식별 `DRUG_SHAPE`·`COLOR_CLASS1/2` 값 목록을 enum으로 고정합니다(목록에 없으면 `기타`). 이렇게 하지 않으면 `white`와 `하양`이 0점이 됩니다.
   - `matched`의 `print`는 각인 50점일 때만 넣습니다.
@@ -3504,7 +3541,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   `period=month`일 때 `month` 칸:
 
   ```json
-  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "longest_flower_run": 5 }
+  { "month": "2026-12", "adherence": { "percent": 80, "taken_count": 40, "scheduled_count": 50 }, "flower_count": 9, "representative_flower_code": "tulip", "longest_flower_run": 5 }
   ```
 
   `period=year`일 때 `year` 칸:
@@ -3512,21 +3549,24 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   ```json
   {
     "year": 2026,
+    "representative_flower_code": "daisy",
     "days": [{ "date": "2026-01-01", "state": "empty" }],
     "months": [{ "month": "2026-01", "adherence": { "percent": null, "taken_count": 0, "scheduled_count": 0 } }]
   }
   ```
 
   - `adherence`: 7-A와 같은 모양·계산. 순응도 = 복용 완료(`taken`) 횟수 ÷ 복용 예정 횟수 × 100, 필요시 약 기록(`is_as_needed = true`) 제외, 지난날 `pending`은 안 먹은 것으로 셈(상태는 바꾸지 않음). 오늘은 아직 안 끝나서 순응도에서 뺍니다. 예정이 0건이면 `percent = null` → 화면은 "기록이 없어요"
+  - `today`와 기간의 '오늘'은 7-A와 같이 `routine_today()` 기준(4-10)입니다. 일과가 없으면 00:00~03:00은 어제입니다.
   - `week`: 어제까지 7일(오늘−7 ~ 오늘−1). 7-A `last_7_days`와 같은 범위라 `week.adherence`와 같은 값입니다.
     - `days`: 7개, 날짜 오름차순. `weekday`는 `mon`~`sun`
     - `time_slots`: 항상 4개, 순서 `morning`·`lunch`·`dinner`·`bedtime`. 기록 한 건의 시간대는 ① 복용 조건이 취침 전(`bedtime`)이면 `bedtime` ② 끼니(`meal`)가 있으면 아침·점심·저녁 ③ 그 밖(식간·n시간 간격·조건 없음)은 복용 시각으로 04:00~10:59 `morning`, 11:00~15:59 `lunch`, 16:00~20:59 `dinner`, 21:00~03:59 `bedtime` ④ 시각도 없으면 시간대 셈에서만 뺍니다.
     - `most_missed_slot`: 놓친 횟수(예정 − 완료)가 2회 이상인 시간대 중 순응도가 가장 낮은 것. 같으면 위 순서에서 앞선 것, 없으면 `null`
-  - `month`: 이번 달(KST)
+  - `month`: 이번 달(오늘이 속한 달)
     - `adherence`: 1일 ~ 어제. 1일이면 `null`
     - `flower_count`: 이번 달 꽃 수(오늘 핀 꽃 포함)
     - `longest_flower_run`: 이번 달 안에서 꽃이 연속으로 핀 최장 일수. 예정이 없는 날(7-A `empty`)은 건너뛰고(REQ-MED-018과 같은 기준), 예정이 있었는데 꽃이 없는 지난날(`soil`)에서만 끊습니다. 오늘은 꽃이 피었으면 셉니다. 지난달에서 이어진 것은 세지 않습니다.
-  - `year`: 올해 1/1 ~ 12/31(KST)
+  - `month`와 `year`의 `representative_flower_code`: 해당 기간 오늘까지 가장 많이 피운 꽃의 코드. 동률이면 현재 상점 가격이 높은 순, 다시 같으면 마지막 개화일이 최근인 순. 종류가 없는 기록은 데이지로 세며 가격 미지정은 0점, 개화 기록이 없으면 `daisy`.
+  - `year`: 올해 1/1 ~ 12/31(오늘이 속한 해)
     - `days`: 올해 모든 날. `state`는 7-A와 같은 규칙(`flower`·`soil`·`empty`). 잔디 그래프에 씁니다.
     - `months`: 12개. 월별 순응도(그 달 1일 ~ 말일과 어제 중 앞선 날). 이번 달 이후 달은 `null`
 - 에러: `VALIDATION_ERROR`(422) `period`가 없거나 `week`·`month`·`year`가 아님(`fields.period`). 그 밖에는 1장 공통(401, 403 `PROFILE_REQUIRED`)
@@ -3550,7 +3590,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
     - `pharmacy`(약국에 물어볼 것): `routine_conflict`(일과로 조건 불가), `time_adjusted`(조건 벗어난 시간 변경), `dur_warning`(병용 주의·같은 성분), `condition_check`(복용 조건 확인), `verify_failed`(검증 대체된 약 정보)
     - `hospital`(병원에 물어볼 것): `chat_out_of_scope`(처방 변경·진단 질문), `user_written`(직접 작성 기본값)
     - 회원이 `PATCH`로 `hospital` ↔ `pharmacy`를 언제든 옮길 수 있습니다.
-  - 개인정보 보호(`NFR-004`): `question_text`와 `answer_memo`는 저장할 때 `mask_text()`로 개인정보를 가린 뒤 `encrypt_text()`(AES-256)로 암호화하고, 조회할 때 `decrypt_text()`로 복호화합니다.
+  - 개인정보 보호(`NFR-004`): `question_text`와 `answer_memo`는 저장할 때 `mask_text()`로 개인정보를 가린 뒤 `encrypt_text()`(AES-256)로 암호화하고, 조회할 때 `decrypt_text()`로 복호화합니다. 2차부터 회원이 쓴 글은 회원 이름(`User.name`)도 이름표 없이 가립니다. 자동 추가 문구에는 회원 이름이 없어 넘기지 않습니다.
   - 자동 추가(`source = auto`): 일과 충돌(`MED-009`), 조건 벗어난 시각 변경(`MED-010`), 병용 주의(`MED-007`), 복용 조건 확인(`MED-008`) 발생 시 LLM 없이 상황별 고정 문구로 추가합니다(연결 예정). 같은 `(user_id, reason, prescription_item_id)`의 `source = auto` 질문은 부분 유니크 인덱스로 중복을 막고, 기존 질문이 `해결됨`(`resolved_at != null`) 상태였다면 새로 만들지 않고 다시 엽니다.
   - 일과 변경·처방 수정으로 원인이 해소되면 삭제하지 않고 `resolved_at`을 기록해 `is_resolved: true`('해결됨')로 표시합니다(연결 예정).
   - 처방 삭제(`MED-004`) 시 처방을 지우기 전 같은 트랜잭션에서 해당 처방의 자동 질문(`source = auto`) 중 `is_asked = false`인 항목을 함께 삭제합니다(연결 예정).
@@ -3692,13 +3732,14 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - `NICKNAME_ALREADY_EXISTS` (409): 이미 다른 회원이 사용 중인 닉네임
   - `FILE_TOO_LARGE` (413): 프로필 이미지 5MB 초과
   - `UNSUPPORTED_FILE_TYPE` (415): `jpg`, `png` 외 파일 형식
+  - `DEMO_NOT_ALLOWED`(403): 데모 회원이 `profile_image`를 보냄
 
 ### [DELETE] /api/v1/users/me
 - 설명: 카카오 앱 연결을 끊고 계정을 즉시 비활성화(`withdrawn`)하며, 리프레시 토큰과 쿠키를 모두 무효화합니다.
-- 인증: 필요 (`get_request_user`, 추가 정보 입력 전이면 403 `PROFILE_REQUIRED`)
-- 관련 요구사항: REQ-USER-011
-- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업)
-- 관련 테이블: `users`, `refresh_tokens`, `document_pages`
+- 인증: 필요 (`get_logged_in_user`, 1-1 `PROFILE_REQUIRED` 예외. 2차 파트너 간단 가입 회원은 추가 정보 입력 전이라도 탈퇴할 수 있음)
+- 관련 요구사항: REQ-USER-011, REQ-NOTI-006
+- 관련 화면: E-1 마이페이지(내 정보 탭 → 회원탈퇴 확인 팝업), E-5 파트너 화면(`회원탈퇴`)
+- 관련 테이블: `users`, `refresh_tokens`, `document_pages`, `partner_links`
 - Request Body: 없음
 - Response Body (204): 없음 (`Set-Cookie`로 `refresh_token` 쿠키 삭제)
 - 에러:
@@ -3708,9 +3749,264 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
   - 카카오 연결 끊기를 먼저 수행한 뒤 DB 상태를 변경합니다. 카카오 호출 실패(502) 시 탈퇴는 진행되지 않으며 화면에는 `"잠시 후 다시 시도해 주세요"`를 안내합니다.
   - 탈퇴 즉시 `users.status = 'withdrawn'`, `users.withdrawn_at = 현재 시각`으로 전환되어 기존 액세스·리프레시 토큰으로 모든 API 접근이 차단됩니다.
   - 탈퇴 후 30일 동안은 같은 카카오 계정으로 재가입할 수 없습니다(`POST /api/v1/auth/kakao`에서 `403 REJOIN_RESTRICTED`).
+  - (2차, NOTI-006) 탈퇴하면 그 회원이 회원 쪽이든 파트너 쪽이든 열린 파트너 연결(`invited`·`active`·`paused`)을 모두 `ended`로 바꿉니다(`ended_by` = 탈퇴한 회원, 초대 토큰 지움). 상대 화면에서도 연결이 사라지고 알림도 멈춥니다(#356 리뷰).
   - 10분 주기 정리 작업(`app/jobs/cleanup.py`의 `purge_withdrawn_users`)이 `withdrawn_at + 30일`이 지난 회원의 프로필·처방전 저장 파일과 `users` 행(CASCADE로 건강 프로필·처방·복약·챗봇 데이터 포함)을 영구 삭제합니다. 파일 삭제가 하나라도 실패하면 회원 행을 지우지 않고 다음 주기에 다시 시도합니다.
 
 <!-- 재경 END -->
+
+---
+
+## 7-G. 알림 (2차)
+<!-- 설아 START · 알림 -->
+담당: 설아(REQ-NOTI-002·005·006) · 관련 테이블: `push_subscriptions`, `notifications`, `partner_links`, `intake_logs`, `daily_routines`
+
+- 기본 규칙
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`). 데모 회원(USER-014)도 쓸 수 있습니다.
+  - 본인 복약 알림은 웹 푸시(NOTI-002)로 보냅니다. 카카오톡 '나에게 보내기'(NOTI-005)는 알림이 울리지 않아 기록용입니다(12/19 직접 시험).
+  - 웹 푸시 키: 공개키는 프론트 빌드 환경변수 `VITE_VAPID_PUBLIC_KEY`로 넣고 API로 주지 않습니다. 서버는 `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`(연락처 `mailto:`)를 씁니다.
+  - 알림 허용은 알림 설정 탭의 '알림 켜기'를 누를 때만 묻습니다. 켜져 있는지는 브라우저(`pushManager.getSubscription()`)로 확인하므로 조회 API는 없습니다.
+  - 파트너 초대·연결 API(NOTI-006)는 아래 '파트너 미복용 알림' 공통 규칙을 따릅니다(12/22).
+
+### [POST] /api/v1/push-subscriptions
+- 설명: 이 기기의 웹 푸시 구독을 저장합니다(NOTI-002 '알림 켜기').
+- Request Body: 브라우저 `PushSubscription.toJSON()` 모양 그대로
+  ```json
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/abc...",
+    "keys": { "p256dh": "BNc...", "auth": "tBH..." }
+  }
+  ```
+- Response Body (201, 새로 저장 / 200, 같은 `endpoint`가 이미 있음):
+  ```json
+  { "push_subscription_id": 3, "created_at": "2026-12-20T09:00:00+09:00" }
+  ```
+- 비고:
+  - 같은 `endpoint`가 있으면 새로 만들지 않고 키와 회원을 지금 회원으로 바꿉니다(같은 기기에서 다른 회원이 로그인해 켠 경우). 같은 새 `endpoint` 요청이 동시에 와도 행은 하나이고, 늦은 요청은 먼저 만든 행을 바꾸고 200을 돌려줍니다.
+  - 푸시 호스트 허용 목록: 서버가 `endpoint`로 직접 요청을 보내므로 브라우저 푸시 서버만 받습니다(SSRF 막기). `fcm.googleapis.com`(크롬 계열), `updates.push.services.mozilla.com`(파이어폭스), `*.push.apple.com`(사파리·아이폰 홈 화면 앱), `*.notify.windows.com`(엣지). 기본 포트(443)만, 주소에 사용자 정보가 있으면 안 되고, 호스트 이름은 영문·숫자·하이픈만 씁니다(빈 칸·백슬래시·`%` 거절).
+  - 에러: `VALIDATION_ERROR`(422) `endpoint`가 `https://`로 시작하지 않거나 허용 목록 밖 호스트이거나 500자를 넘음, `keys` 칸 없음. 응답은 공통 형식(1-1: `message`와 칸별 `fields`)이고, 화면은 "알림을 켜지 못했어요. 다시 시도해 주세요"를 고정 문구로 보여 줍니다(12/19)
+
+### [DELETE] /api/v1/push-subscriptions?endpoint=
+- 설명: 이 기기의 웹 푸시를 끕니다(알림 설정 탭 '알림 끄기', 로그아웃).
+- Query: `endpoint` (필수, URL 인코딩)
+- Response: 204
+- 비고: 내 구독만 지웁니다. 없거나 다른 회원의 구독이면 아무것도 지우지 않고 똑같이 204를 돌려줍니다(구독이 있는지 알려 주지 않음).
+
+### [내부] send_dose_pushes()
+- 설명: arq 워커가 1분마다 실행해 복용 시각이 된 회차에 웹 푸시를 보냅니다(NOTI-002).
+- 고르는 회차
+  - `intake_logs.scheduled_time`(4-10)이 지금(KST)부터 10분 전 사이이고, 날짜가 그 회원의 `routine_today()`인 회차. 워커가 10분 넘게 멈췄던 회차는 보내지 않습니다.
+  - 그 회차에 아직 체크하지 않은 약(`pending`)이 1개 이상. 필요시 약 기록은 `scheduled_time`이 NULL이라 빠집니다(MED-008).
+  - 그날 취침 시각(USER-013) 이후 회차는 뺍니다.
+  - 구독(`push_subscriptions`)이 없는 회원은 뺍니다.
+- 보내기
+  1. `notifications`에 (`user_id`, `subject_user_id` = 본인, `type = dose`, `channel = web_push`, `log_date`, `scheduled_time`) 행을 먼저 넣습니다. unique에 걸리면 이미 보낸 회차라 건너뜁니다(워커가 여러 번 돌아도 한 번만).
+  2. 그 회원의 모든 구독에 보냅니다. 내용: `title` "다올", `body` "19:30 약 드실 시간이에요 (2개)"(잠금 화면에 보이므로 약 이름 없음), `url` 홈 + 해당 회차 펼침(`/?date=YYYY-MM-DD&time=HH:MM`. 홈이 `time`과 같은 시각, 없으면 30분 안에서 가장 가까운 칸을 펼치고, 맞는 칸이 없으면 첫 안 먹은 칸을 엶).
+  3. 하나라도 성공하면 `sent_at`을 적고, 모두 실패하면 `fail_reason`(`api_error`)을 적습니다. 404·410 응답을 받은 구독은 지웁니다. 허용 목록 밖 `endpoint`(목록을 넣기 전에 저장된 행)는 보내지 않고 지웁니다.
+- 테스트에서는 실제 푸시 서버를 부르지 않고 가짜 보내기 함수를 씁니다(AGENTS.md 5장).
+- 구현: `app/jobs/`에 작업, `app/worker.py`의 cron에 등록. 보내기는 `pywebpush`.
+
+### 파트너 미복용 알림 (NOTI-006) 공통
+
+- 흐름: 회원이 알림 설정 탭 [파트너 초대] → 카카오 추가 동의(`talk_message`·`friends`) → `POST /kakao-consents` → `POST /partner-invites`로 24시간 링크 → 파트너가 링크(`/partner/invite/{token}`)로 카카오 로그인(`scope=friends`, 기존 `POST /auth/kakao` 그대로) → `POST /partner-invites/{token}/accept` → 연결. 복용 시각 30분 뒤에도 미체크면 워커가 회원 토큰 '친구에게 보내기'로 파트너에게 보냅니다(`[내부] send_partner_alerts()`).
+- 카카오 추가 동의는 로그인과 같은 콜백 주소(`KAKAO_REDIRECT_URI`)로 돌아옵니다. 화면은 로그인 때 저장하는 `state`에 목적(로그인 / 추가 동의 / 파트너 초대 토큰)을 같이 저장해 콜백에서 나눕니다.
+- 파트너는 추가 정보 입력 전 회원(`is_profile_completed = false`)일 수 있어서 파트너 쪽에서 부르는 세 API(`POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`)는 `get_logged_in_user`를 씁니다(1-1 `PROFILE_REQUIRED` 예외 목록에 더함, 8장 7번 민정 리뷰 요청). 나머지는 `get_request_user`입니다.
+- 데모 회원(USER-014)은 카카오 토큰이 없어 초대·수락을 할 수 없습니다(`DEMO_NOT_ALLOWED` 403). 화면은 [파트너 초대] 대신 "카카오로 가입한 회원만 쓸 수 있어요"를 보여 줍니다.
+- 회원 카카오 토큰은 `users.kakao_access_token`·`kakao_refresh_token`에 `encrypt_text()`로 저장합니다. 토큰·친구 uuid·카카오 응답 본문은 로그에 남기지 않고 에러 종류 이름만 남깁니다.
+- 연결 상태(`partner_links.status`): `invited`(링크 발급) → `active`(수락) ↔ `paused`(회원 토큰 갱신 실패·동의 철회) → `ended`(누군가 끊음 / 초대를 새로 만들어 옛 초대가 끝남). 회원당 `invited`·`active`·`paused` 행은 1개(파트너 1명). 한 파트너가 여러 회원을 챙길 수는 있습니다.
+
+#### 이 섹션에서 추가하는 에러 코드
+
+| code | HTTP | 언제 | 화면 처리 |
+| --- | --- | --- | --- |
+| `KAKAO_SCOPE_MISSING` | 422 | 추가 동의에서 `talk_message`·`friends` 중 하나라도 빠짐 | "카카오톡 메시지 전송과 친구 목록 제공에 모두 동의해야 파트너를 초대할 수 있어요" |
+| `KAKAO_ACCOUNT_MISMATCH` | 409 | 추가 동의한 카카오 계정이 로그인한 회원과 다름 | "로그인한 카카오 계정으로 동의해 주세요" |
+| `KAKAO_CONSENT_REQUIRED` | 409 | 카카오 추가 동의(토큰) 없이 초대를 만들려 함 | 카카오 추가 동의 화면으로 보냄 |
+| `PARTNER_ALREADY_LINKED` | 409 | 이미 연결된(`active`·`paused`) 파트너가 있는데 초대를 만들려 함 | "이미 연결된 파트너가 있어요. 연결을 끊은 뒤 다시 초대해 주세요" |
+| `INVITE_EXPIRED` | 410 | 초대 토큰이 없거나 만료·사용됨 | "초대가 만료되었어요. 다시 초대를 요청해 주세요" |
+| `INVITE_SELF` | 422 | 회원이 자기 초대 링크를 수락 | "내가 만든 초대 링크예요. 파트너에게 보내 주세요" |
+| `NOT_KAKAO_FRIEND` | 409 | 회원의 카카오톡 친구 목록에 파트너가 없음(친구가 아님, 파트너가 친구 목록 동의를 안 함, 숨김·차단, 프로필 비공개) | "카카오톡 친구여야 파트너로 연결할 수 있어요" |
+
+카카오 서버 장애·시간 초과는 4장과 같은 `EXTERNAL_API_ERROR`(502)입니다. 카카오 인가 코드가 잘못된 경우는 `KAKAO_AUTH_FAILED`가 401이라 화면이 토큰 재발급으로 오해하므로 이 섹션에서는 `VALIDATION_ERROR`(422, `fields.code`)로 돌려줍니다.
+
+### [POST] /api/v1/kakao-consents
+- 설명: 카카오 추가 동의 뒤 받은 인가 코드로 회원 카카오 토큰을 저장합니다(NOTI-006 초대 전, '잠시 꺼짐'에서 [다시 켜기]).
+- Request Body: `{ "code": "카카오 인가 코드" }`
+- Response: 204
+- 처리
+  1. 인가 코드를 토큰으로 바꾸고(`KAKAO_REDIRECT_URI` 같음), 그 토큰의 카카오 회원번호가 로그인한 회원의 `kakao_id`와 다르면 `KAKAO_ACCOUNT_MISMATCH`.
+  2. 토큰 응답의 `scope`(공백으로 나눔)에 `talk_message`·`friends`가 둘 다 없으면 `KAKAO_SCOPE_MISSING`. 토큰은 저장하지 않습니다.
+  3. 액세스·리프레시 토큰과 만료 시각을 암호화해 저장하고, `user_consents`에 `kakao_message = true`를 남깁니다.
+  4. `paused` 연결이 있으면 회원 토큰으로 친구 목록을 다시 불러 파트너가 아직 친구인지 확인하고 `active`로 돌립니다. 친구가 아니면 `paused` 그대로 두고 204(화면은 `GET /partner-links/me`로 다시 확인).
+
+### [POST] /api/v1/partner-invites
+- 설명: 파트너 초대 링크를 만듭니다. 회원의 '파트너에게 미복용 알림 보내기' 동의를 같이 받습니다.
+- Request Body: `{ "agree_partner_share": true }` (`false`면 `VALIDATION_ERROR`, `fields.agree_partner_share` "동의해야 파트너를 초대할 수 있어요")
+- Response Body (201):
+  ```json
+  { "partner_link_id": 7, "invite_url": "https://daol.site/partner/invite/3f9a...", "invite_expires_at": "2026-12-23T15:00:00+09:00" }
+  ```
+- 비고:
+  - 카카오 토큰이 없으면 `KAKAO_CONSENT_REQUIRED`, `active`·`paused` 연결이 있으면 `PARTNER_ALREADY_LINKED`.
+  - `invited` 행이 있으면 새 행을 만들지 않고 토큰과 만료 시각(지금 + 24시간)만 바꿉니다(옛 링크는 바로 못 씀).
+  - 토큰은 `secrets.token_hex(16)`(32자). `invite_url`의 앞부분은 설정 `FRONTEND_BASE_URL`입니다.
+  - `user_consents`에 `partner_share = true`를 남깁니다.
+
+### [GET] /api/v1/partner-invites/{token}
+- 설명: 초대 화면에서 누가 초대했는지 보여 줍니다. **인증 없음**(파트너는 아직 로그인 전).
+- Response Body (200): `{ "member_nickname": "다올엄마", "invite_expires_at": "2026-12-23T15:00:00+09:00" }`
+- 비고: 32자 무작위 토큰이라 닉네임만 보여 줍니다(이름·건강 정보 없음). 없거나 `invited`가 아니거나 만료면 `INVITE_EXPIRED`(410).
+
+### [POST] /api/v1/partner-invites/{token}/accept
+- 설명: 파트너가 초대를 수락해 연결합니다(USER-002 [파트너 간단 가입]). 인증: `get_logged_in_user`.
+- Request Body: `{ "agree_terms": true, "agree_privacy": true, "agree_partner_receive": true }` (하나라도 `false`면 `VALIDATION_ERROR`, 칸별 "동의해야 파트너로 연결할 수 있어요")
+- Response Body (200): `{ "partner_link_id": 7, "member_nickname": "다올엄마" }`
+- 처리
+  1. 연결 행을 잠그고(`select_for_update`) `invited`·만료 전인지 확인(`INVITE_EXPIRED`). 초대한 회원 본인이면 `INVITE_SELF`, 데모 회원이면 `DEMO_NOT_ALLOWED`.
+  2. 회원 토큰으로 카카오톡 친구 목록(100명씩 끝까지)을 불러 `id`(회원번호)가 파트너 `kakao_id`와 같은 친구를 찾습니다(`allowed_msg`는 카카오가 더 이상 쓰지 않는 칸이라 보지 않음). 친구 목록 응답은 카카오가 10분 동안 캐시하므로 방금 동의한 파트너가 안 보일 수 있습니다. 없으면 `NOT_KAKAO_FRIEND`(연결 행은 `invited` 그대로). 회원 토큰을 쓸 수 없으면 `KAKAO_CONSENT_REQUIRED`(화면: "초대한 분께 다시 초대를 요청해 주세요").
+  3. `status = active`, `partner_user_id`, `partner_kakao_uuid`, `accepted_at`, `invite_token = NULL`.
+  4. 파트너의 `user_consents`에 `terms`·`privacy`·`partner_receive = true`. 파트너가 새 회원(`signup_type = general`, 추가 정보 입력 전)이면 `signup_type = partner`로 바꿉니다. 이미 일반 회원이면 그대로 둡니다.
+
+### [GET] /api/v1/partner-links/me
+- 설명: 알림 설정 탭(회원 쪽)과 파트너 화면(파트너 쪽)에서 연결 상태를 봅니다. 인증: `get_logged_in_user`.
+- Response Body (200):
+  ```json
+  {
+    "as_member": { "partner_link_id": 7, "status": "active", "partner_nickname": "딸", "invite_url": null, "invite_expires_at": null, "paused_reason": null },
+    "as_partner": [ { "partner_link_id": 9, "member_nickname": "다올엄마" } ],
+    "kakao_consented": true
+  }
+  ```
+- 비고: `as_member`는 `invited`·`active`·`paused` 행이 없으면 `null`(만료된 `invited`도 `null`). `invite_url`은 `invited`일 때만. `paused_reason`은 `token_expired` / `consent_withdrawn`이고, 화면은 "파트너 알림이 잠시 꺼졌어요" + [다시 켜기]를 보여 줍니다. `as_partner`는 내가 파트너인 `active`·`paused` 연결(상태는 보여 주지 않음). `kakao_consented`는 회원 카카오 토큰이 저장돼 있는지.
+
+### [DELETE] /api/v1/partner-links/{partner_link_id}
+- 설명: 연결을 끊습니다(회원·파트너 모두). 초대 중이면 초대를 취소합니다. 인증: `get_logged_in_user`.
+- Response: 204
+- 비고: `status = ended`, `ended_at`, `ended_by`, `invite_token = NULL`. 내가 회원도 파트너도 아닌 연결이거나 이미 `ended`면 `NOT_FOUND`(404). 끊은 뒤 다음 분부터 워커가 보내지 않습니다.
+
+### [내부] send_partner_alerts()
+- 설명: arq 워커가 1분마다(매분 30초, 웹 푸시와 겹치지 않게) 실행해 파트너에게 미복용·체크 알림을 보냅니다(NOTI-006). VAPID 키와 상관없는 따로 된 cron입니다. 체크 알림을 먼저 보내고, 한 실행에서 연결이 잠시 꺼지면 그 연결의 남은 알림은 보내지 않습니다.
+- 미복용 알림(`type = partner_missed`, `channel = kakao`)
+  - 회원·파트너 모두 `users.status = active`인 `active` 연결만, 회원 `partner_share`·파트너 `partner_receive` 동의가 `true`일 때만.
+  - 복용 시각(`dose_datetime()`) + 30분(`wait_minutes`)이 지금부터 10분 전 사이이고, 그 날짜가 회원의 `routine_today()`이며, 그 회차에 `pending`이 1개 이상. 필요시 약(`scheduled_time` NULL) 제외. **알림 시각(복용 + 30분)**이 그날 취침 시각 뒤면 보내지 않습니다.
+  - 문구: "{회원 닉네임}님이 아직 {아침·점심·저녁·자기 전} 약을 체크하지 않았어요. 한번 챙겨 주세요." 시간대는 복용 시각에 가장 가까운 그날 끼니·취침 시각으로 정하고(예: 기본 일과 22:00 → 자기 전) 약 이름은 넣지 않습니다. 메시지 버튼 링크는 `FRONTEND_BASE_URL/partner`.
+- 체크 알림(`type = partner_checked`)
+  - `partner_missed`를 보낸(`sent_at` 있음) 회차의 약이 **모두 `taken`**이고, 아직 그 회원의 같은 `routine_today()`일 때 한 번. 조회 때 지난 `pending`이 `missed`로 바뀌므로(4장) 'pending 없음'으로 보지 않습니다.
+  - 문구: "{회원 닉네임}님이 약을 체크했어요."
+- 보내기
+  1. `notifications`에 (`user_id` = 파트너, `subject_user_id` = 회원, `type`, `channel = kakao`, `log_date`, `scheduled_time`, `partner_link_id`) 행을 먼저 넣고, unique에 걸리면 건너뜁니다.
+  2. 회원 액세스 토큰이 만료 5분 전이면 갱신해 다시 저장합니다(응답에 리프레시 토큰이 없으면 옛 값 유지). 카카오 '친구에게 보내기'(`receiver_uuids = [partner_kakao_uuid]`, 기본 텍스트 템플릿)로 보내고, 응답의 `successful_receiver_uuids`에 uuid가 있어야 성공으로 봅니다. 받는 사람이 한 명이라 실패는 200 + `failure_info`가 아니라 에러 응답(카카오 에러 코드)으로 올 수 있어 두 경우를 모두 실패로 처리합니다.
+  3. 성공하면 `sent_at`. 실패하면 `fail_reason`: 토큰 갱신 실패·-401 → `token_expired`, -402(동의 없음) → `consent_withdrawn`이고 이 둘은 연결을 `paused`로 바꿉니다. 그 밖은 `api_error`(연결 그대로).
+- 카카오 앱이 심사 전이라 팀멤버끼리만, 앱 전체 하루 30건까지 보낼 수 있습니다(회차당 최대 2건).
+- 메시지 링크(`FRONTEND_BASE_URL/partner`)가 열리려면 카카오 콘솔 [제품 링크 관리] > [웹 도메인]에 그 도메인이 등록돼 있어야 합니다(12/22 시험). 첫 번째로 등록한 도메인이 말풍선 아래 앱 이름 링크의 기본값입니다.
+- 파트너가 카카오의 '이 서비스의 친구 목록에 나를 보여주기'를 끄면 메시지를 받지 않습니다. 이 실패는 `api_error`로 남기고 연결은 그대로 둡니다(다시 켜면 이어서 받음).
+- 테스트에서는 카카오를 부르지 않고 가짜 클라이언트를 씁니다(AGENTS.md 5장).
+
+<!-- 설아 END -->
+
+---
+
+## 7-H. 포인트 · 꽃 상점 (2차)
+<!-- 설아 START · 포인트 상점 -->
+담당: 설아(REQ-MED-022·023) · 관련 화면: A-2 홈 헤더(`상점`·`포인트`), A-5 꽃 상점, A-6 포인트 내역, A-3 내 화단 · 관련 테이블: `flower_types`, `garden_profiles`, `point_logs`, `user_items`, `daily_flowers`
+
+- 기본 규칙
+  - 모든 엔드포인트는 인증이 필요합니다(`get_request_user`). 데모 회원(USER-014)도 쓸 수 있습니다.
+  - 포인트는 앱 안의 꽃 상점에서만 씁니다. 현금·상품권 교환, 돈으로 포인트 사기는 없습니다(NFR-018).
+  - '오늘'은 회원 일과 기준(`routine_today()`, 4-10)입니다.
+  - `garden_profiles`는 회원 행을 잠근 상태에서 없으면 만듭니다(기존 회원은 첫 꽃·첫 구매·다음 꽃 고르기 때 생김). 조회 API는 행이 없으면 만들지 않고 잔액 `0`, 다음 꽃 `null`로 답합니다.
+  - 데모 회원(USER-014)은 둘러보기를 만들 때 500P를 받습니다(`demo_grant`, 시연에서 씨앗 3종을 모두 사 볼 수 있게, REQ-MED-022 비고). 데모 견본의 지난 날 꽃은 지난 날짜라 0P입니다.
+  - 상품(`flower_types`)은 마이그레이션에서 넣습니다(데모데이 범위, REQ-MED-023 비고).
+
+    | code | 이름 | 가격 | 조건 |
+    | --- | --- | --- | --- |
+    | `daisy` | 데이지 | 없음(기본 꽃, `is_default`) | 처음부터 가짐 |
+    | `tulip` | 튤립 | 100P | |
+    | `sunflower` | 해바라기 | 200P | |
+    | `poinsettia` | 포인세티아 | 200P | 11월 판매 예고, 12/1~12/31 한정 판매 |
+    | `pine_bonsai` | 소나무 분재 | 1000P | 연속 기록 7일(`unlock_streak_days`), 꾸미기 공간 10칸 |
+
+- 에러 코드
+
+  | code | HTTP | 언제 | 화면 처리 |
+  | --- | --- | --- | --- |
+  | `POINTS_NOT_ENOUGH` | 409 | 잔액이 가격보다 적음 | "포인트가 모자라요" + 목록 다시 불러오기 |
+  | `ITEM_ALREADY_OWNED` | 409 | 이미 산 상품을 다시 삼 | "이미 가진 꽃이에요" + 목록 다시 불러오기 |
+  | `ITEM_NOT_AVAILABLE` | 409 | 계절 기간 밖이거나 해금 조건을 못 채움 | "지금은 살 수 없는 상품이에요" + 목록 다시 불러오기 |
+
+### [내부] 꽃 포인트 (judge_flower() 안에서)
+- 설명: 꽃이 피고 질 때 포인트를 같이 움직입니다(REQ-MED-017·022). `[내부] judge_flower()`(4장, 재경)가 꽃 행을 만들거나 지우는 자리에서 부릅니다. 꽃을 피우고 지우는 곳이 이 함수 하나라서 복용 체크·처방 등록·시간표 다시 계산·일과 변경·처방 삭제(4-11)에서 모두 같은 규칙이 됩니다.
+- `judge_flower()`는 `today: date` 인자를 새로 받습니다. 부르는 쪽은 이미 가진 '오늘'을 넘깁니다(일과 변경은 바꾸기 전 일과의 오늘, 4-10). 함수 안에서 시계를 읽지 않습니다. → 4장 시그니처 반영은 민정·재경 확인 뒤(8장 6번)
+- 꽃이 필 때(행을 새로 만들 때)
+  1. 꽃 종류: `garden_profiles.next_flower_type_id`(없으면 기본 꽃, `NULL`)를 `daily_flowers.flower_type_id`에 적습니다. 이미 핀 꽃은 '다음에 키울 꽃'을 바꿔도 그대로입니다.
+  2. `log_date == today`이면 `points_awarded = 5`, 잔액 +5, `point_logs`(`flower_complete`, `+5`, `log_date`, `daily_flower_id`)를 남깁니다.
+  3. 지난 날짜(오늘−3일 ~ 어제) 수정으로 핀 꽃은 `points_awarded = 0`이고 내역을 남기지 않습니다(REQ-MED-017 예외).
+  4. 이미 핀 꽃을 다시 판정하면 아무것도 바꾸지 않습니다(두 번 눌러도 한 번만).
+- 꽃이 질 때(행을 지울 때)
+  1. 그 꽃의 `points_awarded`가 0보다 크면 그만큼 빼고 `point_logs`(`flower_cancel`, `-5`)를 남깁니다. 0이면 내역도 없습니다.
+  2. 잔액은 0보다 작아질 수 있습니다. 받은 포인트를 쓴 뒤 체크를 풀었다 다시 해서 또 받는 일을 막기 위함입니다. 화면은 음수를 그대로 보여 주고, 구매만 막힙니다.
+  3. 행이 지워져도 내역은 남습니다(`point_logs.daily_flower_id`는 `SET NULL`, 날짜는 `point_logs.log_date`).
+- 받아들이는 규칙: 지난 날 체크를 풀었다가 다시 하면 그날 5P는 돌아오지 않습니다(다시 필 때는 지난 날짜라 0P). 쉼표(3차, MED-024) 날은 꽃 행을 만들지 않으므로 포인트도 없습니다.
+- 연속 기록 보너스(7일·30일, `streak_bonus`)는 연속 기록(MED-018, 재경)이 생긴 뒤 붙입니다. 보너스 수치는 팀 협의(REQ-MED-022 비고).
+
+### [GET] /api/v1/points/me
+- 설명: 지금 포인트와 적립·사용 내역입니다(A-6).
+- 관련 요구사항: REQ-MED-022
+- Response Body (200):
+  ```json
+  {
+    "point_balance": 210,
+    "logs": [
+      { "point_log_id": 41, "date": "2026-12-21", "reason": "shop_purchase", "amount": -100, "balance_after": 210, "item_name": "튤립" },
+      { "point_log_id": 40, "date": "2026-12-20", "reason": "flower_complete", "amount": 5, "balance_after": 310, "item_name": null }
+    ]
+  }
+  ```
+  - `logs`: 최근 순(`created_at`, `point_log_id` 내림차순) 50개. 더 보기는 3차입니다.
+  - `reason`: `flower_complete`(꽃 완성) / `flower_cancel`(꽃 취소) / `streak_bonus`(연속 보너스) / `shop_purchase`(상점 구매) / `demo_grant`(둘러보기 시작 포인트). 화면 문구는 프론트가 가집니다.
+  - `date`: `point_logs.log_date`. `item_name`: 구매일 때만 상품 이름.
+- 에러: 1장 공통(401, 403 `PROFILE_REQUIRED`)
+
+### [GET] /api/v1/shop/items
+- 설명: 꽃 상점 상품과 내 잔액, 다음에 키울 꽃입니다(A-5).
+- 관련 요구사항: REQ-MED-023
+- Response Body (200):
+  ```json
+  {
+    "point_balance": 150,
+    "next_flower_type_id": null,
+    "items": [
+      { "flower_type_id": 1, "code": "daisy", "name": "데이지", "image_path": "/flowers/daisy.svg", "price_points": null, "is_default": true, "owned": true, "purchasable": false, "points_short": 0, "lock_reason": null },
+      { "flower_type_id": 3, "code": "sunflower", "name": "해바라기", "image_path": "/flowers/sunflower.svg", "price_points": 200, "is_default": false, "owned": false, "purchasable": false, "points_short": 50, "lock_reason": null },
+      { "flower_type_id": 5, "code": "pine_bonsai", "name": "소나무 분재", "image_path": "/flowers/pine_bonsai.svg", "price_points": 1000, "is_default": false, "owned": false, "purchasable": false, "points_short": 850, "lock_reason": "연속 기록 7일을 채우면 살 수 있어요" }
+    ]
+  }
+  ```
+  - 계절 한정 상품은 오늘이 `available_from` ~ `available_to` 안일 때 목록에 나옵니다. 포인세티아는 판매 직전 11월에도 목록에 표시하며 `purchasable=false`, `lock_reason="12월 판매 예정"`으로 응답합니다. 이때 구매 요청은 409 `ITEM_NOT_AVAILABLE`입니다. 이미 산 상품은 기간이 지나도 나옵니다(다음에 키울 꽃으로 고를 수 있게).
+  - `owned`: 기본 꽃이거나 `user_items`에 있음. `points_short`: 가격 − 잔액(0 이상). `purchasable`: 안 가졌고, 잠금이 없고, `points_short = 0`.
+  - `lock_reason`: 판매 예정이거나 해금 조건을 못 채웠을 때 화면에 보일 문장. 연속 기록(MED-018)이 생기기 전에는 `unlock_streak_days`가 있는 상품은 늘 잠겨 있습니다.
+  - 순서: 기본 꽃 → 가격 오름차순 → `flower_type_id`.
+
+### [POST] /api/v1/shop/items/{flower_type_id}/purchase
+- 설명: 포인트로 상품을 삽니다(A-5 구매 확인 팝업의 [살게요]).
+- Request Body: 없음
+- Response Body (201):
+  ```json
+  { "user_item_id": 12, "flower_type_id": 2, "point_balance": 50 }
+  ```
+- 처리 순서(한 트랜잭션, 이 API가 커밋)
+  1. 회원 행을 잠급니다(두 번 눌러도 한 번만 빠지게, 꽃 포인트와 같은 순서).
+  2. 상품이 없으면 `NOT_FOUND`(404). 기본 꽃·이미 산 상품이면 `ITEM_ALREADY_OWNED`, 기간 밖·잠금이면 `ITEM_NOT_AVAILABLE`, 잔액 < 가격이면 `POINTS_NOT_ENOUGH`(모두 409).
+  3. `user_items` 행, 잔액 −가격, `point_logs`(`shop_purchase`, `log_date` = 오늘, `user_item_id`)를 남깁니다.
+- 비고: 산 꽃을 바로 '다음에 키울 꽃'으로 바꾸지는 않습니다. 화면이 구매 뒤 [다음에 키우기]를 보여 줍니다. `user_items (user_id, flower_type_id)` unique가 마지막 방어선입니다.
+
+### [PUT] /api/v1/gardens/me/next-flower
+- 설명: '다음에 키울 꽃'을 고릅니다. 다음에 피는 꽃부터 이 꽃입니다(REQ-MED-023).
+- Request Body: `{ "flower_type_id": 2 }` (기본 꽃으로 되돌리려면 기본 꽃 id 또는 `null`)
+- Response Body (200): `{ "next_flower_type_id": 2 }` (기본 꽃이면 `null`로 저장·응답)
+- 에러: `VALIDATION_ERROR`(422) 없는 상품이거나 가지지 않은 상품 → `fields.flower_type_id` "가진 꽃만 고를 수 있어요"
+- 비고: 꾸미기 공간 상품(`size_cells > 1`, 소나무 분재)은 날짜 칸에 피는 꽃이 아니라 고를 수 없습니다(422). 꾸미기 공간에 놓기(`user_items.placed_month`·`slot_index`, MED-019)는 3차입니다.
+
+<!-- 설아 END -->
 
 ---
 
@@ -3723,6 +4019,8 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 3 | 개발 중에는 FastAPI Swagger(`/docs`)와 이 문서를 대조하고, 기능이 끝나면 문서를 최신 상태로 맞춥니다 | 전원 |
 | 4 | ✅ 처방 직접 입력(MED-001)은 2차에서 1차(축소 유지)로 올립니다. OCR이 실패해도 시연을 이어 가고, OCR 없이 테스트 데이터를 만들기 위함입니다(11/20) | 전원 |
 | 5 | ✅ 처방 저장은 `create_prescription()` 하나로 통일하고 민정님이 맡습니다. 약 검색은 `GET /drugs?q=`로 합치고 채민님이 맡습니다(11/20) | 민정 · 채민 |
+| 6 | 포인트(7-H)를 위해 4장 `[내부] judge_flower()`에 `today: date` 인자를 더하고, 꽃을 만들 때·지울 때 7-H '꽃 포인트' 규칙을 부릅니다. 4장 시그니처·처리 순서 반영 부탁드립니다(12/21 설아) | 민정 · 재경 |
+| 7 | 파트너 미복용 알림(7-G)의 파트너 쪽 API 3개(`POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`)는 추가 정보 입력 전 파트너가 부르므로 `get_logged_in_user`를 씁니다. 1-1 `PROFILE_REQUIRED` 예외 목록과 `security.py` 주석에 설아가 더했고, 워커 cron(`app/worker.py`)에 `run_partner_alerts`를 한 줄 더합니다. 리뷰 부탁드립니다. (12/22 설아, 팀장 결정으로 담당 구역 밖을 고치고 리뷰 요청) | 민정 |
 
 ---
 
@@ -3875,21 +4173,68 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-17 | 유정 | 7-6 정정 안내(VERI-007, 2차): `correction` 이벤트 추가(1-3 표 포함), `verify_status`·`correction_note` 저장 규칙(E11에서 미룬 것), 6-4 `check_full()`에 `drug_names` 추가. 스트리밍 중 실시간 거르기와 용량 숫자 검사는 3차 |
 | 2026-12-17 | 설아 | 4장 데모 전체 하루 AI 사용량 상한·7장 `llm_call_logs` 비고: 챗봇 답변 스트림과 임베딩 호출에도 `is_demo`를 적고, 상한에서는 임베딩(`purpose = embed`)을 뺌(USER-014, 유정 허락 범위) |
 | 2026-12-17 | 설아 | 4장 `POST /auth/demo` 데모 회원 기능 제한 표·4-0 `DEMO_NOT_ALLOWED` 설명에 프로필 사진 올리기(7-F `PATCH /users/me`의 `profile_image`) 막음 추가(12/17 팀장 결정). **재경 확인 필요**: 7-F 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원이 `profile_image`를 보냄)를 함께 적어 주세요 |
-| 2026-12-18 | 설아 | 4장 `POST /auth/demo` 비고: 원본 회원을 직접 입력 한도·데모 AI 상한에서 빼고, `--reset`은 실패하면 기존 원본 회원을 남김. IP 한도는 원본 준비 확인 뒤에 셈(USER-014, #289 재경 리뷰) |
 | 2026-12-17 | 설아 | 7-6 ⑦ `sources` 약 근거를 질문·답변에 이름이 나온 복용 중인 약만으로 줄임(LLM 입력은 그대로, 데모 샘플에서 질문과 상관없이 약 7개가 모두 붙던 문제), 처리 순서 비고에 이름 찾는 규칙 추가, 1-3 SSE 표 `sources` 행도 같게 맞춤. 7-6은 유정님 구역이라 PR 리뷰로 확인(12/17 디스코드 유정·설아) |
 | 2026-12-17 | 설아 | 7-6 ③ 범위 확인: 복용 중인 약을 괄호·용량을 뗀 제품명·염을 뗀 성분명으로 찾기, 건강 관련 낱말에 `마셔`·`마셨`·술 이름 추가(전체 이름만 비교해 복용 중인 약 질문이 범위 밖이 되던 문제). 유정님 구역이라 PR 리뷰로 확인 |
 | 2026-12-17 | 유정 | 6-4 `check_full()`: 최근 대화의 회원 질문에 나온 약·질환 허용, 끊거나 바꾸지 말라는 안전 안내 ⓐ 제외(잊은 약 건너뛰기는 검사), #303 리뷰 |
 | 2026-12-17 | 설아 | 7-7 비고의 'Temperature 0.1~0.2 고정'을 'Temperature는 보내지 않고 구조화 출력으로 형식 고정'으로 고침(NFR-017 문구 정리, 코드는 그대로) |
 | 2026-12-17 | 민정 | #304 설아 리뷰 반영: 4장 `recalculate_schedule()`에 `changed`(바꾸기 전 조건)를 받아 새로 `meal_skipped`가 된 회차만 `routine_conflict` 질문, 같은 시각 422 문장을 조건이 같을 때와 일과 때문일 때로 나눔(6장 `PATCH /dose-conditions` 에러도, 채민 섹션), `PUT /daily-routines`는 지울 기록을 바꾸기 전 일과의 복용 일시로 고름, 처방 등록·재계산·일과 저장의 '오늘'은 회원 일과 기준. '기존 API에 더하는 칸': 회차 `reason`은 저장된 시간표 행 기준, 홈 칸 순서·`slot_status`·`next_dose`는 복용 일시 기준 |
 | 2026-12-17 | 민정 | 4-10 `PATCH /dose-schedules` 구현하며 정한 것: 422 칸·사유(확인 필요 회차, 복용이 끝난 약, `adjusted_time` 칸 없음), `applies_from`의 '안 지남' 기준(오늘·지금 이후는 회원 일과의 날짜 경계·복용 일시)과 그 행이 안 쓰이는 날 건너뛰기, `visit_question_added` 뜻, `recalculate_schedule()`은 부르지 않음 |
+| 2026-12-17 | 설아 | 5장 `GET /home` 비고: 빈 상태는 오늘을 볼 때만, 지난 날짜는 처방이 끝났어도 그날 약통을 보여 줌. 빈 상태에서도 이번 주 기록이 있으면 요일 줄을 보여 줌(처방이 끝난 뒤 지난 기록을 고치는 길, 응답 모양은 그대로, #309 리뷰) |
+| 2026-12-17 | 유정 | 7-5-1~7-5-3 이전 대화 목록·내용·지우기 추가(2차, CHAT-003), 7-5 비고에 대화방 제목 규칙, 3번 API 목록에 3줄 추가 |
+| 2026-12-18 | 설아 | 4장 `POST /auth/demo` 비고: 원본 회원을 직접 입력 한도·데모 AI 상한에서 빼고, `--reset`은 실패하면 기존 원본 회원을 남김. IP 한도는 원본 준비 확인 뒤에 셈(USER-014, #289 재경 리뷰) |
 | 2026-12-18 | 민정 | #310 설아 리뷰 반영: 4장 `recalculate_schedule()` 처리 순서 4와 4-10 `PATCH /dose-schedules`에 '새 시각이 오늘 남은 칸과 같으면 그 회차 오늘 칸은 옛 시각 그대로, 내일부터' 추가, `applies_from`은 다시 만든 기록에서 읽고 남은 기록이 없으면 `null`(시작 전 처방은 첫 기록 날짜) |
 | 2026-12-18 | 민정 | #310 재경 리뷰 반영: 4-10 `PATCH /dose-schedules` 422 시각 형식을 생활 일과와 같은 `"HH:MM"`로 맞춤(초·시간대·한 자리 시도 422) |
 | 2026-12-18 | 민정 | #304 재경 리뷰 반영: 4장 `recalculate_schedule()` 처리 순서 2에 직접 바꾼 시각이 낀 '쓰는 시각' 겹침 422("직접 바꾼 복용 시각이 다른 회차와 겹쳐요", 새 weekend 행이 이어받을 평일 조정 시각 포함). 4-10 '하루'의 복용 일시(그날 경계 기준)는 문장 그대로이고, 평일↔주말이 바뀌는 날 전날 경계를 쓰던 코드를 문서에 맞춤 |
-| 2026-12-17 | 설아 | 5장 `GET /home` 비고: 빈 상태는 오늘을 볼 때만, 지난 날짜는 처방이 끝났어도 그날 약통을 보여 줌. 빈 상태에서도 이번 주 기록이 있으면 요일 줄을 보여 줌(처방이 끝난 뒤 지난 기록을 고치는 길, 응답 모양은 그대로, #309 리뷰) |
-| 2026-12-17 | 유정 | 7-5-1~7-5-3 이전 대화 목록·내용·지우기 추가(2차, CHAT-003), 7-5 비고에 대화방 제목 규칙, 3번 API 목록에 3줄 추가 |
+| 2026-12-18 | 민정 | #304 설아 리뷰 반영: 4-10 '하루' 경계를 `D` 일과의 취침과 `D+1` 일과의 기상 사이 가운데로(취침이 다음 기상보다 늦으면 다음 기상), 실제 복용 일시는 `log_date` 일과만으로 구한 경계 기준, `routine_today()` 설명 |
 | 2026-12-18 | 유정 | 7-7 `guide_attempts.prompt_version_id`: 복약 가이드 v2 모델을 Sonnet으로 바꾸며 등록 스크립트가 `prompt_versions.model`만 고치므로, #313 재배포 전 v2 시도는 Haiku 호출이고 호출별 모델은 `llm_call_logs.model`로 확인 |
 | 2026-12-18 | 설아 | 4장 `POST /auth/demo` 비고: 처방 삭제를 막는 이유에서 '삭제 API 경로는 아직 이 문서에 없어 MED-004 명세가 들어올 때 맞춥니다' 문장 삭제(4장 `DELETE /prescriptions/{prescription_id}`가 들어와 낡은 문장, 문서만) |
 | 2026-12-18 | 유정 | 7-6 `content` 앞뒤 공백 제외 1~500자, 공백만 보낸 질문 422 (CHAT-003 대화방 제목 빈 글자 방지) |
 | 2026-12-18 | 유정 | 7-5-2 `status`: 60초가 지난 `streaming`은 `failed`로 표시, 응급 질문은 `failed`여도 `notice` 유지. 7-6 응급 종류를 답변 행 생성 시 저장(#312 리뷰) |
+| 2026-12-18 | 민정 | 4-11 처방 수정·삭제 구현 세부: PATCH 병원명·메모 앞뒤 공백·빈 글자는 `null`, 같은 약 두 번 422, `items: []`만 보내면 `fields.body`, 끝난 약을 늘리면 지금 일과로 시간표 다시 계산(겹치면 `items[i].total_days` 422)·지난 날은 안 채움, 확인 필요 약은 늘려도 기록 없음, 복용 일수가 바뀌면 오늘 꽃 다시 판정. DELETE 데모 403을 먼저 봄, 가이드 생성 중 삭제 비고 |
 | 2026-12-18 | 설아 | 7-7 처리 순서 3: 복약 가이드는 LLM에 보낼 약이 6개 이상이면 최대 5개씩 나눠 동시에 호출(약 8개 한 번 호출이 최대 23.9초로 제한 25초에 거의 닿음) |
+| 2026-12-18 | 유정 | 6장 `verify_guide()` VERI-004 ⓑ: 생활습관 카드는 그 카드 `source_text`에 있는 약 이름 허용(#314 리뷰) |
+| 2026-12-18 | 유정 | 7-1 검증에 걸린 문장 표시를 원문 대체 '원문 그대로'와 고정 문구 대체 '확인이 필요해요'로 나눔: 관련 화면, 1차 실패 처리, `status` 표, `check` 비고(#319 리뷰, 와이어프레임 D-2와 같음) |
+| 2026-12-18 | 재경 | 7-F `PATCH /users/me` 에러에 `DEMO_NOT_ALLOWED`(403, 데모 회원이 `profile_image`를 보냄) 반영 (#317 리뷰) |
+| 2026-12-19 | 설아 | 7-7 처리 순서 3: 복약 가이드를 한 번에 부르는 약 수를 최대 5개 → 2개로(LLM에 보낼 약이 3개 이상이면 나눔). Haiku high가 약 4개를 한 번에 부르면 최대 66.6초이고 답이 잘림(12/19 측정, 5주차 멘토링 안건 1) |
+| 2026-12-19 | 설아 | 7-1·7-2·7-7 가이드 시간 제한 30초 → 5분, 7-7 복약 가이드 호출을 Haiku effort high·`max_tokens` 16,000·호출 제한 60초로(12/19 팀장 결정, 5주차 멘토링 안건 1, `docs/guide_model_comparison.md` 4-4) |
+| 2026-12-19 | 설아 | 6장 `POST /scans` 비고에 CLOVA 대기 규칙(동시 5건, 기다린 시간은 90초에 포함) 추가, 7-C 동시 호출 제한 4개 → 10개(#288 리뷰, 12/15 회의록. 코드는 이미 반영돼 있어 문서만) |
 | 2026-12-19 | 설아 | 채민 부트캠프 수료로 채민 담당을 설아로 넘김(12/19 팀장 결정): 맨 위 담당 표, 2장 API 목록 담당 칸, 3-1 개인정보 가리기 함수, 6장·7-A·7-B·7-C·7-D 담당 줄과 `START~END` 표시. 지난 결정·변경 이력의 이름은 그대로 둠 |
+| 2026-12-19 | 유정 | 7-6 ③ 범위 확인: 질문도 NFKC·소문자로 맞춰 약 이름과 비교(영문 대문자 약 이름 질문이 범위 밖이 되던 문제, #305 리뷰) |
+| 2026-12-19 | 유정 | 7-6 약 이름 찾기: 성분명 염 목록 보완(캄실산염·옥살산염·황산수소염·프로판디올·메독소밀·실렉세틸), 무기염은 염을 떼지 않음. ③ 건강 관련 낱말에 자몽·커피·우유 추가(#305 리뷰) |
+| 2026-12-19 | 설아 | 7-G 알림(2차) 새로 씀: 웹 푸시 구독 `POST·DELETE /push-subscriptions`, 발송 작업 `send_dose_pushes()`. 본인 복약 알림은 웹 푸시, 카카오톡 '나에게 보내기'는 기록용(12/19 직접 시험·팀장 결정). 3장 목록에 두 줄 추가 |
+| 2026-12-19 | 설아 | 7-G `POST /push-subscriptions` 422: 응답은 공통 형식(1-1), '알림을 켜지 못했어요' 문구는 화면이 고정 문구로 보여 줌 (구현 중 공통 처리기와 맞춤) |
+| 2026-12-19 | 설아 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v6`으로 올리고 비고에 v6 규칙(ⓐ 앞에 '약'이 없는 복용 금지 단정)을 적음 |
+| 2026-12-20 | 유정 | 7-6 프롬프트 복용 시각: 오늘은 `routine_today()` 기준, 그날 일과 종류 시간표 행의 `adjusted_time ?? calculated_time`(#304 리뷰) |
+| 2026-12-21 | 설아 | 6장 `verify_rules_v6` 비고에 #329 리뷰 반영 규칙(나이 조건, "~이라면·~다면", "분" 앞 숫자 제외, 가장 가까운 주제어 기준 음식 제외)을 적음 |
+| 2026-12-21 | 설아 | 7-A `streak` 비고: 최장 연속 기록(`garden_profiles.longest_streak`)도 쉼표로 이어진 연속을 포함해 같은 기준으로 센다는 한 줄 추가(REQ-MED-024 비고와 맞춤, #327 리뷰. 문서만) |
+| 2026-12-21 | 설아 | 7-G 발송 `url` 주소 모양을 `/?date=…&time=…`로 정하고 홈이 칸을 고르는 규칙 추가(프론트 구현과 맞춤) |
+| 2026-12-21 | 유정 | 7-6 프롬프트: `meal_skipped` 회차는 회차 안내를 함께 넣음, 복용 시각은 '오늘 복용 시각', `meal_skipped` 안내에 약사·의사 확인 포함(#334 리뷰) |
+| 2026-12-21 | 설아 | 7-A `GET /gardens/me`·7-D `GET /stats/me`의 오늘(`today`, 이번 달·올해, 순응도 기간)을 KST 날짜에서 `routine_today()`(4-10)로 바꿈(4-9 31번 '각자 바꿈'. 일과가 없으면 00:00~03:00은 어제) |
+| 2026-12-21 | 설아 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v7`으로 올리고 비고에 v7 규칙(ⓑ "~류 약"·"~ 제제", ⓐ 복용 기간·양 제한)을 적음(#292 리뷰) |
+| 2026-12-21 | 설아 | 6장 `verify_rules_v4` 비고: 상표명 줄기와 겹치는 보통 낱말(생활 낱말·검사 용어)을 한 번에 더 뺌. 버전은 그대로(12/14 회의 할 일) |
+| 2026-12-21 | 설아 | 6장 `verify_guide()`·6-4 `check_full()`의 `rules_version`을 `verify_rules_v8`로 올리고 비고에 v8 규칙(처방 양 지키기·술이 든 다른 약 오탐 풀기)을 적음(생활습관 측정, `docs/verify_performance.md` 8장). #347 리뷰로 "넘겨서·초과하여" 꼴과 "드실 수 없어요"도 같이 봄 |
+| 2026-12-21 | 민정 | 4-10 `POST /users/me/daily-routines/preview` 응답 회차에 `use_calculated_id` 추가: 새 계산을 고를 때 `use_calculated`에 넣을 id. 평일 행 조정값을 따르는 `weekend` 회차(새 행·지워질 행)는 같은 회차 평일 행 id(#338 설아 리뷰, 12/21 팀장 결정) |
+| 2026-12-21 | 민정 | 4-10 '하루': 취침이 다음 기상보다 늦으면 경계를 다음 기상이 아니라 취침 시각으로(앞 날 취침 회차가 시각 전에 놓침이 되지 않게), 실제 복용 일시를 그날 일과로만 구하는 이유의 예시를 실제로 달라지는 경우로 바꾸고, 경계 뒤로 조정한 앞 날 회차의 한계 한 줄 추가(#335 설아 리뷰) |
+| 2026-12-21 | 설아 | 5장 `GET /prescriptions` 약 카드·`GET /prescription-items` 에 `missed_doses`(끝난 약의 체크 안 한 기록 수, 놓친 약 안내), 약 상세 `doses[].schedule_id`·`is_adjusted`(시각 수정 화면, REQ-MED-010), 평일·주말 행을 둘 다 고치도록 `doses[].schedules` |
+| 2026-12-21 | 유정 | 7-6 ④ 질문에 나온 복용 중이 아닌 약 `drugs` 원문 근거(상표명 사전 줄기, 최대 2개, ③ 범위 확인 포함), ③ 건강 관련 낱말 걷기·금연, `프로그램` 코딩 요청 범위 축소. 6-4·7-B·7-E `mask_text()`에 회원 이름(#299 후속) |
+| 2026-12-21 | 유정 | 7-6 ④ 질문 속 약 찾기를 낱말 맨 앞·조사 기준으로 좁히고 일상 낱말 4개 제외, 먹는 약만 근거, ③ 건강 관련 낱말에 연고·파스·접종·백신 추가(실제 `drugs` 사전으로 질문 114개 점검) |
+| 2026-12-21 | 유정 | 7-6 ④ 근거로 넣은 복용 중이 아닌 약의 제품명·성분명을 ⑥ `check_full()` 허용 약으로 넘김, 수출용 제품은 국내 제품이 없을 때만 선택, 6-4 `check_full()` 표 같은 내용(#345 리뷰) |
+| 2026-12-21 | 설아 | 7-H 포인트·꽃 상점 추가(REQ-MED-022·023): 꽃 포인트 규칙(오늘 꽃만 5P, 지면 받은 만큼 빼기, 잔액 음수 허용), `GET /points/me`, `GET /shop/items`, `POST /shop/items/{flower_type_id}/purchase`, `PUT /gardens/me/next-flower`, 에러 `POINTS_NOT_ENOUGH`·`ITEM_ALREADY_OWNED`·`ITEM_NOT_AVAILABLE`. 5장 `GET /home`·7-A `GET /gardens/me`에 `point_balance`·꽃 종류(`flower_code`). 4장 `judge_flower()` `today` 인자는 8장 6번으로 민정·재경 확인 요청 |
+| 2026-12-22 | 설아 | 7-H 포인세티아 11월 판매 예고와 구매 제한 반영 (#354) |
+| 2026-12-22 | 민정 | 4-11 `PATCH /prescriptions/{prescription_id}`: 복용 일수를 바꾼 새 종료일이 오늘보다 앞이면 늘린 경우도 "오늘 이전에 끝나게 바꿀 수 없어요"(예전 "오늘 이전으로 줄일 수 없어요"), 약에 `prescription_item_id`만 보내면 422 `fields.items[0]` "고칠 내용을 보내 주세요"(#336 설아 리뷰) |
+| 2026-12-22 | 유정 | 7-6 ④ [약 정보 근거]의 복용 중인 약 원문은 가린 질문에 이름이 나온 약만(없으면 모두), ⑤ 챗봇 `max_tokens` 1,000 → 2,000(12/21 t3.medium 챗봇 100명 측정, 설아 요청) |
+| 2026-12-22 | 유정 | 7-7 생활습관 줄 고르기 `lifestyle_rules_v2`: 65세 이상 주제에서 용량·시험 결과만 적은 줄과 나이 조건이 아닌 "노인성 ○○" 줄 제외, 주의·증상·검사·상담을 말하는 줄은 유지(#264·#360 리뷰) |
+| 2026-12-22 | 재경 | 7-A `GET /gardens/me` 쿼리 설명: `streak` 계산을 위해 오늘까지 전체 기록을 날짜별로 집계하고 쉼표 날 조회 한 번 추가(REQ-MED-018, #358 리뷰) |
+| 2026-12-22 | 유정 | 7-1 `how_to_take`에 `skipped_meals` 추가: 오늘 일과에서 먹지 않는 끼니의 회차(`meal_skipped`) 끼니, D-2 약사·의사 확인 안내(#334 리뷰) |
+| 2026-12-22 | 설아 | 7-G 파트너 미복용 알림(NOTI-006): 공통 규칙·에러 코드 7개, `POST /kakao-consents`, `POST /partner-invites`, `GET /partner-invites/{token}`, `POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`, `[내부] send_partner_alerts()`. 8장 7번에 파트너 쪽 API 예외 목록·워커 cron 확인 요청(민정) |
+| 2026-12-22 | 설아 | 1-1 `PROFILE_REQUIRED` 예외 API에 파트너 쪽 API 3개 추가(민정 구역, 12/22 팀장 결정으로 고치고 8장 7번 리뷰 요청). 7-G 친구 찾기에서 `allowed_msg` 조건 빼기(카카오가 더 이상 쓰지 않음), 받는 사람 한 명일 때 실패가 에러 응답으로 오는 경우 추가(카카오 공식 문서) |
+| 2026-12-22 | 설아 | 7-G `send_partner_alerts()`에 메시지 링크 웹 도메인 등록, 파트너가 '친구 목록에 나를 보여주기'를 끈 경우 추가(12/22 실기기 시험) |
+| 2026-12-22 | 설아 | 4장 `GET /users/me`에 `is_partner`(NOTI-006): 파트너 간단 가입 회원을 추가 정보 입력 대신 파트너 화면으로 보내기 위함(민정 리뷰 요청) |
+| 2026-12-23 | 설아 | 1-1 `PROFILE_REQUIRED` 예외에 `DELETE /users/me` 추가, 7-F `DELETE /users/me` 인증을 `get_logged_in_user`로 바꾸고 탈퇴 때 열린 파트너 연결 `ended`(파트너 간단 가입 회원도 탈퇴, #356 민정 리뷰) |
+| 2026-12-23 | 설아 | 7-D 월간·연간 통계에 대표 꽃 코드 `representative_flower_code` 추가 (REQ-MED-021) |
+| 2026-12-23 | 설아 | 7-G `POST /push-subscriptions`: 푸시 호스트 허용 목록(SSRF, 호스트 문자 확인 #366 리뷰), 같은 `endpoint` 동시 요청은 먼저 만든 행을 바꾸고 200. `send_dose_pushes()`는 허용 목록 밖 구독을 보내지 않고 지움(#331 리뷰) |
+| 2026-12-23 | 재경 | 4장 `[내부] judge_flower()`에 `garden_profiles.longest_streak` 전체 재계산·저장 및 관련 테이블 추가(REQ-MED-018, #368) |
+| 2026-12-23 | 유정 | 7-1 `how_to_take`에 `unconfirmed_dose_nos` 추가: 끼니나 복용법을 모르는 회차 번호, D-2에서 일부 회차만 모를 때도 확인 안내(#359 리뷰) |
+| 2026-12-24 | 유정 | 7-6 ④ 비고: 생활 지침 검색 실패·2초 초과 시 약 근거만으로 답변(12/15 회의 결정) |
+| 2026-12-24 | 유정 | 7-6 ④ 생활 지침 검색을 하이브리드(임베딩 + 키워드)로 변경, 한쪽 검색 실패·1.5초 초과 시 다른 쪽 결과만 사용 (REQ-GUIDE-003, 12/18 멘토링, #372 리뷰) |
+| 2026-12-24 | 설아 | 7-2-1 가이드 다시 만들기 버튼 표시 위치에 완성된 생활습관 탭 추가(와이어프레임 D-2, #361 리뷰). 요청·응답과 횟수 제한은 동일 |

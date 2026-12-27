@@ -82,6 +82,7 @@ class UserMeResponse(BaseModel):
     profile_image_url: str | None = None
     is_profile_completed: bool
     is_demo: bool  # 2차 USER-014: signup_type이 demo이면 true
+    is_partner: bool  # 2차 NOTI-006: signup_type이 partner(파트너 간단 가입)이면 true
     created_at: datetime
 
     @classmethod
@@ -99,6 +100,7 @@ class UserMeResponse(BaseModel):
             profile_image_url=image_url,
             is_profile_completed=user.is_profile_completed,
             is_demo=user.signup_type == SignupType.DEMO,
+            is_partner=user.signup_type == SignupType.PARTNER,
             created_at=user.created_at.astimezone(config.TIMEZONE),  # 명세 예시처럼 +09:00
         )
 

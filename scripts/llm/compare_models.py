@@ -41,13 +41,13 @@ ROOT_DIR = Path(__file__).resolve().parents[2]  # 파일 직접 실행 시에도
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app.core import config  # noqa: E402
 from app.core.db.databases import TORTOISE_ORM  # noqa: E402
 from app.core.llm.client import LlmCallFailed, build_llm_client  # noqa: E402
 from app.models.drugs import Drug  # noqa: E402
 from app.models.llm_logs import LlmCallLog  # noqa: E402
 from app.services.guide_verify import verify_guide  # noqa: E402
 from app.services.medication_guide import (  # noqa: E402
+    MEDICATION_CALL_TIMEOUT_SEC,
     MEDICATION_MAX_TOKENS,
     MEDICATION_PROMPT,
     MedicationDrug,
@@ -79,7 +79,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--replay", help="저장한 JSON 폴더. Claude를 부르지 않고 다시 검증만 합니다")
     p.add_argument("--efforts", default="", help="모델=effort, 쉼표로 구분. 지정하지 않은 모델은 low")
     p.add_argument("--max-tokens", type=int, default=MEDICATION_MAX_TOKENS, help="호출 한 번의 최대 출력 토큰")
-    p.add_argument("--timeout", type=float, help="호출 한 번의 시간 제한(초). 지정하지 않으면 LLM_TIMEOUT_SEC")
+    p.add_argument("--timeout", type=float, default=MEDICATION_CALL_TIMEOUT_SEC, help="호출 한 번의 시간 제한(초)")
     p.add_argument("--overwrite", action="store_true", help="같은 날 같은 조합의 결과를 삭제 후 재측정")
     return p.parse_args()
 
@@ -134,7 +134,7 @@ async def run_once(
         row["status"] = f"실패({e.kind})"
     except MedicationFormatError:
         row["status"] = "실패(형식)"
-    logs = await LlmCallLog.filter(model=model, id__gt=before_id)  # 약이 6개 이상이면 나눠 불러서 여러 줄
+    logs = await LlmCallLog.filter(model=model, id__gt=before_id)  # 약이 3개 이상이면 나눠 불러서 여러 줄
     if not logs:
         raise SystemExit(f"{model} case {case_no}: 호출 기록이 저장되지 않았어요")
     row["input_tokens"] = sum(log.input_tokens for log in logs)
@@ -246,7 +246,7 @@ def report(rows: list[dict[str, Any]], title: str) -> str:
     repeat = max(r["run"] for r in rows)
     # `effort`·`max_tokens` 미기재 레거시 기록(`12/08`)은 당시 값(`low`, `4096`)으로 표기
     efforts = ", ".join(dict.fromkeys(f"{r['model']}={r.get('effort', 'low')}" for r in rows))
-    max_tokens = max(r.get("max_tokens", MEDICATION_MAX_TOKENS) for r in rows)
+    max_tokens = max(r.get("max_tokens", 4096) for r in rows)
     header = (
         f"# 복약 가이드 모델 비교 기록 ({title})\n\n"
         f"> 기록일: {date.today().isoformat()} · 케이스: {cases} · 반복: {repeat} · effort: {efforts}"
@@ -272,13 +272,21 @@ def finish_run(tmp: Path, run_dir: Path) -> None:
 
 
 async def generate(
-    cases: list[int], models: list[str], repeat: int, run_dir: Path, efforts: dict[str, str], max_tokens: int
+    cases: list[int],
+    models: list[str],
+    repeat: int,
+    run_dir: Path,
+    efforts: dict[str, str],
+    max_tokens: int,
+    timeout: float,
 ) -> list[dict[str, Any]]:
     await Tortoise.init(config=TORTOISE_ORM)
     try:
         rows = []
         for model in models:
-            writer = MedicationWriter(build_llm_client(model), effort=efforts[model], max_tokens=max_tokens)
+            writer = MedicationWriter(
+                build_llm_client(model), effort=efforts[model], max_tokens=max_tokens, timeout=timeout
+            )
             for case_no in cases:
                 drugs = await load_drugs(case_no)
                 if not has_llm_target(drugs):  # Claude를 부르지 않는 케이스라 비교에서 제외
@@ -313,13 +321,11 @@ async def main() -> None:
         )
         if args.dry_run:
             return
-        if args.timeout:
-            config.LLM_TIMEOUT_SEC = args.timeout  # `build_llm_client()`가 읽기 전에 변경
         # 같은 날 `effort` 조합별 실행 결과 덮어쓰기 방지용 폴더명에 조합 표기
         tag = "_".join(f"{m.removeprefix('claude-')}-{efforts[m]}" for m in models)
         run_dir = OUT_DIR / f"{date.today().isoformat()}_{MEDICATION_PROMPT.name}_{tag}"
         tmp = start_run(run_dir, args.overwrite)
-        rows = await generate(cases, models, args.repeat, tmp, efforts, args.max_tokens)
+        rows = await generate(cases, models, args.repeat, tmp, efforts, args.max_tokens, args.timeout)
         finish_run(tmp, run_dir)
         out = OUT_DIR / f"{run_dir.name}.md"
         title = MEDICATION_PROMPT.name

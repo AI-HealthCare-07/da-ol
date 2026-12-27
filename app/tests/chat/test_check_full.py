@@ -81,6 +81,15 @@ def test_change_advice_near_safety_notice_still_fails(answer: str):
     assert run(answer)["types"] == ["forbidden"]
 
 
+def test_v8_keep_prescribed_amount_and_alcohol_drug_pass():
+    """v8: 처방 양 지키기, 술이 든 다른 약 피하기는 약을 끊으라는 말이 아님 (verify_performance.md 8장)."""
+    assert run("정해진 양을 넘겨 드시면 안 되고, 술이 들어 있는 약도 피하는 게 좋아요.") == PASSED
+
+
+def test_v8_other_containing_drug_still_fails():
+    assert run("카페인이 들어 있는 약은 피하세요.")["types"] == ["forbidden"]
+
+
 def test_unknown_drug_fails():
     assert run("아토르바스타틴과 같이 드셔도 돼요.")["types"] == ["unknown_drug"]
 

@@ -28,6 +28,7 @@ from app.dtos.stat import (
 from app.models.enums import DoseConditionType, IntakeStatus, MealType
 from app.models.garden import DailyFlower
 from app.models.intake import IntakeLog
+from app.services.daily_routine_service import routine_today
 from app.services.garden_service import adherence_window, day_state, month_days
 
 SLOTS: tuple[TimeSlot, ...] = ("morning", "lunch", "dinner", "bedtime")
@@ -134,13 +135,22 @@ async def _week(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> We
     )
 
 
-async def bloomed_days(conn: BaseDBAsyncClient | None, user_id: int, start: date, end: date) -> set[date]:
-    """start ~ end(포함) 꽃 핀 날 (오늘 핀 꽃 포함)."""
-    return set(
+async def bloom_summary(conn: BaseDBAsyncClient | None, user_id: int, start: date, end: date) -> tuple[set[date], str]:
+    """기간의 개화일과 대표 꽃. 횟수, 현재 가격, 최근 개화일 순으로 비교합니다."""
+    rows = (
         await DailyFlower.filter(user_id=user_id, log_date__gte=start, log_date__lte=end)
         .using_db(conn)
-        .values_list("log_date", flat=True)
+        .values_list("log_date", "flower_type__code", "flower_type__price_points")
     )
+    days: set[date] = set()
+    ranks: dict[str, tuple[int, int, date]] = {}
+    for day, code, price in rows:
+        days.add(day)
+        code = code or "daisy"
+        count, _, latest = ranks.get(code, (0, 0, day))
+        ranks[code] = (count + 1, price or 0, max(day, latest))
+
+    return days, max(ranks, key=ranks.__getitem__, default="daisy")
 
 
 def states(days: list[date], today: date, counts: Counts, bloomed: set[date]) -> list[DayState]:
@@ -152,8 +162,9 @@ async def _month(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> M
     days = month_days(today)
     yesterday = today - timedelta(days=1)
     counts = await daily_counts(conn, user_id, days[0], yesterday)
-    bloomed = await bloomed_days(conn, user_id, days[0], days[-1])
+    bloomed, representative = await bloom_summary(conn, user_id, days[0], today)
     return MonthStats(
+        representative_flower_code=representative,
         month=today.strftime("%Y-%m"),
         adherence=sum_window(counts, days[0], yesterday),
         flower_count=len(bloomed),
@@ -166,13 +177,14 @@ async def _year(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> Ye
     yesterday = today - timedelta(days=1)
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     counts = await daily_counts(conn, user_id, first, yesterday)
-    bloomed = await bloomed_days(conn, user_id, first, last)
+    bloomed, representative = await bloom_summary(conn, user_id, first, today)
     months = []
     for m in range(1, 13):
         start = date(today.year, m, 1)
         end = min(date(today.year, m, calendar.monthrange(today.year, m)[1]), yesterday)
         months.append(MonthAdherence(month=start.strftime("%Y-%m"), adherence=sum_window(counts, start, end)))
     return YearStats(
+        representative_flower_code=representative,
         year=today.year,
         days=[GardenDay(date=d, state=s) for d, s in zip(days, states(days, today, counts, bloomed), strict=True)],
         months=months,
@@ -182,9 +194,11 @@ async def _year(conn: BaseDBAsyncClient | None, user_id: int, today: date) -> Ye
 async def get_stats(
     conn: BaseDBAsyncClient | None, user_id: int, period: StatPeriod, *, now: datetime | None = None
 ) -> StatsResponse:
-    """고른 기간의 복약 통계. 조회만 하므로 conn은 None이어도 됩니다(API는 트랜잭션 없이 부름). now는 테스트용(KST)."""
-    now = (now or datetime.now(tz=config.TIMEZONE)).astimezone(config.TIMEZONE)
-    today = now.date()
+    """고른 기간의 복약 통계. 조회만 하므로 conn은 None이어도 됩니다(API는 트랜잭션 없이 부름). now는 테스트용(KST).
+
+    오늘은 회원 일과의 날짜 경계 기준입니다(routine_today(), 명세 4-10). 내 화단과 같은 기준이라 일주일 순응도가 같습니다.
+    """
+    today = await routine_today(conn, user_id, now or datetime.now(tz=config.TIMEZONE))
     week = await _week(conn, user_id, today) if period == "week" else None
     month = await _month(conn, user_id, today) if period == "month" else None
     year = await _year(conn, user_id, today) if period == "year" else None

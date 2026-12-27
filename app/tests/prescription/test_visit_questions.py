@@ -113,6 +113,23 @@ class VisitQuestionTest(TestCase):
             del_res = await client.delete(f"/api/v1/visit-questions/{qid}", headers=self._auth_headers(self.user))
             assert del_res.status_code == status.HTTP_204_NO_CONTENT
 
+    async def test_manual_question_and_memo_mask_user_name(self) -> None:
+        # 회원 이름은 이름표가 없어도 가림 (#299 후속)
+        await User.filter(id=self.user.id).update(name="홍길동")
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            created = await client.post(
+                "/api/v1/visit-questions",
+                headers=self._auth_headers(self.user),
+                json={"question_text": "홍길동인데 혈압약 용량을 줄여도 될까요?"},
+            )
+            assert created.json()["question_text"] == "[이름]인데 혈압약 용량을 줄여도 될까요?"
+            patched = await client.patch(
+                f"/api/v1/visit-questions/{created.json()['id']}",
+                headers=self._auth_headers(self.user),
+                json={"answer_memo": "홍길동 님은 그대로 드시라고 하심"},
+            )
+            assert patched.json()["answer_memo"] == "[이름] 님은 그대로 드시라고 하심"
+
     async def test_multiple_manual_questions_on_same_drug(self) -> None:
         """같은 약(prescription_item_id)에 직접 쓴 질문 두 개가 모두 저장되는지 확인."""
         prescription = await Prescription.create(

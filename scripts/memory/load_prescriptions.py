@@ -13,6 +13,7 @@
 
 import asyncio
 import itertools
+import os
 import sys
 import time
 from datetime import date, datetime
@@ -25,7 +26,7 @@ BASE = "http://localhost:8000/api/v1"
 # 처방 1건에 넣는 약 5개. 허가정보 원문이 긴 만성질환 약이라 가이드 1건 중 가장 무거운 경우
 DRUG_QUERIES = ["노바스크정5", "리피토정10", "다이아벡스정500", "자누비아정100", "플라빅스정75"]
 IN_PROGRESS = {"generating", "verifying"}  # 아직 만드는 중인 상태 (7-1)
-TIMEOUT_SEC = 120  # 가이드는 큐에서 꺼낸 뒤 30초 제한(7-1). 큐 대기까지 넉넉히 기다려도 안 끝나면 멈춤
+TIMEOUT_SEC = 600  # 가이드는 큐에서 꺼낸 뒤 5분 제한(7-1, #328). 큐 대기까지 넉넉히 기다려도 안 끝나면 멈춤
 
 
 async def find_drug(client: httpx.AsyncClient, headers: dict[str, str], query: str) -> dict[str, Any]:
@@ -64,7 +65,7 @@ async def one(client: httpx.AsyncClient, headers: dict[str, str], body: dict[str
     statuses = {"medication": "generating", "lifestyle": "generating"}
     while time.perf_counter() - t0 < TIMEOUT_SEC:
         await asyncio.sleep(1)
-        # 화면(D-2)이 부르는 7-1 API. 30초 지난 가이드를 DB에서도 failed로 바꿔서, 워커가 꺼내도 건너뜀.
+        # 화면(D-2)이 부르는 7-1 API. 5분 지난 가이드를 DB에서도 failed로 바꿔서, 워커가 꺼내도 건너뜀.
         # GET /prescriptions/{id}는 보여 주는 값만 바꾸고 DB는 generating으로 둬서 워커가 그대로 만듦(#282 리뷰)
         guides = (await client.get(f"{BASE}/prescriptions/{prescription_id}/guides", headers=headers)).json()
         for kind in statuses:
@@ -86,10 +87,11 @@ async def main() -> None:
     headers = {"Authorization": f"Bearer {token_file.read_text().strip()}"}
     async with httpx.AsyncClient(timeout=120) as client:
         drugs = [drug_body(await find_drug(client, headers, q)) for q in DRUG_QUERIES]
-        # 약 순서 120가지 중 시작 위치를 시각으로 정함. 구간끼리 순서가 겹칠 수 있으니(10건 다음 20건이면 약 24%),
+        # 약 순서 120가지 중 시작 위치. DAOL_OFFSET이 있으면 그 값, 없으면 시각으로 정함. 시각으로 정하면
+        # 120초 간격 구간끼리 순서가 겹쳐 캐시에 걸려서(3-9 1차) 구간마다 DAOL_OFFSET을 겹치지 않게 줌.
         # 잰 뒤 워커 로그의 캐시 사용(guide cache hit)이 0건인지 확인(memory_measurement.md 7장)
         orders = list(itertools.permutations(drugs))
-        offset = int(time.time()) % len(orders)
+        offset = int(os.environ.get("DAOL_OFFSET") or time.time()) % len(orders)
         bodies = [{"drugs": list(orders[(offset + no) % len(orders)])} for no in range(count)]
         start = datetime.now().strftime("%H:%M:%S")
         results = await asyncio.gather(*(one(client, headers, body, no) for no, body in enumerate(bodies, start=1)))
