@@ -180,7 +180,7 @@ export default function ScanUploadPage() {
               파일 선택하기
             </span>
             <span className="mt-1 block text-base break-keep text-ink-sub">
-              JPG · PNG · PDF&emsp;<span className="inline-block">여러 개 선택 가능</span><br />
+              <span className="hidden lg:inline">JPG · PNG · PDF&emsp;</span><span className="inline-block">여러 개 선택 가능</span><br />
               파일당 10MB, 전체 30MB까지<br />
               PDF 쪽수 포함, 전체 {MAX_PAGES}쪽까지
             </span>
@@ -275,6 +275,7 @@ export default function ScanUploadPage() {
               {uploadError}
             </p>
           )}
+          {files.length === 0 && <p className="mb-2 text-center text-base text-ink-sub lg:hidden">JPG · PNG · PDF</p>}
           <button onClick={upload} disabled={!canUpload} className="tap w-full rounded-2xl olive-action py-4 text-lg font-bold">
             {uploading ? "올리는 중…" : files.length ? `파일 ${files.length}개 올리고 읽기` : "파일을 골라 주세요"}
           </button>
