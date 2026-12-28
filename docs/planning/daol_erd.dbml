@@ -982,6 +982,7 @@ TableGroup notification {
 
 TableGroup ops_log {
   llm_call_logs
+  server_logs
 }
 
 Table server_logs {
