@@ -17,7 +17,7 @@ from app.core.exceptions import AppError, ErrorCode
 from app.core.jwt.tokens import AccessToken
 from app.core.llm.client import LlmClient
 from app.core.llm.embedding import EmbeddingFailed
-from app.core.llm.prompts import register_prompts, reset_prompt_cache
+from app.core.llm.prompts import CHAT_V2, load_prompt_text, register_prompts, reset_prompt_cache
 from app.main import app
 from app.models.chats import ChatMessage, ChatSession
 from app.models.drugs import Drug
@@ -64,6 +64,7 @@ class TestChatApis(TestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         reset_prompt_cache()
+        chat_service.clear_ingredient_drugs_cache()
         await PromptVersion.all().delete()
         await register_prompts(MODEL)
         self.user = await User.create(
@@ -519,6 +520,60 @@ class TestChatApis(TestCase):
         with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
             drug_ids, _, _ = await self.ask_sources("까스활명수랑 탐부틴 같이 먹어도 돼요?", "물어보세요.")
         assert drug_ids == [domestic.id, export_only.id]
+
+    async def test_asked_drug_by_ingredient_name(self):
+        # 성분명만 쓴 질문도 성분이 1개인 먹는 약을 근거로 넣고, 생활 지침은 검색하지 않음
+        await self.add_other_drug(
+            "코다론주사(아미오다론염산염)", "코다론주사", "300000009", is_oral=False, ingredient_name="아미오다론염산염"
+        )
+        cordarone = await self.add_other_drug(
+            "코다론정(아미오다론염산염)", "코다론정", "300000010", is_oral=True, ingredient_name="아미오다론염산염"
+        )
+        names = frozenset({"코다론", "코다론정"})
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            for question in (
+                "아미오다론 처방 받았어",
+                "아미오다론염산염 처방 받았어",
+                "아미오다론정200mg 처방 받았어",
+                "코다론(아미오다론) 처방 받았어",
+            ):
+                drug_ids, items, content = await self.ask_sources(question, "약사에게 물어보세요.")
+                assert drug_ids == [cordarone.id]
+                assert len(items) == 1  # 생활 지침 문서 없음
+                assert "## 코다론정(아미오다론염산염) (복용 중이 아닌 약)" in content
+        self.search_mock.assert_not_awaited()
+
+    async def test_asked_drug_skips_ingredient_of_chosen_drug(self):
+        # "상품명(성분명)" 표기. 같은 성분의 다른 제품이 최대 2개 자리를 차지해 애드빌이 빠지지 않음
+        await self.add_other_drug("타놀정(아세트아미노펜)", "타놀정", "300000011", ingredient_name="아세트아미노펜")
+        tylenol = await self.add_other_drug(
+            "타이레놀정500밀리그람(아세트아미노펜)", "타이레놀정500mg", "300000001", ingredient_name="아세트아미노펜"
+        )
+        advil = await self.add_other_drug(
+            "애드빌정200밀리그램(이부프로펜)", "애드빌정200mg", "300000003", ingredient_name="이부프로펜"
+        )
+        names = frozenset({"타놀정", "타이레놀", "애드빌"})
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
+            for question in (
+                "타이레놀(아세트아미노펜)이랑 애드빌 같이 돼?",
+                "아세트아미노펜(타이레놀)이랑 애드빌 같이 돼?",
+            ):
+                drug_ids, _, _ = await self.ask_sources(question, "물어보세요.")
+                assert drug_ids == [tylenol.id, advil.id]
+
+    async def test_answer_uses_chat_v2(self):
+        await self.add_drug()
+        fake = self.use_llm(stream_response(["답"]))
+        await self.ask("가상정은 언제 먹어요?")
+        assert fake.calls[0]["system"] == load_prompt_text(CHAT_V2)
+
+    async def test_asked_drug_with_topic_searches_guideline(self):
+        await self.add_other_drug(
+            "코다론정(아미오다론염산염)", "코다론정", "300000010", ingredient_name="아미오다론염산염"
+        )
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"코다론"}))):
+            await self.ask_sources("아미오다론 처방 받았는데 운동해도 돼?", "약사에게 물어보세요.")
+        self.search_mock.assert_awaited_once()
 
     async def test_asked_drug_names_failure_keeps_current_drugs(self):
         drug = await self.add_drug()
