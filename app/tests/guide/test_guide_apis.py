@@ -22,7 +22,7 @@ from app.models.guides import Guide
 from app.models.prescriptions import PrescriptionItem
 from app.models.users import User
 from app.services.guide_query import GuideNotFailedError, _load_guides, retry_guides
-from app.services.guide_service import _change_status
+from app.services.guide_service import change_guide_status
 from app.tests.prescription.test_confirmed_prescription import create_seed_prescription
 
 URL = "/api/v1/prescriptions"
@@ -160,9 +160,9 @@ class GuideApiTest(TestCase):
             await Guide.filter(id=guide_id).update(
                 status=GuideStatus.VERIFYING, updated_at=datetime.now(config.TIMEZONE)
             )
-            return await _change_status(guide_id, before, after, **values)
+            return await change_guide_status(guide_id, before, after, **values)
 
-        with patch("app.services.guide_query._change_status", new=job_moves_first):
+        with patch("app.services.guide_query.change_guide_status", new=job_moves_first):
             body = (await self.request("GET", f"{URL}/{self.rx.id}/guides")).json()
 
         assert body["medication"]["status"] == "verifying"

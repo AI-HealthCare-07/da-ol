@@ -1,10 +1,10 @@
-"""가이드 5분 판단 is_guide_timed_out() (app/services/guide_service.py). DB에 저장된 가이드를 사용하지 않고 상태와 시각 값만 입력해 확인합니다."""
+"""가이드 5분 판단 is_guide_timed_out() (app/services/guide_rules.py). DB에 저장된 가이드를 사용하지 않고 상태와 시각 값만 입력해 확인합니다."""
 
 from datetime import datetime, timedelta
 
 from app.core import config
 from app.models.enums import GuideStatus
-from app.services.guide_service import GUIDE_TIMEOUT, is_guide_timed_out
+from app.services.guide_rules import GUIDE_TIMEOUT, is_guide_timed_out
 
 NOW = datetime(2026, 12, 1, 15, 0, 0, tzinfo=config.TIMEZONE)
 

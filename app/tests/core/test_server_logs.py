@@ -279,7 +279,7 @@ class ServerLogTest(TestCase):
             patch.object(guide_service, "_prompt_version_id", new=AsyncMock(return_value=None)),
             patch.object(guide_service, "load_drug_names", new=AsyncMock(side_effect=RuntimeError("secret-drug"))),
             patch.object(guide_service, "record_guide_attempt", new=AsyncMock()),
-            patch.object(guide_service, "_change_status", new=AsyncMock(return_value=True)),
+            patch.object(guide_service, "change_guide_status", new=AsyncMock(return_value=True)),
         ):
             await guide_service.run_guide_generation(12)
 
@@ -289,7 +289,7 @@ class ServerLogTest(TestCase):
             patch.object(guide_service, "_prompt_version_id", new=AsyncMock(return_value=None)),
             patch.object(guide_service, "load_drug_names", new=AsyncMock(return_value=frozenset())),
             patch.object(guide_service, "_write_medication", new=AsyncMock(return_value=SimpleNamespace())),
-            patch.object(guide_service, "_change_status", new=AsyncMock(return_value=True)),
+            patch.object(guide_service, "change_guide_status", new=AsyncMock(return_value=True)),
             patch.object(guide_service, "_verify_written", new=AsyncMock(side_effect=ValueError("secret-verify"))),
             patch.object(guide_service, "record_guide_attempt", new=AsyncMock()),
         ):

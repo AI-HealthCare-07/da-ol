@@ -45,7 +45,7 @@ from app.models.prescriptions import DoseCondition, DoseSchedule, Prescription, 
 from app.services.daily_routine import DEFAULT_DAY, RoutineDay, routine_day, routine_of_day
 from app.services.daily_routine_service import load_routines, uses_default_routine
 from app.services.drowsiness_caution import drowsiness_label, find_drowsiness_lines
-from app.services.guide_service import is_guide_timed_out
+from app.services.guide_rules import is_guide_timed_out
 from app.services.medication_guide import split_side_effects
 from app.services.text_rules import parse_dose_text
 
