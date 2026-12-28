@@ -210,7 +210,7 @@ export default function ManualEntryPage() {
   };
 
   return (
-    <div className="px-4 pt-2 max-lg:pb-44 lg:split-layout">
+    <div className="px-4 pt-2 max-lg:pb-44 [[data-manual-keyboard]_&]:pb-0 lg:split-layout">
       <div className="lg:sticky-summary rounded-3xl bg-olive-soft p-4">
         <h2 className="hidden text-xl font-extrabold text-olive-ink lg:block">입력 중인 약 {drugs.length}개</h2>
         <p className="break-keep text-base text-olive-ink lg:mt-2">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
@@ -256,7 +256,7 @@ export default function ManualEntryPage() {
           </button>
         )}
 
-        <div className="max-lg:app-bar bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="max-lg:app-bar [[data-manual-keyboard]_&]:static [[data-manual-keyboard]_&]:w-full [[data-manual-keyboard]_&]:translate-x-0 bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
           {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
           {blockReason && !saving && (
             <button
