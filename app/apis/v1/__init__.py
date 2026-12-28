@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.apis.v1.admin_routers import admin_router
 from app.apis.v1.auth_routers import auth_router
 from app.apis.v1.chat_routers import chat_router
 from app.apis.v1.daily_routine_routers import daily_routine_router
@@ -42,3 +43,4 @@ v1_routers.include_router(notification_router)
 v1_routers.include_router(partner_router)
 v1_routers.include_router(point_router)
 v1_routers.include_router(shop_router)
+v1_routers.include_router(admin_router)

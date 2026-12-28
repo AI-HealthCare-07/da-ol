@@ -5,6 +5,8 @@ import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.services.log_store import extract_user_id, schedule_access_log
+
 logger = logging.getLogger("daol.access")
 
 UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"
@@ -65,3 +67,12 @@ class RequestLoggingMiddleware:
         finally:
             duration_ms = (time.perf_counter() - start) * 1000
             logger.info("%s %s %d %.1fms", method, path, status_code, duration_ms)
+            state = scope.get("state")
+            user_id = extract_user_id(state.get("user_id") if isinstance(state, dict) else None)
+            schedule_access_log(
+                method=method,
+                path=path,
+                status_code=status_code,
+                latency_ms=round(duration_ms),
+                user_id=user_id,
+            )

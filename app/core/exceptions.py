@@ -11,6 +11,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import ORJSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.services.log_store import extract_user_id, schedule_error_log
+
 logger = logging.getLogger("daol.error")
 APP_DIR = Path(__file__).resolve().parents[1]  # app/ 폴더
 
@@ -30,6 +32,7 @@ class ErrorCode(StrEnum):
     DEMO_CLOSED = "DEMO_CLOSED"  # 429 데모 전체 하루 AI 사용량 상한을 넘음 (명세 4-0, REQ-USER-014)
     EXTERNAL_API_ERROR = "EXTERNAL_API_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
+    ADMIN_REQUIRED = "ADMIN_REQUIRED"  # 403 관리자 허용 목록에 없는 회원 (REQ-NFR-010 확장)
 
     # 4-0 인증·회원 / 복용 기록 / 처방 직접 입력
     KAKAO_AUTH_FAILED = "KAKAO_AUTH_FAILED"
@@ -213,13 +216,25 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> ORJSONRes
     tb = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ else []
     frame = tb[-1] if tb else None
     app_frame = next((f for f in reversed(tb) if Path(f.filename).is_relative_to(APP_DIR)), None)
+    at = f"{frame.filename}:{frame.lineno}" if frame else "-"
+    app_at = f"{app_frame.filename}:{app_frame.lineno}" if app_frame else "-"
     logger.error(
         "unhandled server error: %s %s error=%s at=%s app_at=%s",
         request.method,
         request.url.path,
         type(exc).__name__,
-        f"{frame.filename}:{frame.lineno}" if frame else "-",
-        f"{app_frame.filename}:{app_frame.lineno}" if app_frame else "-",
+        at,
+        app_at,
+    )
+    state = request.scope.get("state")
+    user_id = extract_user_id(state.get("user_id") if isinstance(state, dict) else None)
+    schedule_error_log(
+        method=request.method,
+        path=request.url.path,
+        error_type=type(exc).__name__,
+        at=at,
+        app_at=app_at,
+        user_id=user_id,
     )
     return ORJSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
