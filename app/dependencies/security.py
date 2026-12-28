@@ -9,9 +9,10 @@
 
 from typing import Annotated
 
-from fastapi import Depends, status
+from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.core.jwt.exceptions import TokenError
 from app.core.jwt.tokens import AccessToken
@@ -26,7 +27,19 @@ def unauthorized() -> AppError:
     return AppError(status.HTTP_401_UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "로그인이 필요해요")
 
 
+def _admin_user_ids() -> frozenset[int]:
+    """설정 config.ADMIN_USER_IDS(쉼표 구분 user_id)를 파싱합니다. 미설정 시 빈 집합(fail-closed)."""
+    raw = config.ADMIN_USER_IDS
+    ids: set[int] = set()
+    for part in raw.split(","):
+        cleaned = part.strip()
+        if cleaned.isascii() and cleaned.isdigit():
+            ids.add(int(cleaned))
+    return frozenset(ids)
+
+
 async def get_logged_in_user(
+    request: Request,
     credential: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
 ) -> User:
     """로그인만 확인합니다(추가 정보 입력 여부는 보지 않음). 예외 API 전용."""
@@ -42,6 +55,7 @@ async def get_logged_in_user(
     user = await User.get_or_none(id=token.payload.get("user_id"))
     if user is None or user.status == UserStatus.WITHDRAWN:
         raise unauthorized()
+    request.state.user_id = user.id
     return user
 
 
@@ -49,4 +63,11 @@ async def get_request_user(user: Annotated[User, Depends(get_logged_in_user)]) -
     """로그인 + 추가 정보 입력(필수 약관 동의 포함)을 마친 회원. 입력 전이면 403 PROFILE_REQUIRED (#111)."""
     if not user.is_profile_completed:
         raise AppError(status.HTTP_403_FORBIDDEN, ErrorCode.PROFILE_REQUIRED, "추가 정보를 먼저 입력해 주세요")
+    return user
+
+
+async def get_admin_user(user: Annotated[User, Depends(get_request_user)]) -> User:
+    """관리자 허용 목록(config.ADMIN_USER_IDS)에 포함된 회원만 통과. 미설정·미포함이면 403 ADMIN_REQUIRED."""
+    if user.id not in _admin_user_ids():
+        raise AppError(status.HTTP_403_FORBIDDEN, ErrorCode.ADMIN_REQUIRED, "관리자만 볼 수 있어요")
     return user

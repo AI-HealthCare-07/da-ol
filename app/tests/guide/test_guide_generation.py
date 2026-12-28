@@ -26,6 +26,7 @@ from app.models.enums import (
 )
 from app.models.guides import Guide, GuideAttempt, PromptVersion
 from app.models.prescriptions import Prescription, PrescriptionItem
+from app.models.server_logs import ServerLog
 from app.models.users import HealthProfile, User, UserCondition
 from app.services import guide_service
 from app.services.drug_names import clear_drug_names_cache
@@ -549,6 +550,9 @@ class MedicationGenerationTest(TestCase):
     async def _attempts(self, guide_id: int | None = None) -> list[GuideAttempt]:
         return await GuideAttempt.filter(guide_id=guide_id or self.guide_id).order_by("attempt_no")
 
+    async def _worker_logs(self) -> list[tuple[str, str, int]]:
+        return await ServerLog.filter(logger_name="daol.worker").values_list("path", "error_type", "user_id")
+
     async def test_completed_records_initial_attempt(self):
         await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT))
 
@@ -597,6 +601,7 @@ class MedicationGenerationTest(TestCase):
         [row] = await self._attempts()
         assert (row.verify_passed, row.verify_ms, row.error_message) == (False, 3, None)
         assert row.failure_reasons[0]["type"] == "missing_drug"
+        assert await self._worker_logs() == [(f"generate_guide/{self.guide_id}", "VerifyFailed", self.user.id)]
 
     async def test_verify_error_records_error_type(self):
         with patch("app.services.guide_service.verify_guide", side_effect=VerifyError("boom")):
@@ -604,6 +609,7 @@ class MedicationGenerationTest(TestCase):
 
         [row] = await self._attempts()
         assert (row.verify_passed, row.failure_reasons, row.error_message) == (None, None, "VerifyError")
+        assert await self._worker_logs() == [(f"generate_guide/{self.guide_id}", "VerifyError", self.user.id)]
 
     async def test_fallback_error_records_error_type(self):
         result = {"fail_reasons": [{"type": "forbidden", "item_id": "d1-c1"}], "item_checks": {"d1-c1": "fallback"}}
@@ -615,6 +621,7 @@ class MedicationGenerationTest(TestCase):
 
         [row] = await self._attempts()
         assert (row.verify_passed, row.error_message) == (None, "ValueError")
+        assert await self._worker_logs() == [(f"generate_guide/{self.guide_id}", "ValueError", self.user.id)]
 
     async def test_llm_error_records_error_type(self):
         await run_guide_generation(self.guide_id, FakeWriter(LlmCallFailed("api")))

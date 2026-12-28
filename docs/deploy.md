@@ -121,6 +121,31 @@ docker compose exec fastapi printenv DEMO_LIMITS_OFF  # true가 나오면 정상
 
 > 스크립트가 맥에서 `infra/nginx/prod_https.conf`(또는 `prod_http.conf`)의 `server_name`·인증서 경로를 실제 도메인으로 바꿔 둡니다. 이 변경은 커밋하지 말고 `git restore infra/nginx/`로 되돌립니다.
 
+### 관리자 서버 로그 조회 권한 설정 (`ADMIN_USER_IDS`, REQ-NFR-010 확장)
+
+`ADMIN_USER_IDS`가 비어 있으면 아무도 `/api/v1/admin/server-logs`와 `/admin/logs`를 볼 수 없습니다(fail-closed).
+
+1. 권한을 줄 계정으로 먼저 로그인(추가 정보 입력 완료)한 뒤, 서버 `~/project`에서 `user_id`를 확인합니다.
+   ```bash
+   cd ~/project
+   docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select id, nickname from users order by id;"'
+   ```
+   *(필요하면 `where nickname = '\''닉네임'\''`으로 좁혀서 조회)*
+2. 서버 `~/project/.env`에 쉼표로 구분한 `user_id`를 넣고 `fastapi`만 다시 만든 뒤 nginx를 다시 읽습니다.
+   ```bash
+   cd ~/project
+   grep -q '^ADMIN_USER_IDS=' .env \
+     && sed -i 's/^ADMIN_USER_IDS=.*/ADMIN_USER_IDS=1,2/' .env \
+     || echo 'ADMIN_USER_IDS=1,2' >> .env
+   docker compose up -d --force-recreate fastapi
+   docker compose exec -T nginx nginx -s reload          # fastapi 주소를 다시 읽음. 빠지면 502가 날 수 있음
+   docker compose exec fastapi printenv ADMIN_USER_IDS  # 1,2가 나오면 정상
+   ```
+   - `1,2` 자리는 1단계에서 확인한 실제 `id`로 바꿉니다.
+   - `restart`로는 새 `.env` 값이 들어가지 않습니다.
+3. 맥의 `envs/.prod.env`에도 같은 `ADMIN_USER_IDS` 값을 넣습니다. 안 그러면 다음 배포 때 스크립트가 서버 `.env`를 덮어씁니다.
+4. 확인: 허용 목록에 있는 계정으로 `https://daol.site/admin/logs`에 접속해 목록이 보이는지, 일반 계정에서는 `"관리자만 볼 수 있어요"`가 보이는지 확인합니다.
+
 ## 4. 롤백 (이전 버전으로 되돌리기)
 
 이미지에 버전 태그가 있어서, 서버에서 태그만 바꿔 다시 띄우면 됩니다(REQ-NFR-007). 예: 백엔드를 `v1.0.1`로 되돌릴 때

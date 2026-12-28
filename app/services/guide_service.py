@@ -44,6 +44,7 @@ from app.services.lifestyle_guide import (
 )
 from app.services.lifestyle_guide import build_content as build_lifestyle_content
 from app.services.lifestyle_rules import LifestyleProfile, topics_for
+from app.services.log_store import save_job_error
 from app.services.medication_guide import (
     MEDICATION_PROMPT,
     MedicationDrug,
@@ -356,6 +357,12 @@ async def run_guide_generation(
                 written = await _write_medication(guide, writer, use_cache=use_cache, drug_names=drug_names)  # type: ignore[arg-type]
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
+        await save_job_error(
+            job_name="generate_guide",
+            target_id=guide_id,
+            error_type=type(e).__name__,
+            user_id=guide.user_id,  # type: ignore[attr-defined]
+        )
         await record_guide_attempt(guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, error=e)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
         return
@@ -369,6 +376,13 @@ async def run_guide_generation(
     except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
         logger.error("guide verify step failed: guide_id=%s error=%s", guide_id, type(e).__name__)
         status, checked, error = GuideStatus.FAILED, None, e
+    if status == GuideStatus.FAILED:  # 검증 오류·약 단위 실패는 예외 없이 failed로 돌아와서 여기서 함께 기록
+        await save_job_error(
+            job_name="generate_guide",
+            target_id=guide_id,
+            error_type=type(error).__name__ if error else "VerifyFailed",
+            user_id=guide.user_id,  # type: ignore[attr-defined]
+        )
     await record_guide_attempt(
         guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, result=result, error=error
     )

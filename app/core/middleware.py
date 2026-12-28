@@ -5,6 +5,8 @@ import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.services.log_store import extract_user_id, safe_path, schedule_access_log
+
 logger = logging.getLogger("daol.access")
 
 UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"
@@ -37,7 +39,7 @@ def install_drop_traceback_filter() -> None:
 class RequestLoggingMiddleware:
     """HTTP 요청마다 메서드, 경로, 상태 코드, 처리 시간(ms)을 기록합니다.
 
-    - 토큰·개인정보 유출을 막기 위해 쿼리 파라미터, 헤더, 본문은 기록하지 않습니다.
+    - 토큰·개인정보 유출을 막기 위해 쿼리 파라미터, 헤더, 본문은 기록하지 않고 경로의 초대 토큰도 가립니다.
     - 순수 ASGI 미들웨어로 구현해 챗봇 SSE 스트리밍 응답을 버퍼링하지 않습니다.
     """
 
@@ -64,4 +66,14 @@ class RequestLoggingMiddleware:
             await self.app(scope, receive, send_wrapper)
         finally:
             duration_ms = (time.perf_counter() - start) * 1000
-            logger.info("%s %s %d %.1fms", method, path, status_code, duration_ms)
+            cleaned_path = safe_path(path)
+            logger.info("%s %s %d %.1fms", method, cleaned_path, status_code, duration_ms)
+            state = scope.get("state")
+            user_id = extract_user_id(state.get("user_id") if isinstance(state, dict) else None)
+            schedule_access_log(
+                method=method,
+                path=cleaned_path,
+                status_code=status_code,
+                latency_ms=round(duration_ms),
+                user_id=user_id,
+            )

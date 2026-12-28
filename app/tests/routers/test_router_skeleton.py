@@ -76,6 +76,7 @@ PHASE2_ROUTES = {
     ("POST", "/visit-questions"),
     ("PATCH", "/visit-questions/{question_id}"),
     ("DELETE", "/visit-questions/{question_id}"),
+    ("GET", "/admin/server-logs"),  # 관리자 최근 서버 로그 (REQ-NFR-010)
 }
 
 # 3차 API (명세 7-D 등)

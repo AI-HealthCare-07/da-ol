@@ -86,6 +86,19 @@ def fake_queue() -> Generator[FakeQueue]:
         yield fake
 
 
+@pytest.fixture(autouse=True)
+def fake_server_log_writes() -> Generator[None]:
+    """API 테스트가 TestCase 단일 트랜잭션 연결에서 백그라운드 server_logs 적재와 충돌하지 않게 기본 비활성화합니다.
+
+    적재·예외 격리·태스크 대기 동작은 app/tests/core/test_server_logs.py에서 직접 검증합니다.
+    """
+    with (
+        patch("app.core.middleware.schedule_access_log", return_value=None),
+        patch("app.core.exceptions.schedule_error_log", return_value=None),
+    ):
+        yield
+
+
 @pytest.fixture(scope="session", autouse=True)
 def initialize(request: FixtureRequest) -> Generator[None]:
     loop = asyncio.new_event_loop()

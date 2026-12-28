@@ -935,4 +935,30 @@ TableGroup notification {
 
 TableGroup ops_log {
   llm_call_logs
+  server_logs
+}
+
+Table server_logs {
+  id bigint [pk, increment]
+  level varchar(16) [not null, note: 'INFO | WARNING | ERROR']
+  logger_name varchar(64) [not null, note: 'daol.access | daol.error | daol.worker']
+  method varchar(10) [not null, note: 'HTTP 메서드 또는 JOB']
+  path varchar(255) [not null, note: '요청 경로(쿼리스트링 제외, /partner-invites/{token} 마스킹) 또는 작업명/ID']
+  status_code int [not null]
+  latency_ms int [note: 'access 로그 처리 시간(ms)']
+  error_type varchar(100) [note: '예외 클래스명 또는 ScanFailed reason. 원문 메시지 저장 금지']
+  at varchar(255) [note: '최종 예외 위치 (file:line)']
+  app_at varchar(255) [note: 'app/ 내부 예외 위치 (file:line)']
+  user_id bigint [note: 'FK 없음(회원 탈퇴 충돌 방지)']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    level
+    logger_name
+    status_code
+    user_id
+    created_at
+  }
+
+  Note: '[2차] API 요청·미처리 500 오류·워커 실패 로그 (REQ-NFR-010 확장, 30일 보관)'
 }
