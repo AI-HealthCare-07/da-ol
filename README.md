@@ -1,73 +1,146 @@
 <div align="center">
 
-<!-- 로고 이미지가 준비되면 아래 경로에 넣어주세요 -->
-<img src="docs/assets/logo.png" width="600" alt="다올 로고" />
+<img src="docs/assets/logo.png" width="820" alt="다올: 진료 기록 한 장으로, 복약부터 생활 습관까지 다 올바르게" />
 
 # 다올 (Da-Ol)
 
-**진료 기록 기반 복약 안내 및 생활 습관 개선 가이드 자동 생성 시스템**
+**처방전 사진 한 장을 오늘의 약통으로 바꿔 드려요**
 
-*다(전부) + 올(올바른) — 올바른 복약 안내와 생활 습관 개선을 모두 아우르는 서비스*
+여러 병원의 약을 하나의 시간표로 모으고, 처방에 맞는 복약·생활습관 가이드를 만드는 AI 웹 서비스
+
+[**🌱 다올 열어 보기**](https://daol.site)
+
+<sub>오즈코딩스쿨 AI 헬스케어 7기 Final Project · 2026.11.16 ~ 12.30</sub>
 
 </div>
 
+## 어디부터 볼까요?
+
+| 시간이 이만큼 있다면 | 이걸 보세요 |
+| --- | --- |
+| **1분** | [daol.site](https://daol.site)에서 **[로그인 없이 둘러보기]**. 예시 처방과 가이드가 들어 있는 체험 회원으로 바로 들어갑니다 (24시간 뒤 삭제) |
+| **5분** | 발표 자료 (준비 중) <!-- 완성되면: [발표 자료](링크) --> |
+| **10분** | 프로젝트 정리 (준비 중) <!-- 완성되면: [프로젝트 정리](링크) --> |
+| **꼼꼼히** | 평가 기준별 근거 (준비 중) <!-- 완성되면: [평가 기준별 근거](docs/evaluation.md) --> · [설계 결정과 이유](ARCHITECTURE.md) · [트러블슈팅 기록](docs/troubleshooting.md) |
+
+> 다올의 안내는 참고용이며 의사·약사의 진료와 복약지도를 대신하지 않습니다.
+
+## 약봉투가 늘어날수록 어려워지는 것
+
+내과에서 받은 약, 정형외과에서 받은 약. 처방은 병원마다 따로 나오지만 약을 먹는 하루는 하나입니다.
+"1일 3회 식후 30분"을 내 일과의 몇 시로 바꾸는 일도, 약에 대한 궁금증을 푸는 일도 환자의 몫으로 남습니다.
+
+다올은 **여러 병원을 다녀서 약 정리가 어려운 분**을 위해 만들었습니다. 고혈압·당뇨·이상지질혈증처럼 약을 오래 드시는 중장년·고령 환자를 기준으로 설계했습니다.
+
+## 처방전 한 장이 꽃 한 송이가 되기까지
+
+| ① 찍기 | ② 챙기기 | ③ 이해하기 | ④ 물어보기 | ⑤ 꽃 피우기 |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/assets/readme/1_register.jpg" width="160" alt="처방전이나 약봉투를 촬영하는 처방 등록 화면"> | <img src="docs/assets/readme/2_home.jpg" width="160" alt="원형 약통과 오늘 먹을 약이 보이는 홈 화면"> | <img src="docs/assets/readme/3_guide.jpg" width="160" alt="먹는 법과 주의할 점이 보이는 복약 가이드 화면"> | <img src="docs/assets/readme/4_chat.jpg" width="160" alt="약에 대해 묻고 답하는 AI 건강 상담 화면"> | <img src="docs/assets/readme/5_garden.jpg" width="160" alt="약을 다 먹은 날마다 꽃이 핀 내 화단 화면"> |
+
+<p align="center"><sub>가상 데이터로 띄운 화면입니다</sub></p>
+
+1. **찍기**: 처방전이나 약봉투를 올리면 약 이름·용량·횟수·복용 조건을 읽습니다. 회원이 확인하고 저장하기 전에는 처방으로 등록하지 않습니다.
+2. **챙기기**: 여러 처방을 내 식사·취침 시각에 맞춰 원형 약통 하나에 모읍니다. 복용 시각에 웹 푸시로 알리고, 30분이 지나도 체크가 없으면 파트너에게 카카오톡으로 알릴 수 있습니다.
+3. **이해하기**: 식약처 공공데이터를 근거로 복약 가이드를, 건강 프로필까지 반영해 생활습관 가이드를 만듭니다.
+4. **물어보기**: 챗봇이 지금 먹는 약을 알고 답합니다. 의사·약사에게 물어볼 질문은 진료 준비 목록에 담아 둡니다.
+5. **꽃 피우기**: 하루 약을 다 먹으면 꽃이 피고 화단이 채워집니다. 놓친 날에도 꽃이 시들지 않습니다.
+
+## 약을 다루는 서비스라서
+
+| 걱정 | 다올이 하는 일 |
+| --- | --- |
+| AI가 약 먹는 시간을 틀리면? | 복용 시각은 AI가 아니라 **규칙으로 계산**합니다. 처방과 일과가 같으면 결과도 항상 같습니다 |
+| AI가 없는 약을 지어내면? | 처방에 없는 약, 다른 숫자, 복용 중단·용량 변경 권유를 검사합니다. 걸린 문장은 공공데이터 문장으로 바꾸거나 뺍니다 |
+| 위급한 질문이 들어오면? | AI를 부르기 전에 119·109 안내를 먼저 보여 줍니다. 하루 질문 한도를 다 써도 막지 않습니다 |
+| 처방전 속 개인정보는? | 글자를 읽은 뒤 이름·주민등록번호·연락처 등을 가리고 AI에 보냅니다. 원본 사진은 저장을 확정하면 바로, 확정하지 않아도 3시간이 지나면 지웁니다 |
+
+글자를 읽는 단계에서는 원본 이미지가 CLOVA OCR로 전송됩니다. 개인정보가 어디로 가는지는 [ARCHITECTURE D8](ARCHITECTURE.md)에 단계별로 적었습니다.
+
+## 직접 재 본 결과
+
+| 무엇을 | 결과 | 조건과 한계 |
+| --- | --- | --- |
+| [처방 인식](docs/ocr_field_accuracy.md) | 약 이름·용량·횟수·일수 각각 **31/31** | 가상 처방 이미지 13건. 비스듬히 찍은 사진에서는 크게 떨어짐 |
+| [가이드 검증](docs/verify_performance.md) | 일부러 넣은 오류 1,434개 중 **1,401개(97.7%)** 검출 | 12/15 측정, 검증 규칙 v5 |
+| [가이드 일관성](docs/consistency.md) | 가상 처방 6건 중 **5건**이 기준 충족 (반복 생성의 80% 이상이 같은 구조) | 처방마다 5~10번 생성. 문장까지 같지는 않음 |
+| [챗봇 근거 검색](docs/meetings/2026-12-24_회의록.md) | 상위 5개 안에 정답이 든 질문 **13개 → 15개** (18개 중) | 임베딩 검색에 키워드 검색을 더한 효과. 검색 설정에 쓴 질문으로 측정 |
+| [동시 처리](docs/memory_measurement.md) | 처방 20건을 동시에 등록해 가이드 **40개 모두 완성** | 운영 서버(t3.medium), 12/21. 가장 오래 걸린 가이드는 175초 |
+
+## 재 보고 바꾼 결정
+
+- **비싼 모델 대신 작은 모델을 더 깊게.** 복약 가이드는 Haiku의 effort를 high로 올리니 Sonnet low와 똑같이 18번 중 15번 쓸 수 있는 결과가 나왔고, 호출 비용은 약 1/7.7이었습니다. 느려진 만큼 약을 2개씩 나눠 동시에 부르고 기다리는 화면을 넣었습니다. ([비교 기록](docs/guide_model_comparison.md))
+- **서버를 줄여 봤다가 되돌리기.** t3.small에 챗봇 질문 100개를 동시에 보내니 남은 메모리가 212 MiB까지 떨어져 t3.medium으로 확정했습니다. ([측정 기록](docs/memory_measurement.md))
+- **좋아 보여도 아직 넣지 않기.** 검색 결과를 다시 정렬하니 1위 정답이 21개 질문 중 8개에서 18개로 늘었습니다. 답변 품질을 아직 재지 않았고 회원 질문을 새 외부 업체에 보내야 해서 다음 과제로 남겼습니다. ([실험 기록](docs/rag_rerank_comparison.md))
+
+## 어떻게 움직이나요?
+
+```mermaid
+flowchart LR
+    U["브라우저 · 홈 화면 앱(PWA)"] -->|HTTPS| N["Nginx<br/>화면 파일 · API 프록시"]
+    N --> API["FastAPI"]
+    API -->|오래 걸리는 일| Q[("Redis 큐")]
+    Q --> W["arq 워커<br/>처방 읽기 · 가이드 생성 · 알림"]
+    API --> DB[("PostgreSQL<br/>+ pgvector")]
+    W --> DB
+    API --> S3[("S3<br/>처방전 원본 임시 보관")]
+    W --> S3
+    W --> OCR["CLOVA OCR"]
+    W --> LLM["Claude"]
+    API -->|챗봇 스트리밍| LLM
+```
+
+처방 읽기와 가이드 생성은 큐에 넣고 워커가 처리해서, 그동안에도 API가 다른 요청을 받습니다. AWS EC2 한 대에서 Docker Compose로 운영합니다.
+
+| 구분 | 기술 |
+| --- | --- |
+| Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, React Router, three.js |
+| Backend | Python 3.13, FastAPI, Tortoise ORM, Pydantic, arq |
+| AI | Claude Haiku 5.5, CLOVA OCR, OpenAI `text-embedding-3-small`, Kiwi + BM25 |
+| Data | PostgreSQL 16 (pgvector), Redis, 식약처 의약품 공공데이터, 정부 건강 자료 (공공누리 제1유형) |
+| Infra | AWS EC2·S3, Docker Compose, Nginx, Certbot |
+| 품질·협업 | pytest, Ruff, ESLint, pre-commit, GitHub Actions, Discord, Notion |
+
+각 기술을 고른 이유와 고르지 않은 대안은 [ARCHITECTURE.md](ARCHITECTURE.md)의 결정 기록에 있습니다.
+
+## 아직 하지 못한 것
+
+- 함께 먹으면 안 되는 약 확인(DUR), 알약 사진 분류, 가이드 음성 듣기는 구현하지 않았습니다.
+- 파트너 카카오톡 알림은 카카오 심사 전이라 앱에 등록된 팀원끼리만 받을 수 있습니다.
+- 서버가 한 대라 EC2가 멈추면 서비스 전체가 멈춥니다.
+
+## 만든 사람들
+
+| 이름 | 맡은 일 |
+| --- | --- |
+| [김설아](https://github.com/seol-ditto) (팀장) | 프론트엔드, 알림, 포인트·꽃 상점, 둘러보기, CI·레포 관리 |
+| [최민정](https://github.com/MJNSunny) | 인증, 처방·복용 기록, 맞춤 시간표, 워커·큐, 서버 측정과 배포 |
+| [박유정](https://github.com/RJ-Park) | 약 데이터, 가이드 생성, 근거 검색(RAG), 챗봇 |
+| [이재경](https://github.com/worud01253-creator) | 내 정보·탈퇴, 내 화단·연속 기록, 진료 준비 |
+| [이채민](https://github.com/lcm9903) | 처방 인식(OCR), 가이드 검증 규칙, 인식·검증 성능 측정 |
+
+12월 28일까지 PR 331개를 올리고 리뷰 726건을 주고받았습니다. 그 과정에서 겪은 문제는 [트러블슈팅 기록](docs/troubleshooting.md)에 모았습니다.
+
+## 문서
+
+- **기획**: [PRD](PRD.md) · [요구사항 정의서](docs/planning/requirements.md) · [사용자 시나리오](docs/planning/user-scenarios.md) · [와이어프레임](docs/planning/daol_wireframe.md)
+- **설계**: [아키텍처와 결정 기록](ARCHITECTURE.md) · [API 명세서](docs/planning/daol_API_명세서.md) · [ERD](docs/planning/daol_erd.dbml) · [디자인 시스템](docs/design-system.md)
+- **검증**: [테스트 시나리오](docs/test-scenarios.md) · [공용 테스트 처방 13건](docs/test-prescriptions/README.md) · [OCR 서비스 비교](docs/ocr_service_comparison.md)
+- **협업**: [팀 규칙](docs/team_rules.md) · [회의록](docs/meetings/) · [멘토링 정리](docs/mentoring/) · [배포 가이드](docs/deploy.md)
+
 ---
+
+# 개발자 안내
 
 > 🤖 **AI 코딩 도구(Claude Code, Codex, Cursor 등)를 쓰기 전에 [`AGENTS.md`](AGENTS.md)를 먼저 읽어 주세요.**
 > 작업 순서(분석 → 설계 → 개발 → 테스트), 함께 고칠 문서, 절대 하지 않는 것(의료 안전·보안)이 정리되어 있고, AI 도구도 같은 규칙을 읽고 작업합니다.
 
-## 📌 프로젝트 소개
-
-진료 기록을 바탕으로 환자에게 꼭 필요한 **복약 안내**와 **생활 습관 개선 가이드**를 자동으로 만들어 주는 AI 웹 서비스입니다.
-
-- **개발 기간**: 2026.11.16 ~ 2026.12.30
-- **과정**: 오즈코딩스쿨 AI 헬스케어 부트캠프 Final Project
-
-### 이런 문제를 해결하고 싶어요
-
-> 하루에 챙겨야 할 약이 너무 많아요, 이 약들을 같이 복용해도 되는지, 언제 복용하는 게 가장 효과적인지 모르겠어요
-
-### 주요 기능
-
-| 기능 | 설명 |
-| --- | --- |
-| 진료 기록 입력 | (작성 예정) |
-| 복약 안내 생성 | (작성 예정) |
-| 생활 습관 개선 가이드 생성 | (작성 예정) |
-| (추가 기능) | (작성 예정) |
-
----
-
-## 🛠 기술 스택
-
-| 구분 | 기술 |
-| --- | --- |
-| Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, React Router |
-| Backend | FastAPI, Tortoise ORM, Pydantic |
-| AI / LLM | (작성 예정) |
-| Database | PostgreSQL (pgvector), Redis |
-| Infra / 배포 | Docker Compose, Nginx, AWS EC2 |
-| 패키지 관리 | uv |
-| 코드 품질 | Ruff, Pytest |
-| 협업 도구 | GitHub, Discord, Notion |
-
----
-
-## 🏗 시스템 구조
-
-API 서버(FastAPI)와 AI 작업을 처리하는 워커(AI Worker)를 분리한 구조입니다. 복약 안내·생활 습관 가이드 생성처럼 시간이 걸리는 AI 작업은 워커가 맡고, API 서버는 요청 처리에 집중합니다.
-
-> (작성 예정) 아키텍처 다이어그램, ERD
-
-### 📂 디렉터리 구조
+<details>
+<summary><b>📂 디렉터리 구조</b></summary>
 
 ```text
 .
-├── ai_worker/          # AI 모델 추론 및 학습 관련 코드 (Worker)
-│   ├── core/           # 워커 설정 및 로거
-│   ├── models/         # AI 모델 파일 보관
-│   ├── tasks/          # 실제 처리할 작업 정의
-│   └── main.py         # 워커 진입점
+├── ai_worker/          # 과정 템플릿 폴더 (쓰지 않음. 실제 워커는 app/worker.py)
 ├── app/                # FastAPI 서버 코드
 │   ├── apis/           # API 라우터 (v1 버전 관리)
 │   ├── core/           # 서버 설정 (pydantic-settings), DB 설정, JWT, Validator 등 핵심 기능
@@ -76,7 +149,9 @@ API 서버(FastAPI)와 AI 작업을 처리하는 워커(AI Worker)를 분리한 
 │   ├── dependencies/   # FastAPI 의존성 (로그인 회원 꺼내기 등)
 │   ├── repositories/   # DB 조회 코드
 │   ├── services/       # 비즈니스 로직
+│   ├── jobs/           # 정리·알림 작업, 데모 원본 회원 만들기
 │   ├── tests/          # 테스트. 기능별 폴더(auth, scan, drugs 등)
+│   ├── worker.py       # arq 워커 (처방 읽기, 가이드 생성, 알림 발송)
 │   └── main.py         # FastAPI 애플리케이션 진입점
 ├── docs/               # 회의록, 팀 규칙 등 문서
 ├── envs/               # 환경 변수 설정 파일 (.env)
@@ -89,9 +164,10 @@ API 서버(FastAPI)와 AI 작업을 처리하는 워커(AI Worker)를 분리한 
 └── pyproject.toml      # uv 기반 의존성 관리 설정
 ```
 
----
+</details>
 
-## 🚀 실행 방법
+<details>
+<summary><b>🚀 실행 방법 (설치 · 환경 변수 · 서버 실행 · 배포)</b></summary>
 
 ### 1. 사전 준비
 
@@ -211,9 +287,6 @@ uv run uvicorn app.main:app --reload --no-access-log
 # arq가 Windows에 없는 신호를 써서 워커는 Docker로 띄웁니다. 앱 코드를 바꾸면 docker compose restart worker
 docker compose up -d redis worker
 
-# (템플릿) AI Worker
-uv run python -m ai_worker.main
-
 # 정리 작업 (10분마다 3시간 지난 처방전 원본 삭제. compose에서는 cleanup 서비스)
 uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
@@ -239,9 +312,10 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
 배포는 맥에서 `scripts/deployment.sh`로 합니다. 처음 서버 세팅, 새 서버 첫 HTTPS 인증서 발급, 평소 배포, 롤백, 배포 뒤 확인 순서는 [`docs/deploy.md`](docs/deploy.md)를 봅니다.
 평소 배포는 https 질문에 **2**, 도메인 **daol.site**를 넣습니다. 1을 고르면 http 설정으로 덮어써집니다.
 
----
+</details>
 
-## 🧪 테스트 및 코드 품질
+<details>
+<summary><b>🧪 테스트 및 코드 품질</b></summary>
 
 커밋·푸시할 때 훅(`.pre-commit-config.yaml`)이 아래 검사를 자동으로 돌리고, 통과하지 못하면 커밋·푸시가 막힙니다. CI(`.github/workflows/checks.yml`)도 PR마다 같은 검사를 합니다.
 
@@ -259,13 +333,14 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
 ./scripts/ci/code_formatting.sh   # 코드 포맷팅 (Ruff)
 ```
 
----
+</details>
 
-## 📝 개발 가이드
+<details>
+<summary><b>📝 개발 가이드</b></summary>
 
 - **API 추가**: `app/apis/v1/` 아래에 라우터 파일을 만들고 `app/apis/v1/__init__.py`에 등록합니다.
 - **DB 모델 추가**: `app/models/`에 Tortoise 모델을 정의하고 `app/core/db/databases.py`의 `TORTOISE_APP_MODELS` 리스트에 추가합니다.
-- **AI 로직 추가**: `ai_worker/tasks/`에 처리 로직을 작성하고 `ai_worker/main.py`에서 호출하도록 구성합니다.
+- **AI 작업 추가**: `app/services/`에 처리 로직을 작성하고 `app/worker.py`의 `functions`에 등록한 뒤, API에서는 `app/core/queue.py`로 큐에 넣습니다.
 - **테스트 추가**: `app/tests/기능이름/` 안에 둡니다. 같은 기능 테스트끼리 쓰는 가짜 객체는 그 폴더의 `fakes.py`에 둡니다(예: `app/tests/scan/fakes.py`).
 - **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다. 기능에 속하지 않는 공용 코드(`app/core/`, `app/models/fields.py`같은 공용 칸) 테스트는 `app/tests/core/`에 둡니다.
 - **개발용 인증 토큰 발급 (Swagger 테스트)**:
@@ -273,53 +348,17 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
   1. uv run python scripts/seed.py             # 시드 회원(김다올)·테스트 처방 적재
   2. uv run python scripts/issue_dev_token.py  # 액세스 토큰 출력 (30분 유효)
   3. Swagger(/api/docs) → Authorize에 붙여 넣기, 만료되면 2번 다시
----
+  ```
 
-## 🤝 협업 규칙
+</details>
 
-> 자세한 내용은 [팀 규칙](docs/team_rules.md)을 확인해주세요.
+<details>
+<summary><b>🤝 협업 규칙</b></summary>
 
-### 소통 채널
+자세한 내용은 [팀 규칙](docs/team_rules.md)에 있습니다.
 
-- **Discord**: 실시간 소통, PR·리뷰 요청 알림 (GitHub 웹훅 연동)
-- **Notion**: 회의록, 요구사항 정의서 등 산출물 정리
-- **GitHub**: 코드 관리, 이슈·PR
+- 브랜치는 최신 `dev`에서 `feat/`·`fix/`·`docs/` 등으로 만들고, `main`·`dev`에는 직접 push하지 않습니다.
+- 커밋 메시지는 `feat: 복약 안내 생성 API 추가`처럼 `태그: 설명` 형식으로 씁니다.
+- PR은 `dev`로 올리고 최소 1명의 승인을 받은 뒤 머지합니다.
 
-### 브랜치 전략 (초안)
-
-```
-main        배포용 (직접 push 금지)
-└─ dev      개발 통합 브랜치
-   └─ feat/기능명    기능 개발
-   └─ fix/버그명     버그 수정
-```
-
-### 커밋 메시지 규칙 (초안)
-
-| 태그 | 의미 |
-| --- | --- |
-| `feat` | 새로운 기능 추가 |
-| `fix` | 버그 수정 |
-| `docs` | 문서 수정 |
-| `refactor` | 코드 리팩토링 |
-| `style` | 코드 포맷팅 (동작 변화 없음) |
-| `test` | 테스트 코드 |
-| `chore` | 빌드, 설정 파일 등 기타 |
-
-예시: `feat: 복약 안내 생성 API 추가`
-
-### PR 규칙 (초안)
-
-1. 작업 브랜치에서 `dev`로 PR을 올립니다.
-2. 최소 1명 이상의 리뷰 승인 후 머지합니다.
-3. PR이 올라오면 Discord로 알림이 가고, 재리뷰 요청 시 리뷰어가 멘션됩니다.
-
----
-
-## 📚 문서
-
-- [회의록](docs/meetings/)
-- [팀 규칙](docs/team_rules.md)
-- [배포 가이드](docs/deploy.md)
-- [요구사항 정의서](https://docs.google.com/spreadsheets/d/1RsXfK6RuYae77XL6NZB8Tsw4YlFMPLMS1o09t6q2Pi8/edit?gid=1563218030#gid=1563218030)
-- [API 명세서](docs/planning/daol_API_명세서.md)
+</details>
