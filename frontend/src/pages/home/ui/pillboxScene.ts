@@ -110,7 +110,6 @@ export function createPillBoxScene(
     if (!disposed) onStatus("error");
   }
 
-  const leafMaterials = new Set<THREE.MeshBasicMaterial>();
   const textures = new Set<THREE.Texture>();
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.parse(modelData, "", ({ scene: model }) => {
@@ -121,7 +120,6 @@ export function createPillBoxScene(
       for (const material of materials) {
         if (material instanceof THREE.MeshBasicMaterial && (material.name === "BakedSprout" || material.name === "BakedStem")) {
           softenPlantSeams(material);
-          if (material.name === "BakedSprout") leafMaterials.add(material);
         }
         const map = material.map;
         if (map instanceof THREE.Texture && !textures.has(map)) {
@@ -226,9 +224,6 @@ export function createPillBoxScene(
       const code = state.flowerCode ?? "daisy";
       // 해바라기는 개화하면서 삼면도에 맞춰 잎이 낮고 넓게 펼쳐진다.
       const spread = code === "sunflower" ? progress : 0;
-      leafMaterials.forEach((material) => {
-        material.color.setRGB(1 - 0.18 * spread, 1, 1 + 0.08 * spread);
-      });
       stalk.scale.y = lerp(0.39, 0.59, progress);
       stalk.position.y = lerp(2.04, 2.20, progress);
       pivots.forEach((pivot, i) => {
