@@ -79,9 +79,21 @@ function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled }: Omi
       )}
 
       {showBubble && m.sources.length > 0 && (
-        <p className="mt-2 border-l-2 border-olive-line pl-2 leading-6 break-keep text-ink-sub">
-          근거: {m.sources.map((s) => s.name).join(", ")}
-        </p>
+        <details className="group mt-2">
+          <summary className="tap flex w-fit cursor-pointer list-none items-center gap-1 font-semibold text-olive [&::-webkit-details-marker]:hidden">
+            <span className="underline underline-offset-4">
+              답변 근거 <span className="group-open:hidden">보기</span><span className="hidden group-open:inline">접기</span> ({m.sources.length}건)
+            </span>
+            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5 shrink-0 group-open:rotate-180">
+              <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </summary>
+          <ul className="list-disc space-y-2 border-l-2 border-olive-line pl-6 leading-6 break-keep text-ink-sub">
+            {m.sources.map((source, index) => (
+              <li key={index}>{source.name}</li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {m.showProfileLink && (
