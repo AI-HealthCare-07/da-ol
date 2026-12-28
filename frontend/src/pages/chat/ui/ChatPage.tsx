@@ -18,6 +18,18 @@ const DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 �
 
 export default function ChatPage() {
   const { me, startKakao } = useAuth();
+  const greeting = me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!";
+  const [greetingFont, setGreetingFont] = useState<{ text: string; loaded: boolean }>();
+  // 닉네임에 쓰이는 글꼴 조각까지 준비되면 인사말을 보여 줍니다.
+  useEffect(() => {
+    let active = true;
+    const finish = (loaded: boolean) => {
+      if (active) setGreetingFont({ text: greeting, loaded });
+    };
+    void document.fonts.load('26px "Nuka Chat"', greeting)
+      .then(() => finish(true), () => finish(false));
+    return () => { active = false; };
+  }, [greeting]);
   const desktop = useMediaQuery(DESKTOP_QUERY);
   // chat.css에서 창과 대화 영역 사이에 스크롤 대상이 바뀌는 기준입니다.
   const compactLandscape = useMediaQuery("(orientation: landscape) and (max-height: 480px) and (width < 64rem)");
@@ -409,8 +421,8 @@ export default function ChatPage() {
           <div className="mb-6 flex items-start gap-2 lg:max-w-[85%]">
             <ChatFairy pose="think" />
             <p className="chat-bubble min-w-0 bg-olive-soft p-4 leading-7 text-balance break-keep [overflow-wrap:anywhere]">
-              <strong className="chat-greeting mb-2 block text-[26px] leading-[1.3] text-balance max-[359px]:text-2xl font-normal text-olive-ink">
-                {me?.nickname ? `안녕하세요, ${me.nickname}님!` : "안녕하세요!"}
+              <strong className={`mb-2 block text-[26px] leading-[1.3] text-balance max-[359px]:text-2xl font-normal text-olive-ink ${greetingFont?.loaded !== false ? "chat-greeting" : ""} ${greetingFont?.text === greeting ? "" : "opacity-0"}`}>
+                {greeting}
               </strong>
               복용 중인 약에 대해 안내해 드릴게요.<br />
               어떤 점이 궁금하신가요?

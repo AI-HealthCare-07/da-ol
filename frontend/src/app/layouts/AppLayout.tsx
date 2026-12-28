@@ -44,6 +44,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
   const tabsRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
+  const isManualEntry = matches.at(-1)?.pathname === "/register/manual";
   // 탭이 줄바꿈되거나 안전 영역이 바뀌어도 고정 입력창과 본문이 탭 위에 오도록 합니다.
   useLayoutEffect(() => {
     const tabs = tabsRef.current;
@@ -110,7 +111,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
             <h1 className={handle.tab === "shop" ? "sr-only" : "pt-3 text-[26px] leading-[1.2] font-black"}>{handle.title}</h1>
           </header>
         ) : (
-          <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${handle.hideDesktopHeader ? "lg:hidden" : ""} ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
+          <header className={`flex h-14 items-center justify-between px-5 ${isManualEntry ? "lg:sticky lg:top-0 lg:z-10 lg:backdrop-blur" : "sticky top-0 z-10 backdrop-blur"} ${handle.hideDesktopHeader ? "lg:hidden" : ""} ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
             {sub && !mobileTitle ? (
               <>
                 <BackButton onClick={back} />
@@ -169,7 +170,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           </div>
         )}
 
-        <main ref={mainRef} className={`flex-1 pb-[calc(var(--tabs-height,0px)+1.5rem)] ${desktopChat ? "flex min-h-0 flex-col" : ""}`}>
+        <main ref={mainRef} className={`flex-1 ${isManualEntry ? "pb-6" : "pb-[calc(var(--tabs-height,0px)+1.5rem)]"} ${desktopChat ? "flex min-h-0 flex-col" : ""}`}>
           <Outlet context={handle.paneTitle} />
         </main>
       </div>
@@ -179,7 +180,7 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
         ref={tabsRef}
         data-keep-text-size
         aria-label="주요 메뉴"
-        className="app-bar z-10 grid grid-cols-5 [&>a:nth-child(2)>span]:-translate-x-[5px] [&>a:nth-child(4)>span]:translate-x-[5px] rounded-t-3xl bg-white shadow-[0_-5px_22px_#493b2110] pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className={`${isManualEntry ? "mx-auto max-w-(--app-w)" : "app-bar z-10"} grid grid-cols-5 [&>a:nth-child(2)>span]:-translate-x-[5px] [&>a:nth-child(4)>span]:translate-x-[5px] rounded-t-3xl bg-white shadow-[0_-5px_22px_#493b2110] pb-[env(safe-area-inset-bottom)] lg:hidden`}
       >
         {TABS.filter((t) => !t.desktopOnly).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className="tap flex items-center justify-center py-2">

@@ -147,11 +147,11 @@ export default function ManualEntryPage() {
   const [profileStep, setProfileStep, profileTrigger] = useProfilePrompt(); // 저장 전 건강 프로필 팝업
   const [scrollKey, setScrollKey] = useState<number | null>(null); // 방금 추가한 약 카드로 스크롤
 
-  // [+ 약 추가하기]로 생긴 카드를 헤더 바로 아래로 올려서, 아래 고정 버튼에 가리지 않게
+  // [+ 약 추가하기]로 생긴 카드의 처음으로 이동합니다.
   useEffect(() => {
     if (scrollKey === null) return;
     // key는 매번 새 번호(nextKey++)라 null로 되돌리지 않아도 같은 카드로 다시 스크롤하지 않음
-    document.getElementById(`drug-${scrollKey}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById(`drug-${scrollKey}`)?.scrollIntoView({ behavior: "instant", block: "start" });
   }, [scrollKey]);
 
   const { me, startKakao } = useAuth();
@@ -210,7 +210,7 @@ export default function ManualEntryPage() {
   };
 
   return (
-    <div className="px-4 pt-2 max-lg:pb-44 lg:split-layout">
+    <div className="px-4 pt-2 lg:split-layout">
       <div className="lg:sticky-summary rounded-3xl bg-olive-soft p-4">
         <h2 className="hidden text-xl font-extrabold text-olive-ink lg:block">입력 중인 약 {drugs.length}개</h2>
         <p className="break-keep text-base text-olive-ink lg:mt-2">약을 검색해서 하나씩 추가해 주세요. 복용 시각은 기본 일과로 계산해요.</p>
@@ -256,7 +256,7 @@ export default function ManualEntryPage() {
           </button>
         )}
 
-        <div className="max-lg:app-bar bg-cream max-lg:px-4 lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="bg-cream lg:sticky lg:bottom-0 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
           {demoClosed && <DemoKakaoNotice className="mb-2" message={demoClosed} onStart={startKakao} />}
           {blockReason && !saving && (
             <button
