@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ROW_HEIGHT = 48;
 
@@ -17,7 +17,8 @@ function Wheel({ label, min, max, value, onChange }: {
     onChange(clamped);
   };
 
-  useLayoutEffect(() => {
+  // 부모 확인창이 열린 뒤에 휠을 초기 위치로 이동합니다.
+  useEffect(() => {
     if (list.current) list.current.scrollTop = initialScroll.current;
   }, []);
 
@@ -60,7 +61,7 @@ export default function BirthDateWheel({ birth, today, onCancel, onConfirm }: {
   onConfirm: (date: string) => void;
 }) {
   const [currentYear, currentMonth, currentDay] = today.split("-").map(Number);
-  const [initialYear, initialMonth, initialDay] = (birth || `${currentYear - 50}-01-01`).split("-").map(Number);
+  const [initialYear, initialMonth, initialDay] = (birth || "1970-01-01").split("-").map(Number);
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);
   const [day, setDay] = useState(initialDay);
