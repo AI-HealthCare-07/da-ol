@@ -132,6 +132,7 @@ class CurrentDrug:
     dose_times: list[str]
     drug: Drug | None
     meal_skipped: tuple[str, ...] = ()  # 그날 먹지 않는 끼니라 시각이 없는 회차 안내(명세 4-10 meal_skipped)
+    unconfirmed_dose_nos: tuple[int, ...] = ()  # 끼니나 복용법을 몰라 시각이 없는 회차 번호(가이드 7-1과 같은 기준)
 
 
 @dataclass(frozen=True)
@@ -399,6 +400,9 @@ async def load_current_drugs(user_id: int, today: date, day: RoutineDay) -> list
                 meal_skipped=tuple(
                     f"{c.slot_no}회차 {MEAL_SKIPPED_NOTE}" for c in conditions if dose_reason(c, day) == "meal_skipped"
                 ),
+                unconfirmed_dose_nos=tuple(
+                    c.slot_no for c in conditions if dose_reason(c, day) not in (None, "meal_skipped")
+                ),
             )
         )
     return drugs
@@ -581,6 +585,8 @@ def _drug_line(drug: CurrentDrug) -> str:
     parts.append(drug.summary)
     if drug.dose_times:
         parts.append(f"오늘 복용 시각 {', '.join(drug.dose_times)}")
+    if drug.unconfirmed_dose_nos:  # 번호가 없으면 LLM이 어느 회차를 모르는지 구분 불가(명세 7-6, #369 리뷰)
+        parts.append(f"{'·'.join(map(str, drug.unconfirmed_dose_nos))}회차 복용 시간 확인 필요")
     parts.extend(drug.meal_skipped)
     return "- " + " / ".join(parts)
 
