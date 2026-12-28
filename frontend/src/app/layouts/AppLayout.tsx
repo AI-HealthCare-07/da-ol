@@ -4,6 +4,7 @@ import { useBack } from "@/shared/lib/useBack";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useHeaderPoints } from "@/shared/lib/headerPoints";
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
+import BackButton from "@/shared/ui/BackButton";
 import CoinIcon from "@/shared/ui/CoinIcon";
 import TabIcon from "./TabIcon";
 import wavingFairy from "@/shared/assets/fairy-wave.webp";
@@ -112,12 +113,10 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
           <header className={`sticky top-0 z-10 flex h-14 items-center justify-between px-5 backdrop-blur ${handle.hideDesktopHeader ? "lg:hidden" : ""} ${isHome ? "bg-olive-soft lg:h-24 lg:bg-cream/95" : "bg-cream/95"}`}>
             {sub && !mobileTitle ? (
               <>
-                <button className="tap text-left text-xl" onClick={back} aria-label="뒤로 가기">
-                  ‹
-                </button>
+                <BackButton onClick={back} />
                 <h1 className={handle.paneTitle ? "text-lg font-bold lg:hidden" : "text-lg font-bold"}>{handle.title}</h1>
                 {/* 제목을 가운데에 두려고 뒤로 가기 버튼(48px)만큼 비움 */}
-                <span className="w-12" />
+                <span className="w-12 shrink-0" />
               </>
             ) : (
               <>
@@ -153,9 +152,18 @@ export default function AppLayout({ sub = false }: { sub?: boolean }) {
 
         {me?.is_demo && (
           // 데모 안내 띠 (2차 REQ-USER-014, 와이어프레임 공통)
-          <div role="status" className="flex items-center justify-between gap-2 bg-whitegold-light px-4 py-2 text-[15px]">
-            <span className="text-ink">둘러보는 중이에요 · 24시간 뒤 사라져요</span>
-            <button type="button" className="tap shrink-0 font-bold text-sun-ink underline underline-offset-4" onClick={startKakao}>
+          <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-y border-olive-muted bg-white px-4 py-2 text-base lg:px-7">
+            <div className="flex grow basis-[10.5em] flex-wrap items-center gap-x-3 leading-snug text-ink">
+              <span className="flex items-center gap-1 font-bold text-olive-ink">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2" strokeLinecap="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                둘러보는 중
+              </span>
+              <span className="break-keep">기록은 24시간 뒤 삭제돼요</span>
+            </div>
+            <button type="button" className="tap grow rounded-xl border border-olive-line px-2 font-bold text-olive-ink hover:bg-olive-soft lg:grow-0" onClick={startKakao}>
               카카오로 시작하기
             </button>
           </div>

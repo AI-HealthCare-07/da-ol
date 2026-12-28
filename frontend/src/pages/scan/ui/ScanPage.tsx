@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "@/shared/api/client";
+import fairySad from "@/shared/assets/fairy-sad.webp";
 import { changeDocType, deleteScan, getScan, type DocType, type ScanStatus } from "../api/scan";
 import fairySearch from "../assets/fairy-search.png";
 import "./ScanPage.css";
@@ -150,19 +151,19 @@ export default function ScanPage() {
     const canRetype = scan?.status === "ocr_failed" && ["no_drug_found", "structure_error"].includes(scan.fail_reason);
     const other: DocType = scan?.doc_type === "pill_envelope" ? "prescription" : "pill_envelope";
     return (
-      <Message title={message}>
+      <ScanFailure message={message}>
         {canRetype && (
-          <button onClick={() => retryAs(other)} disabled={busy} className="tap w-full rounded-2xl border-[1.5px] border-olive bg-white py-4 text-lg font-bold text-olive">
+          <button onClick={() => retryAs(other)} disabled={busy} className="tap rounded-2xl bg-olive-soft py-3 text-lg font-bold text-olive-ink">
             {other === "pill_envelope" ? "약봉투로" : "처방전으로"} 다시 읽기
           </button>
         )}
-        <Link to="/register" replace className="tap block rounded-2xl bg-olive py-4 text-center text-lg font-bold text-white">
+        <Link to="/register" replace className="tap rounded-2xl olive-action py-3 text-lg font-bold">
           다시 찍기
         </Link>
-        <Link to="/register/manual" replace className="tap block rounded-2xl bg-surface-muted py-4 text-center text-lg font-bold">
+        <Link to="/register/manual" replace className="tap rounded-2xl border border-olive bg-white py-3 text-lg font-bold text-olive-ink">
           직접 입력하기
         </Link>
-      </Message>
+      </ScanFailure>
     );
   }
 
@@ -179,6 +180,20 @@ export default function ScanPage() {
   if (scan.status === "ocr_done") return <ScanReviewForm scanId={scanId} scan={scan} onChangeDocType={(d) => void retryAs(d)} />;
 
   return null; // confirmed: 위에서 홈으로 이동
+}
+
+function ScanFailure({ message, children }: { message: string; children: ReactNode }) {
+  const end = message.indexOf(". ") + 1;
+  const title = end ? message.slice(0, end) : message;
+  const detail = end ? message.slice(end).trim() : "";
+  return (
+    <div className="mx-auto flex min-h-[calc(100dvh-5rem-var(--tabs-height,0px))] max-w-md flex-col items-center justify-center px-4 py-2 text-center break-keep">
+      <img src={fairySad} alt="" className="mb-4 size-28 [@media(max-height:700px)]:hidden" />
+      <h2 className="text-2xl font-bold">{title}</h2>
+      {detail && <p className="mt-2 text-lg text-balance text-ink-sub">{detail}</p>}
+      <div className="mt-7 grid w-full max-w-xs gap-3 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:[&>*]:py-1">{children}</div>
+    </div>
+  );
 }
 
 function Message({ title, children }: { title: string; children: ReactNode }) {

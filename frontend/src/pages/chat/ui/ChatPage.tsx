@@ -510,6 +510,11 @@ export default function ChatPage() {
               disabled={!!limit}
               value={input}
               onChange={(e) => sessionId !== null && setDraft(sessionId, e.target.value)}
+              onKeyDown={(e) => {
+                if (!desktop || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                if (!e.repeat) e.currentTarget.form?.requestSubmit();
+              }}
               maxLength={MAX_LENGTH}
               rows={2}
               placeholder={messages.length ? "이어서 물어보세요" : "궁금한 걸 물어보세요"}
