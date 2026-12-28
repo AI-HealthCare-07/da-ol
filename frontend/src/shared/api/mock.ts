@@ -28,6 +28,8 @@ const item = (drug: string, dose: string, label: string, taken: boolean): HomeSl
   is_adjusted: false,
 });
 
+const INITIAL_POINTS = 500;
+
 export const mockHome: HomeResponse = {
   date: "2026-11-20",
   is_today: true,
@@ -45,7 +47,7 @@ export const mockHome: HomeResponse = {
   ],
   day_summary: { log_date: "2026-11-20", done_count: 2, total_count: 8 },
   flower: { bloomed: false, flower_code: null },
-  point_balance: 150,
+  point_balance: INITIAL_POINTS,
   next_dose: { scheduled_time: "19:00", slot_label: "저녁 식후" },
   slots: [
     { scheduled_time: "08:30", slot_label: "아침 식후", slot_status: "done", items: [item("다올정 10mg", "1정", "아침 식후 30분", true)] },
@@ -163,7 +165,6 @@ export function mockPatchIntake(intakeId: number, status: "taken" | "pending"): 
 
 // ---- 7-H 포인트·꽃 상점 흉내 (2차, REQ-MED-022·023): 새로고침 전까지 잔액·산 꽃·다음 꽃을 기억합니다 ----
 // 상품은 서버 마이그레이션의 5개와 같고, 가짜 모드 오늘(11/20)에는 포인세티아 판매를 예고합니다.
-// 시작 잔액 150P: 튤립(100P)은 살 수 있고 해바라기(200P)는 50P 모자라게 둡니다.
 const SHOP: Omit<ShopItem, "owned" | "purchasable" | "points_short" | "lock_reason">[] = [
   { flower_type_id: 1, code: "daisy", name: "데이지", image_path: "/flowers/daisy.svg", price_points: null, is_default: true },
   { flower_type_id: 2, code: "tulip", name: "튤립", image_path: "/flowers/tulip.svg", price_points: 100, is_default: false },
@@ -175,12 +176,12 @@ const LOCKED: Record<string, string> = { poinsettia: "12월 판매 예정", pine
 
 let nextLogId = 100;
 const points = {
-  balance: 150,
+  balance: INITIAL_POINTS,
   owned: new Set<number>(),
   next: null as number | null,
   logs: [
-    { point_log_id: nextLogId++, date: "2026-11-17", reason: "flower_complete", amount: 5, balance_after: 145, item_name: null },
-    { point_log_id: nextLogId++, date: "2026-11-19", reason: "flower_complete", amount: 5, balance_after: 150, item_name: null },
+    { point_log_id: nextLogId++, date: "2026-11-17", reason: "flower_complete", amount: 5, balance_after: INITIAL_POINTS - 5, item_name: null },
+    { point_log_id: nextLogId++, date: "2026-11-19", reason: "flower_complete", amount: 5, balance_after: INITIAL_POINTS, item_name: null },
   ] as PointLogRow[], // 오래된 순으로 쌓고 응답 때 뒤집음
 };
 

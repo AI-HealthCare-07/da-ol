@@ -174,12 +174,13 @@ export function createPillBoxScene(
     const bloomCenter = daisy.position.clone();
     // 상점에서 고른 꽃은 다음 개화 때 서버가 보내는 코드로 표시한다.
     const tulip = model.getObjectByName("Tulip");
+    const sunflower = model.getObjectByName("Sunflower");
     const blossom = new THREE.Group();
     blossom.position.copy(daisy.position);
     blossom.quaternion.copy(daisy.quaternion);
     model.add(blossom);
     const heads = new Map<string, THREE.Object3D>();
-    for (const head of [daisy, tulip]) {
+    for (const head of [daisy, tulip, sunflower]) {
       if (!head) continue;
       head.position.set(0, 0, 0);
       head.quaternion.identity();
@@ -189,23 +190,23 @@ export function createPillBoxScene(
       heads.set(head.name.toLowerCase(), head);
     }
 
-    // 해바라기와 포인세티아는 기존 상점의 색상·꽃잎 수를 사용한다.
-    function shopHead(code: string) {
+    // 포인세티아는 기존 상점의 색상·꽃잎 수를 사용한다.
+    function createPoinsettia() {
+      const code = "poinsettia";
       const look = flowerLook(code);
       const head = new THREE.Group();
-      const pointed = look.shape === "pointed";
       const geo = track(new THREE.SphereGeometry(1, 24, 16));
       const petals = track(new THREE.MeshStandardMaterial({ color: look.petal, roughness: 0.9 }));
       const center = new THREE.Mesh(geo, track(new THREE.MeshStandardMaterial({ color: look.center })));
-      const radius = pointed ? 0.14 : 0.21;
+      const radius = 0.14;
       center.scale.set(radius, radius, 0.11);
       center.position.z = 0.09;
       head.add(center);
       for (let i = 0; i < look.petals; i++) {
         const angle = i * Math.PI * 2 / look.petals;
         const petal = new THREE.Mesh(geo, petals);
-        petal.scale.set(pointed ? 0.32 : 0.23, pointed ? 0.11 : 0.10, 0.09);
-        const ring = pointed ? 0.26 : 0.33;
+        petal.scale.set(0.32, 0.11, 0.09);
+        const ring = 0.26;
         petal.position.set(Math.cos(angle) * ring, Math.sin(angle) * ring, 0);
         petal.rotation.z = angle;
         head.add(petal);
@@ -220,16 +221,19 @@ export function createPillBoxScene(
     const axis = new THREE.Vector3(0, 0, 1);
     updatePlant = (progress, time) => {
       const breeze = reducedMotion.matches ? 0 : 0.055 * Math.sin(time * 1.65) + 0.015 * Math.sin(time * 2.7);
+      const code = state.flowerCode ?? "daisy";
+      // 해바라기는 개화하면서 삼면도에 맞춰 잎이 낮고 넓게 펼쳐진다.
+      const spread = code === "sunflower" ? progress : 0;
       stalk.scale.y = lerp(0.39, 0.59, progress);
       stalk.position.y = lerp(2.04, 2.20, progress);
       pivots.forEach((pivot, i) => {
-        pivot.scale.setScalar(lerp(LEAF_SCALE, 0.5, progress));
-        pivot.position.y = lerp(2.24, 1.98, progress);
+        const size = lerp(LEAF_SCALE, 0.5, progress);
+        pivot.scale.set(size, size - 0.08 * spread, size);
+        pivot.position.y = lerp(2.24, 1.98, progress) - 0.02 * spread;
         const flutter = reducedMotion.matches ? 0 : 0.055 * Math.sin(time * 1.65 + i * 0.65) + 0.015 * Math.sin(time * 2.7);
         pivot.rotation.z = lerp(flutter, breeze, progress);
       });
-      const code = state.flowerCode ?? "daisy";
-      const head = heads.get(code) ?? (code === "sunflower" || code === "poinsettia" ? shopHead(code) : daisy);
+      const head = heads.get(code) ?? (code === "poinsettia" ? createPoinsettia() : daisy);
       if (activeHead !== head) {
         activeHead.visible = false;
         activeHead = head;
