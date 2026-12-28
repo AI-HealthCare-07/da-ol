@@ -105,6 +105,12 @@ export default function VisitListDialog({ onClose, onChange }: Props) {
               <ul className="space-y-2">
                 {rows.map((item) => (
                   <li key={item.id} className="rounded-2xl bg-cream p-4 [overflow-wrap:anywhere]">
+                    {item.source === "auto" && (
+                      <div className="mb-2">
+                        <p className="font-bold text-olive-ink">{item.reason_label}</p>
+                        {item.drug_name && <p className="text-ink-sub">관련 약 · {item.drug_name}</p>}
+                      </div>
+                    )}
                     <p className="text-lg font-semibold whitespace-pre-wrap">{item.question_text}</p>
                     {item.answer_memo && <p className="mt-2 whitespace-pre-wrap text-ink-sub">답변 메모 · {item.answer_memo}</p>}
                     <div className="mt-2 flex flex-wrap items-center justify-end gap-2">

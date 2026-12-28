@@ -4,6 +4,9 @@ import { USE_MOCK } from "@/shared/config/env";
 
 export interface VisitQuestion {
   id: number;
+  source: "auto" | "manual" | "button";
+  reason_label: string;
+  drug_name: string | null;
   chat_message_id: number | null;
   question_text: string;
   target: "hospital" | "pharmacy";
@@ -15,6 +18,9 @@ export interface VisitQuestion {
 let mockQuestions: VisitQuestion[] = [
   {
     id: 1,
+    source: "auto",
+    reason_label: "일과로 복용 조건을 지키기 어려워요",
+    drug_name: "가상정",
     chat_message_id: null,
     question_text: "식사 시간이 달라지는 날에는 언제 약을 먹으면 될까요?",
     target: "pharmacy",
@@ -43,6 +49,9 @@ export async function addVisitQuestion(messageId: number, text: string): Promise
   if (existing) return existing;
   const question: VisitQuestion = {
     id: nextId++,
+    source: "button",
+    reason_label: "처방 변경·진단 관련 상담 질문이에요",
+    drug_name: null,
     chat_message_id: messageId,
     question_text: text,
     target: "hospital",
