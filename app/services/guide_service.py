@@ -44,6 +44,7 @@ from app.services.lifestyle_guide import (
 )
 from app.services.lifestyle_guide import build_content as build_lifestyle_content
 from app.services.lifestyle_rules import LifestyleProfile, topics_for
+from app.services.log_store import save_job_error
 from app.services.medication_guide import (
     MEDICATION_PROMPT,
     MedicationDrug,
@@ -292,10 +293,10 @@ async def _verify_written(
     - 검증 통과: `completed`
     - 일부 항목 불일치(`item_checks`): 명세 7-1 비고 표 기준으로 대체한 뒤 `completed_with_replacements`
     - 두 경우 모두 `written.mark()`를 씌웁니다. 복약은 원문과 유사도 0.75 이상인 문장에 `check: "verified"`(`check_evidence()`, 명세 6-6, VERI-003 3차).
-      대조를 못 하면 표시 없이 저장하고 상태는 그대로입니다.
+          대조를 못 하면 표시 없이 저장하고 상태는 그대로입니다.
     - 약 단위 실패(`item_id` 누락) 또는 검증 함수 예외: 오류 기록 후 `failed` 처리(`content`는 `NULL`)
 
-    반환: `(상태, 본문, 검증 결과, 예외)`. 검증 결과·예외는 `record_guide_attempt()`(명세 6-5)에 넘깁니다.
+        반환: `(상태, 본문, 검증 결과, 예외)`. 검증 결과·예외는 `record_guide_attempt()`(명세 6-5)에 넘깁니다.
     """
     try:
         result = verify_guide(
@@ -330,13 +331,13 @@ async def run_guide_generation(
     """가이드를 생성합니다. 백그라운드에서 실행되므로 요청(Request)의 DB 세션을 사용하지 않습니다.
 
     - 복약 가이드: 확정 처방 → LLM 설명 생성 → `build_content()` → `verifying` → `verify_guide()` 검증 →
-    `completed` 또는 `completed_with_replacements` 순서로 처리합니다(명세 7-7 처리 순서 2~6).
-    LLM 오류·응답 형식 오류·처방 미존재·5분 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
+        `completed` 또는 `completed_with_replacements` 순서로 처리합니다(명세 7-7 처리 순서 2~6).
+        LLM 오류·응답 형식 오류·처방 미존재·5분 초과 시 `failed` 처리하며 `content`는 `NULL`로 저장합니다(`GUIDE-007`).
     - 생활습관 가이드: 확정 처방·건강 프로필 → 카드 선별 → LLM 설명 생성 후 같은 순서로 처리합니다. 고른 줄이 없으면 LLM 없이 `items: []`로 완성합니다.
     - `writer`: 테스트에서 가짜 작성기를 주입할 때만 사용하며, 미지정 시 유형별 작성기를 사용합니다.
     - `use_cache`: 같은 입력으로 다 만든 가이드를 다시 쓸지(NFR-013). '다시 만들기'(GUIDE-005)를 만들면 False로 부릅니다. 생활습관 가이드는 캐시를 쓰지 않습니다.
     - `attempt_type`: 이번 시도 종류(VERI-006). 첫 생성 `initial`, 7-2 [다시 시도] `user_retry`, 다시 만들기 `manual_regenerate`.
-      상태를 마지막으로 바꾸기 직전에 `record_guide_attempt()`로 `guide_attempts`에 한 줄 남깁니다(명세 6-5, 두 가이드 모두).
+          상태를 마지막으로 바꾸기 직전에 `record_guide_attempt()`로 `guide_attempts`에 한 줄 남깁니다(명세 6-5, 두 가이드 모두).
     """
     guide = await Guide.get_or_none(id=guide_id)
     # '만드는 중'인 행만 진행 (이미 끝난 가이드를 늦게 실행된 작업이 덮어쓰지 않도록 조치)
@@ -356,6 +357,12 @@ async def run_guide_generation(
                 written = await _write_medication(guide, writer, use_cache=use_cache, drug_names=drug_names)  # type: ignore[arg-type]
     except Exception as e:  # 오류 종류와 상관없이 failed 처리 ('만드는 중'에 멈춤 방지)
         logger.warning("guide generation failed: guide_id=%s error=%s", guide_id, type(e).__name__)
+        await save_job_error(
+            job_name="generate_guide",
+            target_id=guide_id,
+            error_type=type(e).__name__,
+            user_id=guide.user_id,  # type: ignore[attr-defined]
+        )
         await record_guide_attempt(guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, error=e)
         await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
         return
@@ -368,6 +375,12 @@ async def run_guide_generation(
         status, checked, result, error = await _verify_written(guide_id, guide.guide_type, written, drug_names)
     except Exception as e:  # 검증·문장 대체 중 예상 못 한 오류 발생 시 `failed` 처리 (`verifying` 상태에 머무름 방지)
         logger.error("guide verify step failed: guide_id=%s error=%s", guide_id, type(e).__name__)
+        await save_job_error(
+            job_name="generate_guide",
+            target_id=guide_id,
+            error_type=type(e).__name__,
+            user_id=guide.user_id,  # type: ignore[attr-defined]
+        )
         status, checked, error = GuideStatus.FAILED, None, e
     await record_guide_attempt(
         guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, result=result, error=error

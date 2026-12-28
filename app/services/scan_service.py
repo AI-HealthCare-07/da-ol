@@ -655,13 +655,22 @@ async def _read_ocr_page(deps: Deps, doc: ScanDoc, image: bytes) -> list[OcrLine
         deps.ocr_slots.release()
 
 
+async def _record_scan_error(scan_id: int, error_type: str, *, user_id: int | None = None) -> None:
+    # clova_ocr가 앱 설정 없이 이 모듈을 가져오므로 쓸 때만 불러옴(_error_codes와 같음)
+    from app.services.log_store import save_job_error
+
+    await save_job_error(job_name="read_scan", target_id=scan_id, error_type=error_type, user_id=user_id)
+
+
 async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = False) -> None:
     """처방 읽기 작업. 워커(app/worker.py read_scan)가 큐에서 꺼내 부릅니다(NFR-002)."""
+    user_id: int | None = None
     try:
         if from_saved_lines:
             lines = [_line_from_dict(d) for d in await deps.repo.load_masked_lines(scan_id)]
         else:
             doc = await _draw_pdf_pages(deps, scan_id)
+            user_id = doc.user_id
             # ① 읽기 (step=reading) → ② 줄로 묶자마자 가리기
             # 가리기 전 글자는 이 함수의 메모리에만 있고, 저장·로그·LLM으로 나가지 않습니다.
             lines: list[OcrLine] = []
@@ -700,6 +709,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
     except ScanCancelled:
         return
     except ScanFailed as e:
+        await _record_scan_error(scan_id, e.reason.value, user_id=user_id)
         await _fail_unless_expired(deps, scan_id, e.reason)
     except Exception as e:
         # 예상 못 한 에러. 메시지·스택에 OCR 글자가 섞일 수 있어 문서 번호와 에러 종류 이름만 남김
@@ -707,6 +717,7 @@ async def run_scan_job(deps: Deps, scan_id: int, *, from_saved_lines: bool = Fal
         logger.error(
             "scan job failed: scan_id=%s error=%s", scan_id, type(e).__name__
         )  # 코드 버그일 가능성이 높아 error
+        await _record_scan_error(scan_id, type(e).__name__, user_id=user_id)
         await _fail_unless_expired(deps, scan_id, FailReason.OCR_ERROR)
 
 

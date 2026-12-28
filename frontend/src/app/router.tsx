@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router";
+import { AdminLogsPage } from "@/pages/admin-logs";
 import { ChatPage } from "@/pages/chat";
 import { GuestOnly, RequireAuth, RequireIncompleteProfile, RequireLogin } from "@/app/guards";
 import AppLayout from "@/app/layouts/AppLayout";
@@ -71,6 +72,7 @@ export const router = createBrowserRouter([
           { path: "/stats", element: <StatsPage />, handle: { title: "복약 통계", wide: true } }, // A-4 (3차). 내 화단 `통계` 버튼으로 들어옴
           { path: "/shop", element: <ShopPage />, handle: { tab: "shop", title: "꽃 상점", hideChat: true, wide: true } }, // A-5 (2차, REQ-MED-023). 홈·내 화단 포인트, 데스크톱 세로 탭
           { path: "/points", element: <PointsPage />, handle: { title: "포인트 내역", hideChat: true, wide: true } }, // A-6 (2차, REQ-MED-022). 꽃 상점의 `포인트 내역`
+          { path: "/admin/logs", element: <AdminLogsPage />, handle: { title: "서버 로그", hideChat: true, wide: true } }, // 관리자 로그 (REQ-NFR-010 확장, 일반 메뉴 링크 없음)
         ],
       },
     ],

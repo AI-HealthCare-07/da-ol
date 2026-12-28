@@ -7,12 +7,12 @@
   `get_logged_in_user`를 씁니다.
 """
 
-import os
 from typing import Annotated
 
 from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core import config
 from app.core.exceptions import AppError, ErrorCode
 from app.core.jwt.exceptions import TokenError
 from app.core.jwt.tokens import AccessToken
@@ -28,8 +28,8 @@ def unauthorized() -> AppError:
 
 
 def _admin_user_ids() -> frozenset[int]:
-    """환경변수 ADMIN_USER_IDS(쉼표 구분 user_id)를 파싱합니다. 미설정 시 빈 집합(fail-closed)."""
-    raw = os.getenv("ADMIN_USER_IDS", "")
+    """설정 config.ADMIN_USER_IDS(쉼표 구분 user_id)를 파싱합니다. 미설정 시 빈 집합(fail-closed)."""
+    raw = config.ADMIN_USER_IDS
     ids: set[int] = set()
     for part in raw.split(","):
         cleaned = part.strip()
@@ -67,7 +67,7 @@ async def get_request_user(user: Annotated[User, Depends(get_logged_in_user)]) -
 
 
 async def get_admin_user(user: Annotated[User, Depends(get_request_user)]) -> User:
-    """관리자 허용 목록(ADMIN_USER_IDS)에 포함된 회원만 통과. 미설정·미포함이면 403 ADMIN_REQUIRED."""
+    """관리자 허용 목록(config.ADMIN_USER_IDS)에 포함된 회원만 통과. 미설정·미포함이면 403 ADMIN_REQUIRED."""
     if user.id not in _admin_user_ids():
         raise AppError(status.HTTP_403_FORBIDDEN, ErrorCode.ADMIN_REQUIRED, "관리자만 볼 수 있어요")
     return user

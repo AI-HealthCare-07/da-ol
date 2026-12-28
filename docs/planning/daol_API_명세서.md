@@ -66,6 +66,7 @@ API가 아닌 작업 분담은 3-1에 정리했습니다.
 | `RATE_LIMITED` | 429 | 호출 제한 초과(OCR·가이드·챗봇·데모 회원 제한) |
 | `EXTERNAL_API_ERROR` | 502 | CLOVA OCR·LLM·공공데이터 호출 실패 |
 | `INTERNAL_ERROR` | 500 | 그 외 서버 오류("잠시 후 다시 시도해 주세요"). 오류 내용은 응답에 넣지 않고 서버 로그에만 남김 |
+| `ADMIN_REQUIRED` | 403 | 관리자 허용 목록(`ADMIN_USER_IDS`)에 없거나 설정이 비어 있는 회원이 관리자 API를 호출함("관리자만 볼 수 있어요"). `GET /admin/server-logs`에서 사용 |
 
 `VALIDATION_ERROR` 예시입니다. 요청 모양이 틀린 경우(필수 칸 없음, 글자 수, 형식)는 서버 공용 핸들러가 이 모양으로 바꿔 내려줍니다(`app/core/exceptions.py`, #50).
 
@@ -4016,6 +4017,35 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 
 ---
 
+### 관리자 최근 서버 로그 조회
+- `GET /api/v1/admin/server-logs`
+- 권한: 로그인 + 추가 정보 입력 완료 + `config.ADMIN_USER_IDS` 포함 회원
+- Query Parameters
+  - `limit`: `1..1000` (기본 `50`)
+  - `level`: `INFO` | `WARNING` | `ERROR` (선택)
+  - `logger_name`: `daol.access` | `daol.error` | `daol.worker` (선택)
+  - `status_code`: `100..599` (선택)
+- Response `200`
+  ```json
+  {
+    "items": [
+      {
+        "id": 1,
+        "level": "ERROR",
+        "logger_name": "daol.worker",
+        "method": "JOB",
+        "path": "generate_guide/12",
+        "status_code": 500,
+        "latency_ms": null,
+        "error_type": "RuntimeError",
+        "at": null,
+        "app_at": null,
+        "user_id": 1,
+        "created_at": "2026-12-28T13:30:00+09:00"
+      }
+    ]
+  }
+
 ## 8. 팀 확인 요청
 
 | No | 내용 | 확인할 사람 |
@@ -4027,6 +4057,7 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 5 | ✅ 처방 저장은 `create_prescription()` 하나로 통일하고 민정님이 맡습니다. 약 검색은 `GET /drugs?q=`로 합치고 채민님이 맡습니다(11/20) | 민정 · 채민 |
 | 6 | 포인트(7-H)를 위해 4장 `[내부] judge_flower()`에 `today: date` 인자를 더하고, 꽃을 만들 때·지울 때 7-H '꽃 포인트' 규칙을 부릅니다. 4장 시그니처·처리 순서 반영 부탁드립니다(12/21 설아) | 민정 · 재경 |
 | 7 | 파트너 미복용 알림(7-G)의 파트너 쪽 API 3개(`POST /partner-invites/{token}/accept`, `GET /partner-links/me`, `DELETE /partner-links/{id}`)는 추가 정보 입력 전 파트너가 부르므로 `get_logged_in_user`를 씁니다. 1-1 `PROFILE_REQUIRED` 예외 목록과 `security.py` 주석에 설아가 더했고, 워커 cron(`app/worker.py`)에 `run_partner_alerts`를 한 줄 더합니다. 리뷰 부탁드립니다. (12/22 설아, 팀장 결정으로 담당 구역 밖을 고치고 리뷰 요청) | 민정 |
+
 
 ---
 
@@ -4248,3 +4279,4 @@ API는 아니지만 다른 섹션이 부르는 함수입니다. 입력·출력�
 | 2026-12-24 | 설아 | 7-6 에러에 `RATE_LIMITED`(429, 하루 50개·데모 10개)와 비고에 차감 규칙·동시 요청 때 한도를 넘을 수 있는 점·`DEMO_LIMITS_OFF` 예외 추가(REQ-CHAT-006, #261·#373 리뷰) |
 | 2026-12-24 | 설아 | 7-H 연속 기록 보너스(`streak_bonus`)와 연속 기록 해금(난초 5일·소나무 분재 10일)은 구현하지 않고 계획만 남김(12/23 팀장 결정, REQ-MED-018 비고) |
 | 2026-12-27 | 유정 | 7-4 비고: 추천 질문 구성(약 이름 질문 2개 + 공통 질문 1개), 질문에 넣지 않는 약, 기본 질문 3개 문구 추가. 응답 예시 문장의 조사 삭제. 요청·응답은 동일 (REQ-CHAT-001) |
+| 2026-12-28 | 재경 | `GET /admin/server-logs` 및 `403 ADMIN_REQUIRED` 추가, `server_logs` DB 저장·워커 실패·30일 보관 반영 (REQ-NFR-010 확장, #387) |

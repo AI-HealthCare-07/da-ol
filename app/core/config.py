@@ -93,3 +93,6 @@ class Config(BaseSettings):
     AWS_S3_BUCKET: str = ""
     AWS_S3_PREFIX: str = ""
     AWS_REGION: str = "ap-northeast-2"
+
+    # 관리자 최근 서버 로그 조회 허용 목록 (쉼표 구분 user_id, REQ-NFR-010 확장). 비어 있으면 아무도 못 봄(fail-closed)
+    ADMIN_USER_IDS: str = ""

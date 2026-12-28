@@ -24,6 +24,7 @@ from app.jobs.partner_alert import run_partner_alerts
 from app.models.enums import AttemptType, GuideStatus
 from app.models.guides import Guide
 from app.services.guide_service import run_guide_generation
+from app.services.log_store import save_job_error
 from app.services.scan_service import JOB_TIMEOUT, run_scan_job
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ async def generate_guide(
         await run_guide_generation(guide_id, use_cache=use_cache, attempt_type=AttemptType(attempt_type))
     except Exception as e:
         logger.error("guide job failed: guide_id=%s error=%s", guide_id, type(e).__name__)
+        await save_job_error(job_name="generate_guide", target_id=guide_id, error_type=type(e).__name__)
 
 
 async def read_scan(_ctx: dict[str, Any], scan_id: int, from_saved_lines: bool = False) -> None:
@@ -81,6 +83,7 @@ async def read_scan(_ctx: dict[str, Any], scan_id: int, from_saved_lines: bool =
         await run_scan_job(deps, scan_id, from_saved_lines=from_saved_lines)
     except Exception as e:
         logger.error("scan job failed: scan_id=%s error=%s", scan_id, type(e).__name__)
+        await save_job_error(job_name="read_scan", target_id=scan_id, error_type=type(e).__name__)
 
 
 async def send_dose_pushes_job(_ctx: dict[str, Any]) -> None:
