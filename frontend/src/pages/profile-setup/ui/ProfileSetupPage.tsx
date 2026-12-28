@@ -9,6 +9,7 @@ import wavingFairy from "@/shared/assets/fairy-wave.webp";
 import { genderLabel } from "@/shared/lib/user";
 import { TERMS } from "@/shared/config/terms";
 import DoneCheck from "@/shared/ui/DoneCheck";
+import BirthDateWheel from "./BirthDateWheel";
 
 // A-1-2 추가 정보 입력 + 약관 동의 (REQ-USER-002, 명세 4장 POST /users/me/profile)
 // - 이름·생년월일·성별은 나중에 바꿀 수 없어서(REQ-USER-009) 저장 전에 한 번 더 보여 줍니다.
@@ -90,6 +91,7 @@ export default function ProfileSetupPage() {
   const actionBar = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [birth, setBirth] = useState("");
+  const [pickingBirth, setPickingBirth] = useState(false);
   const [gender, setGender] = useState<Gender | null>(null);
   const [agreed, setAgreed] = useState<Record<ConsentType, boolean>>({ terms: false, privacy: false, sensitive_health: false });
   const [viewing, setViewing] = useState<(typeof CONSENTS)[number] | null>(null);
@@ -247,20 +249,18 @@ export default function ProfileSetupPage() {
 
         <div className="mt-4">
           <label htmlFor="profile-birth" className="mb-2 block font-bold">생년월일</label>
-          <input
+          <button
             id="profile-birth"
-            className={field}
+            type="button"
+            className={`${field} text-left ${birth ? "" : "text-ink-sub"}`}
+            aria-label={birth ? `생년월일 ${dotDate(birth)}` : "생년월일 선택"}
+            aria-haspopup="dialog"
             aria-invalid={!!birthMessage}
             aria-describedby={birthMessage ? "profile-birth-error" : undefined}
-            type="date"
-            min="1900-01-01"
-            max={today}
-            value={birth}
-            onChange={(e) => {
-              setBirth(e.target.value);
-              clearServerError("birth_date");
-            }}
-          />
+            onClick={() => setPickingBirth(true)}
+          >
+            {birth ? dotDate(birth) : "생년월일 선택"}
+          </button>
           {err("profile-birth-error", birthMessage)}
         </div>
 
@@ -354,6 +354,21 @@ export default function ProfileSetupPage() {
         </Modal>
       )}
 
+      {pickingBirth && (
+        <Modal title="생년월일 선택" onClose={() => setPickingBirth(false)}>
+          <BirthDateWheel
+            birth={birth}
+            today={today}
+            onCancel={() => setPickingBirth(false)}
+            onConfirm={(date) => {
+              setBirth(date);
+              clearServerError("birth_date");
+              setPickingBirth(false);
+            }}
+          />
+        </Modal>
+      )}
+
       {confirming && gender && (
         <Modal title="이대로 저장할까요?" onClose={closeConfirmation}>
           <div
@@ -402,10 +417,12 @@ function Check({ on }: { on: boolean }) {
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
+    heading.current?.focus({ preventScroll: true });
     return () => node.close();
   }, []);
 
@@ -427,14 +444,14 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
         const items = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]');
         const first = items[0];
         const last = items[items.length - 1];
-        if (e.target === (e.shiftKey ? first : last)) {
+        if (e.target === (e.shiftKey ? first : last) || (e.shiftKey && e.target === heading.current)) {
           e.preventDefault();
           (e.shiftKey ? last : first).focus();
         }
       }}
     >
       <div className="flex max-h-[95dvh] w-full max-w-[480px] flex-col overflow-y-auto rounded-t-3xl bg-white px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:rounded-3xl">
-        <h2 className="mb-4 text-xl font-extrabold break-keep text-olive-ink">{title}</h2>
+        <h2 ref={heading} tabIndex={-1} className="mb-4 text-xl font-extrabold break-keep text-olive-ink outline-none">{title}</h2>
         {children}
       </div>
     </dialog>
