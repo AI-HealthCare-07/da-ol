@@ -93,7 +93,7 @@ AWS EC2 한 대에 Docker Compose로 서비스를 띄우는 방법입니다. 처
    - 새로 생긴 값이 `.prod.env`에 있는지도 봅니다(`envs/example.prod.env`와 키 이름 비교). `KAKAO_ADMIN_KEY`가 없으면 회원탈퇴가 502가 되고(12/23에 겪음), `FRONTEND_BASE_URL`이 없으면 파트너 초대 링크가 `http://localhost:5173`으로 만들어집니다.
 3. `./scripts/deployment.sh` 실행
    - 빌드할 이미지: `1`(fastapi, cleanup·worker 포함), `2`(프론트·nginx), 둘 다면 `1 2`
-   - FastAPI 버전을 물으면 **2번에서 넣은 `APP_VERSION`과 같은 값**을 입력합니다.
+   - Docker Hub에는 이미지 푸시 권한이 있는 계정으로 로그인합니다. PAT를 입력해도 화면에 표시되지 않습니다. 로컬 또는 EC2에서 Docker 로그인에 실패하면 배포를 중단합니다.
    - https 질문에 **2**, 도메인 **daol.site**
 4. 5장으로 확인합니다.
 5. 가이드 프롬프트나 모델을 바꾼 배포라면, 둘러보기 원본 회원도 다시 만듭니다. 그래야 둘러보기에 새 가이드가 보입니다(다른 회원·이미 만든 데모 회원은 그대로).
@@ -117,7 +117,7 @@ docker compose exec fastapi printenv DEMO_LIMITS_OFF  # true가 나오면 정상
 - `restart`로는 새 값이 들어가지 않습니다. 같은 와이파이에서 데모 로그인을 6번 넘게 해도 429가 안 뜨면 풀린 것입니다.
 - 행사 뒤에는 EC2를 내리므로 되돌리지 않습니다. 그대로 켜 둘 때는 ARCHITECTURE D12 "다시 볼 때"를 봅니다.
 
-> ⚠️ **버전을 꼭 같이 바꾸세요.** 스크립트에 입력한 FastAPI 버전은 이미지 태그로만 쓰이고, 서버는 `.prod.env`의 `APP_VERSION` 태그로 이미지를 받습니다. `.prod.env`를 안 바꾸면 새 이미지를 올려도 서버는 예전 버전으로 뜹니다. 프론트는 스크립트가 `WEB_VERSION`을 그대로 써서 묻지 않습니다.
+> 빌드와 서버 Compose는 `.prod.env`의 `DOCKER_USER`·`DOCKER_REPOSITORY`·`APP_VERSION`·`WEB_VERSION`을 함께 사용합니다. 배포할 이미지의 버전을 올린 뒤 스크립트를 실행하세요.
 
 > 스크립트가 맥에서 `infra/nginx/prod_https.conf`(또는 `prod_http.conf`)의 `server_name`·인증서 경로를 실제 도메인으로 바꿔 둡니다. 이 변경은 커밋하지 말고 `git restore infra/nginx/`로 되돌립니다.
 
