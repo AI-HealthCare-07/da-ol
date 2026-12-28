@@ -122,6 +122,20 @@ class ChatDoseTimeTest(TestCase):
         assert (drug.dose_times, drug.unconfirmed_dose_nos) == ([], (1, 2))
         assert "복용 조건 확인 필요 / 1·2회차 복용 시간 확인 필요" in build_user_content("질문", [drug], [], None)
 
+    async def test_meal_skipped_and_unconfirmed_together(self) -> None:
+        # 먹지 않는 끼니의 회차와 끼니를 모르는 회차는 서로 다른 안내로 구분
+        dinner = await DoseCondition.get(prescription_item_id=self.breakfast.prescription_item_id, slot_no=2)
+        await DoseSchedule.filter(dose_condition_id=self.breakfast.id).update(
+            status=ScheduleStatus.NEEDS_CHECK, calculated_time=None
+        )
+        await self.make_unconfirmed(dinner, meal=None)
+
+        drug = await self.weekday_drug()
+        assert (drug.dose_times, drug.unconfirmed_dose_nos) == ([], (2,))
+        assert "끼니 확인 필요 / 2회차 복용 시간 확인 필요 / 1회차 오늘 복용 시각 없음(" in build_user_content(
+            "질문", [drug], [], None
+        )
+
     async def test_no_unconfirmed_note(self) -> None:
         # 시각을 모두 아는 약과 필요시 약(시간표 없음)은 회차 안내 제외
         assert "확인 필요" not in build_user_content("질문", [await self.weekday_drug()], [], None)
