@@ -35,7 +35,7 @@ export default function HomePage() {
   const busy = savePhase !== "idle";
   // [시각 수정]으로 연 회차 (REQ-MED-010). 저장하면 홈을 다시 불러와 기록 id가 바뀔 수 있어 연 때의 값을 따로 들고 있음
   const [timeEdit, setTimeEdit] = useState<EditableDose | null>(null);
-  const [bloomAnim, setBloomAnim] = useState(false); // 방금 핀 꽃(just_bloomed)이면 애니메이션
+  const [bloomPhase, setBloomPhase] = useState<"idle" | "waiting" | "animating">("idle");
   const advanceTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
   // 오른쪽으로 밀면 내 화단 (와이어프레임 A-2). 저장 중에 넘어가면 화단이 저장 전 순응도를 보여 줄 수 있어 막음(위쪽 링크도 같음)
@@ -94,7 +94,7 @@ export default function HomePage() {
         setError(null);
         setLoadedAt(Date.now());
         setHome(h);
-        setBloomAnim(false);
+        setBloomPhase("idle");
         setRotate("nearest");
         const first = h.slots.findIndex((s) => !slotDoneOf(s));
         // 푸시로 들어왔으면 알림이 가리킨 칸을, 맞는 칸이 없으면 첫 안 먹은 칸을 엶
@@ -247,21 +247,27 @@ export default function HomePage() {
           })),
         },
     );
-    if (results.some((r) => r.flower.just_bloomed)) setBloomAnim(true);
+    // PATCH에는 꽃 종류가 없어 홈 재조회가 끝날 때까지 약통만 새싹으로 둔다.
+    const justBloomed = flower.bloomed && results.some((r) => r.flower.just_bloomed);
+    if (justBloomed) setBloomPhase("waiting");
+    else if (!flower.bloomed) setBloomPhase("idle");
     // 처음부터 완료였던 칸을 취소하면 PATCH만으로는 예정/시간 지남을 구분할 수 없다.
     const reopened = slots.some((slot) =>
       slot.slot_status === "done" && slot.items.some((item) => byId.has(item.intake_id)),
     );
-    if (home && (reopened || flower.bloomed !== home.flower.bloomed)) refreshHomeSummary();
+    if (home && (justBloomed || reopened || flower.bloomed !== home.flower.bloomed)) refreshHomeSummary();
   };
 
   // 체크 결과와 선택한 회차는 유지하고 서버가 계산하는 값만 갱신한다.
   const refreshHomeSummary = () => {
     const seq = requestSeq.current;
     const summary = ++summarySeq.current;
+    const isCurrent = () => seq === requestSeq.current && summary === summarySeq.current;
+    const startBloom = () => setBloomPhase((phase) => phase === "waiting" ? "animating" : phase);
     getHome(date)
       .then((h) => {
-        if (seq !== requestSeq.current || summary !== summarySeq.current || h.date !== home?.date) return;
+        if (!isCurrent()) return;
+        if (h.date !== home?.date) return startBloom();
         const statuses = new Map(h.slots.map((slot) => [slot.items[0].intake_id, slot.slot_status]));
         setLoadedAt(Date.now());
         setHome((cur) => cur && {
@@ -273,8 +279,11 @@ export default function HomePage() {
             return status && status !== "done" ? { ...slot, slot_status: status } : slot;
           }),
         });
+        startBloom();
       })
-      .catch(() => {});
+      .catch(() => {
+        if (isCurrent()) startBloom(); // 꽃 종류를 못 받으면 기본 데이지로 개화
+      });
   };
 
   // 저장 실패: 서버 문구를 띄우고, 중간까지 저장됐을 수 있어 서버 값으로 다시 맞춤(없는 기록 404도 목록 새로고침, 명세 4장)
@@ -286,7 +295,7 @@ export default function HomePage() {
         if (seq !== requestSeq.current) return;
         setLoadedAt(Date.now());
         setHome(h);
-        setBloomAnim(false);
+        setBloomPhase("idle");
       })
       .catch(() => {});
   };
@@ -496,8 +505,8 @@ export default function HomePage() {
           slotDone={slotDone}
           current={current}
           rotate={rotate}
-          bloomed={home.flower.bloomed}
-          animateBloom={bloomAnim}
+          bloomed={home.flower.bloomed && bloomPhase !== "waiting"}
+          animateBloom={bloomPhase === "animating"}
           flowerCode={home.flower.flower_code}
           label={allDone ? `${dayWord} 약을 다 먹은 약통` : `${cur ? slotName(cur) : ""} 칸이 열린 약통`}
         />
