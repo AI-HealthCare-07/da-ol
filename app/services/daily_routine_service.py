@@ -1,6 +1,6 @@
 """생활 일과 DB 읽기·쓰기 (REQ-USER-013, 명세 4-10). 계산은 daily_routine.py의 순수 함수가 합니다."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from tortoise.backends.base.client import BaseDBAsyncClient
 
@@ -9,6 +9,7 @@ from app.dtos.daily_routine import (
     DailyRoutinesResponse,
     RoutinesIn,
     RoutinesOut,
+    RoutineTimesIn,
     RoutineTimesOut,
 )
 from app.models.enums import DayType
@@ -16,7 +17,7 @@ from app.models.users import DailyRoutine
 from app.services.daily_routine import DEFAULT_ROUTINE, Routine, Routines, routine_day, validate_routine
 
 
-def _to_routine(row: DailyRoutine) -> Routine:
+def _to_routine(row: DailyRoutine | RoutineTimesIn) -> Routine:
     return Routine(
         wake=row.wake_time,
         breakfast=row.breakfast_time,
@@ -61,14 +62,28 @@ class DailyRoutineValidationError(Exception):
 
 def validated_routines(routines_in: RoutinesIn) -> Routines:
     """요청 일과 → Routines. 순서가 틀리면 DailyRoutineValidationError(칸 이름은 `routines.weekday.lunch_time` 모양)."""
-    weekday = routines_in.weekday.to_routine()
-    weekend = routines_in.weekend.to_routine() if routines_in.weekend else None
+    weekday = _to_routine(routines_in.weekday)
+    weekend = _to_routine(routines_in.weekend) if routines_in.weekend else None
     errors = validate_routine(weekday, "routines.weekday")
     if weekend:
         errors |= validate_routine(weekend, "routines.weekend")
     if errors:
         raise DailyRoutineValidationError(errors)
     return Routines(weekday=weekday, weekend=weekend)
+
+
+def _hh_mm(value: time | None) -> str | None:
+    return value.strftime("%H:%M") if value else None
+
+
+def _to_times_out(routine: Routine) -> RoutineTimesOut:
+    return RoutineTimesOut(
+        wake_time=routine.wake.strftime("%H:%M"),
+        breakfast_time=_hh_mm(routine.breakfast),
+        lunch_time=_hh_mm(routine.lunch),
+        dinner_time=_hh_mm(routine.dinner),
+        sleep_time=routine.bedtime.strftime("%H:%M"),
+    )
 
 
 async def get_daily_routines(conn: BaseDBAsyncClient | None, user_id: int) -> DailyRoutinesResponse:
@@ -78,8 +93,8 @@ async def get_daily_routines(conn: BaseDBAsyncClient | None, user_id: int) -> Da
     return DailyRoutinesResponse(
         uses_default_routine=not rows,
         routines=RoutinesOut(
-            weekday=RoutineTimesOut.from_routine(routines.weekday or DEFAULT_ROUTINE),
-            weekend=RoutineTimesOut.from_routine(routines.weekend) if routines.weekend else None,
+            weekday=_to_times_out(routines.weekday or DEFAULT_ROUTINE),
+            weekend=_to_times_out(routines.weekend) if routines.weekend else None,
         ),
         updated_at=max(row.updated_at for row in rows).astimezone(config.TIMEZONE) if rows else None,
     )
