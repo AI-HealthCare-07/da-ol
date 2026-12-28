@@ -70,6 +70,7 @@ from app.services.prescription_query import (
     item_end_date,
     schedule_for,
 )
+from app.services.rag_keyword import has_guideline_topic
 from app.services.rag_search import RagHit, search_chunks
 from app.services.text_rules import mask_text, normalize_drug_name
 
@@ -635,8 +636,10 @@ def _split_interaction(text: str) -> tuple[str, str]:
 
 
 async def _search_guidelines(question: str, user_id: int) -> list[RagHit]:
-    """생활 지침 조각 검색. 검색 실패 또는 2초 초과 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
+    """생활 지침 조각 검색. 찾을 주제가 없는 질문, 검색 실패, 2초 초과 시 약 근거만으로 답하도록 빈 목록을 반환합니다."""
     try:
+        if not has_guideline_topic(question):  # 관련 없는 문서의 출처 표시 방지
+            return []
         async with asyncio.timeout(GUIDELINE_SEARCH_TIMEOUT_SEC):
             return await search_chunks(question, user_id=user_id)
     except TimeoutError:
