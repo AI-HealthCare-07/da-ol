@@ -436,9 +436,9 @@ export default function ChatPage() {
           text={visit.text}
           onClose={() => setVisit(null)}
           onSave={async (text) => {
-            await addVisitQuestion(visit.messageId, text);
+            const saved = await addVisitQuestion(visit.messageId, text);
             setSavedIds((prev) => new Set(prev).add(visit.messageId));
-            setVisit(null);
+            return saved.question_text;
           }}
         />
       )}
