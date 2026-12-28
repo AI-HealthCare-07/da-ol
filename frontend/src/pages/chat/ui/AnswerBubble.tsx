@@ -36,7 +36,7 @@ function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled }: Omi
         <div
           ref={emergencyRef}
           role="alert"
-          className="chat-emergency mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4 max-lg:scroll-mb-[calc(9rem+var(--tabs-height,0px))]"
+          className="chat-emergency mb-2 rounded-2xl border-2 border-[#d64545] bg-[#fff5f5] p-4 max-lg:scroll-mb-[calc(var(--limit-height,9rem)+var(--tabs-height,0px))]"
         >
           <p className="font-bold text-[#b42318]">{m.emergency.call}에 바로 연락하세요</p>
           <p className="mt-2 leading-7 whitespace-pre-wrap">{m.emergency.text}</p>
