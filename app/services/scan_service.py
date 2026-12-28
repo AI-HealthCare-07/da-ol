@@ -62,6 +62,7 @@ from app.dtos.scan import (
     ScanStep,
     ScanUploadedResponse,
 )
+from app.repositories.scan_contracts import ScanDoc, ScanStateError
 from app.services.missing_drugs import find_possibly_missing_drugs
 from app.services.pdf_text import read_pdf_page_text
 from app.services.text_rules import (
@@ -83,7 +84,6 @@ if TYPE_CHECKING:  # app.core는 설정(Config)을 읽어서, 가져오기만 �
 # ---------------------------------------------------------------------------
 # 명세서 수치 (테스트 후 조정)
 # ---------------------------------------------------------------------------
-IMAGE_TTL = timedelta(hours=3)  # image_delete_due_at
 JOB_TIMEOUT = timedelta(seconds=90)  # ocr_failed(timeout)
 OCR_TIMEOUT_SEC = 10  # 페이지당
 OCR_MAX_RETRY = 2
@@ -292,22 +292,6 @@ class ScanRepo(Protocol):
     async def owner_name(self, scan_id: int) -> str | None: ...  # 문서 주인 User.name(가리기용, NULL 가능)
     async def mark_pages_deleted(self, scan_id: int, now: datetime) -> None: ...
     async def cleanup_candidates(self, now: datetime) -> list[ScanDoc]: ...  # 정리 작업이 돌 문서
-
-
-@dataclass
-class ScanDoc:
-    scan_id: int
-    user_id: int
-    status: DocumentStatus
-    step: ScanStep | None
-    doc_type: DocType
-    processing_started_at: datetime  # 90초 기준. 업로드 시각, 문서 종류 다시 고르면 그 시각
-    image_delete_due_at: datetime
-    page_count: int
-    fail_reason: FailReason | None = None
-    parsed_result: dict | None = None
-    prescription_id: int | None = None
-    pages_left: bool = True  # document_pages.deleted_at이 빈 페이지가 있는지
 
 
 # ---------------------------------------------------------------------------
@@ -1132,17 +1116,6 @@ def _error_codes() -> type[ErrorCode]:
     from app.core.exceptions import ErrorCode
 
     return ErrorCode
-
-
-class ScanStateError(Exception):
-    """문서 상태·소유 때문에 처리할 수 없음. 라우터가 `state_error()`로 {code, message}(1-1)로 바꿔 돌려줍니다.
-
-    code: NOT_FOUND / DOCUMENT_NOT_READY / DOCUMENT_ALREADY_CONFIRMED / DOCUMENT_EXPIRED
-    """
-
-    def __init__(self, code: ErrorCode):
-        super().__init__(code.value)
-        self.code = code
 
 
 def require_owner(doc: ScanDoc, user_id: int) -> None:

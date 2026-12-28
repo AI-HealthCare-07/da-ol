@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus, FailReason
+from app.repositories.scan_contracts import ScanStateError
 from app.services import scan_files as sf
 from app.services import scan_service as sp
 from app.services.file_store import LocalFileStore
@@ -208,7 +209,7 @@ async def test_get_page_image_returns_bytes_and_type(page_no, expected):
 async def test_get_page_image_while_reading_is_not_ready(page_no):
     deps = deps_with_image()
     deps.repo.doc = replace(deps.repo.doc, status=DocumentStatus.UPLOADED)  # PDF 페이지는 읽기 작업이 그림(NFR-002)
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         await sp.get_page_image(deps, 42, page_no, 7)
     assert e.value.code == ErrorCode.DOCUMENT_NOT_READY
 
@@ -228,7 +229,7 @@ async def test_get_page_image_errors(user_id, page_no, doc_kw, code):
     deps = deps_with_image()
     deps.repo.doc = replace(deps.repo.doc, **doc_kw)
 
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         await sp.get_page_image(deps, 42, page_no, user_id)
 
     assert e.value.code == code

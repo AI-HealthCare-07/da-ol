@@ -13,6 +13,7 @@ from app.core.exceptions import ErrorCode
 from app.dtos.scan import DocType, DocumentStatus
 from app.models.documents import DocumentPage
 from app.models.users import User
+from app.repositories.scan_contracts import IMAGE_TTL, ScanStateError
 from app.repositories.scan_repository import ScanRepository
 from app.services.file_store import LocalFileStore
 from app.services.prescription_service import create_prescription
@@ -63,7 +64,7 @@ class ScanFileFlowDbTest(TestCase):
         assert [r.source_page_no for r in rows] == [1, 1, 2]
         assert rows[1].file_path == rows[2].file_path != rows[1].image_path  # PDF 원본은 페이지끼리 같은 경로
         assert len(self.stored()) == 2  # 사진 + PDF 원본. PDF 쪽 그림은 읽기 작업이 그림(NFR-002)
-        with self.assertRaises(sp.ScanStateError) as e:  # 읽는 중에는 원본 보기 전(사진·PDF 같음)
+        with self.assertRaises(ScanStateError) as e:  # 읽는 중에는 원본 보기 전(사진·PDF 같음)
             await sp.get_page_image(self.deps, scan_id, 1, self.user.id)
         assert e.exception.code == ErrorCode.DOCUMENT_NOT_READY
 
@@ -87,7 +88,7 @@ class ScanFileFlowDbTest(TestCase):
 
         assert self.stored() == []  # 확정 후 원본이 남지 않음
         assert not await DocumentPage.filter(document_id=scan_id, deleted_at__isnull=True).exists()
-        with self.assertRaises(sp.ScanStateError) as e:
+        with self.assertRaises(ScanStateError) as e:
             await sp.get_page_image(self.deps, scan_id, 1, self.user.id)
         assert e.exception.code == ErrorCode.DOCUMENT_EXPIRED
 
@@ -100,7 +101,7 @@ class ScanFileFlowDbTest(TestCase):
 
     async def test_cleanup_deletes_files_after_due(self):
         scan_id = await self.upload()
-        later = timezone.now() + sp.IMAGE_TTL
+        later = timezone.now() + IMAGE_TTL
         self.deps.now = lambda: later
 
         await sp.run_cleanup(self.deps, await self.repo.cleanup_candidates(later))

@@ -24,6 +24,7 @@ from app.dtos.scan import (
     ScanStatusResponse,
     ScanStep,
 )
+from app.repositories.scan_contracts import ScanStateError
 from app.tests.scan.fakes import (
     GOOD_LLM,
     NOW,
@@ -391,7 +392,7 @@ def _repick(deps, user_id=7):
 def test_repick_state_errors(status, code):
     deps = make_deps(doc=new_doc(status=status))
     coro, scheduled = _repick(deps)
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(coro)
     assert e.value.code == code and scheduled == []
     assert deps.repo.doc.status == status  # 바뀌지 않음
@@ -400,7 +401,7 @@ def test_repick_state_errors(status, code):
 def test_repick_other_user_not_found():
     deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result={}))
     coro, scheduled = _repick(deps, user_id=999)
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(coro)
     assert e.value.code == ErrorCode.NOT_FOUND and scheduled == []
     assert deps.repo.doc.status == DocumentStatus.OCR_DONE
@@ -607,10 +608,10 @@ def test_confirm_rejects_not_ready_and_other_user():
     async def never(*a, **k):
         raise AssertionError("부르면 안 됨")
 
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(sp.confirm_scan(deps, 42, 7, body, never, background_tasks=tasks))
     assert e.value.code == ErrorCode.DOCUMENT_NOT_READY
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(sp.confirm_scan(deps, 42, 999, body, never, background_tasks=tasks))
     assert e.value.code == ErrorCode.NOT_FOUND
 
@@ -766,7 +767,7 @@ def test_result_saved_before_alerts_reads_as_empty():
 # ---------------------------------------------------------------------------
 def test_get_other_users_doc_is_not_found_and_untouched():
     deps = make_deps(doc=new_doc(user_id=7, processing_started_at=NOW - timedelta(seconds=200)))
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(sp.get_scan(deps, 42, 999, fill_default_meals=fill_meals_passthrough))
     assert e.value.code == ErrorCode.NOT_FOUND
     assert deps.repo.doc.status == DocumentStatus.UPLOADED  # 시간 초과 처리 안 함
@@ -782,7 +783,7 @@ def test_get_other_users_doc_is_not_found_and_untouched():
     ],
 )
 def test_require_ocr_done(status, code):
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         sp.require_ocr_done(new_doc(status=status))
     assert e.value.code == code
 
@@ -812,7 +813,7 @@ def test_save_edits_saves_and_returns_edited():
 def test_save_edits_rejects_closed_doc_without_saving(status, code):
     before = parsed_after_job()
     deps = make_deps(doc=new_doc(status=status, parsed_result=before))
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(sp.save_edits(deps, 42, 7, ScanEditRequest(hospital_name="x"), fill_default_meals=fill_meals_passthrough))
     assert e.value.code == code and deps.repo.doc.parsed_result == before
 
@@ -820,7 +821,7 @@ def test_save_edits_rejects_closed_doc_without_saving(status, code):
 def test_save_edits_other_user_not_found():
     before = parsed_after_job()
     deps = make_deps(doc=new_doc(status=DocumentStatus.OCR_DONE, parsed_result=before))
-    with pytest.raises(sp.ScanStateError) as e:
+    with pytest.raises(ScanStateError) as e:
         run(sp.save_edits(deps, 42, 999, ScanEditRequest(hospital_name="x"), fill_default_meals=fill_meals_passthrough))
     assert e.value.code == ErrorCode.NOT_FOUND and deps.repo.doc.parsed_result == before
 

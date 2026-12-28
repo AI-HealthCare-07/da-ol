@@ -11,6 +11,7 @@ from app.dtos.scan import ConfirmRequest, DocType, DocumentStatus
 from app.models.documents import MedicalDocument
 from app.models.prescriptions import Prescription
 from app.models.users import User
+from app.repositories.scan_contracts import ScanStateError
 from app.repositories.scan_repository import NewPage, ScanRepository
 from app.services.prescription_service import create_prescription
 from app.tests.scan.fakes import FakeCatalog, FakeFiles, FakeInstructions, FakeLlm, FakeOcr
@@ -116,7 +117,7 @@ class ScanConfirmDbTest(TestCase):
         scan_id = await self.make_ocr_done_scan()
         await self.confirm(scan_id)
 
-        with self.assertRaises(sp.ScanStateError) as e:
+        with self.assertRaises(ScanStateError) as e:
             await self.confirm(scan_id)
 
         assert e.exception.code == ErrorCode.DOCUMENT_ALREADY_CONFIRMED
