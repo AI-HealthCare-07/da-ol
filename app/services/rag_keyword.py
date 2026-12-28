@@ -24,6 +24,16 @@ BM25_B = 0.75
 RRF_K = 60  # RRF 기본값. 클수록 1위와 아래 순위의 점수 차이가 감소
 # `mask_text()`가 개인정보 자리에 넣는 표시. 질문 내용이 아니므로 검색 낱말에서 제외
 MASK_LABEL = re.compile(r"\[(?:이름|환자번호|면허번호|주민번호|이메일|연락처)\]")
+# 병원 방문·약 복용 낱말. 이 낱말만으로는 찾을 생활 지침 주제 판단 불가
+VISIT_WORDS = frozenset({"병원", "진료", "의사", "약사", "약국", "약"})
+# `VISIT_WORDS`와 함께 나와도 주제 판단에 도움이 되지 않는 일상 낱말
+PLAIN_WORDS = frozenset(
+    "내일 모레 내일모레 글피 어제 지난주 이번 다음 주 달 날 주말 평일 오전 오후 "
+    "월요일 화요일 수요일 목요일 금요일 토요일 일요일 "
+    "예약 가 오 되 하 받 먹 괜찮 좋 말".split()
+)
+# 음식을 묻는 표현(`먹`과 묻는 말이 함께 있음, 순서 무관). Kiwi가 `뭐`를 낱말로 추출하지 않아 원문에서 확인
+FOOD_QUESTION = re.compile(r"^(?=.*먹).*(?:뭐|뭘|머|멀|무엇|무얼|아무|어떤)", re.DOTALL)
 
 
 class ChunkWords(NamedTuple):
@@ -54,6 +64,17 @@ def split_words(text: str) -> list[str]:
         for token in get_kiwi().tokenize(text)
         if token.tag.split("-")[0] in WORD_TAGS and token.start not in masked
     ]
+
+
+def has_guideline_topic(question: str) -> bool:
+    """생활 지침에서 찾을 주제가 있는 질문인지 확인합니다. "내일 병원 가도 돼?"처럼 병원·약과 일상 낱말뿐이면 False입니다.
+
+    병원·약 낱말이 없거나 음식을 묻는 질문("약 먹는데 뭐 먹으면 좋아?")은 식단 등 생활 지침 질문일 수 있어 True입니다.
+    """
+    if FOOD_QUESTION.search(question):
+        return True
+    words = set(split_words(question))
+    return not (words & VISIT_WORDS and words <= VISIT_WORDS | PLAIN_WORDS)
 
 
 def make_search_text(title: str, section: str | None, content: str) -> str:

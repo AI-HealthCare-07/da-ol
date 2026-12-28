@@ -1,7 +1,17 @@
 """키워드 검색의 낱말 분리·BM25·순위 합치기(`app/services/rag_keyword.py`)를 DB 없이 확인합니다."""
 
+import pytest
+
 from app.services import text_rules
-from app.services.rag_keyword import MASK_LABEL, count_words, make_search_text, merge_ranks, rank_by_bm25, split_words
+from app.services.rag_keyword import (
+    MASK_LABEL,
+    count_words,
+    has_guideline_topic,
+    make_search_text,
+    merge_ranks,
+    rank_by_bm25,
+    split_words,
+)
 
 
 def test_split_words_drops_particles_and_endings():
@@ -25,6 +35,52 @@ def test_split_words_skips_mask_labels():
 def test_mask_label_covers_all_mask_text_labels():
     rules = [*text_rules._LABELED_RULES, *text_rules._SUFFIX_NAME_RULES, *text_rules._SHAPE_RULES]
     assert [label for _, label in rules if not MASK_LABEL.fullmatch(label)] == []
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "내일 병원 가도 돼?",
+        "병원에 가려고 하는데 괜찮아?",
+        "오늘 병원 가야 해?",
+        "이 약 먹어도 돼?",
+        "모레 병원 가도 돼?",
+        "병원 예약했는데 가도 될까?",
+        "이번 주에 병원 가도 돼?",
+        "주말에 병원 가도 돼?",
+        "월요일에 병원 가도 돼?",
+        "어제 약 안 먹었는데 오늘 먹어도 돼?",
+        "의사한테 뭐라고 말해야 해?",
+    ],
+)
+def test_has_guideline_topic_false_for_visit_only(question):
+    assert has_guideline_topic(question) is False
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "병원 가야 하는 증상이 뭐야?",
+        "약 먹을 때 술 마셔도 돼?",
+        "약 먹은 후부터 잠이 잘 안 와",
+        "운동해도 돼?",
+        "괜찮아?",  # 병원·약 낱말이 없으면 기존과 같이 검색
+        "뭐 먹어야 해?",
+        "약 먹는데 뭐 먹으면 좋아?",
+        "약 말고 뭐 먹으면 좋아?",
+        "약 먹고 뭘 같이 먹으면 좋아?",
+        "약 먹고 뭐 안 먹어야 돼?",
+        "약 먹고 아무거나 먹어도 돼?",
+        "약이랑 뭐랑 같이 먹으면 안 돼?",
+        "약 먹으면 못 먹는 게 뭐야?",
+        "약 먹는데 어떤 거 먹어야 해?",
+        "약 먹고 머 먹어?",
+        "약 먹고 멀 먹어야 돼?",
+        "가상정은 언제 먹어요?",
+    ],
+)
+def test_has_guideline_topic_true_with_topic(question):
+    assert has_guideline_topic(question) is True
 
 
 def test_make_search_text_includes_title_and_section():

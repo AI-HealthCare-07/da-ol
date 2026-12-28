@@ -360,6 +360,14 @@ class TestChatApis(TestCase):
         assert [e for e, _ in events] == ["meta", "delta", "sources", "done"]
         assert events[2][1]["items"] == [{"drug_id": drug.id, "name": "의약품개요정보(e약은요): 가상정"}]
 
+    async def test_visit_only_question_skips_guideline_search(self):
+        await self.add_drug()
+        fake = self.use_llm(stream_response(["답"]))
+        events = parse_sse((await self.ask("내일 병원 가도 돼?")).text)
+        assert events[-2] == ("sources", {"items": []})
+        assert "[생활 지침 근거]\n없음" in fake.calls[0]["messages"][-1]["content"]
+        self.search_mock.assert_not_awaited()
+
     async def add_two_drugs(self) -> tuple[Drug, Drug]:
         """실제 공공데이터 이름의 복용 중인 약 2개(노바스크정, 리피토정)."""
         norvasc = await self.add_drug("노바스크정5밀리그람(암로디핀베실산염)", "암로디핀베실산염", "200000002")
