@@ -10,10 +10,10 @@ from tortoise.contrib.test import TestCase
 from tortoise.transactions import in_transaction
 
 from app.core import config
-from app.models.enums import DayType, ScheduleStatus
+from app.models.enums import DayType, DoseConditionType, ScheduleStatus
 from app.models.prescriptions import DoseCondition, DoseSchedule
 from app.models.users import DailyRoutine, User
-from app.services.chat_service import build_user_content, chat_day, load_current_drugs
+from app.services.chat_service import CurrentDrug, build_user_content, chat_day, load_current_drugs
 from app.services.daily_routine import DEFAULT_ROUTINE, RoutineDay
 from app.services.prescription_service import create_prescription
 
@@ -54,6 +54,17 @@ class ChatDoseTimeTest(TestCase):
         (drug,) = await load_current_drugs(self.user.id, WEDNESDAY, RoutineDay(day_type, DEFAULT_ROUTINE))
         return drug.dose_times
 
+    async def weekday_drug(self) -> CurrentDrug:
+        (drug,) = await load_current_drugs(self.user.id, WEDNESDAY, RoutineDay(DayType.WEEKDAY, DEFAULT_ROUTINE))
+        return drug
+
+    async def make_unconfirmed(self, condition: DoseCondition, **unknown: None) -> None:
+        """회차의 끼니나 복용법을 비우고 시간표를 확인 필요로 변경합니다."""
+        await DoseCondition.filter(id=condition.id).update(**unknown)
+        await DoseSchedule.filter(dose_condition_id=condition.id).update(
+            status=ScheduleStatus.NEEDS_CHECK, calculated_time=None
+        )
+
     async def day_of(self, now: datetime) -> tuple[date, DayType]:
         today, day = await chat_day(self.user.id, now)
         return today, day.day_type
@@ -85,21 +96,41 @@ class ChatDoseTimeTest(TestCase):
         assert drug.meal_skipped == (
             "1회차 오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)",
         )
+        assert drug.unconfirmed_dose_nos == ()  # 같은 회차를 두 번 안내하지 않음
         content = build_user_content("질문", [drug], [], None)
         assert (
             "/ 오늘 복용 시각 19:00 / 1회차 오늘 복용 시각 없음(그 끼니를 먹지 않는 날, 약사·의사에게 복용 시간 확인 필요)"
             in content
         )
 
-    async def test_meal_unknown_has_no_meal_skipped_note(self) -> None:
-        # 끼니를 모르는 회차는 복용법 요약에 이미 드러나 안내 제외
-        await DoseSchedule.filter(dose_condition_id=self.breakfast.id).update(
-            status=ScheduleStatus.NEEDS_CHECK, calculated_time=None
-        )
-        await DoseCondition.filter(id=self.breakfast.id).update(meal=None)
+    async def test_meal_unknown_dose_no_in_prompt(self) -> None:
+        # 시각을 아는 회차와 섞이면 몇 회차를 모르는지 번호로 안내 (#369 리뷰)
+        await self.make_unconfirmed(self.breakfast, meal=None)
 
-        (drug,) = await load_current_drugs(self.user.id, WEDNESDAY, RoutineDay(DayType.WEEKDAY, DEFAULT_ROUTINE))
-        assert (drug.dose_times, drug.meal_skipped) == (["19:00"], ())
+        drug = await self.weekday_drug()
+        assert (drug.dose_times, drug.meal_skipped, drug.unconfirmed_dose_nos) == (["19:00"], (), (1,))
+        assert "끼니 확인 필요 / 오늘 복용 시각 19:00 / 1회차 복용 시간 확인 필요" in build_user_content(
+            "질문", [drug], [], None
+        )
+
+    async def test_all_doses_unconfirmed(self) -> None:
+        dinner = await DoseCondition.get(prescription_item_id=self.breakfast.prescription_item_id, slot_no=2)
+        for condition in (self.breakfast, dinner):
+            await self.make_unconfirmed(condition, condition_type=None)
+
+        drug = await self.weekday_drug()
+        assert (drug.dose_times, drug.unconfirmed_dose_nos) == ([], (1, 2))
+        assert "복용 조건 확인 필요 / 1·2회차 복용 시간 확인 필요" in build_user_content("질문", [drug], [], None)
+
+    async def test_no_unconfirmed_note(self) -> None:
+        # 시각을 모두 아는 약과 필요시 약(시간표 없음)은 회차 안내 제외
+        assert "확인 필요" not in build_user_content("질문", [await self.weekday_drug()], [], None)
+
+        await DoseSchedule.all().delete()
+        await DoseCondition.all().update(condition_type=DoseConditionType.AS_NEEDED, meal=None)
+        drug = await self.weekday_drug()
+        assert (drug.dose_times, drug.unconfirmed_dose_nos) == ([], ())
+        assert "확인 필요" not in build_user_content("질문", [drug], [], None)
 
     async def test_today_before_boundary_is_yesterday(self) -> None:
         # 기본 일과의 날짜 경계는 03:00 (명세 4-10)
