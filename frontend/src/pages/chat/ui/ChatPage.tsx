@@ -46,6 +46,7 @@ export default function ChatPage() {
   const messagesRef = useRef<HTMLDivElement>(null);
   const followAnswer = useRef(true);
   const bottomRef = useRef<HTMLDivElement>(null); // 목록 맨 아래 표시
+  const formRef = useRef<HTMLFormElement>(null);
   const emergencyRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null); // 지금 열린 스트림을 끊는 스위치
 
@@ -59,6 +60,21 @@ export default function ChatPage() {
     const timer = window.setTimeout(() => setLimit(null), midnight - Date.now());
     return () => window.clearTimeout(timer);
   }, [limit]);
+
+  // 한도 안내는 입력창보다 높아 모바일에서 마지막 대화를 가리므로, 실제 높이만큼 대화 아래를 비웁니다(글자 크게 보기 포함).
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    const panel = form?.parentElement;
+    if (!limit || !form || !panel) return;
+    const syncHeight = () => panel.style.setProperty("--limit-height", `${form.offsetHeight}px`);
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(form);
+    return () => {
+      observer.disconnect();
+      panel.style.removeProperty("--limit-height");
+    };
+  }, [limit, view, desktop]); // 모바일 목록을 다녀오거나 PC 폭으로 바뀌면 입력 영역이 새로 그려짐
 
   // 새 응급 안내가 도착했을 때만 전화 버튼까지 보여 주고 뒤따르는 답변은 스크롤하지 않습니다.
   const last = messages.at(-1);
@@ -294,8 +310,9 @@ export default function ChatPage() {
     return <p className="px-4 pt-6 text-center text-ink-sub">상담을 준비하고 있어요...</p>;
   }
 
+  // 낮은 화면의 한도 안내 중에는 위쪽 도구를 고정하지 않아 지난 대화를 볼 자리를 남깁니다.
   const toolbar = (
-    <div className="sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0">
+    <div className={`sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0 ${limit && view === "chat" ? "[@media(max-height:600px)]:static" : ""}`}>
       <div className="flex shrink-0 items-center justify-between gap-2 font-bold text-olive-ink">
         {desktop ? null : view === "chat" ? (
           <button
@@ -387,7 +404,7 @@ export default function ChatPage() {
       )}
       <div className="chat-panel min-w-0 lg:flex lg:h-full lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-leaf-soft lg:p-4 lg:shadow-card">
         {toolbar}
-        <div ref={messagesRef} className="chat-messages max-lg:pb-40 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
+        <div ref={messagesRef} className="chat-messages max-lg:pb-[calc(var(--limit-height,9rem)+1rem)] lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1">
           {!desktop && bannerView}
           <div className="mb-6 flex items-start gap-2 lg:max-w-[85%]">
             <ChatFairy pose="think" />
@@ -452,22 +469,40 @@ export default function ChatPage() {
               />
             );
           })}
-          <div ref={bottomRef} className="chat-end max-lg:scroll-mb-[calc(10rem+var(--tabs-height,0px))]" />
+          <div ref={bottomRef} className="chat-end max-lg:scroll-mb-[calc(var(--limit-height,9rem)+1rem+var(--tabs-height,0px))]" />
         </div>
 
         {desktop && bannerView}
         <form
+          ref={formRef}
           onSubmit={onSubmit}
           className="max-lg:app-bar z-[5] max-lg:bg-cream max-lg:px-4 lg:shrink-0 pt-4 max-lg:pb-[max(16px,env(safe-area-inset-bottom))]"
         >
           {limit && (
-            <div className="flex flex-1 flex-col items-center gap-2 rounded-2xl bg-whitegold-light p-3 text-center break-keep text-sun-ink landscape:flex-row">
-              <p role="alert" className="flex-1">{limit.message}</p>
-              {limit.demoClosed && (
-                <button type="button" onClick={() => void startKakao()} className="tap shrink-0 rounded-2xl bg-white px-4 font-bold text-olive-ink shadow-card">
-                  카카오로 시작하기
-                </button>
-              )}
+            <div className={`flex flex-1 flex-col items-center gap-2 rounded-2xl bg-whitegold-light p-3 text-center break-keep text-sun-ink ${limit.demoClosed ? "" : "landscape:flex-row"}`}>
+              <div role="alert" className="flex-1 text-balance">
+                <p>{limit.message}</p>
+                <p className="mt-1">몸이 위급하면 119, 마음이 힘들면 <span className="whitespace-nowrap">109(24시간)로</span> 전화하세요</p>
+              </div>
+              {/* 입력창이 숨겨져 응급 질문을 보낼 수 없으므로 전화 버튼을 바로 보여 줍니다 (REQ-CHAT-004·006) */}
+              <div className="flex shrink-0 flex-col items-center gap-2 max-lg:portrait:w-full landscape:flex-row">
+                <div className="flex gap-2 max-lg:portrait:w-full">
+                  {["119", "109"].map((number) => (
+                    <a
+                      key={number}
+                      href={`tel:${number}`}
+                      className="tap flex flex-1 items-center justify-center rounded-2xl bg-[#d64545] px-4 font-bold whitespace-nowrap text-white"
+                    >
+                      {number} 전화
+                    </a>
+                  ))}
+                </div>
+                {limit.demoClosed && (
+                  <button type="button" onClick={() => void startKakao()} className="tap shrink-0 rounded-2xl bg-white px-4 font-bold text-olive-ink shadow-card">
+                    카카오로 시작하기
+                  </button>
+                )}
+              </div>
             </div>
           )}
           <div className={limit ? "hidden" : "flex gap-2"}>
