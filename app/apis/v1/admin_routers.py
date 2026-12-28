@@ -5,10 +5,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 
 from app.core import config
+from app.core.log_store import list_server_logs
 from app.dependencies.security import get_admin_user
 from app.dtos.server_log import ServerLogItem, ServerLogListResponse
 from app.models.users import User
-from app.services.log_store import list_server_logs
 
 admin_router = APIRouter(prefix="/admin", tags=["admin"])
 

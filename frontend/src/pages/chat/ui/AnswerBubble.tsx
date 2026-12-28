@@ -9,6 +9,8 @@ interface Props {
   message: AssistantMessage;
   alternate: boolean;
   retryDisabled: boolean;
+  visitSaved: boolean;
+  onVisit: (messageId: number, text: string) => void;
   emergencyRef?: Ref<HTMLDivElement>;
   onRetry?: () => void;
 }
@@ -25,9 +27,10 @@ export default function AnswerBubble({ alternate, ...content }: Props) {
   );
 }
 
-function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled }: Omit<Props, "alternate">) {
+function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled, visitSaved, onVisit }: Omit<Props, "alternate">) {
   // 답변 글자가 안 오는 건 자해 응급(109)과 범위 밖뿐. 신체 응급(119)은 카드 뒤에 답변이 이어져서 기다리는 표시를 남김(명세 7-6 비고)
   const waiting = m.status === "streaming" && m.emergency?.type !== "self_harm" && !m.outOfScope;
+  const { serverId, maskedQuestion } = m;
   const showBubble = m.status !== "failed" && (m.text !== "" || waiting);
 
   return (
@@ -55,6 +58,20 @@ function AnswerContent({ message: m, emergencyRef, onRetry, retryDisabled }: Omi
             {m.outOfScope.type === "unrelated" ? "복약 관련 질문만 답할 수 있어요" : "의사·약사와 상담해 주세요"}
           </p>
           <p className="mt-2 leading-7 whitespace-pre-wrap">{m.outOfScope.text}</p>
+          {m.status === "done" && !m.emergency && serverId !== undefined && maskedQuestion?.trim()
+            && (m.outOfScope.type === "diagnosis" || m.outOfScope.type === "prescription_change") && (
+              visitSaved ? (
+                <p role="status" className="mt-4 font-bold text-olive-ink">✓ 진료 준비에 추가됨</p>
+              ) : (
+                <button
+                  type="button"
+                  className="tap mt-4 w-full rounded-2xl bg-white px-2 font-bold break-keep text-olive-ink shadow-card hover:bg-leaf-soft"
+                  onClick={() => onVisit(serverId, maskedQuestion)}
+                >
+                  진료 준비에 추가
+                </button>
+              )
+            )}
         </div>
       )}
 

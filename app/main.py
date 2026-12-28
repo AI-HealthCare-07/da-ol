@@ -10,10 +10,10 @@ from app.apis.v1 import v1_routers
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import initialize_tortoise
 from app.core.exceptions import register_exception_handlers
+from app.core.log_store import drain_log_tasks
 from app.core.middleware import RequestLoggingMiddleware, install_drop_traceback_filter
 from app.core.queue import close_queue
 from app.repositories.scan_repository import check_stored_rows_readable
-from app.services.log_store import drain_log_tasks
 from app.services.rag_keyword import get_kiwi
 
 logging.basicConfig(

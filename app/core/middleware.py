@@ -5,7 +5,7 @@ import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.services.log_store import extract_user_id, safe_path, schedule_access_log
+from app.core.log_store import extract_user_id, safe_path, schedule_access_log
 
 logger = logging.getLogger("daol.access")
 

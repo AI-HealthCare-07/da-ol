@@ -21,7 +21,8 @@ from app.models.enums import AttemptType, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription, PrescriptionItem
 from app.models.users import HealthProfile
-from app.services.guide_service import _change_status, is_guide_timed_out
+from app.services.guide_rules import IN_PROGRESS_STATUSES, is_guide_timed_out
+from app.services.guide_service import change_guide_status
 from app.services.guide_text import build_easy_text
 from app.services.prescription_query import (
     PrescriptionNotFoundError,
@@ -34,7 +35,6 @@ from app.services.prescription_query import (
 DISCLAIMER = "본 안내는 참고용이며, 의사·약사의 진료와 복약지도를 대체하지 않습니다."
 FINISHED_STATUSES = (GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS)
 GUIDE_TYPES = (GuideType.MEDICATION, GuideType.LIFESTYLE)
-IN_PROGRESS_STATUSES = (GuideStatus.GENERATING, GuideStatus.VERIFYING)
 REGEN_LIMIT = 3  # 처방 하나에 하루 '다시 만들기' 횟수 (GUIDE-005)
 
 
@@ -69,7 +69,7 @@ async def _load_guides(prescription_id: int) -> dict[GuideType, Guide]:
     guides: dict[GuideType, Guide] = {}
     for guide in await Guide.filter(prescription_id=prescription_id):
         if is_guide_timed_out(guide.status, guide.updated_at):
-            if await _change_status(guide.id, guide.status, GuideStatus.FAILED, content=None):
+            if await change_guide_status(guide.id, guide.status, GuideStatus.FAILED, content=None):
                 guide.status = GuideStatus.FAILED
                 guide.content = None
             else:  # 늦게 끝난 생성 결과 유지(`failed` 덮어쓰기 방지)
@@ -162,7 +162,7 @@ async def get_prescription_guides(prescription_id: int, *, user_id: int) -> dict
 async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: BackgroundTasks) -> dict[str, Any]:
     """7-2 실패한 가이드만 재생성합니다. 재생성할 가이드가 없으면 GuideNotFailedError를 발생시킵니다.
 
-    상태를 generating으로 변경할 때 updated_at도 현재 시각으로 갱신되어 5분을 새로 계산합니다(_change_status).
+    상태를 generating으로 변경할 때 updated_at도 현재 시각으로 갱신되어 5분을 새로 계산합니다(change_guide_status).
     가이드 행이 없으면 새로 생성합니다. 생성 작업은 응답을 반환한 뒤 시작됩니다(7-7).
     """
     await _check_owner(prescription_id, user_id)
@@ -178,7 +178,7 @@ async def retry_guides(prescription_id: int, *, user_id: int, background_tasks: 
                 guide = await Guide.get(prescription_id=prescription_id, guide_type=guide_type)
                 body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
                 continue
-        elif not await _change_status(guide.id, GuideStatus.FAILED, GuideStatus.GENERATING, content=None):
+        elif not await change_guide_status(guide.id, GuideStatus.FAILED, GuideStatus.GENERATING, content=None):
             # 실패 상태가 아닌 가이드는 유지 (이미 완료되었거나 생성 중)
             body[guide_type.value] = {"guide_id": guide.id, "status": guide.status.value}
             continue
