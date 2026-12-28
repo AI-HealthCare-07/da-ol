@@ -1,6 +1,7 @@
 import { Activity, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { getHealthProfile } from "@/shared/api/healthProfile";
+import BackButton from "@/shared/ui/BackButton";
 import HealthProfileForm from "./HealthProfileForm";
 
 // 처방 저장 전 건강 프로필 팝업(와이어프레임 화면 연결). 직접 입력(B-1-3)과 인식 결과(B-2)가 같이 씁니다.
@@ -88,11 +89,9 @@ export default function ProfilePrompt({ step, onStep, onContinue, isFemale }: Pr
       <Activity mode={step === "form" ? "visible" : "hidden"}>
         <div className="mx-auto max-w-[480px] px-4 [--app-side:0px] [--app-w:480px]">
           <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-cream/95">
-            <button className="tap text-left text-xl" onClick={() => onStep("ask")} aria-label="뒤로 가기">
-              ‹
-            </button>
+            <BackButton onClick={() => onStep("ask")} />
             <h1 id={step === "form" ? "profile-title" : undefined} className="text-lg font-bold">건강 프로필</h1>
-            <span className="w-12" />
+            <span className="w-12 shrink-0" />
           </header>
           <HealthProfileForm initial={null} isFemale={isFemale} submitLabel="저장하고 처방 등록" key={revision} onSaved={() => {
             setRevision((value) => value + 1);
