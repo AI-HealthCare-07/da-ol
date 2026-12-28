@@ -17,6 +17,7 @@ from tortoise import Tortoise
 from app.core import config
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import TORTOISE_ORM
+from app.core.log_store import save_job_error
 from app.core.queue import SCAN_JOB, redis_settings
 from app.dependencies.scan import get_file_store_dep, get_scan_deps
 from app.jobs.dose_push import run_dose_pushes
@@ -24,7 +25,6 @@ from app.jobs.partner_alert import run_partner_alerts
 from app.models.enums import AttemptType, GuideStatus
 from app.models.guides import Guide
 from app.services.guide_service import run_guide_generation
-from app.services.log_store import save_job_error
 from app.services.scan_service import JOB_TIMEOUT, run_scan_job
 
 logger = logging.getLogger(__name__)

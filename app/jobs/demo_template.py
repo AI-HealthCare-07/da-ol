@@ -40,7 +40,7 @@ from app.models.enums import ConsentType, GuideStatus, SignupType
 from app.models.guides import Guide
 from app.models.users import HealthProfile, User, UserConsent
 from app.services.demo_service import DEMO_HEALTH_PROFILE, DEMO_PROFILE, DEMO_TEMPLATE_KAKAO_ID
-from app.services.guide_service import is_guide_timed_out
+from app.services.guide_rules import is_guide_timed_out
 from app.services.lifestyle_guide import LIFESTYLE_PROMPT
 from app.services.medication_guide import MEDICATION_PROMPT
 from app.services.prescription_service import create_prescription

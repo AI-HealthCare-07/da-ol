@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, Field
 
 from app.core.exceptions import UserMessageError
-from app.services.daily_routine import Routine
 
 _HH_MM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -34,15 +33,6 @@ class RoutineTimesIn(BaseModel):
     dinner_time: OptionalHhMm
     sleep_time: HhMm
 
-    def to_routine(self) -> Routine:
-        return Routine(
-            wake=self.wake_time,
-            breakfast=self.breakfast_time,
-            lunch=self.lunch_time,
-            dinner=self.dinner_time,
-            bedtime=self.sleep_time,
-        )
-
 
 class RoutinesIn(BaseModel):
     weekday: RoutineTimesIn
@@ -54,26 +44,12 @@ class DailyRoutinesPutRequest(BaseModel):
     use_calculated: list[int] = Field(default_factory=list)  # 직접 조정 대신 새 계산값을 쓸 schedule_id (7장에서 씀)
 
 
-def _hh_mm(value: time | None) -> str | None:
-    return value.strftime("%H:%M") if value else None
-
-
 class RoutineTimesOut(BaseModel):
     wake_time: str  # "06:30"
     breakfast_time: str | None
     lunch_time: str | None
     dinner_time: str | None
     sleep_time: str
-
-    @classmethod
-    def from_routine(cls, routine: Routine) -> "RoutineTimesOut":
-        return cls(
-            wake_time=routine.wake.strftime("%H:%M"),
-            breakfast_time=_hh_mm(routine.breakfast),
-            lunch_time=_hh_mm(routine.lunch),
-            dinner_time=_hh_mm(routine.dinner),
-            sleep_time=routine.bedtime.strftime("%H:%M"),
-        )
 
 
 class RoutinesOut(BaseModel):

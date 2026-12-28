@@ -27,7 +27,7 @@ from app.dtos.scan import DocType, DocumentStatus, FailReason, ScanStep
 from app.models.documents import DocumentPage, MedicalDocument
 from app.models.enums import TextSource
 from app.models.prescriptions import Prescription
-from app.services.scan_service import IMAGE_TTL, ScanDoc, ScanStateError
+from app.repositories.scan_contracts import IMAGE_TTL, ScanDoc, ScanStateError
 
 OPEN_STATUSES = (DocumentStatus.UPLOADED, DocumentStatus.OCR_DONE, DocumentStatus.OCR_FAILED)
 

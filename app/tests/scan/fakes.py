@@ -24,6 +24,7 @@ from app.dtos.scan import (
     ScanStep,
     Timing,
 )
+from app.repositories.scan_contracts import IMAGE_TTL, ScanDoc, ScanStateError
 
 NOW = datetime(2026, 11, 20, 18, 30)
 W = sp.OcrWord
@@ -158,7 +159,7 @@ class FakeRepo:
 
     async def get(self, scan_id, *, for_update=False, conn=None):
         if self.missing:
-            raise sp.ScanStateError(ErrorCode.NOT_FOUND)
+            raise ScanStateError(ErrorCode.NOT_FOUND)
         if self.expire_after_reads is not None:
             self.expire_after_reads -= 1
             if self.expire_after_reads < 0:
@@ -199,7 +200,7 @@ class FakeRepo:
     async def create_scan(self, user_id, doc_type, now, pages):
         self.created.append((user_id, doc_type, pages))
         self.doc = replace(
-            self.doc, user_id=user_id, doc_type=doc_type, image_delete_due_at=now + sp.IMAGE_TTL, page_count=len(pages)
+            self.doc, user_id=user_id, doc_type=doc_type, image_delete_due_at=now + IMAGE_TTL, page_count=len(pages)
         )
         return self.doc
 
@@ -241,7 +242,7 @@ def new_doc(**kw):
         page_count=1,
     )
     base.update(kw)
-    return sp.ScanDoc(**base)
+    return ScanDoc(**base)
 
 
 def make_deps(llm_responses=(GOOD_LLM,), ocr=None, doc=None, files=None, ocr_slots=None):

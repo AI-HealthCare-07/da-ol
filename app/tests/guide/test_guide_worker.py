@@ -12,7 +12,7 @@ from app.models.enums import AttemptType, GuideStatus, GuideType, PrescriptionSo
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import User
-from app.services.guide_service import GUIDE_TIMEOUT, is_guide_timed_out
+from app.services.guide_rules import GUIDE_TIMEOUT, is_guide_timed_out
 from app.worker import WorkerSettings, generate_guide, restart_guide_timer, setup_app_logging
 
 

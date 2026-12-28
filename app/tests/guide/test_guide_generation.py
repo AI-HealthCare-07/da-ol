@@ -227,7 +227,7 @@ class MedicationGenerationTest(TestCase):
 
     async def test_timeout_marks_failed(self):
         # 5분(GUIDE_TIMEOUT) 안에 가이드 생성 미완료 시 failed 처리 (테스트에서는 0.1초 적용)
-        with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
+        with patch("app.services.guide_rules.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
             await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT, delay=1))
 
         guide = await Guide.get(id=self.guide_id)
@@ -635,7 +635,7 @@ class MedicationGenerationTest(TestCase):
         )
 
     async def test_timeout_records_error_type(self):
-        with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
+        with patch("app.services.guide_rules.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
             await run_guide_generation(self.guide_id, FakeWriter(LLM_TEXT, delay=1))
 
         [row] = await self._attempts()
@@ -971,7 +971,7 @@ class LifestyleGenerationTest(TestCase):
         assert guide.status == GuideStatus.FAILED
 
     async def test_timeout_marks_failed(self):
-        with patch("app.services.guide_service.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
+        with patch("app.services.guide_rules.GUIDE_TIMEOUT", timedelta(seconds=0.1)):
             guide = await self._run(FakeLifestyleWriter(delay=1))
 
         assert guide.status == GuideStatus.FAILED

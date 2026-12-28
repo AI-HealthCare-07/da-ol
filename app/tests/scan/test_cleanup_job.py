@@ -13,6 +13,7 @@ from app.dtos.scan import DocType, DocumentStatus
 from app.jobs import cleanup
 from app.models.documents import MedicalDocument
 from app.models.users import User
+from app.repositories.scan_contracts import IMAGE_TTL
 from app.services.file_store import LocalFileStore
 from app.services.scan_files import NewScan, start_scan
 from app.services.scan_upload import UploadedFile, prepare_pages
@@ -136,7 +137,7 @@ class CleanupJobDbTest(TestCase):
 
     async def test_run_once_cleans_due_and_closed_documents(self):
         now = timezone.now()
-        due = await self.upload(now - sp.IMAGE_TTL - timedelta(minutes=1))  # 3시간 지난 미확정
+        due = await self.upload(now - IMAGE_TTL - timedelta(minutes=1))  # 3시간 지난 미확정
         fresh = await self.upload(now)  # 아직 3시간 안 됨
         confirmed = await self.upload(now)  # 확정됐는데 사진이 남음(지우다 실패한 경우)
         await MedicalDocument.filter(id=confirmed).update(status=DocumentStatus.CONFIRMED.value)

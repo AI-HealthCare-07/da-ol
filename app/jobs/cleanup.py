@@ -28,13 +28,13 @@ from tortoise import Tortoise, timezone
 from app.core import config
 from app.core.crypto import check_encryption_key
 from app.core.db.databases import TORTOISE_ORM
+from app.core.log_store import delete_stale_server_logs
 from app.dependencies.scan import NotConnected
 from app.repositories.drug_repository import DrugRepository
 from app.repositories.scan_repository import ScanRepository
 from app.services.demo_service import purge_expired_demo_users
 from app.services.file_store import FileStore, get_file_store
 from app.services.instruction_parser import RuleInstructionParser
-from app.services.log_store import delete_stale_server_logs
 from app.services.refresh_token_cleanup import delete_stale_refresh_tokens
 from app.services.scan_files import ScanPageFiles
 from app.services.scan_service import Deps, run_cleanup

@@ -30,13 +30,14 @@ from app.dtos.scan import (
     ScanStatusResponse,
 )
 from app.models.users import User
+from app.repositories.scan_contracts import ScanStateError
 from app.services import dose_condition_service, scan_service
 from app.services.demo_limits import ensure_not_demo
 from app.services.dose_condition_service import DoseConditionNotFoundError, DoseConditionValidationError
 from app.services.file_store import FileStore
 from app.services.prescription_service import PrescriptionValidationError
 from app.services.scan_files import NewScan, start_scan
-from app.services.scan_service import DAILY_SCAN_LIMIT, Deps, ScanStateError, ScanValidationError
+from app.services.scan_service import DAILY_SCAN_LIMIT, Deps, ScanValidationError
 from app.services.scan_upload import UploadError, prepare_pages, read_uploads
 
 scan_router = APIRouter(tags=["scans"])

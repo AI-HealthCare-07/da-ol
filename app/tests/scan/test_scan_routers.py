@@ -4,6 +4,7 @@ import pytest
 
 from app.apis.v1 import scan_routers
 from app.core.exceptions import ErrorCode
+from app.repositories.scan_contracts import ScanStateError
 from app.services import scan_service as sp
 
 
@@ -17,7 +18,7 @@ from app.services import scan_service as sp
     ],
 )
 def test_state_error_maps_to_spec(code, status_code, message):
-    err = scan_routers.state_error(sp.ScanStateError(code))
+    err = scan_routers.state_error(ScanStateError(code))
     assert (err.status_code, err.code, err.message) == (status_code, code, message)
 
 
@@ -55,7 +56,7 @@ def test_every_service_state_error_is_mapped_by_router():
     ]
     seen = set()
     for call in calls:
-        with pytest.raises(sp.ScanStateError) as e:
+        with pytest.raises(ScanStateError) as e:
             run(call())
         err = scan_routers.state_error(e.value)
         assert err.status_code in {404, 409, 410}

@@ -21,7 +21,7 @@ from app.models.prescriptions import PrescriptionItem
 from app.services import point_service
 from app.services.daily_routine import Routines, dose_datetime, routine_day
 from app.services.daily_routine_service import load_routines
-from app.services.guide_service import IN_PROGRESS_STATUSES, is_guide_timed_out
+from app.services.guide_rules import IN_PROGRESS_STATUSES, is_guide_timed_out
 from app.services.intake_service import get_daily_intakes
 from app.services.prescription_query import earliest_ongoing_start
 

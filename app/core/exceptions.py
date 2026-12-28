@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import ORJSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.services.log_store import extract_user_id, safe_path, schedule_error_log
+from app.core.log_store import extract_user_id, safe_path, schedule_error_log
 
 logger = logging.getLogger("daol.error")
 APP_DIR = Path(__file__).resolve().parents[1]  # app/ 폴더

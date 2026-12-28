@@ -11,7 +11,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import lru_cache
 from typing import Any
 
@@ -22,6 +22,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 from app.core import config
 from app.core.llm.client import get_llm_client
 from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id, prompt_model
+from app.core.log_store import save_job_error
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
@@ -29,6 +30,7 @@ from app.models.enums import AttemptType, GuideStatus, GuideType
 from app.models.guides import Guide
 from app.models.prescriptions import Prescription
 from app.models.users import HealthProfile, User, UserCondition
+from app.services import guide_rules, prescription_query
 from app.services.drug_names import load_drug_names
 from app.services.guide_attempt import record_guide_attempt
 from app.services.guide_cache import find_cached_content, guide_input_hash, reuse_content
@@ -44,7 +46,6 @@ from app.services.lifestyle_guide import (
 )
 from app.services.lifestyle_guide import build_content as build_lifestyle_content
 from app.services.lifestyle_rules import LifestyleProfile, topics_for
-from app.services.log_store import save_job_error
 from app.services.medication_guide import (
     MEDICATION_PROMPT,
     MedicationDrug,
@@ -54,11 +55,6 @@ from app.services.medication_guide import (
 )
 
 logger = logging.getLogger(__name__)
-
-# 7-1 비고 5분 규칙. '만드는 중'인데 updated_at에서 이만큼 지나면 실패로 봅니다(7-1 조회·홈이 같이 씀)
-# 회원을 기다리게 하는 기준이 아니라 워커가 멈춘 것을 알아내는 안전장치라 길게 둠. LLM 오류는 기다리지 않고 바로 failed (5주차 멘토링)
-GUIDE_TIMEOUT = timedelta(minutes=5)
-IN_PROGRESS_STATUSES = (GuideStatus.GENERATING, GuideStatus.VERIFYING)
 
 
 async def _unmarked(content: dict[str, Any]) -> dict[str, Any]:
@@ -77,12 +73,6 @@ class WrittenGuide:
     mark: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] = (
         _unmarked  # 통과 문장 표시 (복약만 check_evidence, VERI-003·006)
     )
-
-
-def is_guide_timed_out(status: GuideStatus, updated_at: datetime, now: datetime | None = None) -> bool:
-    """만드는 중(generating·verifying)인데 updated_at에서 5분이 넘게 지났으면 True. 판단만 하고 상태는 failed로 변경되지 않습니다."""
-    now = now or datetime.now(config.TIMEZONE)
-    return status in IN_PROGRESS_STATUSES and now - updated_at > GUIDE_TIMEOUT
 
 
 async def start_guide_generation(
@@ -131,7 +121,7 @@ async def _prompt_version_id(prompt: PromptRef) -> int | None:
         return None
 
 
-async def _change_status(guide_id: int, before: GuideStatus, after: GuideStatus, **values: Any) -> bool:
+async def change_guide_status(guide_id: int, before: GuideStatus, after: GuideStatus, **values: Any) -> bool:
     """before 상태인 행만 after로 바꿉니다. 바뀐 행이 없으면 False(행이 없거나 이미 다른 상태)."""
     # updated_at 직접 입력 (update()는 자동으로 채우지 않음, 7-1 5분 규칙·7-2 재시도가 이 값 확인)
     updated = await Guide.filter(id=guide_id, status=before).update(
@@ -163,10 +153,8 @@ async def _write_medication(
     guide: Guide, writer: MedicationWriter | None, *, use_cache: bool, drug_names: frozenset[str]
 ) -> WrittenGuide:
     """확정 처방의 의약품 정보를 바탕으로 복약 가이드 본문을 생성합니다(명세 7-7 처리 순서 2~4). 처방이 없으면 `PrescriptionNotFoundError`를 발생시킵니다."""
-    # 순환 참조 방지를 위해 함수 내부에서 import(`prescription_query`가 이 모듈의 `is_guide_timed_out()`을 참조)
-    from app.services.prescription_query import get_confirmed_prescription
 
-    prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
+    prescription = await prescription_query.get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     drugs = [await _medication_drug(drug) for drug in prescription["drugs"]]
     # 캐시 키는 적중 여부와 상관없이 저장 (다음 가이드가 이 행을 찾을 수 있게, NFR-013)
     input_hash = guide_input_hash(drugs, prompt=MEDICATION_PROMPT, model=prompt_model(MEDICATION_PROMPT))
@@ -262,10 +250,9 @@ async def _write_lifestyle(guide: Guide, writer: LifestyleWriter | None) -> Writ
 
     고른 줄이 없으면 LLM을 호출하지 않고 `items`가 빈 본문을 반환합니다(명세 7-1 비고).
     """
-    from app.services.prescription_query import get_confirmed_prescription  # 순환 참조 방지 (_write_medication과 동일)
 
     user_id = guide.user_id  # type: ignore[attr-defined]
-    prescription = await get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
+    prescription = await prescription_query.get_confirmed_prescription(guide.prescription_id)  # type: ignore[attr-defined]
     profile = await _lifestyle_profile(user_id)
     topics = topics_for(profile)
     cards = build_cards(await _lifestyle_drugs(prescription), topics)
@@ -348,7 +335,7 @@ async def run_guide_generation(
     prompt = LIFESTYLE_PROMPT if guide.guide_type == GuideType.LIFESTYLE else MEDICATION_PROMPT
     prompt_version_id: int | None = None  # 시도 기록용 (가이드 행의 값은 _write_*가 저장, #264)
     try:
-        async with asyncio.timeout(GUIDE_TIMEOUT.total_seconds()):
+        async with asyncio.timeout(guide_rules.GUIDE_TIMEOUT.total_seconds()):
             prompt_version_id = await _prompt_version_id(prompt)
             drug_names = await load_drug_names()  # 상표명 사전 조회(VERI-004 ⓑ, #224 리뷰), DB 오류 시 failed 처리
             if guide.guide_type == GuideType.LIFESTYLE:
@@ -364,10 +351,10 @@ async def run_guide_generation(
             user_id=guide.user_id,  # type: ignore[attr-defined]
         )
         await record_guide_attempt(guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, error=e)
-        await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
+        await change_guide_status(guide_id, GuideStatus.GENERATING, GuideStatus.FAILED, content=None)
         return
 
-    if not await _change_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
+    if not await change_guide_status(guide_id, GuideStatus.GENERATING, GuideStatus.VERIFYING):
         return
     result: dict[str, Any] | None = None
     error: Exception | None = None
@@ -386,4 +373,4 @@ async def run_guide_generation(
     await record_guide_attempt(
         guide_id, attempt_type=attempt_type, prompt_version_id=prompt_version_id, result=result, error=error
     )
-    await _change_status(guide_id, GuideStatus.VERIFYING, status, content=checked)
+    await change_guide_status(guide_id, GuideStatus.VERIFYING, status, content=checked)

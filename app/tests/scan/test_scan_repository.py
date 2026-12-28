@@ -16,6 +16,7 @@ from app.models.documents import DocumentPage, MedicalDocument
 from app.models.enums import PrescriptionSource, TextSource
 from app.models.prescriptions import Prescription
 from app.models.users import User
+from app.repositories.scan_contracts import IMAGE_TTL, ScanStateError
 from app.repositories.scan_repository import (
     NewPage,
     ScanRepository,
@@ -63,7 +64,7 @@ class ScanRepositoryTest(TestCase):
         assert doc.user_id == self.user.id and doc.doc_type == DocType.PRESCRIPTION
         assert doc.page_count == 3 and doc.pages_left
         assert doc.processing_started_at == self.now
-        assert doc.image_delete_due_at == self.now + sp.IMAGE_TTL
+        assert doc.image_delete_due_at == self.now + IMAGE_TTL
         assert doc.parsed_result is None and doc.fail_reason is None and doc.prescription_id is None
         pages = await DocumentPage.filter(document_id=doc.scan_id).order_by("page_no").values_list("page_no", flat=True)
         assert pages == [1, 2, 3]
@@ -97,7 +98,7 @@ class ScanRepositoryTest(TestCase):
         ]
 
     async def test_get_not_found(self):
-        with self.assertRaises(sp.ScanStateError) as e:
+        with self.assertRaises(ScanStateError) as e:
             await self.repo.get(999_999)
         assert e.exception.code == ErrorCode.NOT_FOUND
 

@@ -22,9 +22,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.dtos.scan import DocType, FailReason
+from app.repositories.scan_contracts import ScanDoc
 from app.repositories.scan_repository import NewPage
 from app.services.file_store import FileStore as Storage
-from app.services.scan_service import ScanDoc, ScanFailed
+from app.services.scan_service import ScanFailed
 from app.services.scan_upload import MIME_BY_KIND, PageImage, UploadedFile, UploadError, render_pdf
 
 SCAN_PREFIX = "scans"
