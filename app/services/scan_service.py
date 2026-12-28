@@ -657,7 +657,7 @@ async def _read_ocr_page(deps: Deps, doc: ScanDoc, image: bytes) -> list[OcrLine
 
 async def _record_scan_error(scan_id: int, error_type: str, *, user_id: int | None = None) -> None:
     # clova_ocr가 앱 설정 없이 이 모듈을 가져오므로 쓸 때만 불러옴(_error_codes와 같음)
-    from app.services.log_store import save_job_error
+    from app.core.log_store import save_job_error
 
     await save_job_error(job_name="read_scan", target_id=scan_id, error_type=error_type, user_id=user_id)
 

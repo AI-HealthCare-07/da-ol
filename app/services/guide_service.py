@@ -22,6 +22,7 @@ from tortoise.backends.base.client import BaseDBAsyncClient
 from app.core import config
 from app.core.llm.client import get_llm_client
 from app.core.llm.prompts import PromptNotRegistered, PromptRef, get_prompt_version_id, prompt_model
+from app.core.log_store import save_job_error
 from app.core.queue import enqueue_guide
 from app.dtos.prescription import ConfirmedDrug, ConfirmedPrescription
 from app.models.drugs import Drug
@@ -44,7 +45,6 @@ from app.services.lifestyle_guide import (
 )
 from app.services.lifestyle_guide import build_content as build_lifestyle_content
 from app.services.lifestyle_rules import LifestyleProfile, topics_for
-from app.services.log_store import save_job_error
 from app.services.medication_guide import (
     MEDICATION_PROMPT,
     MedicationDrug,

@@ -13,9 +13,15 @@ from starlette import status
 from tortoise import timezone
 from tortoise.contrib.test import TestCase
 
-from app.core import config
+from app.core import config, log_store
 from app.core.exceptions import register_exception_handlers
 from app.core.jwt.tokens import AccessToken
+from app.core.log_store import (
+    delete_stale_server_logs,
+    drain_log_tasks,
+    schedule_access_log,
+    schedule_error_log,
+)
 from app.core.middleware import RequestLoggingMiddleware
 from app.dtos.scan import DocumentStatus, FailReason
 from app.jobs.cleanup import run_forever
@@ -23,13 +29,7 @@ from app.main import app
 from app.models.enums import GuideStatus, GuideType
 from app.models.server_logs import ServerLog
 from app.models.users import User
-from app.services import guide_service, log_store, scan_service
-from app.services.log_store import (
-    delete_stale_server_logs,
-    drain_log_tasks,
-    schedule_access_log,
-    schedule_error_log,
-)
+from app.services import guide_service, scan_service
 from app.services.scan_service import Deps, ScanFailed, run_scan_job
 from app.worker import generate_guide, read_scan
 
@@ -70,7 +70,7 @@ def _enable_server_logs() -> Iterator[list[Awaitable[object]]]:
     with (
         patch("app.core.middleware.schedule_access_log", side_effect=schedule_access_log),
         patch("app.core.exceptions.schedule_error_log", side_effect=schedule_error_log),
-        patch("app.services.log_store._spawn", side_effect=capture),
+        patch("app.core.log_store._spawn", side_effect=capture),
     ):
         yield queued
 
@@ -176,7 +176,7 @@ class ServerLogTest(TestCase):
         token = AccessToken.for_user(self.user)
         with (
             _enable_server_logs() as queued,
-            patch("app.services.log_store.ServerLog.create", new=AsyncMock(side_effect=RuntimeError("db-secret-down"))),
+            patch("app.core.log_store.ServerLog.create", new=AsyncMock(side_effect=RuntimeError("db-secret-down"))),
             self.assertLogs("daol.log_store", level="WARNING") as captured,
         ):
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
