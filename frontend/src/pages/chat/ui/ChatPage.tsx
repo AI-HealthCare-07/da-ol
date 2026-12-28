@@ -1,10 +1,13 @@
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/useMediaQuery";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { ApiError } from "@/shared/api/client";
 import { todayKST } from "@/shared/lib/date";
 import { createSession, getSessionMessages, getSuggestions, sendMessage, type Suggestion } from "../api/chat";
 import { applyEvent, fromHistory, type AssistantMessage, type ChatMessage, type Question } from "../model/message";
+import { addVisitQuestion, listVisitQuestions, type VisitQuestion } from "../api/visitQuestions";
+import VisitListDialog from "./VisitListDialog";
+import VisitSaveDialog from "./VisitSaveDialog";
 import AnswerBubble from "./AnswerBubble";
 import ChatFairy from "./ChatFairy";
 import SessionList from "./SessionList";
@@ -39,6 +42,11 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [limit, setLimit] = useState<{ message: string; demoClosed: boolean } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [visit, setVisit] = useState<"list" | { messageId: number; text: string } | null>(null);
+  const [savedIds, setSavedIds] = useState<Set<number>>(() => new Set());
+  const syncSavedIds = useCallback((items: VisitQuestion[]) => {
+    setSavedIds(new Set(items.map((item) => item.chat_message_id).filter((id) => id !== null)));
+  }, []);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const input = sessionId === null ? "" : drafts[sessionId] ?? "";
 
@@ -188,6 +196,7 @@ export default function ChatPage() {
         question,
         (e) => {
           if (e.event === "meta") {
+            updateAnswer(answerId, (m) => ({ ...m, maskedQuestion: e.data.masked_content }));
             // 서버가 개인정보를 가린 질문으로 내 말풍선을 바꿉니다
             setMessages((prev) => prev.map((m) => (m.id === userId ? { ...m, text: e.data.masked_content } : m)));
             return;
@@ -266,6 +275,14 @@ export default function ChatPage() {
     setOpening(true);
     try {
       const res = await getSessionMessages(id);
+      if (res.messages.some((row) => row.notice?.type === "diagnosis" || row.notice?.type === "prescription_change")) {
+        try {
+          // 부가 정보 조회가 늦어져도 대화는 열 수 있게 합니다.
+          syncSavedIds(await listVisitQuestions(AbortSignal.timeout(3000)));
+        } catch {
+          setBanner("진료 준비에 추가한 질문을 확인하지 못했어요. 진료 준비 목록에서 다시 확인해 주세요.");
+        }
+      }
       followAnswer.current = true;
       setMessages(fromHistory(res.messages, () => nextId.current++));
       setSessionId(res.session_id);
@@ -324,8 +341,8 @@ export default function ChatPage() {
 
   // 낮은 화면의 한도 안내 중에는 위쪽 도구를 고정하지 않아 지난 대화를 볼 자리를 남깁니다.
   const toolbar = (
-    <div className={`sticky top-14 z-[4] -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0 ${limit && view === "chat" ? "[@media(max-height:600px)]:static" : ""}`}>
-      <div className="flex shrink-0 items-center justify-between gap-2 font-bold text-olive-ink">
+    <div className={`sticky top-14 z-[4] max-[359px]:static -mt-2 mb-2 flex flex-col gap-2 max-lg:bg-cream py-2 lg:static lg:mt-0 lg:shrink-0 lg:flex-row-reverse lg:items-center lg:gap-4 lg:pt-0 ${limit && view === "chat" ? "[@media(max-height:600px)]:static" : ""}`}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 font-bold text-olive-ink lg:gap-2">
         {desktop ? null : view === "chat" ? (
           <button
             type="button"
@@ -334,9 +351,9 @@ export default function ChatPage() {
               setView("list");
             }}
             disabled={busy}
-            className="tap rounded-2xl bg-white px-4 shadow-card hover:bg-leaf-soft disabled:opacity-50 max-[359px]:px-2"
+            className="tap rounded-2xl bg-white px-2 max-[359px]:px-1 shadow-card hover:bg-leaf-soft disabled:opacity-50"
           >
-            ☰ 이전 대화
+            <span className="max-[359px]:hidden">☰ </span>이전 대화
           </button>
         ) : (
           <button
@@ -346,18 +363,28 @@ export default function ChatPage() {
               setView("chat");
             }}
             disabled={busy || sessionId === null}
-            className="tap rounded-2xl bg-white px-4 shadow-card hover:bg-leaf-soft disabled:opacity-50 max-[359px]:px-2"
+            className="tap rounded-2xl bg-white px-2 max-[359px]:px-1 shadow-card hover:bg-leaf-soft disabled:opacity-50"
           >
             ‹ 대화로 돌아가기
+          </button>
+        )}
+        {(desktop || view === "chat") && (
+          <button
+            type="button"
+            onClick={() => setVisit("list")}
+            disabled={busy}
+            className="tap rounded-2xl bg-white px-2 max-[359px]:px-1 shadow-card hover:bg-leaf-soft disabled:opacity-50 lg:px-4"
+          >
+            진료 준비
           </button>
         )}
         <button
           type="button"
           onClick={() => void startNew()}
           disabled={busy}
-          className="tap rounded-2xl bg-olive-soft px-4 hover:bg-olive hover:text-white disabled:opacity-50 max-[359px]:px-2"
+          className="tap rounded-2xl bg-olive-soft px-2 max-[359px]:px-1 hover:bg-olive hover:text-white disabled:opacity-50 lg:px-4"
         >
-          + 새 대화
+          <span className="max-[359px]:hidden">+ </span>새 대화
         </button>
       </div>
       {(desktop || view === "chat") && (
@@ -402,6 +429,19 @@ export default function ChatPage() {
 
   return (
     <div className="px-4 pt-2 lg:grid lg:min-h-[380px] lg:flex-1 lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
+      {visit === "list" ? (
+        <VisitListDialog onClose={() => setVisit(null)} onChange={syncSavedIds} />
+      ) : visit && (
+        <VisitSaveDialog
+          text={visit.text}
+          onClose={() => setVisit(null)}
+          onSave={async (text) => {
+            await addVisitQuestion(visit.messageId, text);
+            setSavedIds((prev) => new Set(prev).add(visit.messageId));
+            setVisit(null);
+          }}
+        />
+      )}
       {desktop && (
         <aside className="max-h-full overflow-y-auto rounded-3xl bg-white p-4 shadow-card">
           <h2 className="-mx-4 -mt-4 mb-4 rounded-t-3xl bg-olive-soft p-4 text-xl font-extrabold text-olive-ink">이전 대화</h2>
@@ -474,6 +514,8 @@ export default function ChatPage() {
               <AnswerBubble
                 key={m.id}
                 message={m}
+                visitSaved={m.serverId !== undefined && savedIds.has(m.serverId)}
+                onVisit={(messageId, text) => setVisit({ messageId, text })}
                 alternate={alternate}
                 retryDisabled={busy}
                 emergencyRef={m.id === emergencyId ? emergencyRef : undefined}

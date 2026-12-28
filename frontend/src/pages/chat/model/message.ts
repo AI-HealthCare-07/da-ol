@@ -18,6 +18,8 @@ export interface UserMessage {
 export interface AssistantMessage {
   id: number;
   role: "assistant";
+  serverId?: number;
+  maskedQuestion?: string;
   status: "streaming" | "done" | "failed";
   text: string;
   emergency: Emergency | null;
@@ -47,7 +49,7 @@ export function applyEvent(m: AssistantMessage, e:ChatEvent): AssistantMessage {
     case "sources":
       return { ...m, sources: e.data.items };
     case "done":
-      return { ...m, status: "done", showProfileLink: e.data.show_profile_link };
+      return { ...m, status: "done", serverId: e.data.message_id, showProfileLink: e.data.show_profile_link };
     case "error":
       return { ...m, status: "failed", errorMessage: e.data.message };
     default:
@@ -58,8 +60,9 @@ export function applyEvent(m: AssistantMessage, e:ChatEvent): AssistantMessage {
 // 7-5-2 이전 대화 행들을 말풍선으로 바꿉니다. id는 화면에서 새로 붙여 방금 보낸 말풍선 번호와 겹치지 않게 합니다.
 // 자해 응급(109)과 범위 밖은 content가 카드 문구와 같아 카드만 보여 줍니다(7-6과 같은 모양).
 export function fromHistory(rows: HistoryMessage[], nextId: () => number): ChatMessage[] {
-  return rows.map((row): ChatMessage => {
+  return rows.map((row, index): ChatMessage => {
     if (row.role === "user") return { id: nextId(), role: "user", text: row.content };
+    const previous = rows[index - 1];
     const emergency =
       row.message_type === "emergency_physical" || row.message_type === "emergency_self_harm"
         ? (row.notice as Emergency | null)
@@ -71,6 +74,8 @@ export function fromHistory(rows: HistoryMessage[], nextId: () => number): ChatM
     return {
       id: nextId(),
       role: "assistant",
+      serverId: row.message_id,
+      maskedQuestion: previous?.role === "user" && previous.status === "completed" ? previous.content : undefined,
       status: failed ? "failed" : "done",
       text: failed || cardOnly ? "" : row.content,
       emergency,
