@@ -51,6 +51,11 @@ def test_mask_label_covers_all_mask_text_labels():
         "월요일에 병원 가도 돼?",
         "어제 약 안 먹었는데 오늘 먹어도 돼?",
         "의사한테 뭐라고 말해야 해?",
+        "약 처방 받았어",
+        "약 부작용 알려줘",
+        "오늘 약 처방 받았어",
+        "약 먹을 때 주의할 점 알려줘",
+        "약 복용을 깜빡했어요",
     ],
 )
 def test_has_guideline_topic_false_for_visit_only(question):
@@ -64,6 +69,7 @@ def test_has_guideline_topic_false_for_visit_only(question):
         "약 먹을 때 술 마셔도 돼?",
         "약 먹은 후부터 잠이 잘 안 와",
         "운동해도 돼?",
+        "약 처방 받았는데 운동해도 돼?",
         "괜찮아?",  # 병원·약 낱말이 없으면 기존과 같이 검색
         "뭐 먹어야 해?",
         "약 먹는데 뭐 먹으면 좋아?",
@@ -81,6 +87,21 @@ def test_has_guideline_topic_false_for_visit_only(question):
 )
 def test_has_guideline_topic_true_with_topic(question):
     assert has_guideline_topic(question) is True
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("약 하루에 몇 번 먹어?", False),
+        ("약 효과 알려줘", False),
+        ("약 복용 방법 알려줘", False),
+        ("약 먹는데 하루에 커피 몇 잔 마셔도 돼?", True),
+        ("약 먹는데 운동 효과 있어?", True),
+        ("약 먹는데 뭐 먹으면 좋아?", True),
+    ],
+)
+def test_has_guideline_topic_with_asked_drug(question, expected):
+    assert has_guideline_topic(question, asked_drug=True) is expected
 
 
 def test_make_search_text_includes_title_and_section():

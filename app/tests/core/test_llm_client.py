@@ -388,3 +388,7 @@ def test_prompt_dir_has_parse_document_v1():
 
 def test_prompt_dir_has_chat_v1():
     assert (Path(client_mod.__file__).parent / "prompts" / "chat_v1.md").exists()
+
+
+def test_prompt_dir_has_chat_v2():
+    assert (Path(client_mod.__file__).parent / "prompts" / "chat_v2.md").exists()
