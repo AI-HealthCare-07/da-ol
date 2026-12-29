@@ -457,6 +457,7 @@ class TestChatApis(TestCase):
         """복용 중이 아닌 약 1개(처방 없이 drugs 행만)."""
         return await Drug.create(
             item_seq=item_seq, item_name=item_name, item_name_norm=item_name_norm, efficacy="열을 내립니다.",
+            usage_text="1일 3회 복용합니다.",
             is_oral=is_oral, ingredient_name=ingredient_name, data_fetched_at=date(2026, 12, 1),
             data_source=DrugDataSource.EASY_DRUG,
         )  # fmt: skip
@@ -477,6 +478,7 @@ class TestChatApis(TestCase):
             "## 타이레놀정500밀리그람(아세트아미노펜) (복용 중이 아닌 약)\n성분명: 아세트아미노펜\n효능: 열을 내립니다."
             in content
         )
+        assert "1일 3회" not in content  # 복용 중이 아닌 약은 사용법(용량·횟수 숫자) 제외
         assert "타이레놀" not in content.split("[약 정보 근거]")[0]  # [복용 중인 약]에는 넣지 않음
         answer, _ = await self.rows()
         assert answer.verify_status == ChatVerifyStatus.PASSED  # 근거로 준 제품명·성분명이라 unknown_drug 아님
@@ -505,6 +507,13 @@ class TestChatApis(TestCase):
         with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
             stems = await chat_service.find_asked_stems(question, [])
         assert stems == ["타이레놀", "이지엔"]
+
+    async def test_asked_stems_skip_ingredient_prefix(self):
+        # 성분명 앞부분("아세트")은 여러 약에 해당하므로 제외, 성분명 전체는 찾음
+        await self.add_other_drug("타놀정(아세트아미노펜)", "타놀정", "300000011", ingredient_name="아세트아미노펜")
+        with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=frozenset({"아세트"}))):
+            assert await chat_service.find_asked_stems("아세트 어쩌구 하는 약을 처방 받았어", []) == []
+            assert await chat_service.find_asked_stems("아세트아미노펜 처방 받았어", []) == ["아세트아미노펜"]
 
     async def test_asked_drug_skips_non_oral(self):
         # 먹는 약이 아닌 제품(is_oral = False)은 이름이 더 짧아도 근거에 넣지 않음, 모르는 값(NULL)은 넣음
@@ -543,6 +552,8 @@ class TestChatApis(TestCase):
                 "코다론정5/100mg 처방 받았어",
                 "아미오다론 하루에 몇 번 먹어?",
                 "코다론입니다",
+                "코다론이다",
+                "코다론이야",
                 "코다론(아미오다론) 처방 받았어",
             ):
                 drug_ids, items, content = await self.ask_sources(question, "약사에게 물어보세요.")

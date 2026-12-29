@@ -86,7 +86,8 @@ ASKED_DRUG_NOTE = "복용 중이 아닌 약"  # 약 정보 근거 제목 표시(
 ASKED_WORD = re.compile(r"[가-힣a-z0-9\-]+")  # 질문 낱말(띄어쓰기·문장부호 기준)
 # 약 이름 뒤에 붙어도 약 이름으로 보는 조사("타이레놀이랑", "애드빌은")
 ASKED_JOSA = re.compile(
-    r"(이랑|랑|하고|과|와|이나|나|이|가|은|는|을|를|도|만|에|의|으로|로|요|이에요|예요|입니다|이라는|라는|이라고|라고|인데|이면|면|까지|처럼|보다)*"
+    r"(이다|다|이야|야|이었어|였어|이네|네|임|이래|래|이거든|거든|"
+    r"이랑|랑|하고|과|와|이나|나|이|가|은|는|을|를|도|만|에|의|으로|로|요|이에요|예요|입니다|이라는|라는|이라고|라고|인데|이면|면|까지|처럼|보다)*"
 )
 # 약 이름 뒤에 붙는 제형("아미오다론정")
 ASKED_FORM = r"(?:서방정|정|캡슐)?"
@@ -580,7 +581,8 @@ async def find_asked_stems(question: str, current_names: list[str]) -> list[str]
     사전 조회 실패 시 빈 목록(복용 중인 약 근거만으로 답변)을 반환합니다.
     """
     try:
-        names = (await load_drug_names()).union(await load_ingredient_drugs())
+        ingredients = await load_ingredient_drugs()
+        names = (await load_drug_names()).union(ingredients)
     except Exception as e:
         logger.warning("chat asked drug names load failed: %s", type(e).__name__)
         return []
@@ -596,6 +598,8 @@ async def find_asked_stems(question: str, current_names: list[str]) -> list[str]
         )
         if stem is None or stem in ASKED_STEM_EXCLUDED or stem in stems:
             continue
+        if stem not in ingredients and any(name.startswith(stem) for name in ingredients):
+            continue  # 성분명 앞부분만으로는 약 특정 불가("아세트" → 트라마돌이 든 아세트라셋정 선택 방지)
         if any(stem.startswith(name) or name.startswith(stem) for name in current_names):
             continue
         stems.append(stem)
@@ -658,13 +662,14 @@ def _drug_evidence(drug: Drug, *, note: str | None = None) -> str:
     """약 1개의 근거 원문. 허가정보 약은 약 상세(C-2)와 같은 규칙으로 이상반응을 부작용 칸으로 옮기고, 상호작용 문단을 별도 칸으로 나눕니다.
 
     note가 있으면 제목 뒤 괄호에 붙입니다(예: '## 타이레놀정500밀리그람(아세트아미노펜) (복용 중이 아닌 약)').
+    이때 사용법은 제외합니다. 용량·횟수 숫자를 안내하지 않는 기준인데, LLM이 사용법 원문의 숫자를 답변에 쓴 사례 확인(12/29 로컬).
     """
     caution, side = split_side_effects(drug.data_source, drug.precautions, drug.side_effects)
     interaction, caution = _split_interaction(caution)
     sections = (
         ("성분명", drug.ingredient_name),
         ("효능", drug.efficacy),
-        ("사용법", drug.usage_text),
+        ("사용법", None if note else drug.usage_text),
         ("주의사항", caution),
         ("상호작용", interaction),
         ("부작용", side),
