@@ -305,13 +305,25 @@ uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 
 **데모에 필요한 의약품 공공데이터 적재**
 
-[의약품 데이터 변환 스크립트](scripts/drugs/build_drug_rows.py)로 만든 JSONL 파일이 있다면 아래 예시 경로를 실제 파일 경로로 바꿔 실행합니다. [적재 스크립트](scripts/drugs/load_drugs.py)는 같은 품목기준코드가 있으면 해당 약 정보를 갱신합니다.
+**1. JSONL 파일 준비**
+
+공공데이터포털 인증키로 [e약은요](scripts/drugs/fetch_easy_drug_all.py), [허가 목록](scripts/drugs/fetch_permit_all.py), [허가 상세정보](scripts/drugs/fetch_permit_detail_all.py)를 같은 날에 받습니다. [변환 스크립트](scripts/drugs/build_drug_rows.py)의 `FETCHED`를 수집일(`YYYYMMDD`)과 맞추고 `uv run python -m scripts.drugs.build_drug_rows`를 실행하면 `~/Documents/final_project/data/processed/`에 JSONL 파일이 생깁니다. 이미 파일이 있다면 아래 명령의 예시 경로를 실제 파일 경로로 바꿔 사용합니다.
+
+**2. 기존 DB를 갱신할 때만 먹는 약 여부 확인**
+
+DB를 켠 상태에서 [비교 스크립트](scripts/drugs/check_non_oral_words.py)로 새 파일과 현재 DB의 `is_oral` 값을 품목기준코드별로 비교합니다. 분류가 바뀌어도 명령은 정상 종료하므로, 출력된 변경 건수와 약 이름 예시를 확인한 뒤 적재합니다.
+
+```bash
+uv run python -m scripts.drugs.check_non_oral_words --rows ~/Documents/final_project/data/processed/drugs_rows_20261124.jsonl
+```
+
+**3. DB에 적재**
+
+[적재 스크립트](scripts/drugs/load_drugs.py)에 준비한 JSONL 파일을 전달합니다. 같은 품목기준코드가 이미 있으면 해당 약 정보를 갱신합니다.
 
 ```bash
 uv run python -m scripts.drugs.load_drugs ~/Documents/final_project/data/processed/drugs_rows_20261124.jsonl
 ```
-
-원본부터 준비하려면 공공데이터포털 인증키로 [e약은요](scripts/drugs/fetch_easy_drug_all.py), [허가 목록](scripts/drugs/fetch_permit_all.py), [허가 상세정보](scripts/drugs/fetch_permit_detail_all.py)를 같은 날에 받습니다. 변환 스크립트의 `FETCHED`를 수집일(`YYYYMMDD`)과 맞추고 `uv run python -m scripts.drugs.build_drug_rows`를 실행하면 `~/Documents/final_project/data/processed/`에 JSONL 파일이 생깁니다.
 
 **데모 원본 회원 만들기** (로그인 화면 [로그인 없이 둘러보기]용, REQ-USER-014, ARCHITECTURE D12)
 
