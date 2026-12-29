@@ -203,7 +203,8 @@ flowchart LR
   - JPEG 주석(COM)은 Pillow가 원본 것을 다시 쓰므로 `comment=b""`로 따로 지웁니다.
 - **알약 사진을 비전에 보내는 이유**(12/14, EXT-001): D10에서 처방전 이미지를 LLM에 바로 보내는 안(VLM)을 고르지 않은 것은 가리기 전 이름·주민등록번호가 나가기 때문입니다. 알약 사진은 알약 표면(각인·모양·색)만 필요하고 글자 인식(OCR)으로는 모양·색을 못 읽어서 비전을 씁니다. 약봉투가 같이 찍히면 이름이 나갈 수 있는 것이 **알려진 한계**이고, 위 표의 촬영 가이드·각인만 받기로 줄입니다. 후보는 회원 처방 약 안에서만 고르고 비전에는 약 목록을 보내지 않습니다.
 - **알려진 한계**: `User.name`이 NULL인 회원(추가 정보 입력 전)이나 회원과 다른 이름(가족 처방), OCR이 잘못 읽은 이름(`김다울`)은 이름표가 없으면 가려지지 않은 채 Claude(구조화)로 갈 수 있습니다.
-- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), `document_pages.ocr_text`는 같은 내용이 `masked_lines`에 있어 저장하지 않되 평문이 있으면 앱 시작 확인이 막고 `scripts/encrypt_scan_rows.py`가 암호화합니다(#125). 건강 프로필(`allergies`, `condition_text`)·챗봇 질문(`chat_messages.content`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
+- '암호화' 표시 칸은 공용 함수 `app/core/crypto.py`(AES-256-GCM)로 저장합니다(NFR-004, ERD 공통 규칙). `medical_documents.parsed_result`·`masked_lines`는 적용했고(#104), `document_pages.ocr_text`는 같은 내용이 `masked_lines`에 있어 저장하지 않되 평문이 있으면 앱 시작 확인이 막고 `scripts/encrypt_scan_rows.py`가 암호화합니다(#125). 건강 프로필(`allergies`, `condition_text`)도 같은 함수(`encrypt_text`/`decrypt_text`)를 씁니다. 키는 환경 변수 `DATA_ENCRYPTION_KEY`(32바이트 base64, `.env`·배포 환경에만)이고, 키가 없거나 형식이 틀리거나 저장된 값을 풀 수 없으면 앱이 시작하지 않습니다. 암호화한 칸은 검색·비교·정렬에 쓸 수 없습니다.
+- 챗봇 질문(`chat_messages.content`)은 초기 ERD에서 암호화 대상으로 설계했습니다. 현재는 `mask_text()`로 개인정보를 가린 문장을 저장하고, LLM에 질문을 보낼 때도 이 문장을 사용합니다(12/16 챗봇 API 구현, `b90ddca5`).
 - DB·FastAPI 포트는 서버 밖으로 열지 않고 nginx 80·443만 공개합니다.
 
 ### D9. DB 마이그레이션

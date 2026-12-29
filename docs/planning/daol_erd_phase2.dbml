@@ -680,7 +680,7 @@ Table chat_messages [headercolor: #3B82F6] {
   role chat_role [not null]
   message_type chat_message_type [not null, default: 'normal']
   status chat_message_status [not null, default: 'completed']
-  content text [not null, note: '최대 500자(질문). 암호화']
+  content text [not null, note: '질문은 최대 500자. 초기 설계는 암호화 대상. 현재는 개인정보를 마스킹한 질문을 저장']
   is_recommended_question boolean [not null, default: false, note: '추천 질문 버튼 - 1회로 셈']
   counts_toward_quota boolean [not null, default: true, note: '[2차] 응급·범위 밖·실패는 false (하루 50회, CHAT-006)']
   check_result jsonb [note: "check_full() 반환값 그대로 저장. 예: {passed: false, types: ['forbidden'], rules_version: 'verify_rules_v1'}. 검사 안 함·오류면 NULL, 회원 질문 행은 항상 NULL. 1차는 기록만, 2차부터 걸리면 정정 안내(verify_status, API 7-6) (API 4-8 E11, 6-4)"]

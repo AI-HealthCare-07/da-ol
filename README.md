@@ -18,8 +18,12 @@
 
 | 시간이 이만큼 있다면 | 이걸 보세요 |
 | --- | --- |
-| **1분** | [daol.site](https://daol.site)에서 **[로그인 없이 둘러보기]**. 예시 처방과 가이드가 들어 있는 체험 회원으로 바로 들어갑니다 (24시간 뒤 삭제) |
-| **꼼꼼히** | [설계 결정과 이유](ARCHITECTURE.md) · [트러블슈팅 기록](docs/troubleshooting.md) |
+| **1분** | [다올 직접 체험](https://daol.site)에서 **로그인 없이 둘러보기**를 선택하면 예시 처방과 가이드를 볼 수 있습니다. 체험 계정은 24시간 뒤 삭제됩니다. |
+| **5분** | [발표 자료(HTML 다운로드)](docs/submission/결과보고서_발표자료_7기_3팀%28김설아,%20박유정,%20이재경,%20이채민,%20최민정%29.html) · [발표용 시연 영상](docs/submission/결과보고서_발표자료_시연영상_7기_3팀%28김설아,%20박유정,%20이재경,%20이채민,%20최민정%29.mp4) |
+| **10분** | [프로젝트 결과보고서(PDF)](docs/submission/결과보고서_7기_3팀%28김설아,%20박유정,%20이재경,%20이채민,%20최민정%29.pdf) · [PPTX 원본](docs/submission/결과보고서_7기_3팀%28김설아,%20박유정,%20이재경,%20이채민,%20최민정%29.pptx) · [전체 기능 시연 영상](docs/submission/결과보고서_전체기능_시연영상_7기_3팀%28김설아,%20박유정,%20이재경,%20이채민,%20최민정%29.mp4) |
+| **꼼꼼히** | [설계 결정과 이유](ARCHITECTURE.md) · [트러블슈팅 기록](docs/troubleshooting.md) · [제출 파일 모음](docs/submission/) |
+
+발표 자료는 HTML 파일을 내려받아 Chrome에서 열어 주세요.
 
 > 다올의 안내는 참고용이며 의사·약사의 진료와 복약지도를 대신하지 않습니다.
 
@@ -123,7 +127,7 @@ flowchart LR
 
 ## 문서
 
-- [**제출 파일 모음**](docs/submission/) · 요구사항 정의서, API 명세서, ERD, 와이어프레임
+- [**제출 파일 모음**](docs/submission/) · 결과보고서(PDF·PPTX), 발표 자료(HTML), 시연 영상 2편, 요구사항 정의서, API 명세서, ERD, 와이어프레임
 - **기획**: [PRD](PRD.md) · [요구사항 정의서](docs/planning/requirements.md) · [사용자 시나리오](docs/planning/user-scenarios.md) · [와이어프레임](docs/planning/daol_wireframe.md)
 - **설계**: [아키텍처와 결정 기록](ARCHITECTURE.md) · [API 명세서](docs/planning/daol_API_명세서.md) · [ERD](docs/planning/daol_erd.dbml) · [디자인 시스템](docs/design-system.md)
 - **검증**: [테스트 시나리오](docs/test-scenarios.md) · [공용 테스트 처방 13건](docs/test-prescriptions/README.md) · [OCR 서비스 비교](docs/ocr_service_comparison.md)
@@ -151,7 +155,7 @@ flowchart LR
 │   ├── repositories/   # DB 조회 코드
 │   ├── services/       # 비즈니스 로직
 │   ├── jobs/           # 정리·알림 작업, 데모 원본 회원 만들기
-│   ├── tests/          # 테스트. 기능별 폴더(auth, scan, drugs 등)
+│   ├── tests/          # 테스트. 기능별 폴더(auth, scan, drug 등)
 │   ├── worker.py       # arq 워커 (처방 읽기, 가이드 생성, 알림 발송)
 │   └── main.py         # FastAPI 애플리케이션 진입점
 ├── docs/               # 회의록, 팀 규칙 등 문서
@@ -173,6 +177,7 @@ flowchart LR
 ### 1. 사전 준비
 
 - **Python** 3.13 이상
+- **Node.js** 22(CI 기준)와 **npm**
 - **uv** ([설치 가이드](https://github.com/astral-sh/uv))
 - **Docker & Docker Compose**
 
@@ -185,18 +190,7 @@ cd ~/PycharmProjects/da-ol
 
 ### 3. 의존성 설치
 
-```bash
-# 전체 의존성 설치 (가상환경 .venv 자동 생성). 테스트까지 돌리려면 이걸로 설치하세요
-uv sync --all-groups
-
-# 특정 그룹만 설치하려는 경우
-uv sync --group app  # API 서버용 (httpx 등. 백엔드 테스트에 필요)
-uv sync --group ai   # AI 워커용
-```
-
-설치 후 PyCharm에서 `Settings → Project → Python Interpreter`로 들어가 `.venv`를 인터프리터로 선택해주세요.
-
-그다음 커밋·푸시 검사(훅)를 켭니다. 클론마다 한 번만 하면 되고, Windows PowerShell 5.1은 `&&`가 안 되니 한 줄씩 실행합니다.
+저장소 루트에서 아래 명령을 한 줄씩 실행합니다. `app` 그룹과 기본 개발 도구만으로 API와 워커를 실행하고 백엔드 테스트를 돌릴 수 있습니다.
 
 ```bash
 uv sync --group app --frozen
@@ -204,7 +198,9 @@ npm --prefix frontend ci
 uv run pre-commit install
 ```
 
-### 4. 환경 변수 설정
+첫 명령이 가상환경 `.venv`를 만듭니다. PyCharm을 쓴다면 `Settings → Project → Python Interpreter`에서 이 환경을 선택합니다. 마지막 명령은 커밋·푸시 검사 훅을 설치하므로 클론마다 한 번 실행합니다.
+
+### 4. 환경 변수와 DB 준비
 
 `envs/`의 예시 파일을 복사해서 `.env` 파일을 만든 뒤, 내용을 상황에 맞게 수정합니다.
 
@@ -213,7 +209,8 @@ uv run pre-commit install
 
 ```bash
 cp envs/example.local.env .env              # 로컬용(앱과 docker compose가 읽는 파일)
-cp envs/example.prod.env envs/.prod.env     # 배포용
+cp frontend/.env.example frontend/.env.local  # 로컬 프론트용
+cp envs/example.prod.env envs/.prod.env     # 배포할 때만
 ```
 
 > ⚠️ `.env` 파일에는 비밀번호·API 키가 들어가므로 절대 커밋하지 마세요.
@@ -240,9 +237,13 @@ Claude 호출(`app/core/llm/`)은 `ANTHROPIC_API_KEY`가 필요하고, 아래 �
 uv run python scripts/generate_vapid_keys.py
 ```
 
-DB를 처음 띄웠거나 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 프롬프트를 등록합니다. 등록되지 않은 프롬프트로는 LLM을 부르지 않습니다.
+**DB 초기화와 프롬프트 등록**
+
+처음 실행할 때는 DB가 준비된 뒤 마이그레이션을 적용하고 프롬프트를 등록합니다. 이후에는 새 마이그레이션이 생기면 `aerich upgrade`를, 프롬프트 파일(`app/core/llm/prompts/`)이 추가되면 등록 명령을 다시 실행합니다.
 
 ```bash
+docker compose up -d --wait db
+uv run aerich upgrade
 uv run python scripts/llm/register_prompts.py
 ```
 
@@ -267,7 +268,7 @@ uv run python -m app.jobs.fill_search_text
 
 ### 5. 서버 실행
 
-**Docker Compose로 전체 실행** (API, Worker, DB, Redis, Nginx)
+**Docker Compose로 백엔드 실행** (API, 워커, 정리 작업, DB, Redis, Nginx)
 
 ```bash
 docker compose up -d --build
@@ -275,7 +276,17 @@ docker compose up -d --build
 
 실행 후 [http://localhost/api/docs](http://localhost/api/docs)에서 Swagger UI를 확인할 수 있습니다.
 
-**개별 실행** (개발용)
+**프론트 실행**
+
+저장소 루트에서 별도 터미널을 열고 아래 명령을 실행한 뒤 [http://localhost:5173](http://localhost:5173)에 접속합니다.
+
+```bash
+npm --prefix frontend run dev
+```
+
+`frontend/.env.local`에서 `VITE_USE_MOCK=false`로 설정하면 로컬 API에 연결합니다. 예시 파일의 기본값인 `true`로 두면 로그인 없이 가짜 데이터로 화면을 볼 수 있습니다. 자세한 설정은 [프론트 실행 안내](frontend/README.md)를 참고하세요.
+
+**백엔드 개별 실행** (개발용)
 
 ```bash
 # FastAPI 서버
@@ -292,19 +303,42 @@ docker compose up -d redis worker
 uv run python -m app.jobs.cleanup          # 한 번만 돌리려면 --once
 ```
 
+**데모에 필요한 의약품 공공데이터 적재**
+
+**1. JSONL 파일 준비**
+
+공공데이터포털 인증키로 [e약은요](scripts/drugs/fetch_easy_drug_all.py), [허가 목록](scripts/drugs/fetch_permit_all.py), [허가 상세정보](scripts/drugs/fetch_permit_detail_all.py)를 같은 날에 받습니다. [변환 스크립트](scripts/drugs/build_drug_rows.py)의 `FETCHED`를 수집일(`YYYYMMDD`)과 맞추고 `uv run python -m scripts.drugs.build_drug_rows`를 실행하면 `~/Documents/final_project/data/processed/`에 JSONL 파일이 생깁니다. 이미 파일이 있다면 아래 명령의 예시 경로를 실제 파일 경로로 바꿔 사용합니다.
+
+**2. 기존 DB를 갱신할 때만 먹는 약 여부 확인**
+
+DB를 켠 상태에서 [비교 스크립트](scripts/drugs/check_non_oral_words.py)로 새 파일과 현재 DB의 `is_oral` 값을 품목기준코드별로 비교합니다. 분류가 바뀌어도 명령은 정상 종료하므로, 출력된 변경 건수와 약 이름 예시를 확인한 뒤 적재합니다.
+
+```bash
+uv run python -m scripts.drugs.check_non_oral_words --rows ~/Documents/final_project/data/processed/drugs_rows_20261124.jsonl
+```
+
+**3. DB에 적재**
+
+[적재 스크립트](scripts/drugs/load_drugs.py)에 준비한 JSONL 파일을 전달합니다. 같은 품목기준코드가 이미 있으면 해당 약 정보를 갱신합니다.
+
+```bash
+uv run python -m scripts.drugs.load_drugs ~/Documents/final_project/data/processed/drugs_rows_20261124.jsonl
+```
+
 **데모 원본 회원 만들기** (로그인 화면 [로그인 없이 둘러보기]용, REQ-USER-014, ARCHITECTURE D12)
 
 둘러보기는 원본 회원(`kakao_id=demo_template`)의 처방 2건(공용 테스트 처방 Case 07·05)과 가이드를 복사해 데모 회원을 만듭니다. DB에 원본 회원이 없으면 둘러보기가 503이 되니, DB·공공데이터(`drugs`)·프롬프트 등록을 마치고 **워커와 Redis를 켠 뒤** 한 번 실행합니다.
 
 ```bash
 uv run python -m app.jobs.demo_template            # 이미 있으면 가이드 상태만 확인하고 끝남
-uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 다시 만듦
+# 원본 회원을 지우고 다시 만들 때만 실행
+# uv run python -m app.jobs.demo_template --reset
 # 배포 서버: docker compose exec -T fastapi uv run --no-sync python -m app.jobs.demo_template
 ```
 
-- 둘러보기는 `.env`에 `DEMO_ENABLED=true`일 때만 열립니다(기본 false, 꺼져 있으면 `POST /auth/demo`가 404).
-- 가이드 4개가 다 만들어질 때까지 최대 3분 기다리고, 하나라도 실패하거나 시간이 넘으면 실패로 끝납니다. 이때는 워커 로그를 보고 `--reset`으로 다시 만듭니다.
-- 먼저 가이드 프롬프트(지금 버전)가 등록됐는지 봅니다. 프롬프트 파일 버전이 바뀌었으면 `scripts/llm/register_prompts.py`를 먼저 돌립니다. 워커가 5분 안에 가이드를 못 만들면 바로 멈추는데, 워커가 계속 재시작하면 이미지가 오래된 것이니 `docker compose up -d --build worker`로 다시 띄웁니다(12/15 로컬에서 `arq`가 없는 옛 이미지).
+- 로컬에서 둘러보기를 켜려면 루트 `.env`에 `DEMO_ENABLED=true`를, `frontend/.env.local`에 `VITE_DEMO_ENABLED=true`와 `VITE_USE_MOCK=false`를 설정한 뒤 백엔드와 프론트를 다시 실행합니다. 백엔드 설정이 꺼져 있으면 `POST /api/v1/auth/demo`가 404를 반환하고, 프론트 설정이 꺼져 있으면 로그인 화면에 버튼이 보이지 않습니다.
+- 원본 회원 생성 명령은 가이드 4개가 모두 완성될 때까지 최대 10분 기다립니다. 개별 가이드가 5분 제한을 넘기거나 생성에 실패하면 그 전에 종료합니다. 워커 로그를 확인한 뒤 `--reset`으로 원본 회원을 다시 만듭니다.
+- 워커가 계속 재시작하면 `docker compose up -d --build worker`로 이미지를 다시 빌드합니다.
 - 약 7개 중 하나라도 공공데이터에서 찾지 못하면 아무것도 만들지 않고 못 찾은 약 이름을 알려 줍니다(시드의 `SEED_…` 약은 쓰지 않음).
 - 가이드 프롬프트나 모델을 바꾼 뒤에도 `--reset`으로 다시 만들어야 둘러보기에 새 가이드가 보입니다. 다른 회원·`drugs`·이미 만든 데모 회원은 그대로입니다.
 
