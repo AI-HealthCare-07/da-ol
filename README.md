@@ -19,9 +19,7 @@
 | 시간이 이만큼 있다면 | 이걸 보세요 |
 | --- | --- |
 | **1분** | [daol.site](https://daol.site)에서 **[로그인 없이 둘러보기]**. 예시 처방과 가이드가 들어 있는 체험 회원으로 바로 들어갑니다 (24시간 뒤 삭제) |
-| **5분** | 발표 자료 (준비 중) <!-- 완성되면: [발표 자료](링크) --> |
-| **10분** | 프로젝트 정리 (준비 중) <!-- 완성되면: [프로젝트 정리](링크) --> |
-| **꼼꼼히** | 평가 기준별 근거 (준비 중) <!-- 완성되면: [평가 기준별 근거](docs/evaluation.md) --> · [설계 결정과 이유](ARCHITECTURE.md) · [트러블슈팅 기록](docs/troubleshooting.md) |
+| **꼼꼼히** | [설계 결정과 이유](ARCHITECTURE.md) · [트러블슈팅 기록](docs/troubleshooting.md) |
 
 > 다올의 안내는 참고용이며 의사·약사의 진료와 복약지도를 대신하지 않습니다.
 
@@ -125,6 +123,7 @@ flowchart LR
 
 ## 문서
 
+- [**제출 파일 모음**](docs/submission/) · 요구사항 정의서, API 명세서, ERD, 와이어프레임
 - **기획**: [PRD](PRD.md) · [요구사항 정의서](docs/planning/requirements.md) · [사용자 시나리오](docs/planning/user-scenarios.md) · [와이어프레임](docs/planning/daol_wireframe.md)
 - **설계**: [아키텍처와 결정 기록](ARCHITECTURE.md) · [API 명세서](docs/planning/daol_API_명세서.md) · [ERD](docs/planning/daol_erd.dbml) · [디자인 시스템](docs/design-system.md)
 - **검증**: [테스트 시나리오](docs/test-scenarios.md) · [공용 테스트 처방 13건](docs/test-prescriptions/README.md) · [OCR 서비스 비교](docs/ocr_service_comparison.md)
@@ -344,7 +343,7 @@ uv run python -m app.jobs.demo_template --reset    # 원본 회원만 지우고 
 - **DB 모델 추가**: `app/models/`에 Tortoise 모델을 정의하고 `app/core/db/databases.py`의 `TORTOISE_APP_MODELS` 리스트에 추가합니다.
 - **AI 작업 추가**: `app/services/`에 처리 로직을 작성하고 `app/worker.py`의 `functions`에 등록한 뒤, API에서는 `app/core/queue.py`로 큐에 넣습니다.
 - **테스트 추가**: `app/tests/기능이름/` 안에 둡니다. 같은 기능 테스트끼리 쓰는 가짜 객체는 그 폴더의 `fakes.py`에 둡니다(예: `app/tests/scan/fakes.py`).
-- **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`. 백엔드 테스트 폴더와 프론트 `pages` 슬라이스 이름을 이 목록에 맞춥니다. 기능에 속하지 않는 공용 코드(`app/core/`, `app/models/fields.py`같은 공용 칸) 테스트는 `app/tests/core/`에 둡니다.
+- **기능 이름**: `auth`, `user`, `scan`(처방 사진 인식), `prescription`, `guide`, `chat`, `drug`, `notification`(알림). 백엔드 테스트 폴더 이름은 이 목록에 맞춥니다. 프론트 `pages` 슬라이스는 화면 단위로 나누고, 기능과 1:1로 맞는 화면에만 기능 이름을 씁니다. 공용 코드(`app/core/`, `app/models/fields.py` 등)의 테스트는 `app/tests/core/`에 둡니다.
 - **개발용 인증 토큰 발급 (Swagger 테스트)**:
   ```text
   1. uv run python scripts/seed.py             # 시드 회원(김다올)·테스트 처방 적재
