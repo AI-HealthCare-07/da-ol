@@ -86,10 +86,14 @@ ASKED_DRUG_NOTE = "복용 중이 아닌 약"  # 약 정보 근거 제목 표시(
 ASKED_WORD = re.compile(r"[가-힣a-z0-9\-]+")  # 질문 낱말(띄어쓰기·문장부호 기준)
 # 약 이름 뒤에 붙어도 약 이름으로 보는 조사("타이레놀이랑", "애드빌은")
 ASKED_JOSA = re.compile(
-    r"(이랑|랑|하고|과|와|이나|나|이|가|은|는|을|를|도|만|에|의|으로|로|요|이에요|예요|인데|이면|면|까지|처럼|보다)*"
+    r"(이랑|랑|하고|과|와|이나|나|이|가|은|는|을|를|도|만|에|의|으로|로|요|이에요|예요|입니다|이라는|라는|이라고|라고|인데|이면|면|까지|처럼|보다)*"
 )
 # 약 이름 뒤에 붙는 제형("아미오다론정")
 ASKED_FORM = r"(?:서방정|정|캡슐)?"
+# 숫자 뒤에 붙는 한글 용량 단위(제품명 표기 "200밀리그램", "50마이크로그램")
+ASKED_UNIT = r"(?:밀리|마이크로)?그[램람]"
+# 약 이름 뒤의 제형·영문·숫자·용량. 단위는 숫자 바로 뒤에서만 허용
+ASKED_TAIL = re.compile(rf"^{ASKED_FORM}[a-z0-9\-]*(?:(?<=\d){ASKED_UNIT})?")
 # 약 이름 공통 앞부분·성분명과 같은 일상 낱말(실제 질문 점검에서 다른 약이 근거로 들어감)
 ASKED_STEM_EXCLUDED = frozenset(
     {"어린이", "오메가", "비타민", "프로틴", "카페인", "니코틴", "포도당", "정제수", "젤라틴"}
@@ -570,7 +574,7 @@ async def find_asked_stems(question: str, current_names: list[str]) -> list[str]
     """질문에 나온 복용 중이 아닌 약의 상표명 줄기·성분명(명세 7-6 ③④). 질문에 먼저 나온 순서입니다.
 
     상표명 사전(`load_drug_names()`, VERI-007과 같은 사전)과 성분명(`load_ingredient_drugs()`)의 3글자 이상 이름을 질문 낱말 맨 앞에서 가장 길게 찾습니다.
-    줄기 뒤에는 제형·조사·영문·숫자만 허용("아미오다론정", "타이레놀이랑", "이지엔6"). 낱말 중간("스테로이드"의 "로이드")과
+    줄기 뒤에는 제형·조사·영문·숫자·용량만 허용("아미오다론정200밀리그램", "타이레놀이랑", "이지엔6"). 낱말 중간("스테로이드"의 "로이드")과
     다른 낱말의 앞부분("프로그램"의 "프로그")은 제외합니다. 2글자 줄기는 보통 낱말과 겹침.
     일상 낱말과 같은 줄기(`ASKED_STEM_EXCLUDED`)와 복용 중인 약 이름과 앞부분이 겹치는 줄기도 제외합니다.
     사전 조회 실패 시 빈 목록(복용 중인 약 근거만으로 답변)을 반환합니다.
@@ -586,7 +590,7 @@ async def find_asked_stems(question: str, current_names: list[str]) -> list[str]
             (
                 word[:n]
                 for n in range(len(word), MIN_STEM_LEN - 1, -1)
-                if word[:n] in names and ASKED_JOSA.fullmatch(re.sub(rf"^{ASKED_FORM}[a-z0-9\-]*", "", word[n:]))
+                if word[:n] in names and ASKED_JOSA.fullmatch(ASKED_TAIL.sub("", word[n:]))
             ),
             None,
         )
@@ -658,6 +662,7 @@ def _drug_evidence(drug: Drug, *, note: str | None = None) -> str:
     caution, side = split_side_effects(drug.data_source, drug.precautions, drug.side_effects)
     interaction, caution = _split_interaction(caution)
     sections = (
+        ("성분명", drug.ingredient_name),
         ("효능", drug.efficacy),
         ("사용법", drug.usage_text),
         ("주의사항", caution),
@@ -692,8 +697,8 @@ async def _search_guidelines(question: str, user_id: int, asked_stems: Sequence[
     try:
         topic = unicodedata.normalize("NFKC", question).lower()
         for stem in asked_stems:
-            topic = re.sub(rf"{re.escape(stem)}{ASKED_FORM}(?:\s*\d[\d.]*\s*(?:mg|밀리그[램람]))?", "약", topic)
-        if not has_guideline_topic(topic):  # 관련 없는 문서의 출처 표시 방지
+            topic = re.sub(rf"{re.escape(stem)}{ASKED_FORM}(?:\s*\d[\d.,/]*\s*(?:mg|{ASKED_UNIT}))?", "약", topic)
+        if not has_guideline_topic(topic, asked_drug=bool(asked_stems)):  # 관련 없는 문서의 출처 표시 방지
             return []
         async with asyncio.timeout(GUIDELINE_SEARCH_TIMEOUT_SEC):
             return await search_chunks(question, user_id=user_id)

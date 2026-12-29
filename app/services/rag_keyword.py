@@ -32,6 +32,8 @@ PLAIN_WORDS = frozenset(
     "월요일 화요일 수요일 목요일 금요일 토요일 일요일 "
     "예약 가 오 되 하 받 먹 괜찮 좋 말 알리 있 때 주의 사항 점".split()
 )
+# 질문에서 복용 중이 아닌 약을 찾았을 때만 더 제외하는 약 정보 낱말("아미오다론 하루에 몇 번 먹어?")
+DRUG_INFO_WORDS = frozenset("효과 하루 용량 법 방법 성분 정보 설명 사용법 시간 며칠 식후 얼마".split())
 # 음식을 묻는 표현(`먹`과 묻는 말이 함께 있음, 순서 무관). Kiwi가 `뭐`를 낱말로 추출하지 않아 원문에서 확인
 FOOD_QUESTION = re.compile(r"^(?=.*먹).*(?:뭐|뭘|머|멀|무엇|무얼|아무|어떤)", re.DOTALL)
 
@@ -66,15 +68,17 @@ def split_words(text: str) -> list[str]:
     ]
 
 
-def has_guideline_topic(question: str) -> bool:
+def has_guideline_topic(question: str, *, asked_drug: bool = False) -> bool:
     """생활 지침에서 찾을 주제가 있는 질문인지 확인합니다. "내일 병원 가도 돼?"처럼 병원·약과 일상 낱말뿐이면 False입니다.
 
     병원·약 낱말이 없거나 음식을 묻는 질문("약 먹는데 뭐 먹으면 좋아?")은 식단 등 생활 지침 질문일 수 있어 True입니다.
+    asked_drug는 질문에서 복용 중이 아닌 약을 찾았는지 여부입니다. Kiwi가 "약 하루에"의 "약"을 관형사(대략)로 분류해 낱말만으로는 약 질문 판단 불가.
     """
     if FOOD_QUESTION.search(question):
         return True
     words = set(split_words(question))
-    return not (words & VISIT_WORDS and words <= VISIT_WORDS | PLAIN_WORDS)
+    plain = VISIT_WORDS | PLAIN_WORDS | (DRUG_INFO_WORDS if asked_drug else frozenset())
+    return not ((asked_drug or words & VISIT_WORDS) and words <= plain)
 
 
 def make_search_text(title: str, section: str | None, content: str) -> str:

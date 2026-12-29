@@ -473,7 +473,10 @@ class TestChatApis(TestCase):
         with patch.object(chat_service, "load_drug_names", new=AsyncMock(return_value=names)):
             drug_ids, _, content = await self.ask_sources("가상정이랑 타이레놀 같이 먹어도 돼요?", answer_text)
         assert drug_ids == [current.id, tylenol.id]
-        assert "## 타이레놀정500밀리그람(아세트아미노펜) (복용 중이 아닌 약)\n효능: 열을 내립니다." in content
+        assert (
+            "## 타이레놀정500밀리그람(아세트아미노펜) (복용 중이 아닌 약)\n성분명: 아세트아미노펜\n효능: 열을 내립니다."
+            in content
+        )
         assert "타이레놀" not in content.split("[약 정보 근거]")[0]  # [복용 중인 약]에는 넣지 않음
         answer, _ = await self.rows()
         assert answer.verify_status == ChatVerifyStatus.PASSED  # 근거로 준 제품명·성분명이라 unknown_drug 아님
@@ -535,12 +538,18 @@ class TestChatApis(TestCase):
                 "아미오다론 처방 받았어",
                 "아미오다론염산염 처방 받았어",
                 "아미오다론정200mg 처방 받았어",
+                "아미오다론정200밀리그램 처방 받았어",
+                "코다론정50마이크로그램 처방 받았어",
+                "코다론정5/100mg 처방 받았어",
+                "아미오다론 하루에 몇 번 먹어?",
+                "코다론입니다",
                 "코다론(아미오다론) 처방 받았어",
             ):
                 drug_ids, items, content = await self.ask_sources(question, "약사에게 물어보세요.")
                 assert drug_ids == [cordarone.id]
                 assert len(items) == 1  # 생활 지침 문서 없음
                 assert "## 코다론정(아미오다론염산염) (복용 중이 아닌 약)" in content
+                assert "성분명: 아미오다론염산염" in content
         self.search_mock.assert_not_awaited()
 
     async def test_asked_drug_skips_ingredient_of_chosen_drug(self):

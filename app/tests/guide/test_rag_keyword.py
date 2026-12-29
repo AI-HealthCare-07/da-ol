@@ -55,6 +55,7 @@ def test_mask_label_covers_all_mask_text_labels():
         "약 부작용 알려줘",
         "오늘 약 처방 받았어",
         "약 먹을 때 주의할 점 알려줘",
+        "약 복용을 깜빡했어요",
     ],
 )
 def test_has_guideline_topic_false_for_visit_only(question):
@@ -86,6 +87,21 @@ def test_has_guideline_topic_false_for_visit_only(question):
 )
 def test_has_guideline_topic_true_with_topic(question):
     assert has_guideline_topic(question) is True
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("약 하루에 몇 번 먹어?", False),
+        ("약 효과 알려줘", False),
+        ("약 복용 방법 알려줘", False),
+        ("약 먹는데 하루에 커피 몇 잔 마셔도 돼?", True),
+        ("약 먹는데 운동 효과 있어?", True),
+        ("약 먹는데 뭐 먹으면 좋아?", True),
+    ],
+)
+def test_has_guideline_topic_with_asked_drug(question, expected):
+    assert has_guideline_topic(question, asked_drug=True) is expected
 
 
 def test_make_search_text_includes_title_and_section():
