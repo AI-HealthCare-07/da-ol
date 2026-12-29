@@ -1,0 +1,8 @@
+{
+  "case": 11,
+  "image": "case11_paper180",
+  "doc_type": "pill_envelope",
+  "texts": [
+    "{\"hospital_name\":null,\"prescribed_date\":\"2026-01-24\",\"drugs\":[{\"line_ref\":\"p1-l9\",\"drug_name\":\"세토펜정 325mg\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":null,\"instruction_text\":null}]}"
+  ]
+}

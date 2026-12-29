@@ -1,0 +1,66 @@
+{
+  "profile": "default",
+  "case": 2,
+  "run": 2,
+  "topics": [
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1381,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "공통",
+        "prescription_item_id": 1,
+        "drug_id": 9735,
+        "drug_name": "자누메트정50/500밀리그램",
+        "text": "이 약에 들어 있는 메트포르민 성분 때문에 아주 드물게 심한 젖산증이나 심한 저혈당이 생길 수 있어요. 높은 곳에서 하는 일이나 자동차 운전을 하시는 분은 특히 주의해 주세요. 이런 증상에 대해서는 환자분과 가족분 모두 충분히 알고 계시는 게 좋아요.",
+        "my_situation": null,
+        "source_text": [
+          "11) 특정 직업의 환자 : 이 약의 성분 중 메트포르민으로 인해 드물게 심한 유산산증, 중증의 지연성 저혈당을 일으킬 수 있으므로 고소작업, 자동차 운전 등에 종사하고 있는 환자에 투여할 경우에는 주의한다. 또한, 유산산증 및 저혈당에 대한 주의에 대하여 환자 및 그 가족에게 충분하고 철저하게 주의시킨다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 9735,
+            "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 9735,
+        "name": "의약품 제품 허가정보: 자누메트정50/500밀리그램",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 9735,
+        "drug_name": "자누메트정50/500밀리그램",
+        "drug_name_raw": "자누메트정 50/500mg",
+        "ingredient_name": "메트포르민염산염, 시타글립틴인산염수화물",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "drug_name_raw": "알마겔정",
+        "ingredient_name": "알마게이트",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}

@@ -1,0 +1,2946 @@
+{
+  "version": "V2",
+  "requestId": "53ea1f3b-8f1f-45e7-b0fe-90c387226dbb",
+  "timestamp": 1796704336931,
+  "images": [
+    {
+      "uid": "80a491ec12424aadb9d44fb02ed8ab36",
+      "name": "page",
+      "inferResult": "SUCCESS",
+      "message": "SUCCESS",
+      "validationResult": {
+        "result": "NO_REQUESTED"
+      },
+      "convertedImageInfo": {
+        "width": 1500,
+        "height": 2000,
+        "pageIndex": 0,
+        "longImage": false
+      },
+      "tables": [
+        {
+          "cells": [
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 429.0,
+                        "y": 1084.0
+                      },
+                      {
+                        "x": 429.0,
+                        "y": 1061.0
+                      },
+                      {
+                        "x": 526.0,
+                        "y": 1061.0
+                      },
+                      {
+                        "x": 526.0,
+                        "y": 1084.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.58682114,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 429.0,
+                            "y": 1062.0
+                          },
+                          {
+                            "x": 479.0,
+                            "y": 1062.0
+                          },
+                          {
+                            "x": 479.0,
+                            "y": 1085.0
+                          },
+                          {
+                            "x": 429.0,
+                            "y": 1085.0
+                          }
+                        ]
+                      },
+                      "inferText": "공03",
+                      "inferConfidence": 0.46701083
+                    },
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 479.0,
+                            "y": 1062.0
+                          },
+                          {
+                            "x": 526.0,
+                            "y": 1062.0
+                          },
+                          {
+                            "x": 526.0,
+                            "y": 1085.0
+                          },
+                          {
+                            "x": 479.0,
+                            "y": 1085.0
+                          }
+                        ]
+                      },
+                      "inferText": "사후",
+                      "inferConfidence": 0.7066315
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 365.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 362.0,
+                    "y": 1107.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.58682114,
+              "rowSpan": 1,
+              "rowIndex": 0,
+              "columnSpan": 1,
+              "columnIndex": 0
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 403.0,
+                        "y": 1151.0
+                      },
+                      {
+                        "x": 549.0,
+                        "y": 1151.0
+                      },
+                      {
+                        "x": 549.0,
+                        "y": 1177.0
+                      },
+                      {
+                        "x": 403.0,
+                        "y": 1177.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.6625595,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 403.0,
+                            "y": 1153.0
+                          },
+                          {
+                            "x": 453.0,
+                            "y": 1153.0
+                          },
+                          {
+                            "x": 453.0,
+                            "y": 1177.0
+                          },
+                          {
+                            "x": 403.0,
+                            "y": 1177.0
+                          }
+                        ]
+                      },
+                      "inferText": "30년",
+                      "inferConfidence": 0.8123521
+                    },
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 455.0,
+                            "y": 1153.0
+                          },
+                          {
+                            "x": 500.0,
+                            "y": 1153.0
+                          },
+                          {
+                            "x": 500.0,
+                            "y": 1177.0
+                          },
+                          {
+                            "x": 455.0,
+                            "y": 1177.0
+                          }
+                        ]
+                      },
+                      "inferText": "신후",
+                      "inferConfidence": 0.58766323
+                    },
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 505.0,
+                            "y": 1151.0
+                          },
+                          {
+                            "x": 549.0,
+                            "y": 1151.0
+                          },
+                          {
+                            "x": 549.0,
+                            "y": 1177.0
+                          },
+                          {
+                            "x": 505.0,
+                            "y": 1177.0
+                          }
+                        ]
+                      },
+                      "inferText": "우회",
+                      "inferConfidence": 0.58766323
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 362.0,
+                    "y": 1107.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1215.0
+                  },
+                  {
+                    "x": 362.0,
+                    "y": 1217.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.6625595,
+              "rowSpan": 1,
+              "rowIndex": 1,
+              "columnSpan": 1,
+              "columnIndex": 0
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 453.0,
+                        "y": 1265.0
+                      },
+                      {
+                        "x": 497.0,
+                        "y": 1265.0
+                      },
+                      {
+                        "x": 497.0,
+                        "y": 1289.0
+                      },
+                      {
+                        "x": 453.0,
+                        "y": 1289.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.5890679,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 453.0,
+                            "y": 1265.0
+                          },
+                          {
+                            "x": 497.0,
+                            "y": 1265.0
+                          },
+                          {
+                            "x": 497.0,
+                            "y": 1289.0
+                          },
+                          {
+                            "x": 453.0,
+                            "y": 1289.0
+                          }
+                        ]
+                      },
+                      "inferText": "유형",
+                      "inferConfidence": 0.5890679
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 362.0,
+                    "y": 1217.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1215.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1332.0
+                  },
+                  {
+                    "x": 360.0,
+                    "y": 1335.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.5890679,
+              "rowSpan": 1,
+              "rowIndex": 2,
+              "columnSpan": 1,
+              "columnIndex": 0
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 616.0,
+                        "y": 1082.0
+                      },
+                      {
+                        "x": 616.0,
+                        "y": 1058.0
+                      },
+                      {
+                        "x": 663.0,
+                        "y": 1058.0
+                      },
+                      {
+                        "x": 663.0,
+                        "y": 1082.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.9314102,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 617.0,
+                            "y": 1059.0
+                          },
+                          {
+                            "x": 664.0,
+                            "y": 1059.0
+                          },
+                          {
+                            "x": 664.0,
+                            "y": 1083.0
+                          },
+                          {
+                            "x": 617.0,
+                            "y": 1083.0
+                          }
+                        ]
+                      },
+                      "inferText": "30일",
+                      "inferConfidence": 0.9314102
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 585.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 687.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1105.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.9314102,
+              "rowSpan": 1,
+              "rowIndex": 0,
+              "columnSpan": 1,
+              "columnIndex": 1
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 617.0,
+                        "y": 1151.0
+                      },
+                      {
+                        "x": 666.0,
+                        "y": 1151.0
+                      },
+                      {
+                        "x": 666.0,
+                        "y": 1174.0
+                      },
+                      {
+                        "x": 617.0,
+                        "y": 1174.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.86821675,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 617.0,
+                            "y": 1151.0
+                          },
+                          {
+                            "x": 666.0,
+                            "y": 1151.0
+                          },
+                          {
+                            "x": 666.0,
+                            "y": 1174.0
+                          },
+                          {
+                            "x": 617.0,
+                            "y": 1174.0
+                          }
+                        ]
+                      },
+                      "inferText": "30일",
+                      "inferConfidence": 0.86821675
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 585.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1215.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1215.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.86821675,
+              "rowSpan": 1,
+              "rowIndex": 1,
+              "columnSpan": 1,
+              "columnIndex": 1
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 604.0,
+                        "y": 1260.0
+                      },
+                      {
+                        "x": 677.0,
+                        "y": 1260.0
+                      },
+                      {
+                        "x": 677.0,
+                        "y": 1286.0
+                      },
+                      {
+                        "x": 604.0,
+                        "y": 1286.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.56293505,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 604.0,
+                            "y": 1263.0
+                          },
+                          {
+                            "x": 648.0,
+                            "y": 1263.0
+                          },
+                          {
+                            "x": 648.0,
+                            "y": 1286.0
+                          },
+                          {
+                            "x": 604.0,
+                            "y": 1286.0
+                          }
+                        ]
+                      },
+                      "inferText": "시의",
+                      "inferConfidence": 0.56293505
+                    },
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 653.0,
+                            "y": 1260.0
+                          },
+                          {
+                            "x": 677.0,
+                            "y": 1260.0
+                          },
+                          {
+                            "x": 677.0,
+                            "y": 1286.0
+                          },
+                          {
+                            "x": 653.0,
+                            "y": 1286.0
+                          }
+                        ]
+                      },
+                      "inferText": "이유",
+                      "inferConfidence": 0.56293505
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 585.0,
+                    "y": 1215.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1215.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1330.0
+                  },
+                  {
+                    "x": 585.0,
+                    "y": 1332.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.56293505,
+              "rowSpan": 1,
+              "rowIndex": 2,
+              "columnSpan": 1,
+              "columnIndex": 1
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 726.0,
+                        "y": 1059.0
+                      },
+                      {
+                        "x": 763.0,
+                        "y": 1059.0
+                      },
+                      {
+                        "x": 763.0,
+                        "y": 1080.0
+                      },
+                      {
+                        "x": 726.0,
+                        "y": 1080.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.7481633,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 726.0,
+                            "y": 1059.0
+                          },
+                          {
+                            "x": 763.0,
+                            "y": 1059.0
+                          },
+                          {
+                            "x": 763.0,
+                            "y": 1080.0
+                          },
+                          {
+                            "x": 726.0,
+                            "y": 1080.0
+                          }
+                        ]
+                      },
+                      "inferText": "3호",
+                      "inferConfidence": 0.7481633
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 687.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 795.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 795.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1105.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.7481633,
+              "rowSpan": 1,
+              "rowIndex": 0,
+              "columnSpan": 1,
+              "columnIndex": 2
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 726.0,
+                        "y": 1151.0
+                      },
+                      {
+                        "x": 763.0,
+                        "y": 1151.0
+                      },
+                      {
+                        "x": 763.0,
+                        "y": 1171.0
+                      },
+                      {
+                        "x": 726.0,
+                        "y": 1171.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.8667294,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 726.0,
+                            "y": 1151.0
+                          },
+                          {
+                            "x": 763.0,
+                            "y": 1151.0
+                          },
+                          {
+                            "x": 763.0,
+                            "y": 1171.0
+                          },
+                          {
+                            "x": 726.0,
+                            "y": 1171.0
+                          }
+                        ]
+                      },
+                      "inferText": "1호",
+                      "inferConfidence": 0.8667294
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 690.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 795.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 797.0,
+                    "y": 1212.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1215.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.8667294,
+              "rowSpan": 1,
+              "rowIndex": 1,
+              "columnSpan": 1,
+              "columnIndex": 2
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 723.0,
+                        "y": 1242.0
+                      },
+                      {
+                        "x": 768.0,
+                        "y": 1242.0
+                      },
+                      {
+                        "x": 768.0,
+                        "y": 1268.0
+                      },
+                      {
+                        "x": 723.0,
+                        "y": 1268.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.5950072,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 723.0,
+                            "y": 1242.0
+                          },
+                          {
+                            "x": 768.0,
+                            "y": 1242.0
+                          },
+                          {
+                            "x": 768.0,
+                            "y": 1268.0
+                          },
+                          {
+                            "x": 723.0,
+                            "y": 1268.0
+                          }
+                        ]
+                      },
+                      "inferText": "자수",
+                      "inferConfidence": 0.5950072
+                    }
+                  ]
+                },
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 729.0,
+                        "y": 1276.0
+                      },
+                      {
+                        "x": 765.0,
+                        "y": 1276.0
+                      },
+                      {
+                        "x": 765.0,
+                        "y": 1299.0
+                      },
+                      {
+                        "x": 729.0,
+                        "y": 1299.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.95462894,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 729.0,
+                            "y": 1276.0
+                          },
+                          {
+                            "x": 765.0,
+                            "y": 1276.0
+                          },
+                          {
+                            "x": 765.0,
+                            "y": 1299.0
+                          },
+                          {
+                            "x": 729.0,
+                            "y": 1299.0
+                          }
+                        ]
+                      },
+                      "inferText": "1일",
+                      "inferConfidence": 0.95462894
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 690.0,
+                    "y": 1215.0
+                  },
+                  {
+                    "x": 797.0,
+                    "y": 1212.0
+                  },
+                  {
+                    "x": 800.0,
+                    "y": 1327.0
+                  },
+                  {
+                    "x": 690.0,
+                    "y": 1330.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.77481806,
+              "rowSpan": 1,
+              "rowIndex": 2,
+              "columnSpan": 1,
+              "columnIndex": 2
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 838.0,
+                        "y": 1057.0
+                      },
+                      {
+                        "x": 875.0,
+                        "y": 1057.0
+                      },
+                      {
+                        "x": 875.0,
+                        "y": 1080.0
+                      },
+                      {
+                        "x": 838.0,
+                        "y": 1080.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.6251142,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 838.0,
+                            "y": 1057.0
+                          },
+                          {
+                            "x": 875.0,
+                            "y": 1057.0
+                          },
+                          {
+                            "x": 875.0,
+                            "y": 1080.0
+                          },
+                          {
+                            "x": 838.0,
+                            "y": 1080.0
+                          }
+                        ]
+                      },
+                      "inferText": "1정",
+                      "inferConfidence": 0.6251142
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 795.0,
+                    "y": 1030.0
+                  },
+                  {
+                    "x": 912.0,
+                    "y": 1027.0
+                  },
+                  {
+                    "x": 915.0,
+                    "y": 1102.0
+                  },
+                  {
+                    "x": 795.0,
+                    "y": 1105.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.6251142,
+              "rowSpan": 1,
+              "rowIndex": 0,
+              "columnSpan": 1,
+              "columnIndex": 3
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 841.0,
+                        "y": 1148.0
+                      },
+                      {
+                        "x": 877.0,
+                        "y": 1148.0
+                      },
+                      {
+                        "x": 877.0,
+                        "y": 1171.0
+                      },
+                      {
+                        "x": 841.0,
+                        "y": 1171.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.6726475,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 841.0,
+                            "y": 1148.0
+                          },
+                          {
+                            "x": 877.0,
+                            "y": 1148.0
+                          },
+                          {
+                            "x": 877.0,
+                            "y": 1171.0
+                          },
+                          {
+                            "x": 841.0,
+                            "y": 1171.0
+                          }
+                        ]
+                      },
+                      "inferText": "1정",
+                      "inferConfidence": 0.6726475
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 795.0,
+                    "y": 1105.0
+                  },
+                  {
+                    "x": 915.0,
+                    "y": 1102.0
+                  },
+                  {
+                    "x": 920.0,
+                    "y": 1212.0
+                  },
+                  {
+                    "x": 797.0,
+                    "y": 1212.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.6726475,
+              "rowSpan": 1,
+              "rowIndex": 1,
+              "columnSpan": 1,
+              "columnIndex": 3
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 825.0,
+                        "y": 1242.0
+                      },
+                      {
+                        "x": 895.0,
+                        "y": 1242.0
+                      },
+                      {
+                        "x": 895.0,
+                        "y": 1268.0
+                      },
+                      {
+                        "x": 825.0,
+                        "y": 1268.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.72872,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 825.0,
+                            "y": 1242.0
+                          },
+                          {
+                            "x": 895.0,
+                            "y": 1242.0
+                          },
+                          {
+                            "x": 895.0,
+                            "y": 1268.0
+                          },
+                          {
+                            "x": 825.0,
+                            "y": 1268.0
+                          }
+                        ]
+                      },
+                      "inferText": "쿠오루",
+                      "inferConfidence": 0.72872
+                    }
+                  ]
+                },
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 843.0,
+                        "y": 1276.0
+                      },
+                      {
+                        "x": 880.0,
+                        "y": 1276.0
+                      },
+                      {
+                        "x": 880.0,
+                        "y": 1296.0
+                      },
+                      {
+                        "x": 843.0,
+                        "y": 1296.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.83943975,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 843.0,
+                            "y": 1276.0
+                          },
+                          {
+                            "x": 880.0,
+                            "y": 1276.0
+                          },
+                          {
+                            "x": 880.0,
+                            "y": 1296.0
+                          },
+                          {
+                            "x": 843.0,
+                            "y": 1296.0
+                          }
+                        ]
+                      },
+                      "inferText": "1호",
+                      "inferConfidence": 0.83943975
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 797.0,
+                    "y": 1212.0
+                  },
+                  {
+                    "x": 920.0,
+                    "y": 1212.0
+                  },
+                  {
+                    "x": 922.0,
+                    "y": 1325.0
+                  },
+                  {
+                    "x": 800.0,
+                    "y": 1327.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.78407985,
+              "rowSpan": 1,
+              "rowIndex": 2,
+              "columnSpan": 1,
+              "columnIndex": 3
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 992.0,
+                        "y": 1052.0
+                      },
+                      {
+                        "x": 1104.0,
+                        "y": 1052.0
+                      },
+                      {
+                        "x": 1104.0,
+                        "y": 1078.0
+                      },
+                      {
+                        "x": 992.0,
+                        "y": 1078.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.54365784,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 992.0,
+                            "y": 1052.0
+                          },
+                          {
+                            "x": 1104.0,
+                            "y": 1052.0
+                          },
+                          {
+                            "x": 1104.0,
+                            "y": 1078.0
+                          },
+                          {
+                            "x": 992.0,
+                            "y": 1078.0
+                          }
+                        ]
+                      },
+                      "inferText": "무코스타정",
+                      "inferConfidence": 0.54365784
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 912.0,
+                    "y": 1027.0
+                  },
+                  {
+                    "x": 1177.0,
+                    "y": 1027.0
+                  },
+                  {
+                    "x": 1180.0,
+                    "y": 1102.0
+                  },
+                  {
+                    "x": 915.0,
+                    "y": 1102.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.54365784,
+              "rowSpan": 1,
+              "rowIndex": 0,
+              "columnSpan": 1,
+              "columnIndex": 4
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 1013.0,
+                        "y": 1130.0
+                      },
+                      {
+                        "x": 1091.0,
+                        "y": 1130.0
+                      },
+                      {
+                        "x": 1091.0,
+                        "y": 1156.0
+                      },
+                      {
+                        "x": 1013.0,
+                        "y": 1156.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.9953784,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 1013.0,
+                            "y": 1130.0
+                          },
+                          {
+                            "x": 1091.0,
+                            "y": 1130.0
+                          },
+                          {
+                            "x": 1091.0,
+                            "y": 1156.0
+                          },
+                          {
+                            "x": 1013.0,
+                            "y": 1156.0
+                          }
+                        ]
+                      },
+                      "inferText": "5/50mg",
+                      "inferConfidence": 0.9953784
+                    }
+                  ]
+                },
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 997.0,
+                        "y": 1161.0
+                      },
+                      {
+                        "x": 1109.0,
+                        "y": 1161.0
+                      },
+                      {
+                        "x": 1109.0,
+                        "y": 1187.0
+                      },
+                      {
+                        "x": 997.0,
+                        "y": 1187.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.47575536,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 997.0,
+                            "y": 1161.0
+                          },
+                          {
+                            "x": 1060.0,
+                            "y": 1161.0
+                          },
+                          {
+                            "x": 1060.0,
+                            "y": 1187.0
+                          },
+                          {
+                            "x": 997.0,
+                            "y": 1187.0
+                          }
+                        ]
+                      },
+                      "inferText": "우모필",
+                      "inferConfidence": 0.47575536
+                    },
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 1064.0,
+                            "y": 1161.0
+                          },
+                          {
+                            "x": 1109.0,
+                            "y": 1161.0
+                          },
+                          {
+                            "x": 1109.0,
+                            "y": 1187.0
+                          },
+                          {
+                            "x": 1064.0,
+                            "y": 1187.0
+                          }
+                        ]
+                      },
+                      "inferText": "다정",
+                      "inferConfidence": 0.47575536
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 915.0,
+                    "y": 1102.0
+                  },
+                  {
+                    "x": 1180.0,
+                    "y": 1102.0
+                  },
+                  {
+                    "x": 1185.0,
+                    "y": 1207.0
+                  },
+                  {
+                    "x": 920.0,
+                    "y": 1212.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.73556685,
+              "rowSpan": 1,
+              "rowIndex": 1,
+              "columnSpan": 1,
+              "columnIndex": 4
+            },
+            {
+              "cellTextLines": [
+                {
+                  "boundingPoly": {
+                    "vertices": [
+                      {
+                        "x": 1010.0,
+                        "y": 1282.0
+                      },
+                      {
+                        "x": 1010.0,
+                        "y": 1256.0
+                      },
+                      {
+                        "x": 1104.0,
+                        "y": 1256.0
+                      },
+                      {
+                        "x": 1104.0,
+                        "y": 1282.0
+                      }
+                    ]
+                  },
+                  "inferConfidence": 0.7966601,
+                  "cellWords": [
+                    {
+                      "boundingPoly": {
+                        "vertices": [
+                          {
+                            "x": 1010.0,
+                            "y": 1257.0
+                          },
+                          {
+                            "x": 1104.0,
+                            "y": 1257.0
+                          },
+                          {
+                            "x": 1104.0,
+                            "y": 1283.0
+                          },
+                          {
+                            "x": 1010.0,
+                            "y": 1283.0
+                          }
+                        ]
+                      },
+                      "inferText": "의약품명",
+                      "inferConfidence": 0.7966601
+                    }
+                  ]
+                }
+              ],
+              "boundingPoly": {
+                "vertices": [
+                  {
+                    "x": 920.0,
+                    "y": 1212.0
+                  },
+                  {
+                    "x": 1185.0,
+                    "y": 1207.0
+                  },
+                  {
+                    "x": 1190.0,
+                    "y": 1320.0
+                  },
+                  {
+                    "x": 922.0,
+                    "y": 1325.0
+                  }
+                ]
+              },
+              "inferConfidence": 0.7966601,
+              "rowSpan": 1,
+              "rowIndex": 2,
+              "columnSpan": 1,
+              "columnIndex": 4
+            }
+          ],
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 365.0,
+                "y": 1030.0
+              },
+              {
+                "x": 1177.0,
+                "y": 1027.0
+              },
+              {
+                "x": 1190.0,
+                "y": 1320.0
+              },
+              {
+                "x": 360.0,
+                "y": 1335.0
+              }
+            ]
+          },
+          "inferConfidence": 0.71656317
+        }
+      ],
+      "fields": [
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 296.0,
+                "y": 203.0
+              },
+              {
+                "x": 304.0,
+                "y": 203.0
+              },
+              {
+                "x": 304.0,
+                "y": 216.0
+              },
+              {
+                "x": 296.0,
+                "y": 216.0
+              }
+            ]
+          },
+          "inferText": "1",
+          "inferConfidence": 0.7080196,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 307.0,
+                "y": 203.0
+              },
+              {
+                "x": 325.0,
+                "y": 203.0
+              },
+              {
+                "x": 325.0,
+                "y": 218.0
+              },
+              {
+                "x": 307.0,
+                "y": 218.0
+              }
+            ]
+          },
+          "inferText": "of",
+          "inferConfidence": 0.7080196,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 328.0,
+                "y": 203.0
+              },
+              {
+                "x": 335.0,
+                "y": 203.0
+              },
+              {
+                "x": 335.0,
+                "y": 216.0
+              },
+              {
+                "x": 328.0,
+                "y": 216.0
+              }
+            ]
+          },
+          "inferText": "1",
+          "inferConfidence": 0.7080196,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 338.0,
+                "y": 200.0
+              },
+              {
+                "x": 380.0,
+                "y": 200.0
+              },
+              {
+                "x": 380.0,
+                "y": 218.0
+              },
+              {
+                "x": 338.0,
+                "y": 218.0
+              }
+            ]
+          },
+          "inferText": "Page",
+          "inferConfidence": 0.937131,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 984.0,
+                "y": 195.0
+              },
+              {
+                "x": 1038.0,
+                "y": 194.0
+              },
+              {
+                "x": 1039.0,
+                "y": 213.0
+              },
+              {
+                "x": 984.0,
+                "y": 213.0
+              }
+            ]
+          },
+          "inferText": "세스트)",
+          "inferConfidence": 0.83394533,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1040.0,
+                "y": 195.0
+              },
+              {
+                "x": 1084.0,
+                "y": 194.0
+              },
+              {
+                "x": 1085.0,
+                "y": 210.0
+              },
+              {
+                "x": 1041.0,
+                "y": 211.0
+              }
+            ]
+          },
+          "inferText": "12",
+          "inferConfidence": 0.41955325,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1086.0,
+                "y": 195.0
+              },
+              {
+                "x": 1096.0,
+                "y": 194.0
+              },
+              {
+                "x": 1097.0,
+                "y": 210.0
+              },
+              {
+                "x": 1087.0,
+                "y": 211.0
+              }
+            ]
+          },
+          "inferText": "-",
+          "inferConfidence": 0.41955325,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1098.0,
+                "y": 195.0
+              },
+              {
+                "x": 1122.0,
+                "y": 194.0
+              },
+              {
+                "x": 1123.0,
+                "y": 210.0
+              },
+              {
+                "x": 1099.0,
+                "y": 211.0
+              }
+            ]
+          },
+          "inferText": "무슨",
+          "inferConfidence": 0.41955325,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1122.0,
+                "y": 195.0
+              },
+              {
+                "x": 1169.0,
+                "y": 194.0
+              },
+              {
+                "x": 1169.0,
+                "y": 210.0
+              },
+              {
+                "x": 1122.0,
+                "y": 211.0
+              }
+            ]
+          },
+          "inferText": "(Case",
+          "inferConfidence": 0.9986292,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1171.0,
+                "y": 193.0
+              },
+              {
+                "x": 1218.0,
+                "y": 192.0
+              },
+              {
+                "x": 1218.0,
+                "y": 210.0
+              },
+              {
+                "x": 1172.0,
+                "y": 211.0
+              }
+            ]
+          },
+          "inferText": "차방전",
+          "inferConfidence": 0.5317465,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 429.0,
+                "y": 1062.0
+              },
+              {
+                "x": 479.0,
+                "y": 1062.0
+              },
+              {
+                "x": 479.0,
+                "y": 1085.0
+              },
+              {
+                "x": 429.0,
+                "y": 1085.0
+              }
+            ]
+          },
+          "inferText": "공03",
+          "inferConfidence": 0.46701083,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 479.0,
+                "y": 1062.0
+              },
+              {
+                "x": 526.0,
+                "y": 1062.0
+              },
+              {
+                "x": 526.0,
+                "y": 1085.0
+              },
+              {
+                "x": 479.0,
+                "y": 1085.0
+              }
+            ]
+          },
+          "inferText": "사후",
+          "inferConfidence": 0.7066315,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 617.0,
+                "y": 1059.0
+              },
+              {
+                "x": 664.0,
+                "y": 1059.0
+              },
+              {
+                "x": 664.0,
+                "y": 1083.0
+              },
+              {
+                "x": 617.0,
+                "y": 1083.0
+              }
+            ]
+          },
+          "inferText": "30일",
+          "inferConfidence": 0.9314102,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 726.0,
+                "y": 1059.0
+              },
+              {
+                "x": 763.0,
+                "y": 1059.0
+              },
+              {
+                "x": 763.0,
+                "y": 1080.0
+              },
+              {
+                "x": 726.0,
+                "y": 1080.0
+              }
+            ]
+          },
+          "inferText": "3호",
+          "inferConfidence": 0.7481633,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 838.0,
+                "y": 1057.0
+              },
+              {
+                "x": 875.0,
+                "y": 1057.0
+              },
+              {
+                "x": 875.0,
+                "y": 1080.0
+              },
+              {
+                "x": 838.0,
+                "y": 1080.0
+              }
+            ]
+          },
+          "inferText": "1정",
+          "inferConfidence": 0.6251142,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 992.0,
+                "y": 1052.0
+              },
+              {
+                "x": 1104.0,
+                "y": 1052.0
+              },
+              {
+                "x": 1104.0,
+                "y": 1078.0
+              },
+              {
+                "x": 992.0,
+                "y": 1078.0
+              }
+            ]
+          },
+          "inferText": "무코스타정",
+          "inferConfidence": 0.54365784,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 403.0,
+                "y": 1153.0
+              },
+              {
+                "x": 453.0,
+                "y": 1153.0
+              },
+              {
+                "x": 453.0,
+                "y": 1177.0
+              },
+              {
+                "x": 403.0,
+                "y": 1177.0
+              }
+            ]
+          },
+          "inferText": "30년",
+          "inferConfidence": 0.8123521,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 455.0,
+                "y": 1153.0
+              },
+              {
+                "x": 500.0,
+                "y": 1153.0
+              },
+              {
+                "x": 500.0,
+                "y": 1177.0
+              },
+              {
+                "x": 455.0,
+                "y": 1177.0
+              }
+            ]
+          },
+          "inferText": "신후",
+          "inferConfidence": 0.58766323,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 505.0,
+                "y": 1151.0
+              },
+              {
+                "x": 549.0,
+                "y": 1151.0
+              },
+              {
+                "x": 549.0,
+                "y": 1177.0
+              },
+              {
+                "x": 505.0,
+                "y": 1177.0
+              }
+            ]
+          },
+          "inferText": "우회",
+          "inferConfidence": 0.58766323,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 617.0,
+                "y": 1151.0
+              },
+              {
+                "x": 666.0,
+                "y": 1151.0
+              },
+              {
+                "x": 666.0,
+                "y": 1174.0
+              },
+              {
+                "x": 617.0,
+                "y": 1174.0
+              }
+            ]
+          },
+          "inferText": "30일",
+          "inferConfidence": 0.86821675,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 726.0,
+                "y": 1151.0
+              },
+              {
+                "x": 763.0,
+                "y": 1151.0
+              },
+              {
+                "x": 763.0,
+                "y": 1171.0
+              },
+              {
+                "x": 726.0,
+                "y": 1171.0
+              }
+            ]
+          },
+          "inferText": "1호",
+          "inferConfidence": 0.8667294,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 841.0,
+                "y": 1148.0
+              },
+              {
+                "x": 877.0,
+                "y": 1148.0
+              },
+              {
+                "x": 877.0,
+                "y": 1171.0
+              },
+              {
+                "x": 841.0,
+                "y": 1171.0
+              }
+            ]
+          },
+          "inferText": "1정",
+          "inferConfidence": 0.6726475,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1013.0,
+                "y": 1130.0
+              },
+              {
+                "x": 1091.0,
+                "y": 1130.0
+              },
+              {
+                "x": 1091.0,
+                "y": 1156.0
+              },
+              {
+                "x": 1013.0,
+                "y": 1156.0
+              }
+            ]
+          },
+          "inferText": "5/50mg",
+          "inferConfidence": 0.9953784,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 997.0,
+                "y": 1161.0
+              },
+              {
+                "x": 1060.0,
+                "y": 1161.0
+              },
+              {
+                "x": 1060.0,
+                "y": 1187.0
+              },
+              {
+                "x": 997.0,
+                "y": 1187.0
+              }
+            ]
+          },
+          "inferText": "우모필",
+          "inferConfidence": 0.47575536,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1064.0,
+                "y": 1161.0
+              },
+              {
+                "x": 1109.0,
+                "y": 1161.0
+              },
+              {
+                "x": 1109.0,
+                "y": 1187.0
+              },
+              {
+                "x": 1064.0,
+                "y": 1187.0
+              }
+            ]
+          },
+          "inferText": "다정",
+          "inferConfidence": 0.47575536,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 453.0,
+                "y": 1265.0
+              },
+              {
+                "x": 497.0,
+                "y": 1265.0
+              },
+              {
+                "x": 497.0,
+                "y": 1289.0
+              },
+              {
+                "x": 453.0,
+                "y": 1289.0
+              }
+            ]
+          },
+          "inferText": "유형",
+          "inferConfidence": 0.5890679,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 604.0,
+                "y": 1263.0
+              },
+              {
+                "x": 648.0,
+                "y": 1263.0
+              },
+              {
+                "x": 648.0,
+                "y": 1286.0
+              },
+              {
+                "x": 604.0,
+                "y": 1286.0
+              }
+            ]
+          },
+          "inferText": "시의",
+          "inferConfidence": 0.56293505,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 653.0,
+                "y": 1260.0
+              },
+              {
+                "x": 677.0,
+                "y": 1260.0
+              },
+              {
+                "x": 677.0,
+                "y": 1286.0
+              },
+              {
+                "x": 653.0,
+                "y": 1286.0
+              }
+            ]
+          },
+          "inferText": "이유",
+          "inferConfidence": 0.56293505,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 723.0,
+                "y": 1242.0
+              },
+              {
+                "x": 768.0,
+                "y": 1242.0
+              },
+              {
+                "x": 768.0,
+                "y": 1268.0
+              },
+              {
+                "x": 723.0,
+                "y": 1268.0
+              }
+            ]
+          },
+          "inferText": "자수",
+          "inferConfidence": 0.5950072,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 729.0,
+                "y": 1276.0
+              },
+              {
+                "x": 765.0,
+                "y": 1276.0
+              },
+              {
+                "x": 765.0,
+                "y": 1299.0
+              },
+              {
+                "x": 729.0,
+                "y": 1299.0
+              }
+            ]
+          },
+          "inferText": "1일",
+          "inferConfidence": 0.95462894,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 825.0,
+                "y": 1242.0
+              },
+              {
+                "x": 895.0,
+                "y": 1242.0
+              },
+              {
+                "x": 895.0,
+                "y": 1268.0
+              },
+              {
+                "x": 825.0,
+                "y": 1268.0
+              }
+            ]
+          },
+          "inferText": "쿠오루",
+          "inferConfidence": 0.72872,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 843.0,
+                "y": 1276.0
+              },
+              {
+                "x": 880.0,
+                "y": 1276.0
+              },
+              {
+                "x": 880.0,
+                "y": 1296.0
+              },
+              {
+                "x": 843.0,
+                "y": 1296.0
+              }
+            ]
+          },
+          "inferText": "1호",
+          "inferConfidence": 0.83943975,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1010.0,
+                "y": 1257.0
+              },
+              {
+                "x": 1104.0,
+                "y": 1257.0
+              },
+              {
+                "x": 1104.0,
+                "y": 1283.0
+              },
+              {
+                "x": 1010.0,
+                "y": 1283.0
+              }
+            ]
+          },
+          "inferText": "의약품명",
+          "inferConfidence": 0.7966601,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 455.0,
+                "y": 1381.0
+              },
+              {
+                "x": 609.0,
+                "y": 1379.0
+              },
+              {
+                "x": 609.0,
+                "y": 1397.0
+              },
+              {
+                "x": 455.0,
+                "y": 1399.0
+              }
+            ]
+          },
+          "inferText": "0000-0000-010",
+          "inferConfidence": 0.9896187,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 606.0,
+                "y": 1372.0
+              },
+              {
+                "x": 682.0,
+                "y": 1371.0
+              },
+              {
+                "x": 682.0,
+                "y": 1395.0
+              },
+              {
+                "x": 606.0,
+                "y": 1396.0
+              }
+            ]
+          },
+          "inferText": "완라도:",
+          "inferConfidence": 0.5712501,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 686.0,
+                "y": 1368.0
+              },
+              {
+                "x": 876.0,
+                "y": 1365.0
+              },
+              {
+                "x": 876.0,
+                "y": 1394.0
+              },
+              {
+                "x": 686.0,
+                "y": 1397.0
+              }
+            ]
+          },
+          "inferText": "10000003-101000",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 881.0,
+                "y": 1364.0
+              },
+              {
+                "x": 942.0,
+                "y": 1364.0
+              },
+              {
+                "x": 942.0,
+                "y": 1393.0
+              },
+              {
+                "x": 881.0,
+                "y": 1393.0
+              }
+            ]
+          },
+          "inferText": "대출응",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 947.0,
+                "y": 1363.0
+              },
+              {
+                "x": 948.0,
+                "y": 1363.0
+              },
+              {
+                "x": 948.0,
+                "y": 1394.0
+              },
+              {
+                "x": 947.0,
+                "y": 1394.0
+              }
+            ]
+          },
+          "inferText": "주",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 946.0,
+                "y": 1364.0
+              },
+              {
+                "x": 1052.0,
+                "y": 1362.0
+              },
+              {
+                "x": 1053.0,
+                "y": 1391.0
+              },
+              {
+                "x": 947.0,
+                "y": 1393.0
+              }
+            ]
+          },
+          "inferText": "문김",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1052.0,
+                "y": 1362.0
+              },
+              {
+                "x": 1099.0,
+                "y": 1361.0
+              },
+              {
+                "x": 1100.0,
+                "y": 1390.0
+              },
+              {
+                "x": 1053.0,
+                "y": 1391.0
+              }
+            ]
+          },
+          "inferText": "양",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1099.0,
+                "y": 1362.0
+              },
+              {
+                "x": 1121.0,
+                "y": 1361.0
+              },
+              {
+                "x": 1122.0,
+                "y": 1390.0
+              },
+              {
+                "x": 1100.0,
+                "y": 1391.0
+              }
+            ]
+          },
+          "inferText": "양",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1121.0,
+                "y": 1361.0
+              },
+              {
+                "x": 1193.0,
+                "y": 1360.0
+              },
+              {
+                "x": 1194.0,
+                "y": 1389.0
+              },
+              {
+                "x": 1122.0,
+                "y": 1390.0
+              }
+            ]
+          },
+          "inferText": "양환자",
+          "inferConfidence": 0.5650704,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 488.0,
+                "y": 1408.0
+              },
+              {
+                "x": 669.0,
+                "y": 1406.0
+              },
+              {
+                "x": 669.0,
+                "y": 1432.0
+              },
+              {
+                "x": 488.0,
+                "y": 1434.0
+              }
+            ]
+          },
+          "inferText": "의료기획:",
+          "inferConfidence": 0.34590086,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 673.0,
+                "y": 1406.0
+              },
+              {
+                "x": 725.0,
+                "y": 1405.0
+              },
+              {
+                "x": 726.0,
+                "y": 1431.0
+              },
+              {
+                "x": 674.0,
+                "y": 1432.0
+              }
+            ]
+          },
+          "inferText": "양평가에",
+          "inferConfidence": 0.34590086,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 725.0,
+                "y": 1405.0
+              },
+              {
+                "x": 727.0,
+                "y": 1405.0
+              },
+              {
+                "x": 727.0,
+                "y": 1431.0
+              },
+              {
+                "x": 725.0,
+                "y": 1432.0
+              }
+            ]
+          },
+          "inferText": "자랑이:202-11-24",
+          "inferConfidence": 0.571783,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 731.0,
+                "y": 1406.0
+              },
+              {
+                "x": 931.0,
+                "y": 1403.0
+              },
+              {
+                "x": 932.0,
+                "y": 1428.0
+              },
+              {
+                "x": 732.0,
+                "y": 1431.0
+              }
+            ]
+          },
+          "inferText": "|2026-1124-012",
+          "inferConfidence": 0.571783,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 935.0,
+                "y": 1404.0
+              },
+              {
+                "x": 1091.0,
+                "y": 1402.0
+              },
+              {
+                "x": 1092.0,
+                "y": 1427.0
+              },
+              {
+                "x": 936.0,
+                "y": 1429.0
+              }
+            ]
+          },
+          "inferText": "|:",
+          "inferConfidence": 0.571783,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 1095.0,
+                "y": 1403.0
+              },
+              {
+                "x": 1197.0,
+                "y": 1401.0
+              },
+              {
+                "x": 1198.0,
+                "y": 1426.0
+              },
+              {
+                "x": 1096.0,
+                "y": 1428.0
+              }
+            ]
+          },
+          "inferText": "음「ㅎㅍ",
+          "inferConfidence": 0.571783,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 475.0,
+                "y": 1512.0
+              },
+              {
+                "x": 615.0,
+                "y": 1511.0
+              },
+              {
+                "x": 616.0,
+                "y": 1554.0
+              },
+              {
+                "x": 476.0,
+                "y": 1555.0
+              }
+            ]
+          },
+          "inferText": "AE)(Case",
+          "inferConfidence": 0.75416523,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 622.0,
+                "y": 1511.0
+              },
+              {
+                "x": 688.0,
+                "y": 1511.0
+              },
+              {
+                "x": 688.0,
+                "y": 1553.0
+              },
+              {
+                "x": 622.0,
+                "y": 1553.0
+              }
+            ]
+          },
+          "inferText": "12",
+          "inferConfidence": 0.75416523,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 696.0,
+                "y": 1511.0
+              },
+              {
+                "x": 727.0,
+                "y": 1510.0
+              },
+              {
+                "x": 728.0,
+                "y": 1552.0
+              },
+              {
+                "x": 697.0,
+                "y": 1553.0
+              }
+            ]
+          },
+          "inferText": "-",
+          "inferConfidence": 0.75416523,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 736.0,
+                "y": 1510.0
+              },
+              {
+                "x": 796.0,
+                "y": 1510.0
+              },
+              {
+                "x": 796.0,
+                "y": 1552.0
+              },
+              {
+                "x": 736.0,
+                "y": 1552.0
+              }
+            ]
+          },
+          "inferText": "Pry",
+          "inferConfidence": 0.75416523,
+          "type": "NORMAL",
+          "lineBreak": true
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 804.0,
+                "y": 1510.0
+              },
+              {
+                "x": 936.0,
+                "y": 1509.0
+              },
+              {
+                "x": 937.0,
+                "y": 1551.0
+              },
+              {
+                "x": 805.0,
+                "y": 1552.0
+              }
+            ]
+          },
+          "inferText": "El",
+          "inferConfidence": 0.75416523,
+          "type": "NORMAL",
+          "lineBreak": false
+        },
+        {
+          "valueType": "ALL",
+          "boundingPoly": {
+            "vertices": [
+              {
+                "x": 939.0,
+                "y": 1508.0
+              },
+              {
+                "x": 1083.0,
+                "y": 1507.0
+              },
+              {
+                "x": 1083.0,
+                "y": 1554.0
+              },
+              {
+                "x": 940.0,
+                "y": 1555.0
+              }
+            ]
+          },
+          "inferText": "성방전",
+          "inferConfidence": 0.6553886,
+          "type": "NORMAL",
+          "lineBreak": true
+        }
+      ]
+    }
+  ]
+}

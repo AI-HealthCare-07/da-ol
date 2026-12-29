@@ -1,0 +1,132 @@
+{
+  "profile": "default",
+  "case": 7,
+  "run": 1,
+  "topics": [
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 2331,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "공통",
+        "prescription_item_id": 1,
+        "drug_id": 8446,
+        "drug_name": "노바스크정5밀리그람(암로디핀베실산염)",
+        "text": "이 약을 드시는 동안에는 어지러움 같은 변화가 생길 수 있으니, 운전이나 기계를 다룰 때 특히 조심해 주세요.",
+        "my_situation": null,
+        "source_text": [
+          "5) 운전 및 기계사용에 대한 영향"
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 8446,
+            "name": "의약품 제품 허가정보: 노바스크정5밀리그람(암로디핀베실산염)"
+          }
+        ],
+        "check": null
+      },
+      {
+        "item_id": "l2",
+        "topic": "공통",
+        "prescription_item_id": 2,
+        "drug_id": 576,
+        "drug_name": "다이아벡스정500밀리그램(메트포르민염산염)",
+        "text": "드물지만 심한 산증이나 혈당이 많이 떨어지는 일이 생길 수 있어요. 그래서 고소작업을 하시거나 자동차를 운전하시는 분은 특히 조심해 주셔야 해요. 이런 증상에 대해 가족분들과 함께 미리 충분히 알아 두시는 것이 좋아요.",
+        "my_situation": null,
+        "source_text": [
+          "11) 특정 직업의 환자 : 드물게 심한 유산산증, 중증의 지연성 저혈당을 일으킬 수 있으므로 고소작업, 자동차 운전 등에 종사하고 있는 환자에 투여할 경우에는 주의한다. 또한, 유산산증 및 저혈당에 대한 주의에 대하여 환자 및 그 가족에게 충분하고 철저하게 주의시킨다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 576,
+            "name": "의약품 제품 허가정보: 다이아벡스정500밀리그램(메트포르민염산염)"
+          }
+        ],
+        "check": null
+      },
+      {
+        "item_id": "l3",
+        "topic": "공통",
+        "prescription_item_id": 3,
+        "drug_id": 5117,
+        "drug_name": "크레스토정10밀리그램(로수바스타틴칼슘)",
+        "text": "이 약을 드시는 동안 어지러움이 생길 수 있으니, 운동하거나 기계를 조작할 때는 이 점을 생각하며 조심해 주세요.",
+        "my_situation": null,
+        "source_text": [
+          "이 약이 운전이나 기계작동능력에 영향에 대한 시험이 수행되지 않았으나 약력학적 특성에 근거할 때 영향을 미치는 것으로는 보이지 않는다. 운동이나 기계작동시 이 약 투여로 인하여 어지러울 수 있음을 고려하여야 한다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 5117,
+            "name": "의약품 제품 허가정보: 크레스토정10밀리그램(로수바스타틴칼슘)"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 8446,
+        "name": "의약품 제품 허가정보: 노바스크정5밀리그람(암로디핀베실산염)",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 576,
+        "name": "의약품 제품 허가정보: 다이아벡스정500밀리그램(메트포르민염산염)",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 5117,
+        "name": "의약품 제품 허가정보: 크레스토정10밀리그램(로수바스타틴칼슘)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 8446,
+        "drug_name": "노바스크정5밀리그람(암로디핀베실산염)",
+        "drug_name_raw": "노바스크정 5mg",
+        "ingredient_name": "암로디핀베실산염",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 576,
+        "drug_name": "다이아벡스정500밀리그램(메트포르민염산염)",
+        "drug_name_raw": "다이아벡스정 500mg",
+        "ingredient_name": "메트포르민염산염",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_id": 5117,
+        "drug_name": "크레스토정10밀리그램(로수바스타틴칼슘)",
+        "drug_name_raw": "크레스토정 10mg",
+        "ingredient_name": "로수바스타틴칼슘",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 4,
+        "drug_id": 4557,
+        "drug_name": "아스피린프로텍트정100밀리그람",
+        "drug_name_raw": "아스피린프로텍트정 100mg",
+        "ingredient_name": "아스피린",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}

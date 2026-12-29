@@ -1,0 +1,33 @@
+"""가이드 5분 판단 is_guide_timed_out() (app/services/guide_rules.py). DB에 저장된 가이드를 사용하지 않고 상태와 시각 값만 입력해 확인합니다."""
+
+from datetime import datetime, timedelta
+
+from app.core import config
+from app.models.enums import GuideStatus
+from app.services.guide_rules import GUIDE_TIMEOUT, is_guide_timed_out
+
+NOW = datetime(2026, 12, 1, 15, 0, 0, tzinfo=config.TIMEZONE)
+
+
+def test_timeout_is_5_minutes():
+    assert GUIDE_TIMEOUT == timedelta(minutes=5)
+
+
+def test_generating_over_5_minutes_is_timed_out():
+    assert is_guide_timed_out(GuideStatus.GENERATING, NOW - timedelta(seconds=301), NOW)
+    assert is_guide_timed_out(GuideStatus.VERIFYING, NOW - timedelta(seconds=301), NOW)
+
+
+def test_exactly_5_minutes_is_not_yet():
+    # 5분을 초과해야 실패로 판단하므로 5분은 아직 실패에 포함되지 않습니다.
+    assert not is_guide_timed_out(GuideStatus.GENERATING, NOW - timedelta(minutes=5), NOW)
+
+
+def test_finished_guides_are_never_timed_out():
+    long_ago = NOW - timedelta(days=1)
+    for status in (GuideStatus.COMPLETED, GuideStatus.COMPLETED_WITH_REPLACEMENTS, GuideStatus.FAILED):
+        assert not is_guide_timed_out(status, long_ago, NOW)
+
+
+def test_now_defaults_to_current_time():
+    assert is_guide_timed_out(GuideStatus.GENERATING, datetime(2026, 1, 1, tzinfo=config.TIMEZONE))

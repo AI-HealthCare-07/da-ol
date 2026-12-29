@@ -1,0 +1,8 @@
+{
+  "case": 12,
+  "image": "case12_ip_right",
+  "doc_type": "prescription",
+  "texts": [
+    "{\"hospital_name\":\"현풍다올의원\",\"prescribed_date\":null,\"drugs\":[{\"line_ref\":\"p1-l2\",\"drug_name\":\"우코스타정\",\"dose_text\":\"1정\",\"times_per_day\":1,\"total_days\":30,\"instruction_text\":\"아침 식후 30분\"},{\"line_ref\":\"p1-l3\",\"drug_name\":\"아모잘한정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":30,\"instruction_text\":\"식후 30분\"}]}"
+  ]
+}

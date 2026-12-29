@@ -1,0 +1,8 @@
+{
+  "case": 12,
+  "image": "case12_tilt",
+  "doc_type": "prescription",
+  "texts": [
+    "{\"hospital_name\":\"현동다율의원\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l31\",\"drug_name\":\"무코스타정\",\"dose_text\":\"1정\",\"times_per_day\":null,\"total_days\":null,\"instruction_text\":null},{\"line_ref\":\"p1-l32\",\"drug_name\":\"아모질탄정 5/50mg\",\"dose_text\":\"1정\",\"times_per_day\":null,\"total_days\":null,\"instruction_text\":null}]}"
+  ]
+}

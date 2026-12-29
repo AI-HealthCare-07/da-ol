@@ -1,0 +1,33 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 2,
+  "run": 2,
+  "content": null,
+  "status": "실패(max_tokens)",
+  "input_tokens": 12007,
+  "output_tokens": 16000,
+  "latency_ms": 65928,
+  "cost": 0.009200700000000001,
+  "effort": "max",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 9735,
+        "drug_name": "자누메트정50/500밀리그램",
+        "drug_name_raw": "자누메트정 50/500mg",
+        "ingredient_name": "메트포르민염산염, 시타글립틴인산염수화물",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "drug_name_raw": "알마겔정",
+        "ingredient_name": "알마게이트",
+        "has_public_data": true
+      }
+    ]
+  }
+}

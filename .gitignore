@@ -1,6 +1,40 @@
-.env
 __pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.venv
+.*.env
+.env
+.env.local
+.env.*.local
+.idea/
+.vscode
+.coverage
+*.coverage
+.coverage.*
+
 .venv/
 venv/
 .DS_Store
 *.pyc
+
+node_modules
+.vercel
+# 로컬 FileStore 저장 폴더 (처방전 원본·페이지 이미지, 개인정보)
+uploads/
+
+# AI 작업 계획 (개인 메모, AGENTS.md 3장)
+/todo.md
+
+# Claude Code 개인 설정 (local scope 플러그인 등)
+.claude/settings.local.json
+.claude/skills/
+.agents/skills/
+
+# 측정 스크립트 실행 중 임시 폴더 (중단 시 잔여, compare_models.start_run)
+docs/guide_model_runs/*_tmp/
+
+# 측정 스크립트 결과 폴더 (load_chat.py 등의 out_chat/, 회원 번호가 든 sessions.csv)
+/out*/

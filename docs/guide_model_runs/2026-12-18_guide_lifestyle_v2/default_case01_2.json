@@ -1,0 +1,67 @@
+{
+  "profile": "default",
+  "case": 1,
+  "run": 2,
+  "topics": [
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1478,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "공통",
+        "prescription_item_id": 1,
+        "drug_id": 10940,
+        "drug_name": "아모잘탄정5/50밀리그램",
+        "text": "이 약을 드시면 혈압이 많이 내려가면서 어지러울 수 있어요. 높은 곳에서 일하거나 자동차를 운전하는 등 위험할 수 있는 일은 조심해 주세요. 자몽이나 자몽즙은 이 약과 함께 드시지 않는 게 좋아요. 자몽을 함께 드시면 혈압이 더 많이 내려갈 수 있어요.",
+        "my_situation": null,
+        "source_text": [
+          "1) 혈압강하작용에 의한 어지러움이 나타날 수 있으므로 고소작업, 자동차운전 등 위험이 수반되는 기계조작을 하지 않도록 주의한다.",
+          "(3) 자몽쥬스: 암로디핀은 자몽이나 자몽쥬스와 병용시 일부 환자에서 생체이용률 증가로 인한 혈압강하효과의 증가가 나타날 수 있으므로, 병용투여를 권장하지 않는다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 10940,
+            "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 10940,
+        "name": "의약품 제품 허가정보: 아모잘탄정5/50밀리그램",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 10940,
+        "drug_name": "아모잘탄정5/50밀리그램",
+        "drug_name_raw": "아모잘탄정 5/50mg",
+        "ingredient_name": "암로디핀캄실산염, 로사르탄칼륨",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 7015,
+        "drug_name": "리바로정2밀리그램(피타바스타틴칼슘수화물)",
+        "drug_name_raw": "리바로정 2mg",
+        "ingredient_name": "피타바스타틴칼슘수화물",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}

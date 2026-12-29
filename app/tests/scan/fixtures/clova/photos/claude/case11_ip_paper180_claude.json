@@ -1,0 +1,8 @@
+{
+  "case": 11,
+  "image": "case11_ip_paper180",
+  "doc_type": "pill_envelope",
+  "texts": [
+    "{\"hospital_name\":null,\"prescribed_date\":null,\"drugs\":[{\"line_ref\":\"p1-l8\",\"drug_name\":\"메이저에\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":null},{\"line_ref\":\"p1-l9\",\"drug_name\":\"325mg 세토폐정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":null}]}"
+  ]
+}

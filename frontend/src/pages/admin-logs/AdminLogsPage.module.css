@@ -1,0 +1,132 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 8px 16px 24px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 240px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background-color: #ffffff;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.refreshButton {
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 12px;
+  background-color: var(--color-olive);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.refreshButton:disabled {
+  background-color: var(--color-olive-muted);
+  color: var(--color-olive-ink);
+  opacity: 1;
+}
+
+.stateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 180px;
+  padding: 24px 16px;
+  border-radius: 24px;
+  background-color: #ffffff;
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  color: var(--color-ink-sub);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border-radius: 24px;
+  background-color: #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+.table {
+  width: 100%;
+  min-width: 1080px;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.table th,
+.table td {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background-color: var(--color-olive-soft);
+  color: var(--color-olive-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-all;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badgeInfo {
+  background-color: var(--color-leaf-soft);
+  color: var(--color-olive-ink);
+}
+
+.badgeWarning {
+  background-color: var(--color-whitegold-light);
+  color: var(--color-sun-ink);
+}
+
+.badgeError {
+  background-color: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+.subText {
+  color: var(--color-ink-sub);
+  font-size: 1rem;
+}

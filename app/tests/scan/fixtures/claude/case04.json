@@ -1,0 +1,7 @@
+{
+  "case": 4,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"논공이비인후과\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l6\",\"drug_name\":\"코대원포르테시럽\",\"dose_text\":\"20mL\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":\"식후 30분\"},{\"line_ref\":\"p1-l7\",\"drug_name\":\"펠루비정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":\"식후 30분\"},{\"line_ref\":\"p1-l8\",\"drug_name\":\"무코스타정\",\"dose_text\":\"1정\",\"times_per_day\":3,\"total_days\":3,\"instruction_text\":\"식후 30분\"}]}"
+}

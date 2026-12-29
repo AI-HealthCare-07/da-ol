@@ -1,0 +1,66 @@
+{
+  "profile": "default",
+  "case": 6,
+  "run": 2,
+  "topics": [
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1028,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "공통",
+        "prescription_item_id": 1,
+        "drug_id": 6814,
+        "drug_name": "쎄레브렉스캡슐200밀리그램(세레콕시브)",
+        "text": "이 약을 드시고 어지러움이나 졸음이 생길 수 있어요. 그런 증상이 있을 때는 운전이나 기계를 다루는 일은 피하는 게 좋아요.",
+        "my_situation": null,
+        "source_text": [
+          "19) 이 약을 복용하고 어지러움, 졸음 등을 경험한 환자들은 운전이나 기계를 다루는 일은 피해야 한다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 6814,
+            "name": "의약품 제품 허가정보: 쎄레브렉스캡슐200밀리그램(세레콕시브)"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 6814,
+        "name": "의약품 제품 허가정보: 쎄레브렉스캡슐200밀리그램(세레콕시브)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 6814,
+        "drug_name": "쎄레브렉스캡슐200밀리그램(세레콕시브)",
+        "drug_name_raw": "쎄레브렉스캡슐 200mg",
+        "ingredient_name": "세레콕시브",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 28475,
+        "drug_name": "타이레놀정500밀리그람(아세트아미노펜)",
+        "drug_name_raw": "타이레놀정 500mg",
+        "ingredient_name": "아세트아미노펜",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}

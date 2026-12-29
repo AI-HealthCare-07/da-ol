@@ -1,0 +1,99 @@
+{
+  "profile": "default",
+  "case": 5,
+  "run": 1,
+  "topics": [
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1447,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "공통",
+        "prescription_item_id": 1,
+        "drug_id": 7622,
+        "drug_name": "란스톤엘에프디티정30밀리그램(란소프라졸)",
+        "text": "이 약을 드시면 어지럽거나 눈이 잘 안 보이거나 졸릴 수 있어요. 그러면 평소처럼 판단하고 움직이는 능력이 떨어질 수 있으니 주의해 주세요.",
+        "my_situation": null,
+        "source_text": [
+          "11) 어지럼, 시력장애, 졸음과 같은 이상반응이 일어날 수 있다. 이런조건하에서 반응하 는 능력이 떨어질 수 있다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 7622,
+            "name": "의약품 제품 허가정보: 란스톤엘에프디티정30밀리그램(란소프라졸)"
+          }
+        ],
+        "check": null
+      },
+      {
+        "item_id": "l2",
+        "topic": "공통",
+        "prescription_item_id": 3,
+        "drug_id": 8216,
+        "drug_name": "하루날디정0.2밀리그램(탐스로신염산염)",
+        "text": "이 약을 드시는 동안 어지러움이 나타날 수 있으니, 높은 곳에서 일하거나 자동차를 운전할 때는 특히 조심하는 게 좋아요.",
+        "my_situation": null,
+        "source_text": [
+          "4) 어지럼 등이 나타날 수 있으므로 높은 곳에서의 작업이나 자동차 운전 등 위험이 따르는 작업에 종사하는 경우에는 주의를 환기시켜야 한다."
+        ],
+        "is_contraindication": false,
+        "sources": [
+          {
+            "drug_id": 8216,
+            "name": "의약품 제품 허가정보: 하루날디정0.2밀리그램(탐스로신염산염)"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 7622,
+        "name": "의약품 제품 허가정보: 란스톤엘에프디티정30밀리그램(란소프라졸)",
+        "data_fetched_at": "2026-11-24"
+      },
+      {
+        "drug_id": 8216,
+        "name": "의약품 제품 허가정보: 하루날디정0.2밀리그램(탐스로신염산염)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 7622,
+        "drug_name": "란스톤엘에프디티정30밀리그램(란소프라졸)",
+        "drug_name_raw": "란스톤엘에프디티정 30mg",
+        "ingredient_name": "란소프라졸",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 8626,
+        "drug_name": "모프리드정5밀리그램(모사프리드시트르산염수화물)",
+        "drug_name_raw": "모사프리드정 5mg",
+        "ingredient_name": "모사프리드시트르산염수화물",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 3,
+        "drug_id": 8216,
+        "drug_name": "하루날디정0.2밀리그램(탐스로신염산염)",
+        "drug_name_raw": "하루날디정 0.2mg",
+        "ingredient_name": "탐스로신염산염",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}

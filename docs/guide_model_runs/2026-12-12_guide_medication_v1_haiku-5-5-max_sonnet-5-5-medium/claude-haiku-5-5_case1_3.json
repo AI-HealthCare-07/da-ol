@@ -1,0 +1,33 @@
+{
+  "model": "claude-haiku-5-5",
+  "case": 1,
+  "run": 3,
+  "content": null,
+  "status": "실패(max_tokens)",
+  "input_tokens": 17505,
+  "output_tokens": 16000,
+  "latency_ms": 68728,
+  "cost": 0.0097505,
+  "effort": "max",
+  "max_tokens": 16000,
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": 10940,
+        "drug_name": "아모잘탄정5/50밀리그램",
+        "drug_name_raw": "아모잘탄정 5/50mg",
+        "ingredient_name": "암로디핀캄실산염, 로사르탄칼륨",
+        "has_public_data": true
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 7015,
+        "drug_name": "리바로정2밀리그램(피타바스타틴칼슘수화물)",
+        "drug_name_raw": "리바로정 2mg",
+        "ingredient_name": "피타바스타틴칼슘수화물",
+        "has_public_data": true
+      }
+    ]
+  }
+}

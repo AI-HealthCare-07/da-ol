@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - 'release/*'
+      - 'hotfix/*'
+  pull_request:
+    # feature 브랜치는 보통 dev로 PR을 생성하기 때문에 dev가 target 브랜치에 포함되어 있다면 별도로 적지 않아도 됩니다.
+    branches:
+      - main
+      - dev
+      - 'release/*'
+      - 'hotfix/*'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run Ruff Check (Linting)
+        run: uv run ruff check .
+
+      - name: Run Ruff Format Check
+        run: uv run ruff format . --check
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type Check
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          # app/core/config.py 기본값(DB_USER/DB_PASSWORD)과 맞춥니다.
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pw1234
+          POSTGRES_DB: ai_health
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: uv sync --group app --frozen
+
+      - name: Check if tests exist
+        id: check_tests
+        # app/tests 폴더가 있고 그 안에 test_*.py 파일이 있는지 확인
+        run: |
+          if [ -d "app/tests" ] && [ $(find app -name "test_*.py" | wc -l) -gt 0 ]; then
+            echo "has_tests=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_tests=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run Tests with Coverage
+        if: steps.check_tests.outputs.has_tests == 'true'
+        run: |
+          uv run coverage run -m pytest app
+          uv run coverage report -m

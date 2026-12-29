@@ -1,0 +1,7 @@
+{
+  "case": 13,
+  "doc_type": "prescription",
+  "prompt": "parse_document_v1",
+  "model": "claude-haiku-5-5",
+  "text": "{\"hospital_name\":\"달성밝은안과의원\",\"prescribed_date\":\"2026-11-24\",\"drugs\":[{\"line_ref\":\"p1-l5\",\"drug_name\":\"히알유니점안액 0.15%\",\"dose_text\":\"1방울\",\"times_per_day\":4,\"total_days\":14,\"instruction_text\":\"양안 점 안\"},{\"line_ref\":\"p1-l6\",\"drug_name\":\"에스로반연고\",\"dose_text\":\"적당량\",\"times_per_day\":2,\"total_days\":7,\"instruction_text\":\"환부 도 포\"}]}"
+}

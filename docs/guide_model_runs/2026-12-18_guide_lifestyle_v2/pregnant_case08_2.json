@@ -1,0 +1,69 @@
+{
+  "profile": "pregnant",
+  "case": 8,
+  "run": 2,
+  "topics": [
+    "임신·수유",
+    "공통"
+  ],
+  "status": "통과",
+  "latency_ms": 1293,
+  "content": {
+    "rules_version": "lifestyle_rules_v1",
+    "topics": [
+      "임신·수유",
+      "공통"
+    ],
+    "items": [
+      {
+        "item_id": "l1",
+        "topic": "임신·수유",
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "text": "임신 중이거나 수유 중인 분은 이 약을 드시기 전에 의사나 약사에게 꼭 상의해 주세요. 임신했을 가능성이 있는 경우에도 미리 알려 주시는 게 좋아요.",
+        "my_situation": "임신 중이거나 수유 중이라고 입력하셔서 알려 드려요.",
+        "source_text": [
+          "이 약에 과민증 환자, 알츠하이머병, 치질, 체액저류(부기), 임신중독증, 설사, 진단되지 않은 소화기관출혈 환자는 이 약을 복용하지 마십시오.",
+          "이 약을 복용하기 전에 신장애, 신체 허약자, 인 함량이 낮은 식이요법 실시자, 소화흡수장애가 있는 사람, 고령자, 혈액구토 또는 흑색대변 등과 같은 소화기관출혈 증상이 있는 환자, 임부 또는 임신하고 있을 가능성이 있는 여성 및 수유부는 의사 또는 약사와 상의하십시오."
+        ],
+        "is_contraindication": true,
+        "sources": [
+          {
+            "drug_id": 754,
+            "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)"
+          }
+        ],
+        "check": null
+      }
+    ],
+    "sources": [
+      {
+        "drug_id": 754,
+        "name": "의약품개요정보(e약은요): 알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "data_fetched_at": "2026-11-24"
+      }
+    ]
+  },
+  "prescription": {
+    "drugs": [
+      {
+        "prescription_item_id": 1,
+        "drug_id": null,
+        "drug_name": "다올비타플러스정",
+        "drug_name_raw": "다올비타플러스정",
+        "ingredient_name": null,
+        "has_public_data": false
+      },
+      {
+        "prescription_item_id": 2,
+        "drug_id": 754,
+        "drug_name": "알마겔정(알마게이트)(수출명:유한가스트라겔정)",
+        "drug_name_raw": "알마겔정",
+        "ingredient_name": "알마게이트",
+        "has_public_data": true
+      }
+    ]
+  },
+  "user_conditions": []
+}
